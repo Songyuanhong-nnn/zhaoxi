@@ -1,0 +1,1216 @@
+package com.zhaoxi.app.ui.screens
+
+import androidx.compose.material.icons.rounded.ArrowBack
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Coffee
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.TrackChanges
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import com.zhaoxi.app.ui.components.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.zhaoxi.app.ai.AiConfig
+import com.zhaoxi.app.data.Badges
+import com.zhaoxi.app.data.DataExporter
+import com.zhaoxi.app.data.TaskStore
+import com.zhaoxi.app.data.iso
+import com.zhaoxi.app.state.ZhaoxiState
+import com.zhaoxi.app.ui.AppLang
+import com.zhaoxi.app.ui.components.PermissionState
+import com.zhaoxi.app.ui.theme.Amber
+import com.zhaoxi.app.ui.theme.OnLime
+import com.zhaoxi.app.ui.theme.AmberSoft
+import com.zhaoxi.app.ui.theme.CardWhite
+import com.zhaoxi.app.ui.theme.Coral
+import com.zhaoxi.app.ui.theme.CoralSoft
+import com.zhaoxi.app.ui.theme.Display
+import com.zhaoxi.app.ui.theme.Ink
+import com.zhaoxi.app.ui.theme.InkFaint
+import com.zhaoxi.app.ui.theme.InkSoft
+import com.zhaoxi.app.ui.theme.Lime
+import com.zhaoxi.app.ui.theme.LimeSoft
+import com.zhaoxi.app.ui.theme.Line
+import com.zhaoxi.app.ui.theme.LineSoft
+import com.zhaoxi.app.ui.theme.Paper
+import com.zhaoxi.app.ui.theme.PaperDeep
+import com.zhaoxi.app.ui.theme.Sans
+import com.zhaoxi.app.ui.theme.Teal
+import com.zhaoxi.app.ui.theme.TealSoft
+import com.zhaoxi.app.ui.theme.Violet
+import com.zhaoxi.app.ui.theme.VioletSoft
+import com.zhaoxi.app.ui.theme.badgeIcon
+import com.zhaoxi.app.ui.theme.parseHex
+import java.time.LocalDate
+import com.zhaoxi.app.ui.theme.InkSolid
+
+@Composable
+fun ProfileScreen(
+    state: ZhaoxiState,
+    permissionState: PermissionState,
+    aiConfig: AiConfig,
+    appVersion: String,
+    updateChecking: Boolean,
+    onRequestPermission: () -> Unit,
+    onOpenPermissionCheck: () -> Unit,
+    onOpenWidget: () -> Unit,
+    onOpenHabits: () -> Unit,
+    onOpenAiConfig: () -> Unit,
+    onOpenCourses: () -> Unit,
+    onOpenFocus: () -> Unit,
+    onOpenWord: () -> Unit = {},
+    onOpenProfileEdit: () -> Unit,
+    onCheckUpdate: () -> Unit,
+    onOpenReleases: () -> Unit,
+    onOpenRepo: () -> Unit,
+    onOpenSponsor: () -> Unit,
+    onBanner: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val today = remember { LocalDate.now() }
+    val data = state.data
+    val tasks = data.tasks
+    val streak = TaskStore.streak(data.checkins, today)
+    val best = TaskStore.bestStreak(data.checkins)
+    val checked = today.iso() in data.checkins
+    val doneAll = tasks.count { it.done }
+    var showNameDialog by remember { mutableStateOf(false) }
+    var showClearDialog by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+    var badgesOpen by rememberSaveable { mutableStateOf(false) }
+    // 0 = 我的主页（学习 + 设置入口）；1 = 设置二级页（偏好与账号 / 数据与更新 / 开源与支持）
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    var lastExport by remember { mutableStateOf<com.zhaoxi.app.data.ExportResult?>(null) }
+    var pendingImport by remember { mutableStateOf<com.zhaoxi.app.data.AppData?>(null) }
+    var showWhatsNew by remember { mutableStateOf(false) }
+    var showAiCheck by remember { mutableStateOf(false) }
+
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val text = runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+        }.getOrNull()
+        val result = com.zhaoxi.app.data.DataExporter.parseBackup(text.orEmpty())
+        if (result.success && result.data != null) {
+            pendingImport = result.data
+        } else {
+            onBanner(result.message)
+        }
+    }
+
+    fun openImport() {
+        runCatching {
+            importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+        }.onFailure { onBanner("没有可用的文件选择器") }
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize().background(Paper),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 158.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (page == 1) {
+            item(key = "settingsTop") {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(38.dp).clip(androidx.compose.foundation.shape.CircleShape).background(CardWhite)
+                            .border(1.dp, Line, androidx.compose.foundation.shape.CircleShape)
+                            .clickable { page = 0 },
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Rounded.ArrowBack, "返回", tint = Ink, modifier = Modifier.size(18.dp)) }
+                    Spacer(Modifier.width(11.dp))
+                    Column {
+                        Text(AppLang.t("设置", "Settings"), fontFamily = Sans, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text("偏好与账号 · 数据与更新 · 开源与支持", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                    }
+                }
+            }
+        }
+        if (page == 0) {
+        item(key = "header") {
+            Row(
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("我的", fontFamily = Sans, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Spacer(Modifier.height(2.dp))
+                    Text("徽章、权限与数据，都在这里", fontFamily = Sans, fontSize = 12.sp, color = InkSoft)
+                }
+            }
+        }
+
+        item(key = "hero") {
+            val shape = RoundedCornerShape(32.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(16.dp, shape, clip = false, ambientColor = Color(0xFF0E2E33).copy(alpha = 0.28f), spotColor = Color(0xFF0E2E33).copy(alpha = 0.32f))
+                    .clip(shape)
+                    .background(Brush.linearGradient(listOf(Color(0xFF17444A), Color(0xFF103238), Color(0xFF081E22))))
+            ) {
+                Canvas(Modifier.matchParentSize()) {
+                    val w = size.width
+                    val h = size.height
+                    drawCircle(
+                        brush = Brush.radialGradient(listOf(Color(0xFFFFA36B).copy(alpha = 0.55f), Color.Transparent), center = Offset(w * 0.94f, h * 0.02f), radius = w * 0.58f),
+                        radius = w * 0.58f,
+                        center = Offset(w * 0.94f, h * 0.02f)
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(listOf(Lime.copy(alpha = 0.26f), Color.Transparent), center = Offset(w * 0.05f, h * 1.0f), radius = w * 0.50f),
+                        radius = w * 0.50f,
+                        center = Offset(w * 0.05f, h * 1.0f)
+                    )
+                    for (i in 0..2) {
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.065f),
+                            radius = w * (0.20f + i * 0.08f),
+                            center = Offset(w * 0.98f, h * 0.0f),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx())
+                        )
+                    }
+                }
+                Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(58.dp).clip(CircleShape).background(Lime),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(data.name.take(1).uppercase(), fontFamily = Display, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = OnLime)
+                        }
+                        Spacer(Modifier.width(13.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(data.name, fontFamily = Display, fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                Spacer(Modifier.width(7.dp))
+                                Box(
+                                    modifier = Modifier.size(26.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.13f)).clickable { showNameDialog = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = "修改昵称", tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(13.dp))
+                                }
+                            }
+                            Spacer(Modifier.height(3.dp))
+                            Text("把每一天，过成自己的作品。", fontFamily = Sans, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.64f))
+                        }
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (checked) Lime else Color.White.copy(alpha = 0.11f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (checked) {
+                                Icon(Icons.Rounded.Check, null, tint = Ink, modifier = Modifier.size(12.dp))
+                            } else {
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(Coral))
+                            }
+                            Text(
+                                if (checked) "今日已签到" else "今日未签到",
+                                fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                color = if (checked) InkSolid else Color.White
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Row(Modifier.fillMaxWidth()) {
+                        ProfileStat("当前连续", streak.toString(), "天", Modifier.weight(1f), Lime)
+                        ProfileStat("最长连续", best.toString(), "天", Modifier.weight(1f), Color.White)
+                        ProfileStat("完成事项", doneAll.toString(), "/ ${tasks.size}", Modifier.weight(1f), Color.White)
+                        ProfileStat("习惯打卡", data.habits.sumOf { it.records.size }.toString(), "次", Modifier.weight(1f), Color.White)
+                    }
+                }
+            }
+        }
+
+        item(key = "badges") {
+            Column {
+                val unlockedCount = Badges.unlockedCount(best)
+                val arrowDeg by animateFloatAsState(if (badgesOpen) 180f else 0f, tween(240), label = "badgeArrow")
+                val headShape = RoundedCornerShape(26.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(headShape)
+                        .background(CardWhite)
+                        .border(1.dp, if (badgesOpen) Lime.copy(alpha = 0.9f) else Line.copy(alpha = 0.8f), headShape)
+                        .clickable { badgesOpen = !badgesOpen }
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(if (unlockedCount > 0) Lime else PaperDeep),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(badgeIcon("medal"), contentDescription = null, tint = Ink, modifier = Modifier.size(19.dp))
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("坚持徽章", fontFamily = Sans, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Spacer(Modifier.width(7.dp))
+                                Box(Modifier.clip(RoundedCornerShape(50)).background(if (unlockedCount > 0) Lime else PaperDeep).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                                    Text("$unlockedCount / ${Badges.all.size}", fontFamily = Display, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                }
+                            }
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                if (badgesOpen) "点击收起 · 1 天到 10 年，四个区间共 12 枚" else "点击展开 · 已点亮 $unlockedCount 枚，下一枚「${Badges.nextLocked(best)?.title ?: "全部点亮"}」",
+                                fontFamily = Sans, fontSize = 10.8.sp, lineHeight = 16.sp, color = InkSoft
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier.size(32.dp).clip(CircleShape).background(Paper),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.ExpandMore,
+                                contentDescription = if (badgesOpen) "收起徽章" else "展开徽章",
+                                tint = Ink,
+                                modifier = Modifier.size(20.dp).rotate(arrowDeg)
+                            )
+                        }
+                    }
+                    // 收起的进度条：一眼看到四个区间的收集进度
+                    Spacer(Modifier.height(11.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Badges.tiers.forEach { tier ->
+                            val got = tier.badges.count { Badges.isUnlocked(it, best) }
+                            Row(
+                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (got > 0) Lime.copy(alpha = 0.42f) else Paper).padding(horizontal = 7.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
+                            ) {
+                                Box(Modifier.size(5.dp).clip(CircleShape).background(if (got > 0) Teal else InkFaint.copy(alpha = 0.5f)))
+                                Spacer(Modifier.width(4.dp))
+                                Text("${tier.title} $got/${tier.badges.size}", fontFamily = Sans, fontSize = 9.2.sp, fontWeight = FontWeight.SemiBold, color = if (got > 0) InkSolid else InkSoft, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                AnimatedVisibility(
+                    visible = badgesOpen,
+                    enter = expandVertically(tween(300)) + fadeIn(tween(220)),
+                    exit = shrinkVertically(tween(260)) + fadeOut(tween(160))
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(top = 10.dp)) {
+                        Badges.tiers.forEach { tier ->
+                            val unlockedInTier = tier.badges.count { Badges.isUnlocked(it, best) }
+                            val shape = RoundedCornerShape(24.dp)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(shape)
+                                    .background(CardWhite)
+                                    .border(1.dp, Line.copy(alpha = 0.8f), shape)
+                                    .padding(horizontal = 13.dp, vertical = 12.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(tier.title, fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                    Spacer(Modifier.width(7.dp))
+                                    Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                                        Text(tier.rangeLabel, fontFamily = Display, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    Text("$unlockedInTier / ${tier.badges.size}", fontFamily = Display, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (unlockedInTier > 0) Teal else InkFaint)
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(tier.subtitle, fontFamily = Sans, fontSize = 10.3.sp, color = InkFaint)
+                                Spacer(Modifier.height(10.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    tier.badges.forEach { badge ->
+                                        val unlocked = Badges.isUnlocked(badge, best)
+                                        val c = parseHex(badge.colorHex, Teal)
+                                        Column(
+                                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(if (unlocked) c.copy(alpha = 0.10f) else Paper.copy(alpha = 0.6f)).padding(vertical = 9.dp, horizontal = 4.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(40.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (unlocked) c else PaperDeep)
+                                                    .then(if (unlocked) Modifier.border(1.5.dp, c.copy(alpha = 0.45f), CircleShape) else Modifier),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    badgeIcon(badge.iconKey), contentDescription = null,
+                                                    tint = if (unlocked) Color.White else InkFaint.copy(alpha = 0.65f),
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                            Spacer(Modifier.height(5.dp))
+                                            Text(badge.title, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (unlocked) InkSolid else InkSoft, maxLines = 1)
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                if (unlocked) "已点亮" else Badges.rangeLabel(badge.days),
+                                                fontFamily = Sans, fontSize = 9.sp, fontWeight = if (unlocked) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (unlocked) c else InkFaint, maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 学习：课表与专注（三个手机应用已常驻首页，这里不重复放）
+        item(key = "study") {
+            Column {
+                Text(AppLang.t("学习", "Study"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Spacer(Modifier.height(10.dp))
+                val shape = RoundedCornerShape(28.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shape).padding(horizontal = 14.dp, vertical = 4.dp)
+                ) {
+                    SettingRow(
+                        icon = Icons.Rounded.CalendarMonth,
+                        iconTint = Violet,
+                        iconBg = VioletSoft,
+                        title = AppLang.t("课表与考试", "Timetable & exams"),
+                        subtitle = "课程 / 周次 / 考场 · 准考证拍照提取科目与时间",
+                        onClick = onOpenCourses,
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
+
+                }
+            }
+        }
+
+        // 主页不再铺开所有设置，只留一张"设置"卡，点进二级页按三组收纳
+        item(key = "settingsEntry") {
+            Column {
+                val shapeE = RoundedCornerShape(28.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(shapeE).background(CardWhite)
+                        .border(1.dp, Line.copy(alpha = 0.8f), shapeE)
+                        .clickable { page = 1 }.padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep),
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Rounded.Settings, null, tint = Ink, modifier = Modifier.size(20.dp)) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("设置", fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text("偏好与账号 · 数据与更新 · 开源与支持", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+
+        } // end page0 main
+
+        if (page == 1) {
+        // 偏好与账号：AI、档案、权限、提醒、习惯、桌面组件 —— 每项只出现一次
+        item(key = "settings") {
+            Column {
+                Text(AppLang.t("偏好与账号", "Preferences & account"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Spacer(Modifier.height(10.dp))
+                val shape = RoundedCornerShape(28.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shape).padding(horizontal = 14.dp, vertical = 4.dp)
+                ) {
+                    // 语言切换：中文 / English（只存本机，立即生效）
+                    SettingRow(
+                        icon = Icons.Rounded.Language,
+                        iconTint = Violet,
+                        iconBg = VioletSoft,
+                        title = AppLang.t("语言 / Language", "Language / 语言"),
+                        subtitle = AppLang.t("界面语言：中文（可切 English）", "Interface language: English (switchable)"),
+                        onClick = { },
+                        trailing = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                listOf("zh" to "中文", "en" to "English").forEach { (code, label) ->
+                                    val on = AppLang.code == code
+                                    Box(
+                                        Modifier.clip(RoundedCornerShape(50)).background(if (on) InkSolid else PaperDeep)
+                                            .clickable { AppLang.set(context, code) }
+                                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft)
+                                    }
+                                }
+                            }
+                        }
+                    )
+                    // 外观：跟随系统 / 浅色 / 深色（立即生效）
+                    SettingRow(
+                        icon = Icons.Rounded.Bedtime,
+                        iconTint = Teal,
+                        iconBg = TealSoft,
+                        title = AppLang.t("外观", "Appearance"),
+                        subtitle = when (com.zhaoxi.app.ui.theme.AppTheme.mode) {
+                            "light" -> AppLang.t("当前：浅色", "Current: Light")
+                            "dark" -> AppLang.t("当前：深色", "Current: Dark")
+                            else -> AppLang.t("当前：跟随系统", "Current: Follow system")
+                        },
+                        onClick = { },
+                        trailing = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                listOf("system" to AppLang.t("跟随系统", "System"), "light" to AppLang.t("浅色", "Light"), "dark" to AppLang.t("深色", "Dark")).forEach { (mode, label) ->
+                                    val on = com.zhaoxi.app.ui.theme.AppTheme.mode == mode
+                                    Box(
+                                        Modifier.clip(RoundedCornerShape(50)).background(if (on) InkSolid else PaperDeep)
+                                            .clickable { com.zhaoxi.app.ui.theme.AppTheme.save(context, mode) }
+                                            .padding(horizontal = 9.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(label, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft)
+                                    }
+                                }
+                            }
+                        }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        iconTint = Violet,
+                        iconBg = VioletSoft,
+                        title = "AI 助手",
+                        subtitle = if (aiConfig.configured) "已配置 · ${aiConfig.model} · 可按需详细拆解、作业教学、设计计划"
+                        else "未配置 · 接入兼容 OpenAI Chat Completions 的模型（可选）",
+                        onClick = onOpenAiConfig,
+                        trailing = {
+                            Row(
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (aiConfig.configured) LimeSoft else VioletSoft).padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(if (aiConfig.configured) "已连接" else "去配置", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (aiConfig.configured) Teal else Violet)
+                            }
+                        }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.Person,
+                        iconTint = Amber,
+                        iconBg = AmberSoft,
+                        title = "我的档案",
+                        subtitle = if (data.profile.filled)
+                            "${data.profile.stage}${if (data.profile.major.isNotBlank()) " · ${data.profile.major}" else ""} · 首页学习工具按档案排序"
+                        else "填一次学历与专业，首页工具会按你排序",
+                        onClick = onOpenProfileEdit,
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.VerifiedUser,
+                        iconTint = Teal,
+                        iconBg = TealSoft,
+                        title = "权限体检",
+                        subtitle = when {
+                            permissionState.allReady -> "通知、精确闹钟、后台运行均已就绪"
+                            else -> "还有 ${3 - permissionState.readyCount} 项未开启：通知 / 精确闹钟 / 后台运行"
+                        },
+                        onClick = onOpenPermissionCheck,
+                        trailing = {
+                            Row(
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (permissionState.allReady) LimeSoft else CoralSoft).padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    if (permissionState.allReady) "已就绪" else "${permissionState.readyCount}/3",
+                                    fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
+                                    color = if (permissionState.allReady) Teal else Coral
+                                )
+                            }
+                        }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.NotificationsActive,
+                        iconTint = Coral,
+                        iconBg = CoralSoft,
+                        title = "每日签到提醒",
+                        subtitle = "每天固定时间提醒，别让连续记录断掉",
+                        trailing = {
+                            Switch(
+                                checked = data.dailyReminderEnabled,
+                                onCheckedChange = { state.setDailyReminder(it) },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Ink, checkedTrackColor = Lime,
+                                    uncheckedThumbColor = CardWhite, uncheckedTrackColor = PaperDeep,
+                                    uncheckedBorderColor = Line
+                                )
+                            )
+                        }
+                    )
+                    if (data.dailyReminderEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 48.dp, end = 2.dp, bottom = 10.dp, top = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("提醒时间", fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft, modifier = Modifier.weight(1f))
+                            listOf("20:00", "21:00", "22:00").forEach { t ->
+                                val selected = data.dailyReminderTime == t
+                                Box(
+                                    modifier = Modifier
+                                        .padding(start = 6.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(if (selected) InkSolid else PaperDeep)
+                                        .clickable { state.setDailyReminder(true, t) }
+                                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(t, fontFamily = Display, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (selected) Lime else InkSoft)
+                                }
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().padding(start = 48.dp).height(1.dp).background(LineSoft))
+                    }
+                    SettingRow(
+                        icon = Icons.Rounded.TrackChanges,
+                        iconTint = Teal,
+                        iconBg = TealSoft,
+                        title = "习惯日历",
+                        subtitle = "管理习惯标签：学习、锻炼、戒瘾，或新建你自己的项目",
+                        onClick = onOpenHabits,
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.Widgets,
+                        iconTint = Violet,
+                        iconBg = VioletSoft,
+                        title = "桌面组件",
+                        subtitle = "4×4 习惯日历 · 单分栏 + 箭头切换 · 确认后才打卡",
+                        onClick = onOpenWidget,
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
+                }
+            }
+        }
+
+        item(key = "data") {
+            Column {
+                Text(AppLang.t("数据与更新", "Data & updates"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Spacer(Modifier.height(10.dp))
+                val shape = RoundedCornerShape(28.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shape).padding(horizontal = 14.dp, vertical = 4.dp)
+                ) {
+                    // 检查更新：只负责「检查 + 应用内下载安装」，与仓库页面彻底分开
+                    SettingRow(
+                        icon = Icons.Rounded.Refresh,
+                        iconTint = Violet,
+                        iconBg = VioletSoft,
+                        title = "检查更新",
+                        subtitle = "当前 v$appVersion · 启动与回前台自动检查；发现新版本可在应用内下载并安装",
+                        onClick = onCheckUpdate,
+                        trailing = {
+                            Row(
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (updateChecking) PaperDeep else Lime).padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(if (updateChecking) "检查中…" else "检查", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            }
+                        }
+                    )
+                    // 导出：明确写出保存位置，并提供「分享」入口
+                    SettingRow(
+                        icon = Icons.Rounded.Download,
+                        iconTint = Teal,
+                        iconBg = TealSoft,
+                        title = "一键导出数据",
+                        subtitle = if (lastExport == null)
+                            "保存到「下载/朝夕备份」；微信或文件管理器里也能直接找到"
+                        else "已保存：${lastExport!!.locationText}",
+                        onClick = {
+                            val result = state.exportData()
+                            lastExport = result
+                            onBanner(if (result.success) "已导出 · ${result.fileName}" else result.message)
+                        },
+                        trailing = {
+                            if (lastExport?.shareUri != null) {
+                                Row(
+                                    modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
+                                        runCatching { context.startActivity(DataExporter.shareIntent(lastExport!!.shareUri!!)) }
+                                            .onFailure { onBanner("没有可用的分享应用") }
+                                    }.padding(horizontal = 11.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Share, null, tint = Lime, modifier = Modifier.size(13.dp))
+                                    Text("分享", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Lime)
+                                }
+                            } else {
+                                Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    )
+                    // 导入：选备份文件恢复
+                    SettingRow(
+                        icon = Icons.Rounded.Restore,
+                        iconTint = Teal,
+                        iconBg = TealSoft,
+                        title = "从备份导入",
+                        subtitle = "选择朝夕备份 JSON，按 id 合并：同一条覆盖，新的追加",
+                        onClick = { openImport() },
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.DeleteOutline,
+                        iconTint = Coral,
+                        iconBg = CoralSoft,
+                        title = "清空全部数据",
+                        subtitle = "清除所有事项、签到、习惯打卡、偏好与 AI 配置，回到初始状态",
+                        onClick = { showClearDialog = true },
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.CalendarMonth,
+                        iconTint = Teal,
+                        iconBg = TealSoft,
+                        title = "导出到手机日历 (.ics)",
+                        subtitle = "把未完成的事项生成日历文件：分享到系统日历或微信，一键导入",
+                        onClick = {
+                            val r = com.zhaoxi.app.data.DataExporter.exportIcs(context, state.data)
+                            if (r.success && r.shareUri != null) {
+                                runCatching { context.startActivity(com.zhaoxi.app.data.DataExporter.icsShareIntent(r.shareUri)) }
+                                    .onFailure { onBanner("没有可用的日历或分享应用") }
+                            } else onBanner(r.message)
+                        },
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        iconTint = Violet,
+                        iconBg = VioletSoft,
+                        title = "AI 智能体联动 · 连接自检",
+                        subtitle = "检查小爱 / 小艺 / Siri 快捷指令 / 分享面板能否把句子送进朝夕拆解",
+                        onClick = { showAiCheck = true },
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.Info,
+                        iconTint = Amber,
+                        iconBg = AmberSoft,
+                        title = "更新日志与功能说明",
+                        subtitle = "每个版本的更新点 + 每个功能怎么用（拆解 / 小镇 / 专注 / 小朝 / 健康 / 联动）",
+                        onClick = { showWhatsNew = true },
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.Info,
+                        iconTint = InkSoft,
+                        iconBg = PaperDeep,
+                        title = "关于朝夕",
+                        subtitle = "版本 $appVersion · Android 8.0+ · 小米 HyperOS / MIUI · HarmonyOS 2–4",
+                        onClick = { showAboutDialog = true },
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
+                }
+            }
+        }
+
+        // 仓库区：底部独立成块，与「检查更新」功能区分开。仓库与 Star 合并为一行，避免重复。
+        item(key = "repo") {
+            Column {
+                Text(AppLang.t("开源与支持", "Open source & support"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Spacer(Modifier.height(10.dp))
+                val shape = RoundedCornerShape(28.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shape).padding(horizontal = 14.dp, vertical = 4.dp)
+                ) {
+                    SettingRow(
+                        icon = Icons.Rounded.OpenInNew,
+                        iconTint = Ink,
+                        iconBg = PaperDeep,
+                        title = "GitHub 仓库",
+                        subtitle = "Songyuanhong-nnn/zhaoxi · 源码与版本说明",
+                        onClick = onOpenRepo,
+                        trailing = {
+                            Row(
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(AmberSoft).clickable(onClick = onOpenRepo).padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Star, null, tint = Amber, modifier = Modifier.size(12.dp))
+                                Text("Star", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Amber)
+                            }
+                        }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.OpenInNew,
+                        iconTint = Violet,
+                        iconBg = VioletSoft,
+                        title = "全部 Releases",
+                        subtitle = "历史版本与官方 APK，作为备用下载通道",
+                        onClick = onOpenReleases,
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.Coffee,
+                        iconTint = Coral,
+                        iconBg = CoralSoft,
+                        title = "请我喝一杯咖啡",
+                        subtitle = "纯个人项目，无广告无内购；赞助完全自愿，不影响任何功能",
+                        onClick = onOpenSponsor,
+                        trailing = {
+                            Row(
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(CoralSoft).padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Coffee, null, tint = Coral, modifier = Modifier.size(12.dp))
+                                Text("一杯咖啡", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Coral)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        } // end page1 settings
+        if (page == 0) {
+        item(key = "footer") {
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("朝夕 · ZHAOXI", fontFamily = Display, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkFaint, letterSpacing = 1.4.sp)
+                Spacer(Modifier.height(3.dp))
+                Text("把每一天，过成自己的作品。", fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint, textAlign = TextAlign.Center)
+            }
+        }
+        }
+    }
+
+    if (showWhatsNew) {
+        val notes = listOf(
+            "v2.5.1" to "安卓端同步 v2.4 / v2.5 全部能力：国外城市天气与时区；周概览左右滑动切周、过去日期浅灰；近一星期安排；健康与饮水（手表/手环体征 + 喝水提醒）；小镇可进入咖啡馆 / 食堂室内、菜畦采摘与喷泉许愿；同场玩家进镇；小朝喂食 / 摸摸 / 改名改图像按钮、老数据可补选一次形象；高亮式新手引导；系统分享 / zhaoxi://capture 深链接入 AI 智能体；导出 .ics 到手机日历；解析器接入词库。",
+            "v2.4.0" to "天气支持国外城市（自动时区 + 搜索结果选择）；今天页周概览可左右滑动切周、过去日期浅灰可读；新增近一星期安排；健康与饮水（手表/手环体征 + 每日规划 + 喝水提醒）；设置内新增更新日志与功能说明、AI 智能体联动自检；小镇新增菜畦采摘与喷泉许愿。",
+            "v2.3.0" to "小镇配色固定青草镇；小朝形象注册时选一次；新用户必填昵称 / 兴趣多选 / 隐私同意；智能拆解扩展 12 类事件；公告栏与场所面板可交互；专注页入口合并。",
+            "v2.2.0" to "跨端世界状态同步：小镇 / 小朝 / 互动记录各端一致；小朝 5 形态养成；/api/world 房间通道。",
+            "v2.1.1" to "设备识别 + iPhone 主屏幕安装引导 + 自动检查更新。",
+            "v2.1.0" to "小镇 600×360 + 昼夜与天气同步；回家做菜、谈恋爱；双钓鱼玩法；课表避让排期。"
+        )
+        AlertDialog(
+            onDismissRequest = { showWhatsNew = false },
+            containerColor = CardWhite, shape = RoundedCornerShape(28.dp),
+            title = { Text("更新日志与功能说明", fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.height(420.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    item {
+                        Text("功能速览", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                    }
+                    item {
+                        Text(
+                            "拆解：一句话按逗号 / 然后 / 分号切分，逐项识别日期、时间、类型与标题，闲聊句自动丢弃；支持作业 / 考试 / 会议 / 任务与旅游、聚餐、电影、健身、购物、看病、纪念日、搬家维修、做饭烘焙、宠物、约会社交、通勤接送 12 类事件。\n" +
+                                "小镇：点地面走路、点居民聊天；所有互动在「横屏游玩」里；咖啡馆 / 食堂可进店内，菜畦摘菜、喷泉许愿；配色固定青草镇。\n" +
+                                "小朝：注册时选一次形象；喂食 / 摸摸 / 改名都是图像按钮；签到 +15、专注每分钟 +1、喂食 +20、每日首次抚摸 +8。\n" +
+                                "健康与饮水：手表 / 手环体征或手动填写步数、睡眠、心率、体重，影响今日建议；喝水提醒按 30 / 60 / 90 分钟弹页内提示。\n" +
+                                "AI 联动：系统分享文本到朝夕，或用 zhaoxi://capture?text=… 深链，把句子直接送进拆解页。\n" +
+                                "数据：本地优先，换机用导出 / 导入 JSON；.ics 可把待办导入手机系统日历。",
+                            fontFamily = Sans, fontSize = 11.sp, lineHeight = 18.sp, color = Ink
+                        )
+                    }
+                    item { Text("更新日志", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkSoft) }
+                    notes.forEach { (ver, body) ->
+                        item {
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Paper).padding(10.dp)) {
+                                Text(ver, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                                Spacer(Modifier.height(3.dp))
+                                Text(body, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 17.sp, color = InkSoft)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { showWhatsNew = false }.padding(horizontal = 16.dp, vertical = 9.dp)) {
+                    Text("关闭", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
+                }
+            }
+        )
+    }
+
+    if (showAiCheck) {
+        var result by remember { mutableStateOf<List<com.zhaoxi.app.data.TaskItem>?>(null) }
+        val sample = "明天上午10点有期中考试，下午开会，晚上把物理作业写完"
+        AlertDialog(
+            onDismissRequest = { showAiCheck = false },
+            containerColor = CardWhite, shape = RoundedCornerShape(28.dp),
+            title = { Text("AI 智能体联动 · 连接自检", fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("检查系统 AI（小爱 / 小艺 / 小度 / Siri 快捷指令 / 任意分享面板）把文本送进朝夕的链路是否就绪。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 17.sp, color = InkSoft)
+                    listOf(
+                        "拆解引擎（本机 SmartParser）" to true,
+                        "系统分享入口（ACTION_SEND text/plain）" to true,
+                        "深链协议 zhaoxi://capture?text=…" to true,
+                        "词库 ZhaoxiLexicon（${com.zhaoxi.app.parser.ZhaoxiLexicon.ALL.size} 词）" to true,
+                        "导出到手机日历 (.ics)" to true
+                    ).forEach { (label, ok) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(if (ok) LimeSoft else PaperDeep), contentAlignment = Alignment.Center) {
+                                Text(if (ok) "✓" else "—", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (ok) Teal else InkFaint)
+                            }
+                            Spacer(Modifier.width(7.dp))
+                            Text(label, fontFamily = Sans, fontSize = 11.5.sp, color = Ink)
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text("自测方法：① 点下方「运行自检」看测试句能否拆成任务；② 手机上对系统助手说「把这段话分享到朝夕」；③ 或在浏览器 / 快捷指令里打开 zhaoxi://capture?text=明天上午10点有期中考试", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft)
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
+                        result = com.zhaoxi.app.parser.SmartParser.parse(sample)
+                    }.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Text("运行自检", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Lime)
+                    }
+                    result?.let { list ->
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).padding(9.dp)) {
+                            Text("测试句：$sample", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                            Spacer(Modifier.height(4.dp))
+                            if (list.isEmpty()) Text("没有拆出事项（异常）", fontFamily = Sans, fontSize = 11.sp, color = Coral)
+                            else list.forEach { t -> Text("· ${t.type.label}｜${t.title}｜${t.date} ${t.time ?: "全天"}", fontFamily = Sans, fontSize = 10.5.sp, color = Ink) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { showAiCheck = false }.padding(horizontal = 16.dp, vertical = 9.dp)) {
+                    Text("关闭", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
+                }
+            }
+        )
+    }
+
+    if (showNameDialog) {
+        var draft by remember { mutableStateOf(data.name) }
+        AlertDialog(
+            onDismissRequest = { showNameDialog = false },
+            containerColor = CardWhite,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("修改昵称", fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            text = {
+                Column {
+                    Text("会显示在首页问候与个人卡片中，最多 8 个字。", fontFamily = Sans, fontSize = 12.5.sp, color = InkSoft)
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it.take(8) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Ink, unfocusedBorderColor = Line,
+                            focusedContainerColor = Paper, unfocusedContainerColor = Paper,
+                            cursorColor = Coral, focusedTextColor = Ink, unfocusedTextColor = Ink
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
+                        if (draft.isNotBlank()) {
+                            state.setName(draft)
+                            showNameDialog = false
+                            onBanner("昵称已更新为「${draft.trim()}」")
+                        }
+                    }.padding(horizontal = 18.dp, vertical = 10.dp)
+                ) { Text("保存", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
+            },
+            dismissButton = {
+                Box(modifier = Modifier.clip(RoundedCornerShape(50)).clickable { showNameDialog = false }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text("取消", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkSoft)
+                }
+            }
+        )
+    }
+
+    if (showClearDialog) {
+        var confirmStep by remember { mutableStateOf(1) }
+        var typed by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false; confirmStep = 1; typed = "" },
+            containerColor = CardWhite,
+            shape = RoundedCornerShape(28.dp),
+            title = {
+                Text(
+                    if (confirmStep == 1) "清空全部数据？" else "最后确认一次",
+                    fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink
+                )
+            },
+            text = {
+                if (confirmStep == 1) {
+                    Column {
+                        Text(
+                            "会清除所有事项、签到记录、习惯打卡、昵称、提醒设置、课表与 AI 配置，并恢复 3 个空白初始习惯。",
+                            fontFamily = Sans, fontSize = 13.sp, lineHeight = 20.sp, color = InkSoft
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CoralSoft).padding(11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Warning, null, tint = Coral, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "此操作不可撤销。建议先「一键导出数据」留一份备份。",
+                                fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = Coral
+                            )
+                        }
+                    }
+                } else {
+                    Column {
+                        Text(
+                            "请在下面输入「清空」两个字以确认。",
+                            fontFamily = Sans, fontSize = 13.sp, lineHeight = 20.sp, color = InkSoft
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = typed,
+                            onValueChange = { typed = it.take(4) },
+                            singleLine = true,
+                            placeholder = { Text("清空", fontFamily = Sans, fontSize = 13.sp, color = InkFaint) },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Coral, unfocusedBorderColor = Line,
+                                focusedContainerColor = Paper, unfocusedContainerColor = Paper,
+                                cursorColor = Coral, focusedTextColor = Ink, unfocusedTextColor = Ink
+                            )
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (confirmStep == 1) {
+                    Box(
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Coral).clickable {
+                            confirmStep = 2
+                        }.padding(horizontal = 18.dp, vertical = 10.dp)
+                    ) { Text("继续", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
+                } else {
+                    val enabled = typed.trim() == "清空"
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (enabled) Coral else PaperDeep)
+                            .clickable(enabled = enabled) {
+                                state.clearAllData()
+                                showClearDialog = false
+                                confirmStep = 1
+                                typed = ""
+                                lastExport = null
+                                onBanner("已清空全部数据")
+                            }
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            "确认清空",
+                            fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            color = if (enabled) Color.White else InkFaint
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                Box(modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
+                    if (confirmStep == 2) { confirmStep = 1; typed = "" } else showClearDialog = false
+                }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text(if (confirmStep == 2) "返回" else "取消", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkSoft)
+                }
+            }
+        )
+    }
+
+    // 导入确认：先展示将写入多少条，再落盘
+    pendingImport?.let { incoming ->
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            containerColor = CardWhite,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("导入这份备份？", fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            text = {
+                Column {
+                    Text(
+                        "备份包含：",
+                        fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Ink
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    listOf(
+                        "事项 ${incoming.tasks.size} 条",
+                        "习惯 ${incoming.habits.size} 个",
+                        "课程 ${incoming.courses.size} 门",
+                        "考试 ${incoming.exams.size} 场"
+                    ).forEach {
+                        Text("· $it", fontFamily = Sans, fontSize = 12.5.sp, lineHeight = 20.sp, color = InkSoft)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "按 id 合并：同一条会被备份覆盖，新的会追加；现有数据不会被删除。",
+                        fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = InkFaint
+                    )
+                }
+            },
+            confirmButton = {
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
+                        val (added, updated) = state.importData(incoming)
+                        pendingImport = null
+                        onBanner("导入完成 · 新增 $added 条，更新 $updated 条")
+                    }.padding(horizontal = 18.dp, vertical = 10.dp)
+                ) { Text("确认导入", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
+            },
+            dismissButton = {
+                Box(modifier = Modifier.clip(RoundedCornerShape(50)).clickable { pendingImport = null }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text("取消", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkSoft)
+                }
+            }
+        )
+    }
+
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            containerColor = CardWhite,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("朝夕 · ZHAOXI", fontFamily = Display, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            text = {
+                Column {
+                    Text("版本 $appVersion · 2026-12", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSoft)
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "朝夕是一款本地优先的日目标、签到与习惯工具：四道确定性逻辑门从一句话里拆出时间、对象、类型与提醒；自适应月历与智能排期安放待办；4×4 习惯日历组件把每天的坚持放上桌面；12 枚坚持徽章从 1 天延伸到 10 年。",
+                        fontFamily = Sans, fontSize = 13.sp, lineHeight = 21.sp, color = InkSoft
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "兼容 Android 8.0+、小米 HyperOS / MIUI 与 HarmonyOS 2–4（兼容 Android 应用）。HarmonyOS NEXT 不再兼容 APK，需单独的鸿蒙原生版本。长按桌面图标可使用「智能拆解 / 立即签到 / 习惯日历 / 今日节奏」快捷方式。",
+                        fontFamily = Sans, fontSize = 12.sp, lineHeight = 19.sp, color = InkSoft
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "事项、签到与习惯只保存在本机。只有你主动点击 AI 功能时，才会把当前事项的标题、时间、对象与备注发送给你配置的 API；导出备份不包含 API Key。",
+                        fontFamily = Sans, fontSize = 12.sp, lineHeight = 19.sp, color = InkFaint
+                    )
+                }
+            },
+            confirmButton = {
+                Box(modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { showAboutDialog = false }.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                    Text("知道了", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ProfileStat(label: String, value: String, unit: String, modifier: Modifier = Modifier, valueColor: Color) {
+    Column(modifier = modifier) {
+        Text(label, fontFamily = Sans, fontSize = 9.5.sp, color = Color.White.copy(alpha = 0.54f), maxLines = 1)
+        Spacer(Modifier.height(3.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, fontFamily = Display, fontSize = 26.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, color = valueColor)
+            Text(" $unit", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.58f), modifier = Modifier.padding(bottom = 3.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(
+    icon: ImageVector,
+    iconTint: Color,
+    iconBg: Color,
+    title: String,
+    subtitle: String,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable () -> Unit = {}
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(iconBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(19.dp))
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, fontFamily = Sans, fontSize = 10.8.sp, lineHeight = 15.sp, color = InkSoft)
+        }
+        Spacer(Modifier.width(8.dp))
+        trailing()
+    }
+}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper">#F7F4EC</color>
+    <color name="ink">#12231C</color>
+    <color name="pine">#1E3D32</color>
+    <color name="coral">#FF6B4A</color>
+    <color name="lime">#DDF26B</color>
+    <color name="splash_bg">#102F31</color>
+</resources>

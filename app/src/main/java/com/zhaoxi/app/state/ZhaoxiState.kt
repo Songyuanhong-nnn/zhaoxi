@@ -1,0 +1,545 @@
+package com.zhaoxi.app.state
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.zhaoxi.app.ai.AiConfigStore
+import com.zhaoxi.app.data.AppData
+import com.zhaoxi.app.data.Course
+import com.zhaoxi.app.data.DataExporter
+import com.zhaoxi.app.data.ExamTicket
+import com.zhaoxi.app.data.ExportResult
+import com.zhaoxi.app.data.HealthData
+import com.zhaoxi.app.data.Habit
+import com.zhaoxi.app.data.LedgerEntry
+import com.zhaoxi.app.data.WordCard
+import com.zhaoxi.app.data.Profile
+import com.zhaoxi.app.data.TaskItem
+import com.zhaoxi.app.data.TaskStore
+import com.zhaoxi.app.data.iso
+import com.zhaoxi.app.notify.ReminderScheduler
+import com.zhaoxi.app.parser.AdaptivePlanner
+import com.zhaoxi.app.widget.TodayWidgetProvider
+import com.zhaoxi.app.world.WorldState
+import java.time.LocalDate
+import java.time.LocalTime
+
+data class CheckInOutcome(val success: Boolean, val streak: Int, val best: Int)
+
+class ZhaoxiState(private val appContext: Context) {
+
+    var data by mutableStateOf(TaskStore.load(appContext))
+        private set
+
+    init {
+        ReminderScheduler.rescheduleAll(appContext, data)
+    }
+
+    fun reload() {
+        data = TaskStore.load(appContext)
+    }
+
+    private fun commit(newData: AppData) {
+        data = newData
+        TaskStore.save(appContext, newData)
+        ReminderScheduler.rescheduleAll(appContext, newData)
+        TodayWidgetProvider.refreshAll(appContext)
+    }
+
+    fun toggleTask(id: String) {
+        val current = data.tasks.firstOrNull { it.id == id } ?: return
+        val nextDone = !current.done
+        commit(data.copy(tasks = data.tasks.map {
+            if (it.id == id) it.copy(done = nextDone) else it
+        }))
+    }
+
+    fun addTasks(items: List<TaskItem>) {
+        if (items.isEmpty()) return
+        commit(data.copy(tasks = data.tasks + items))
+    }
+
+    fun updateTask(task: TaskItem) {
+        commit(data.copy(tasks = data.tasks.map { if (it.id == task.id) task else it }))
+    }
+
+    fun deleteTask(id: String) {
+        commit(data.copy(tasks = data.tasks.filterNot { it.id == id }))
+    }
+
+    fun checkIn(): CheckInOutcome {
+        val today = LocalDate.now()
+        val todayIso = today.iso()
+        if (todayIso in data.checkins) {
+            return CheckInOutcome(false, TaskStore.streak(data.checkins, today), TaskStore.bestStreak(data.checkins))
+        }
+        val updated = data.copy(checkins = data.checkins + todayIso)
+        commit(updated)
+        return CheckInOutcome(true, TaskStore.streak(updated.checkins, today), TaskStore.bestStreak(updated.checkins))
+    }
+
+    /** 补签昨天：需要今天已专注 ≥ 10 分钟，并消耗 8 工分。返回 ok / done / focus / coins。 */
+    fun makeupCheckin(): String {
+        val today = LocalDate.now(); val todayIso = today.iso(); val y = today.minusDays(1).iso()
+        if (y in data.checkins) return "done"
+        if ((data.focus.dayMinutes[todayIso] ?: 0) < 10) return "focus"
+        if (data.focus.coins < 8) return "coins"
+        commit(data.copy(checkins = data.checkins + y, focus = data.focus.copy(coins = data.focus.coins - 8)))
+        return "ok"
+    }
+
+    // ------------------------------------------------------------ 习惯项目
+
+    fun selectHabit(id: String) {
+        if (data.habits.none { it.id == id } || data.activeHabitId == id) return
+        commit(data.copy(activeHabitId = id))
+    }
+
+    fun addHabit(
+        name: String, iconKey: String, colorHex: String, note: String = "",
+        remindTime: String = "", remindBasis: String = "每天"
+    ): Habit {
+        val habit = Habit(
+            id = "habit-" + TaskStore.newId(),
+            name = name.trim().ifBlank { "新习惯" }.take(8),
+            iconKey = iconKey,
+            colorHex = colorHex,
+            note = note.trim().take(40),
+            createdAt = System.currentTimeMillis(),
+            remindTime = remindTime.trim(),
+            remindBasis = remindBasis.ifBlank { "每天" }
+        )
+        commit(data.copy(habits = data.habits + habit, activeHabitId = habit.id))
+        return habit
+    }
+
+    fun updateHabit(habit: Habit) {
+        val clean = habit.copy(name = habit.name.trim().ifBlank { "习惯" }.take(8), note = habit.note.trim().take(40))
+        commit(data.copy(habits = data.habits.map { if (it.id == clean.id) clean else it }))
+    }
+
+    fun deleteHabit(id: String) {
+        val remaining = data.habits.filterNot { it.id == id }
+        val active = if (data.activeHabitId == id) remaining.firstOrNull()?.id else data.activeHabitId
+        commit(data.copy(habits = remaining, activeHabitId = active))
+    }
+
+    /** 习惯打卡：只允许今天及过去日期；返回操作后该日是否为已打卡。 */
+    fun toggleHabitDate(habitId: String, dateIso: String): Boolean {
+        val date = runCatching { LocalDate.parse(dateIso) }.getOrNull() ?: return false
+        if (date.isAfter(LocalDate.now())) return false
+        val habit = data.habits.firstOrNull { it.id == habitId } ?: return false
+        val nowChecked = dateIso !in habit.records
+        val newRecords = if (nowChecked) habit.records + dateIso else habit.records - dateIso
+        commit(data.copy(habits = data.habits.map { if (it.id == habitId) it.copy(records = newRecords) else it }))
+        return nowChecked
+    }
+
+    // ------------------------------------------------------------ 偏好
+
+    fun setName(name: String) {
+        val clean = name.trim().take(8)
+        if (clean.isBlank()) return
+        commit(data.copy(name = clean))
+    }
+
+    fun setDailyReminder(enabled: Boolean, time: String = data.dailyReminderTime) {
+        commit(data.copy(dailyReminderEnabled = enabled, dailyReminderTime = time))
+    }
+
+    fun applyPlan(): AdaptivePlanner.PlanResult {
+        val result = AdaptivePlanner.plan(data.tasks, LocalDate.now(), LocalTime.now())
+        if (result.movedCount > 0) {
+            commit(data.copy(tasks = result.tasks))
+        }
+        return result
+    }
+
+    fun exportData(): ExportResult = DataExporter.export(appContext, data)
+
+    /** 导入备份：按 id 合并，同 id 覆盖，新 id 追加；不删除现有数据。 */
+    fun importData(incoming: AppData): Pair<Int, Int> {
+        val taskMap = data.tasks.associateBy { it.id }.toMutableMap()
+        var added = 0
+        var updated = 0
+        incoming.tasks.forEach { t ->
+            if (taskMap.containsKey(t.id)) updated++ else added++
+            taskMap[t.id] = t
+        }
+        val habitMap = data.habits.associateBy { it.id }.toMutableMap()
+        incoming.habits.forEach { habitMap[it.id] = it }
+        val courseMap = data.courses.associateBy { it.id }.toMutableMap()
+        incoming.courses.forEach { courseMap[it.id] = it }
+        val examMap = data.exams.associateBy { it.id }.toMutableMap()
+        incoming.exams.forEach { examMap[it.id] = it }
+
+        commit(
+            data.copy(
+                tasks = taskMap.values.toList(),
+                checkins = data.checkins + incoming.checkins,
+                habits = habitMap.values.toList(),
+                courses = courseMap.values.toList(),
+                exams = examMap.values.toList(),
+                profile = if (incoming.profile.filled) incoming.profile else data.profile,
+                termStart = data.termStart.ifBlank { incoming.termStart },
+                activeHabitId = data.activeHabitId ?: habitMap.values.firstOrNull()?.id
+            )
+        )
+        return added to updated
+    }
+
+    // ------------------------------------------------------------ 课程 / 考试
+
+    fun saveCourse(course: Course) {
+        val exists = data.courses.any { it.id == course.id }
+        val list = if (exists) data.courses.map { if (it.id == course.id) course else it }
+        else data.courses + course
+        commit(data.copy(courses = list))
+    }
+
+    fun deleteCourse(id: String) {
+        commit(data.copy(courses = data.courses.filterNot { it.id == id }))
+    }
+
+    fun setTermStart(iso: String) {
+        commit(data.copy(termStart = iso))
+    }
+
+    fun saveExam(ticket: ExamTicket) {
+        val exists = data.exams.any { it.id == ticket.id }
+        val list = if (exists) data.exams.map { if (it.id == ticket.id) ticket else it }
+        else data.exams + ticket
+        commit(data.copy(exams = list))
+    }
+
+    fun deleteExam(id: String) {
+        commit(data.copy(exams = data.exams.filterNot { it.id == id }))
+    }
+
+    fun setPeriodTimes(times: List<String>) {
+        if (times.size != 11) return
+        commit(data.copy(periodTimes = times))
+    }
+
+    // ------------------------------------------------------------ 身份画像
+
+    fun saveProfile(profile: Profile) {
+        commit(data.copy(profile = profile))
+    }
+
+    // ------------------------------------------------------------ 专注与成长
+
+    /**
+     * 完成一次专注：记录分钟数并结算经验与工分。
+     * 经验：每分钟 2 点，满 25 分钟额外 10 点；工分：税务规则见 [Workshop.rewardCoins]。
+     * @return 本次获得的工分（放弃/中断为 0）。
+     */
+    fun finishFocus(minutes: Int, abandoned: Boolean = false, enforced: Boolean = false): Int {
+        val today = LocalDate.now().iso()
+        val dayMap = data.focus.dayMinutes.toMutableMap()
+        val gained = if (abandoned) 0 else minutes * 2 + if (minutes >= 25) 10 else 0
+        // 完成发工分；中断 / 放弃按规则扣工分（余额不足只扣到 0，不会变负）
+        val delta: Int
+        val penalty: Int
+        if (abandoned) {
+            penalty = Math.min(data.focus.coins, com.zhaoxi.app.data.Workshop.abandonPenalty(enforced))
+            delta = -penalty
+        } else {
+            penalty = 0
+            delta = com.zhaoxi.app.data.Workshop.rewardCoins(minutes, enforced)
+        }
+        val focus = data.focus.copy(
+            exp = data.focus.exp + gained,
+            minutes = data.focus.minutes + if (abandoned) 0 else minutes,
+            sessions = data.focus.sessions + if (abandoned) 0 else 1,
+            abandoned = data.focus.abandoned + if (abandoned) 1 else 0,
+            dayMinutes = dayMap.apply { put(today, (this[today] ?: 0) + (if (abandoned) 0 else minutes)) },
+            coins = (data.focus.coins + delta).coerceAtLeast(0)
+        )
+        commit(data.copy(focus = focus))
+        return delta
+    }
+
+    /** 今日已专注分钟（按本地日期）。 */
+    fun todayFocusMinutes(): Int = data.focus.dayMinutes[LocalDate.now().iso()] ?: 0
+
+    /** 领取每日订单奖励；未达标或已领取返回 0。 */
+    fun claimQuest(id: String): Int {
+        val today = LocalDate.now().iso()
+        val quest = com.zhaoxi.app.data.Workshop.quests.firstOrNull { it.id == id } ?: return 0
+        val key = "$today|$id"
+        if (key in data.focus.questClaims) return 0
+        if (todayFocusMinutes() < quest.targetMinutes) return 0
+        commit(data.copy(focus = data.focus.copy(
+            coins = data.focus.coins + quest.reward,
+            questClaims = data.focus.questClaims + key
+        )))
+        return quest.reward
+    }
+
+    /** 小镇委托 / 居民回礼等发放的工分（可为负，用于买咖啡等小额消费）。 */
+    fun addTownCoins(delta: Int) {
+        if (delta == 0) return
+        commit(data.copy(focus = data.focus.copy(coins = (data.focus.coins + delta).coerceAtLeast(0))))
+    }
+
+    /** 尝试花费工分：余额足够才扣。 */
+    fun spendTownCoins(cost: Int): Boolean {
+        if (cost <= 0) return true
+        if (data.focus.coins < cost) return false
+        commit(data.copy(focus = data.focus.copy(coins = data.focus.coins - cost)))
+        return true
+    }
+
+    fun setFocusWhitelist(packages: Set<String>) {
+        commit(data.copy(focusWhitelist = packages))
+    }
+
+    /** 记一条英语背诵成绩（最多留 30 条）。 */
+    fun addWordRecord(deck: String, mode: String, correct: Int, total: Int) {
+        val line = "${LocalDate.now().iso()}|${deck.take(18)}|$mode|$correct/$total"
+        commit(data.copy(wordHistory = (listOf(line) + data.wordHistory).take(30)))
+    }
+
+    /** 用工分兑换一件作坊器物；工分不足或已拥有时返回 false。 */
+    fun buyWorkshopItem(itemId: String): Boolean {
+        val item = com.zhaoxi.app.data.Workshop.item(itemId) ?: return false
+        if (itemId in data.focus.owned || data.focus.coins < item.cost) return false
+        commit(data.copy(focus = data.focus.copy(
+            coins = data.focus.coins - item.cost,
+            owned = data.focus.owned + itemId
+        )))
+        return true
+    }
+
+    fun setFocusEnforced(enforced: Boolean) {
+        commit(data.copy(focus = data.focus.copy(enforced = enforced)))
+    }
+
+    // ------------------------------------------------------------ 英语背诵
+
+    /** 标记一个词：认识 / 不认识（不认识进错词本）。 */
+    fun markWord(word: String, known: Boolean) {
+        val w = word.trim().lowercase()
+        if (w.isBlank()) return
+        val knownSet = if (known) data.wordKnown + w else data.wordKnown - w
+        val wrongSet = if (known) data.wordWrong - w else data.wordWrong + w
+        commit(data.copy(wordKnown = knownSet, wordWrong = wrongSet))
+    }
+
+    fun clearWrongWords() {
+        commit(data.copy(wordWrong = emptySet()))
+    }
+
+    /** 添加一批自定义 / AI 词卡；按英文去重，返回实际新增数量。 */
+    fun addWordCards(cards: List<WordCard>): Int {
+        val existing = data.wordCards.map { it.w.lowercase() }.toSet()
+        var added = 0
+        val merged = data.wordCards.toMutableList()
+        cards.forEach { c ->
+            val w = c.w.trim()
+            if (w.isNotBlank() && c.cn.isNotBlank() && w.lowercase() !in existing) {
+                merged.add(c.copy(w = w, cn = c.cn.trim(), deck = c.deck.trim().ifBlank { "自定义关卡" }))
+                added++
+            }
+        }
+        if (added > 0) commit(data.copy(wordCards = merged))
+        return added
+    }
+
+    fun deleteWordDeck(deck: String) {
+        if (deck.isBlank()) return
+        commit(data.copy(wordCards = data.wordCards.filterNot { it.deck == deck }))
+    }
+
+    // ------------------------------------------------------------ 记账
+
+    fun addLedger(date: String, amount: Double, category: String, note: String = "") {
+        if (amount <= 0 || !amount.isFinite()) return
+        val entry = LedgerEntry(
+            id = "lg-" + TaskStore.newId(), date = date,
+            amount = Math.round(amount * 100) / 100.0,
+            category = category.ifBlank { "其他" }, note = note.trim().take(24)
+        )
+        commit(data.copy(ledger = data.ledger + entry))
+    }
+
+    fun deleteLedger(id: String) {
+        commit(data.copy(ledger = data.ledger.filterNot { it.id == id }))
+    }
+
+    // ------------------------------------------------------------ 跳端世界状态（小镇皮肤 / 小朝 / 互动记录）
+
+    /** 解析当前世界状态；解析失败时返回空白（不影响主数据）。 */
+    fun world(): WorldState = WorldState.fromJson(data.worldJson) ?: WorldState.blank()
+
+    private fun commitWorld(next: WorldState) {
+        commit(data.copy(worldJson = next.toJson().toString()))
+    }
+
+    private fun stamp(): String = data.name.ifBlank { "app" }.take(12)
+
+    /** 小镇换肤：meadow / sakura / dusk / snow，同步到所有端。 */
+    fun setTownSkin(skinId: String) {
+        val id = if (skinId in WorldState.SKINS) skinId else "meadow"
+        val w = world()
+        commitWorld(w.withTown(w.town.copy(skin = id), stamp(), System.currentTimeMillis()))
+    }
+
+    /** 记录一次进入小镇（用于「互动记录」）。 */
+    fun noteTownVisit(scene: String) {
+        val w = world()
+        val next = w.withTown(w.town.copy(scene = scene, visits = w.town.visits + 1), stamp(), System.currentTimeMillis())
+        commitWorld(next.note("visit", "", stamp(), System.currentTimeMillis()))
+    }
+
+    /** 小朝改名（最多 8 字）。 */
+    fun renamePet(name: String) {
+        val n = name.trim().take(8)
+        if (n.isBlank()) return
+        val w = world()
+        commitWorld(w.withPet(w.pet.copy(name = n), stamp(), System.currentTimeMillis()))
+    }
+
+    /** 小朝换形象：bun / cat / chick / puppy / fox。v2.3 起形象一次性认定，注册后再调用无效。 */
+    fun setPetForm(form: String) {
+        if (data.petLocked) return
+        val f = if (form in WorldState.FORMS) form else "bun"
+        val w = world()
+        commitWorld(w.withPet(w.pet.copy(form = f), stamp(), System.currentTimeMillis()))
+    }
+
+    /** 首次设置时认定小朝形象：只能调用一次，之后锁定。 */
+    fun pickInitialPet(form: String) {
+        val w = world()
+        val f = if (form in WorldState.FORMS) form else "bun"
+        commitWorld(w.withPet(w.pet.copy(form = f), stamp(), System.currentTimeMillis()))
+        commit(data.copy(petLocked = true, petChosen = true))
+    }
+
+    /** v2.5：老数据允许补选一次形象（只给从没亲自选过的人）。 */
+    fun pickPetOnce(form: String): Boolean {
+        if (data.petChosen) return false
+        val w = world()
+        val f = if (form in WorldState.FORMS) form else "bun"
+        commitWorld(w.withPet(w.pet.copy(form = f), stamp(), System.currentTimeMillis()))
+        commit(data.copy(petLocked = true, petChosen = true))
+        return true
+    }
+
+    /** 是否还能补选小朝形象（第一次由用户亲自选）。 */
+    fun canPickPetOnce(): Boolean = !data.petChosen
+
+    // ------------------------------------------------------------ 健康与饮水（v2.4）
+
+    /** 喝一杯水 +250 ml；跨天自动清零。 */
+    fun drinkWater() {
+        val today = LocalDate.now().iso()
+        val h = data.health
+        val base = if (h.waterDate == today) h.water else 0
+        commit(data.copy(health = h.copy(water = base + 250, waterDate = today, lastWaterAt = System.currentTimeMillis())))
+    }
+
+    /** 保存今日体征（手动记录 / 蓝牙设备回填）。 */
+    fun saveHealth(steps: Int, sleepH: Double, hr: Int, weight: Double, watch: String? = null) {
+        val h = data.health
+        commit(
+            data.copy(
+                health = h.copy(
+                    steps = steps.coerceAtLeast(0),
+                    sleepH = sleepH.coerceIn(0.0, 24.0),
+                    hr = hr.coerceIn(0, 260),
+                    weight = weight.coerceIn(0.0, 400.0),
+                    watch = watch ?: h.watch,
+                    lastSync = LocalDate.now().iso()
+                )
+            )
+        )
+    }
+
+    fun setWatch(name: String) {
+        val h = data.health
+        commit(data.copy(health = h.copy(watch = name.trim().take(24), lastSync = LocalDate.now().iso())))
+    }
+
+    fun toggleWaterReminder() {
+        val h = data.health
+        commit(data.copy(health = h.copy(remindWater = !h.remindWater, lastWaterAt = System.currentTimeMillis())))
+    }
+
+    fun setWaterEvery(minutes: Int) {
+        val h = data.health
+        commit(data.copy(health = h.copy(waterEvery = minutes.coerceIn(15, 240))))
+    }
+
+    /** 喝水提醒节拍：页面在前台时周期性调用；到点返回 true（由界面弹通知/提示）。 */
+    fun waterTick(): Boolean {
+        val h = data.health
+        if (!h.remindWater) return false
+        val now = System.currentTimeMillis()
+        val gap = h.waterEvery.coerceIn(15, 240) * 60000L
+        if (h.lastWaterAt > 0L && now - h.lastWaterAt < gap) return false
+        commit(data.copy(health = h.copy(lastWaterAt = now)))
+        return true
+    }
+
+    /** 小朝成长值：签到 +15、专注按分钟、喂食 +20、抚摸 +8。 */
+    fun addPetExp(n: Int) {
+        if (n <= 0) return
+        val w = world()
+        commitWorld(w.withPet(w.pet.copy(exp = w.pet.exp + n), stamp(), System.currentTimeMillis()))
+    }
+
+    /** 喂食：消耗 5 工分，每日 3 次，成长 +20。返回 ok / coins / limit。 */
+    fun feedPet(): String {
+        val today = LocalDate.now().iso()
+        val w = world()
+        val meals = if (w.pet.lastFeed == today) w.pet.meals else 0
+        if (meals >= 3) return "limit"
+        if (data.focus.coins < 5) return "coins"
+        val next = w.withPet(
+            w.pet.copy(meals = meals + 1, fedTotal = w.pet.fedTotal + 1, lastFeed = today, exp = w.pet.exp + 20),
+            stamp(), System.currentTimeMillis()
+        )
+        commitWorld(next)
+        commit(data.copy(focus = data.focus.copy(coins = data.focus.coins - 5)))
+        return "ok"
+    }
+
+    /** 抚摸：每日首次 +8 成长。 */
+    fun petPet(): Boolean {
+        val today = LocalDate.now().iso()
+        val w = world()
+        if (w.pet.lastPetDate == today) return false
+        commitWorld(w.withPet(w.pet.copy(lastPetDate = today, exp = w.pet.exp + 8), stamp(), System.currentTimeMillis()))
+        return true
+    }
+
+    /** 记录互动（送礼 / 钓鱼 / 采花 / 好感）。 */
+    fun noteWorld(kind: String, target: String = "", value: Int = 0) {
+        val w = world()
+        val now = System.currentTimeMillis()
+        val base = if (kind == "affinity" && target.isNotBlank()) {
+            val m = w.record.affinity.toMutableMap()
+            m[target] = maxOf(m[target] ?: 0, value)
+            w.withRecord(w.record.copy(affinity = m), stamp(), now)
+        } else w
+        commitWorld(base.note(kind, target, stamp(), now))
+    }
+
+    /** 合并远端世界状态（网页 / 其他设备），返回是否有变化。 */
+    fun applyRemoteWorld(remote: WorldState): Boolean {
+        val cur = world()
+        val merged = WorldState.merge(cur, remote)
+        if (merged.toJson().toString() == cur.toJson().toString()) return false
+        commitWorld(merged)
+        return true
+    }
+
+    /** 清空全部数据：事项、签到、习惯打卡、昵称、提醒与 AI 配置全部回到初始状态。 */
+    fun clearAllData() {
+        AiConfigStore.clear(appContext)
+        commit(TaskStore.freshData())
+    }
+}

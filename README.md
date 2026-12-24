@@ -1,0 +1,71 @@
+# 朝夕 Zhaoxi
+
+![朝夕 Zhaoxi](docs/assets/img/banner-v1.3.png)
+
+> 给重要的事一个位置，给坚持的事一个日历。
+
+## 介绍
+
+**朝夕 Zhaoxi** 是一款离线优先的个人日程与专注工具：一句话拆成事项，日历自己排期，像素小镇陪你专注，桌面组件把习惯钉在桌面。
+
+- **智能拆解**：一句话自动拆成作业 / 考试 / 会议 / 任务，以及旅游、聚餐、电影、健身、购物、看病、纪念日、搬家维修、做饭烘焙、宠物、约会社交、通勤接送等 12 类生活事件；按「时间节点 + 事件」分段，一个时间点可以挂多个任务。
+- **日历与课表**：自适应月历、今日安排、周概览（左右滑动切周，过去日期浅灰可读）、近一星期安排；可粘贴课表并自动避让排期。
+- **像素小镇 · 专注**：木工坊、陶窑、织造坊、巧工阁、星象台；咖啡馆与食堂可进入室内；8 位居民按真实时间生活，可以对话、送礼、邀约同行。专注换工分，工分换器物。
+- **小朝**：选一次形象，喂食 / 摸摸 / 改名都是图像按钮；5 个成长阶段；带高亮式新手引导。
+- **桌面组件**：4×4 习惯日历组件，直接放在桌面打卡。
+- **健康与饮水**：记录手表 / 手环体征与每日喝水，给出今日安排建议；喝水有防连点保护。
+- **跨端同步**：Android、网页版 / PWA、Windows 桌面版可加入同一个「一起专注」房间，小镇 / 小朝 / 互动记录互通。
+- **本地优先**：数据只存本机；可选接入你自己的 AI（OpenAI 兼容接口），不填也能用。
+
+当前版本：**v2.5.2**（Android 8.0+ / 跨端网页版 / Windows 桌面版 / iOS 源码工程）。
+
+## 相关网站
+
+| 网站 | 地址 | 说明 |
+| --- | --- | --- |
+| 产品介绍网站（GitHub Pages） | https://songyuanhong-nnn.github.io/zhaoxi/ | 产品官网：功能、界面、下载与验证 |
+| 跨端网页版 / PWA | https://songyuanhong-nnn.github.io/zhaoxi/webapp/ | 在线直接使用：iPhone / Android / Windows / macOS / Linux |
+| 安装向导 | https://songyuanhong-nnn.github.io/zhaoxi/install.html | 自动识别设备，给出对应的安装方式 |
+| 八国语言教程 | https://songyuanhong-nnn.github.io/zhaoxi/tutorials.html | 简体中文 / English / 日本語 / 한국어 / Español / Français / Deutsch / Русский |
+| GitHub Releases | https://github.com/songyuanhong-nnn/zhaoxi/releases | 安装包下载（APK / PC exe / Web ZIP / iOS 源码包） |
+
+## 下载途径
+
+- **Android APK**：[`docs/assets/zhaoxi-v2.5.2.apk`](docs/assets/zhaoxi-v2.5.2.apk) 或 [Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest)（`zhaoxi-v2.5.2.apk`）
+- **Windows 桌面版**：[Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest) 里的 `zhaoxi-pc-v2.5.2.exe`（内置网页版，双击即用）
+- **跨端网页包**：[`docs/assets/zhaoxi-web-v2.5.2.zip`](docs/assets/zhaoxi-web-v2.5.2.zip)，或直接使用[在线网页版](https://songyuanhong-nnn.github.io/zhaoxi/webapp/)；iPhone / iPad 用 Safari 打开网页版 → 分享 → 添加到主屏幕即可安装。
+- **iOS Xcode 工程**：[Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest) 里的 `zhaoxi-ios-v2.5.2-source.zip`（需在 macOS + Xcode 用你自己的 Apple 开发者证书签名后导出 IPA）。
+
+## 使用教程
+
+1. **安装**：Android 下载 APK 安装；Windows 双击 exe；iPhone / iPad 用 Safari 打开网页版并「添加到主屏幕」。
+2. **拆解**：点底部橙色「＋」，输入一句话（例如「后天上午 8 点有英语考试，记得带耳机」），确认后上传到日历。
+3. **日历与安排**：今天页的周概览可左右滑动切周；下方有近一星期安排与健康饮水。
+4. **专注**：底部「专注」进入像素小镇，走到木工坊刨床前按「互动」开工；想逛小镇点「横屏游玩」。
+5. **小朝**：右下角小朝，点开看今日建议，喂食 / 摸摸 / 改名都是图标按钮。
+6. **桌面组件与习惯**：在「我的 → 桌面组件」一键添加 4×4 习惯日历。
+
+完整的图文教程在 [八国语言教程页](https://songyuanhong-nnn.github.io/zhaoxi/tutorials.html)，每个语种的 Markdown 原稿在 [`docs/tutorials/`](docs/tutorials/)。
+
+## 八国语言介绍
+
+| 语言 | 教程页面 | Markdown 原稿 |
+| --- | --- | --- |
+| 简体中文 | [中文教程](https://songyuanhong-nnn.github.io/zhaoxi/tutorials.html#lang-zh) | [README.zh-CN.md](docs/tutorials/README.zh-CN.md) |
+| English | [English tutorial](https://songyuanhong-nnn.github.io/zhaoxi/tutorials.html#lang-en) | [README.en.md](docs/tutorials/README.en.md) |
+| 日本語 | [日本語チュートリアル](https://songyuanhong-nnn.github.io/zhaoxi/tutorials.html#lang-ja) | [README.ja.md](docs/tutorials/README.ja.md) |
+| 한국어 | [한국어 가이드](https://songyuanhong-nnn.github.io/zhaoxi/tutorials.html#lang-ko) | [README.ko.md](docs/tutorials/README.ko.md) |
+| Español | [Tutorial en español](https://songyuanhong-nnn.github.io/zhaoxi/tutorials.html#lang-es) | [README.es.md](docs/tutorials/README.es.md) |
+| Français | [Tutoriel en français](https://songyuanhong-nnn.github.io/zhaoxi/tutorials.html#lang-fr) | [README.fr.md](docs/tutorials/README.fr.md) |
+| Deutsch | [Deutsch-Anleitung](https://songyuanhong-nnn.github.io/zhaoxi/tutorials.html#lang-de) | [README.de.md](docs/tutorials/README.de.md) |
+| Русский | [Руководство на русском](https://songyuanhong-nnn.github.io/zhaoxi/tutorials.html#lang-ru) | [README.ru.md](docs/tutorials/README.ru.md) |
+
+## 请我喝一杯咖啡
+
+这是给个人开发者的**自愿赞赏入口**，不是付费墙：所有功能（AI 配置、OCR、专注游戏、桌面组件等）对不赞助的用户完全开放，没有广告、没有内购、没有会员。
+
+入口在 App 的「我的 → 开源与支持 → 请我喝一杯咖啡」，或直接点这里：[请我喝一杯咖啡](https://github.com/songyuanhong-nnn#%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%92%96%E5%95%A1)。App 内不收集任何支付信息。
+
+---
+
+完整更新日志（单文件）：[CHANGELOG.md](CHANGELOG.md)

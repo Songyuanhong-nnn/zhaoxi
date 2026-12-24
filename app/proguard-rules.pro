@@ -1,0 +1,6 @@
+-keep class com.zhaoxi.app.data.** { *; }
+-keep class com.zhaoxi.app.parser.** { *; }
+-keep class com.zhaoxi.app.notify.** { *; }
+-keep class com.zhaoxi.app.widget.** { *; }
+-keep class com.zhaoxi.app.state.** { *; }
+-keep class com.zhaoxi.app.MainActivity { *; }

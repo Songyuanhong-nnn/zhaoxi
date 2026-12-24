@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_capture"
+        android:shortcutId="capture"
+        android:shortcutLongLabel="@string/shortcut_capture_long"
+        android:shortcutShortLabel="@string/shortcut_capture_short">
+        <intent
+            android:action="com.zhaoxi.app.action.SHORTCUT"
+            android:targetClass="com.zhaoxi.app.MainActivity"
+            android:targetPackage="com.zhaoxi.app">
+            <extra android:name="open" android:value="capture" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_checkin"
+        android:shortcutId="checkin"
+        android:shortcutLongLabel="@string/shortcut_checkin_long"
+        android:shortcutShortLabel="@string/shortcut_checkin_short">
+        <intent
+            android:action="com.zhaoxi.app.action.SHORTCUT"
+            android:targetClass="com.zhaoxi.app.MainActivity"
+            android:targetPackage="com.zhaoxi.app">
+            <extra android:name="open" android:value="checkin" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_habits"
+        android:shortcutId="habits"
+        android:shortcutLongLabel="@string/shortcut_habits_long"
+        android:shortcutShortLabel="@string/shortcut_habits_short">
+        <intent
+            android:action="com.zhaoxi.app.action.SHORTCUT"
+            android:targetClass="com.zhaoxi.app.MainActivity"
+            android:targetPackage="com.zhaoxi.app">
+            <extra android:name="open" android:value="habits" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_rhythm"
+        android:shortcutId="rhythm"
+        android:shortcutLongLabel="@string/shortcut_rhythm_long"
+        android:shortcutShortLabel="@string/shortcut_rhythm_short">
+        <intent
+            android:action="com.zhaoxi.app.action.SHORTCUT"
+            android:targetClass="com.zhaoxi.app.MainActivity"
+            android:targetPackage="com.zhaoxi.app">
+            <extra android:name="open" android:value="rhythm" />
+        </intent>
+    </shortcut>
+
+</shortcuts>

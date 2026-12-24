@@ -1,0 +1,1069 @@
+package com.zhaoxi.app
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color as AndroidColor
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import com.zhaoxi.app.ui.components.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.zhaoxi.app.ai.AiConfig
+import com.zhaoxi.app.ai.AiConfigStore
+import com.zhaoxi.app.ai.AiMode
+import com.zhaoxi.app.data.TaskItem
+import com.zhaoxi.app.data.iso
+import com.zhaoxi.app.notify.NotificationHelper
+import com.zhaoxi.app.state.ZhaoxiState
+import com.zhaoxi.app.ui.components.ConfettiBurst
+import com.zhaoxi.app.ui.components.MascotBuddy
+import com.zhaoxi.app.ui.components.PermissionState
+import com.zhaoxi.app.ui.components.TaskDetailSheet
+import com.zhaoxi.app.ui.components.markNotificationsAsked
+import com.zhaoxi.app.ui.components.notificationsAskedBefore
+import com.zhaoxi.app.ui.components.openAppNotificationSettings
+import com.zhaoxi.app.ui.components.openBatterySettings
+import com.zhaoxi.app.ui.components.openExactAlarmSettings
+import com.zhaoxi.app.ui.components.readPermissionState
+import com.zhaoxi.app.ui.components.setOnboardingDone
+import com.zhaoxi.app.ui.AppLang
+import com.zhaoxi.app.ui.screens.AiAssistantSheet
+import com.zhaoxi.app.ui.screens.BrandSplash
+import com.zhaoxi.app.ui.screens.AiConfigSheet
+import com.zhaoxi.app.ui.screens.CalendarScreen
+import com.zhaoxi.app.ui.screens.CaptureScreen
+import com.zhaoxi.app.ui.screens.CourseScreen
+import com.zhaoxi.app.ui.screens.EmbedWebScreen
+import com.zhaoxi.app.ui.screens.HabitScreen
+import com.zhaoxi.app.ui.screens.OnboardingScreen
+import com.zhaoxi.app.ui.screens.ProfileEditScreen
+import com.zhaoxi.app.ui.screens.ProfileScreen
+import com.zhaoxi.app.focus.FocusEngine
+import com.zhaoxi.app.focus.FocusOverlay
+import com.zhaoxi.app.ui.screens.RhythmScreen
+import com.zhaoxi.app.ui.screens.TodayScreen
+import com.zhaoxi.app.ui.screens.UpdateSheet
+import com.zhaoxi.app.ui.screens.WidgetPreviewScreen
+import com.zhaoxi.app.ui.screens.WordStudyScreen
+import com.zhaoxi.app.ui.theme.CardWhite
+import com.zhaoxi.app.ui.theme.OnLime
+import com.zhaoxi.app.ui.theme.Coral
+import com.zhaoxi.app.ui.theme.CoralSoft
+import com.zhaoxi.app.ui.theme.Ink
+import com.zhaoxi.app.ui.theme.InkFaint
+import com.zhaoxi.app.ui.theme.InkSoft
+import com.zhaoxi.app.ui.theme.Lime
+import com.zhaoxi.app.ui.theme.Line
+import com.zhaoxi.app.ui.theme.Paper
+import com.zhaoxi.app.ui.theme.Sans
+import com.zhaoxi.app.ui.theme.Teal
+import com.zhaoxi.app.ui.theme.TealSoft
+import com.zhaoxi.app.ui.theme.Violet
+import com.zhaoxi.app.ui.theme.VioletSoft
+import com.zhaoxi.app.ui.theme.ZhaoxiTheme
+import com.zhaoxi.app.update.UpdateCheckResult
+import com.zhaoxi.app.update.UpdateChecker
+import com.zhaoxi.app.update.UpdateRelease
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import com.zhaoxi.app.ui.theme.InkSolid
+
+class MainActivity : ComponentActivity() {
+    internal val pendingOpen = mutableStateOf<String?>(null)
+    internal val pendingText = mutableStateOf<String?>(null)
+
+    /** v2.5：支持系统分享（ACTION_SEND）与深链 zhaoxi://capture?text=… 把文本送进拆解页。 */
+    private fun applyIntent(intent: Intent?) {
+        if (intent == null) return
+        var open = intent.getStringExtra("open")
+        var text = intent.getStringExtra("text")
+        if (intent.action == Intent.ACTION_SEND) {
+            val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (!shared.isNullOrBlank()) { open = "capture"; text = shared }
+        } else if (intent.action == Intent.ACTION_VIEW) {
+            val data = intent.data
+            if (data != null && (data.scheme == "zhaoxi" || data.host == "capture")) {
+                val t = data.getQueryParameter("text") ?: data.getQueryParameter("q") ?: data.lastPathSegment
+                open = "capture"
+                text = t
+            }
+        }
+        pendingOpen.value = open
+        pendingText.value = text
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        applyIntent(intent)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = AndroidColor.TRANSPARENT
+        window.navigationBarColor = AndroidColor.TRANSPARENT
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.isAppearanceLightStatusBars = true
+        controller.isAppearanceLightNavigationBars = true
+        NotificationHelper.ensureChannels(this)
+        setContent {
+            ZhaoxiTheme {
+                ZhaoxiRoot(pendingOpen, pendingText)
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyIntent(intent)
+    }
+}
+
+@Composable
+private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String?>, textRequest: androidx.compose.runtime.MutableState<String?>) {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    remember { AppLang.init(appContext); com.zhaoxi.app.ui.theme.AppTheme.load(appContext); true }
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val appDark = com.zhaoxi.app.ui.theme.AppTheme.dark
+    androidx.compose.runtime.SideEffect { com.zhaoxi.app.ui.theme.AppTheme.systemDark = systemDark }
+    val state = remember { ZhaoxiState(appContext) }
+    var onboardingDone by remember { mutableStateOf(com.zhaoxi.app.ui.components.isOnboardingDone(context)) }
+    var showPermissionCheck by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf("today") }
+    var showCapture by rememberSaveable { mutableStateOf(false) }
+    var captureSeed by remember { mutableStateOf("") }
+    var showWidget by rememberSaveable { mutableStateOf(false) }
+    var showHabits by rememberSaveable { mutableStateOf(false) }
+    // v2.5：小朝高亮式新手引导（只走一次，跳过也算）
+    var coachDone by remember {
+        mutableStateOf(
+            context.getSharedPreferences("zhaoxi_mascot", Context.MODE_PRIVATE)
+                .getBoolean("coach_v251_done", false)
+        )
+    }
+    var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var calendarFocus by remember { mutableStateOf<String?>(null) }
+    var banner by remember { mutableStateOf<String?>(null) }
+    var celebrate by remember { mutableIntStateOf(0) }
+    var permissionState by remember { mutableStateOf(readPermissionState(context)) }
+    var aiConfig by remember { mutableStateOf(AiConfigStore.load(context)) }
+    var showAiConfig by remember { mutableStateOf(false) }
+    var aiRequest by remember { mutableStateOf<Pair<TaskItem, AiMode>?>(null) }
+    var showSplash by remember { mutableStateOf(true) }
+    var updateRelease by remember { mutableStateOf<UpdateRelease?>(null) }
+    var updateChecking by remember { mutableStateOf(false) }
+    var foregroundTick by remember { mutableIntStateOf(0) }
+    var showCourses by rememberSaveable { mutableStateOf(false) }
+    var showProfileEdit by rememberSaveable { mutableStateOf(false) }
+    var dueTasks by remember { mutableStateOf<List<TaskItem>>(emptyList()) }
+    var showWordStudy by rememberSaveable { mutableStateOf(false) }
+    var embedProject by remember { mutableStateOf<com.zhaoxi.app.data.ProjectItem?>(null) }
+    val scope = rememberCoroutineScope()
+    val currentVersion = remember { UpdateChecker.currentVersion(context) }
+    val updatePrefs = remember { appContext.getSharedPreferences("zhaoxi_update_prefs", Context.MODE_PRIVATE) }
+    val view = LocalView.current
+    val gateOpen = onboardingDone && state.data.profile.filled
+    val gateAlpha by animateFloatAsState(if (gateOpen) 1f else 0f, tween(560), label = "gateAlpha")
+    val releasesUrl = UpdateChecker.RELEASES_PAGE_URL
+    val repoUrl = "https://github.com/Songyuanhong-nnn/zhaoxi"
+    val sponsorUrl = "https://github.com/Songyuanhong-nnn/zhaoxi#%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%92%96%E5%95%A1"
+
+    SideEffect {
+        (view.context as? Activity)?.window?.let { w ->
+            val c = WindowCompat.getInsetsController(w, view)
+            c.isAppearanceLightStatusBars = !showSplash && !appDark
+            c.isAppearanceLightNavigationBars = !showSplash && !appDark
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(1900)
+        showSplash = false
+    }
+
+    fun checkForUpdates(manual: Boolean) {
+        if (updateChecking) {
+            if (manual) banner = AppLang.t("正在检查更新…", "Checking for updates…")
+            return
+        }
+        updateChecking = true
+        scope.launch {
+            val result = UpdateChecker.checkAsync(currentVersion, context)
+            updateChecking = false
+            if (result !is UpdateCheckResult.Failure) {
+                updatePrefs.edit().putLong("last_checked_ms", System.currentTimeMillis()).apply()
+            }
+            when (result) {
+                is UpdateCheckResult.Available -> updateRelease = result.release
+                is UpdateCheckResult.UpToDate -> if (manual) banner = AppLang.t("已是最新版本 v$currentVersion", "You are on the latest version v$currentVersion")
+                is UpdateCheckResult.Failure -> if (manual) banner = AppLang.t("检查更新失败：${if (AppLang.code == "en") result.messageEn else result.message}", "Update check failed: ${result.messageEn}")
+            }
+        }
+    }
+
+    // 启动后自动检查 GitHub Releases；每次回到前台若距上次检查满 6 小时则再次静默检查。
+    // 发现新版本才弹层；网络失败不打断当前操作，可随时在「我的 → 检查更新」手动重试。
+    LaunchedEffect(showSplash, foregroundTick) {
+        if (showSplash || updateRelease != null) return@LaunchedEffect
+        val due = UpdateChecker.isCheckDue(updatePrefs.getLong("last_checked_ms", 0L), System.currentTimeMillis())
+        if (!due) return@LaunchedEffect
+        if (foregroundTick == 0) delay(420)
+        checkForUpdates(false)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        permissionState = readPermissionState(context)
+        if (permissionState.notifications) banner = "通知已开启，提醒可以按时送达"
+    }
+
+    fun refreshPermissions() {
+        permissionState = readPermissionState(context)
+    }
+
+    fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (permissionState.notifications) {
+                banner = "通知权限已经开启"
+                return
+            }
+            val activity = context as? Activity
+            val canAsk = !notificationsAskedBefore(context) ||
+                (activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS))
+            if (canAsk) {
+                markNotificationsAsked(context)
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                openAppNotificationSettings(context)
+            }
+        } else {
+            openAppNotificationSettings(context)
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    state.reload()
+                    permissionState = readPermissionState(context)
+                    aiConfig = AiConfigStore.load(context)
+                    foregroundTick += 1
+                    // 回到应用：停止监控并收起全屏拦截
+                    FocusOverlay.stopMonitor()
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    // 强制专注期间离开应用：浮出剩余时间，点一下回到朝夕
+                    if (FocusEngine.running && FocusEngine.enforced) {
+                        // 全屏拦截 + 白名单：前台不在白名单里的应用会被整屏盖住，只能回来或放弃
+                        FocusOverlay.startMonitor(context, state.data.focusWhitelist)
+                    }
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // 专注结算：完成发工分与经验，放弃记一次中断（由引擎统一抛出，切页也不丢）
+    LaunchedEffect(FocusEngine.result) {
+        val r = FocusEngine.consumeResult() ?: return@LaunchedEffect
+        FocusOverlay.hide()
+        val coins = state.finishFocus(if (r.abandoned) 0 else r.minutes, r.abandoned, r.enforced)
+        banner = when {
+            r.abandoned && coins < 0 -> "已放弃本次专注 · 扣除 ${-coins} 工分（记一次中断）"
+            r.abandoned -> "已放弃本次专注 · 工分余额为 0，未扣分（记一次中断）"
+            else -> "专注完成 ${r.minutes} 分钟 · 获得 $coins 工分"
+        }
+    }
+
+    LaunchedEffect(banner) {
+        if (banner != null) {
+            delay(2800)
+            banner = null
+        }
+    }
+
+    fun handleCheckIn() {
+        val outcome = state.checkIn()
+        if (outcome.success) {
+            celebrate++
+            banner = "签到成功 · 已连续 ${outcome.streak} 天"
+        } else {
+            banner = "今天已经签过到啦 · 连续 ${outcome.streak} 天"
+        }
+    }
+
+    // 处理桌面组件、长按快捷方式与通知跳转
+    val requested = openRequest.value
+    LaunchedEffect(requested, onboardingDone, showSplash) {
+        if (requested == null || !onboardingDone || showSplash) return@LaunchedEffect
+        when (requested) {
+            "capture" -> {
+                captureSeed = textRequest.value.orEmpty()
+                showCapture = true
+            }
+            "checkin" -> handleCheckIn()
+            "habits" -> showHabits = true
+            "rhythm", "focus" -> tab = "rhythm"
+        }
+        openRequest.value = null
+        textRequest.value = null
+    }
+
+    BackHandler(
+        enabled = showCapture || showWidget || showHabits || showPermissionCheck ||
+            showCourses || showProfileEdit || showWordStudy || embedProject != null
+    ) {
+        when {
+            embedProject != null -> embedProject = null
+            showCapture -> showCapture = false
+            showWidget -> showWidget = false
+            showHabits -> showHabits = false
+            showCourses -> showCourses = false
+            showProfileEdit -> showProfileEdit = false
+            showWordStudy -> showWordStudy = false
+            showPermissionCheck -> showPermissionCheck = false
+        }
+    }
+
+    /** 打开三个内嵌工具：WebView 支持的直接内嵌，其余跳系统浏览器。 */
+    fun openTool(p: com.zhaoxi.app.data.ProjectItem) {
+        if (p.id == "word" || p.embed == com.zhaoxi.app.data.ProjectEmbed.NATIVE) {
+            showWordStudy = true
+            return
+        }
+        when (p.embed) {
+            com.zhaoxi.app.data.ProjectEmbed.WEBVIEW -> embedProject = p
+            else -> {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(p.url)))
+                }.onFailure { banner = "没有可用的浏览器" }
+            }
+        }
+    }
+
+    fun handleCommit(items: List<TaskItem>) {
+        state.addTasks(items)
+        showCapture = false
+        captureSeed = ""
+        val todayIso = LocalDate.now().iso()
+        if (items.any { it.date == todayIso }) {
+            tab = "today"
+        } else {
+            calendarFocus = items.firstOrNull()?.date
+            tab = "calendar"
+        }
+        banner = "已上传 ${items.size} 项到日程"
+    }
+
+    // 快截止提醒：打开 App 回到首页时，把 30 分钟内到期 / 已逾期的未完成事项用弹窗提前说一声（每项每天只提醒一次）
+    LaunchedEffect(state.data.tasks, foregroundTick, showSplash, gateOpen) {
+        if (showSplash || !gateOpen || dueTasks.isNotEmpty()) return@LaunchedEffect
+        val prefs = context.getSharedPreferences("zhaoxi_due_popup", Context.MODE_PRIVATE)
+        val todayIso = LocalDate.now().iso()
+        val now = LocalDateTime.now()
+        val due = state.data.tasks.filter { t ->
+            if (t.done) return@filter false
+            val d = t.localDate()
+            if (d != LocalDate.now()) return@filter false
+            val at = t.localTime()?.let { LocalDateTime.of(d, it) }
+                ?: if (t.isDeadline) LocalDateTime.of(d, LocalTime.of(23, 59)) else return@filter false
+            val minutes = java.time.Duration.between(now, at).toMinutes()
+            val window = if (t.isDeadline || t.type == com.zhaoxi.app.data.TaskType.EXAM) 60 else 30
+            minutes in -window..window && !prefs.getBoolean("$todayIso|${t.id}", false)
+        }.sortedBy { it.date + (it.time ?: "") }
+        if (due.isNotEmpty()) {
+            due.forEach { prefs.edit().putBoolean("$todayIso|${it.id}", true).apply() }
+            dueTasks = due
+        }
+    }
+
+    val detailTask = detailTaskId?.let { id -> state.data.tasks.firstOrNull { it.id == id } }
+
+    Box(Modifier.fillMaxSize().background(Paper)) {
+        // 自适应：手机铺满；平板 / 横屏时内容居中限宽 760dp，不把表单拉成一条
+        Box(Modifier.fillMaxHeight().align(Alignment.TopCenter).widthIn(max = 760.dp).graphicsLayer {
+            alpha = gateAlpha
+            scaleX = 0.972f + 0.028f * gateAlpha
+            scaleY = 0.972f + 0.028f * gateAlpha
+        }) {
+        // 页面切换用 iOS 式淡入 + 轻位移过渡，避免生硬闪切
+        AnimatedContent(
+            targetState = tab,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                val order = listOf("today", "calendar", "rhythm", "me")
+                val forward = order.indexOf(targetState) >= order.indexOf(initialState)
+                (fadeIn(tween(300)) + slideInHorizontally(tween(340)) { if (forward) it / 14 else -it / 14 } + scaleIn(tween(340), initialScale = 0.985f)) togetherWith
+                    (fadeOut(tween(200)) + slideOutHorizontally(tween(260)) { if (forward) -it / 18 else it / 18 })
+            },
+            label = "tabContent"
+        ) { currentTab ->
+            when (currentTab) {
+                "today" -> TodayScreen(
+                    state = state,
+                    onOpenCapture = { showCapture = true },
+                    onOpenWidget = { showWidget = true },
+                    onOpenHabits = { showHabits = true },
+                    onOpenProfile = { tab = "me" },
+                    onOpenTask = { detailTaskId = it.id },
+                    onOpenTool = { openTool(it) },
+                    onCheckIn = { handleCheckIn() }
+                )
+                "calendar" -> CalendarScreen(
+                    state = state,
+                    focusDateIso = calendarFocus,
+                    onFocusConsumed = { calendarFocus = null },
+                    onOpenTask = { detailTaskId = it.id },
+                    onOpenCapture = { showCapture = true },
+                    onSmartPlan = {
+                        val result = state.applyPlan()
+                        banner = result.message
+                    },
+                    onOpenHabits = { showHabits = true }
+                )
+                "rhythm" -> RhythmScreen(state = state, onBanner = { banner = it })
+                else -> ProfileScreen(
+                    state = state,
+                    permissionState = permissionState,
+                    aiConfig = aiConfig,
+                    appVersion = currentVersion,
+                    updateChecking = updateChecking,
+                    onRequestPermission = { askNotificationPermission() },
+                    onOpenPermissionCheck = { showPermissionCheck = true },
+                    onOpenWidget = { showWidget = true },
+                    onOpenHabits = { showHabits = true },
+                    onOpenAiConfig = { showAiConfig = true },
+                    onOpenCourses = { showCourses = true },
+                    onOpenFocus = { tab = "rhythm" },
+                    onOpenWord = { showWordStudy = true },
+                    onOpenProfileEdit = { showProfileEdit = true },
+                    onCheckUpdate = { checkForUpdates(true) },
+                    onOpenReleases = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(releasesUrl))) }
+                    },
+                    onOpenRepo = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(repoUrl))) }
+                    },
+                    onOpenSponsor = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(sponsorUrl))) }
+                    },
+                    onBanner = { banner = it }
+                )
+            }
+        }
+        }
+        BottomDock(
+            selected = tab,
+            onSelect = { tab = it },
+            onCapture = { showCapture = true },
+            modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer {
+                alpha = gateAlpha
+                translationY = (1f - gateAlpha) * 36.dp.toPx()
+            }
+        )
+
+        AnimatedVisibility(
+            visible = showCapture,
+            modifier = Modifier.fillMaxSize(),
+            enter = slideInVertically(tween(320)) { it } + fadeIn(tween(220)),
+            exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(200))
+        ) {
+            CaptureScreen(
+                initialText = captureSeed,
+                aiConfig = aiConfig,
+                onOpenAiConfig = { showAiConfig = true },
+                onClose = { showCapture = false; captureSeed = "" },
+                onCommit = { handleCommit(it) }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showWidget,
+            modifier = Modifier.fillMaxSize(),
+            enter = slideInVertically(tween(320)) { it } + fadeIn(tween(220)),
+            exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(200))
+        ) {
+            WidgetPreviewScreen(
+                state = state,
+                onClose = { showWidget = false },
+                onBanner = { banner = it },
+                onCelebrate = { celebrate++ }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showHabits,
+            modifier = Modifier.fillMaxSize(),
+            enter = slideInVertically(tween(320)) { it } + fadeIn(tween(220)),
+            exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(200))
+        ) {
+            HabitScreen(
+                state = state,
+                onClose = { showHabits = false },
+                onBanner = { banner = it }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showCourses,
+            modifier = Modifier.fillMaxSize(),
+            enter = slideInVertically(tween(320)) { it } + fadeIn(tween(220)),
+            exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(200))
+        ) {
+            CourseScreen(
+                state = state,
+                aiConfig = aiConfig,
+                onClose = { showCourses = false },
+                onBanner = { banner = it },
+                onOpenAiConfig = { showAiConfig = true }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showProfileEdit,
+            modifier = Modifier.fillMaxSize(),
+            enter = slideInVertically(tween(320)) { it } + fadeIn(tween(220)),
+            exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(200))
+        ) {
+            ProfileEditScreen(
+                state = state,
+                onClose = { showProfileEdit = false },
+                onBanner = { banner = it }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showWordStudy,
+            modifier = Modifier.fillMaxSize(),
+            enter = slideInVertically(tween(320)) { it } + fadeIn(tween(220)),
+            exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(200))
+        ) {
+            WordStudyScreen(
+                state = state,
+                aiConfig = aiConfig,
+                onOpenAiConfig = { showAiConfig = true },
+                onClose = { showWordStudy = false },
+                onBanner = { banner = it }
+            )
+        }
+
+        // 内嵌网页：全屏覆盖整个页面（含底部导航栏），不再受主页内容区高度限制；
+        // 这样网页自己的底部弹层（词卡 / 释义）能完整展开，不会被底栏盖住或只露出一半。
+        if (embedProject != null) {
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { embedProject = null },
+                properties = androidx.compose.ui.window.DialogProperties(
+                    usePlatformDefaultWidth = false,
+                    decorFitsSystemWindows = false,
+                    dismissOnBackPress = true,
+                    dismissOnClickOutside = false
+                )
+            ) {
+                embedProject?.let { p ->
+                    EmbedWebScreen(
+                        project = p,
+                        onClose = { embedProject = null },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+
+        ConfettiBurst(trigger = celebrate, modifier = Modifier.fillMaxSize())
+
+        AnimatedVisibility(
+            visible = banner != null && onboardingDone,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 24.dp, end = 24.dp, bottom = 98.dp),
+            enter = fadeIn(tween(200)) + slideInVertically(tween(240)) { it / 2 },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 2 }
+        ) {
+            Row(
+                modifier = Modifier
+                    .shadow(14.dp, RoundedCornerShape(50), clip = false, ambientColor = Ink.copy(alpha = 0.25f), spotColor = Ink.copy(alpha = 0.3f))
+                    .clip(RoundedCornerShape(50))
+                    .background(InkSolid)
+                    .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(24.dp).clip(CircleShape).background(Lime), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Check, null, tint = OnLime, modifier = Modifier.size(14.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    banner ?: "",
+                    fontFamily = Sans,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    maxLines = 2
+                )
+            }
+        }
+
+        // 首启流程：权限引导 → 填档案（无返回键）→ 平滑过渡到首页；
+        // 整段用淡入 + 轻微放大衔接，保存档案后主界面同时淡入，不再「刷」地一下闪过去。
+        val gateStage = when {
+            !onboardingDone -> 0
+            !state.data.profile.filled -> 1
+            else -> 2
+        }
+        AnimatedContent(
+            targetState = gateStage,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                (fadeIn(tween(420)) + scaleIn(tween(460), initialScale = 0.94f)) togetherWith
+                    (fadeOut(tween(360)) + scaleOut(tween(380), targetScale = 1.035f))
+            },
+            label = "gateFlow"
+        ) { stage ->
+            when (stage) {
+                0 -> OnboardingScreen(
+                    permissionState = permissionState,
+                    onRequestNotifications = { askNotificationPermission() },
+                    onOpenExactAlarm = { openExactAlarmSettings(context) },
+                    onOpenBattery = { openBatterySettings(context) },
+                    onRefresh = { refreshPermissions() },
+                    onFinish = {
+                        setOnboardingDone(context)
+                        onboardingDone = true
+                        refreshPermissions()
+                    }
+                )
+                1 -> ProfileEditScreen(
+                    state = state,
+                    onClose = { },
+                    onBanner = { banner = it },
+                    firstRun = true
+                )
+                else -> Box(Modifier.fillMaxSize())
+            }
+        }
+
+        // 小朝电子宠物：只在今日页右下角出现；首启自动走 4 步教程
+        if (gateStage == 2 && tab == "today" && !showCapture && !showWidget && !showHabits && !showCourses && !showProfileEdit && !showWordStudy && !showPermissionCheck && embedProject == null && detailTask == null && !showSplash) {
+            MascotBuddy(
+                state = state,
+                onOpenCapture = { showCapture = true },
+                onOpenFocus = { tab = "rhythm" },
+                onOpenCalendar = { tab = "calendar" },
+                onBanner = { banner = it },
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 14.dp, bottom = 92.dp)
+            )
+        }
+
+        // v2.5：小朝高亮式新手引导（半透明遮罩 + 聚光孔 + 提示卡，4 步，只走一次）
+        if (gateStage == 2 && !showSplash && !coachDone && tab == "today" && !showCapture && !showWidget && !showHabits && !showCourses && !showProfileEdit && !showWordStudy && !showPermissionCheck && embedProject == null && detailTask == null) {
+            com.zhaoxi.app.ui.components.CoachTour(onDone = {
+                context.getSharedPreferences("zhaoxi_mascot", Context.MODE_PRIVATE).edit()
+                    .putBoolean("coach_v251_done", true).apply()
+                coachDone = true
+            })
+        }
+
+        AnimatedVisibility(
+            visible = showSplash,
+            modifier = Modifier.fillMaxSize(),
+            enter = fadeIn(tween(80)),
+            exit = fadeOut(tween(460))
+        ) {
+            BrandSplash()
+        }
+    }
+
+    if (detailTask != null) {
+        TaskDetailSheet(
+            task = detailTask,
+            onDismiss = { detailTaskId = null },
+            onToggle = { state.toggleTask(detailTask.id) },
+            onDelete = {
+                state.deleteTask(detailTask.id)
+                detailTaskId = null
+                banner = "已删除事项：${detailTask.title}"
+            },
+            onUpdate = { updated ->
+                state.updateTask(updated)
+                banner = "已更新：${updated.title}"
+            },
+            onOpenAi = { task, mode -> aiRequest = task to mode }
+        )
+    }
+
+    aiRequest?.let { (task, mode) ->
+        AiAssistantSheet(
+            task = task,
+            initialMode = mode,
+            onDismiss = { aiRequest = null },
+            onBanner = { banner = it }
+        )
+    }
+
+    if (showAiConfig) {
+        AiConfigSheet(
+            onDismiss = { showAiConfig = false },
+            onSaved = { cfg ->
+                aiConfig = cfg
+                banner = "AI Agent 已配置：${cfg.model}"
+            },
+            onCleared = {
+                aiConfig = AiConfigStore.load(context)
+                banner = "已清除 AI Agent 配置"
+            }
+        )
+    }
+
+    updateRelease?.let { rel ->
+        UpdateSheet(
+            release = rel,
+            currentVersion = currentVersion,
+            onDismiss = { updateRelease = null },
+            onBanner = { banner = it }
+        )
+    }
+
+    if (showPermissionCheck) {
+        PermissionCheckSheet(
+            permissionState = permissionState,
+            onDismiss = { showPermissionCheck = false },
+            onRequestNotifications = { askNotificationPermission() },
+            onOpenExactAlarm = { openExactAlarmSettings(context) },
+            onOpenBattery = { openBatterySettings(context) },
+            onRefresh = { refreshPermissions() }
+        )
+    }
+
+    if (dueTasks.isNotEmpty()) {
+        val now = LocalDateTime.now()
+        AlertDialog(
+            onDismissRequest = { dueTasks = emptyList() },
+            containerColor = CardWhite,
+            shape = RoundedCornerShape(28.dp),
+            title = {
+                Column {
+                    Text(AppLang.t("快截止了", "Deadline approaching"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(AppLang.t("提前提醒你，别让重要的事卡在最后一分钟", "An early heads-up so nothing slips at the last minute"), fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    dueTasks.take(4).forEach { t ->
+                        val at = t.localTime()?.let { LocalDateTime.of(t.localDate(), it) }
+                            ?: LocalDateTime.of(t.localDate(), LocalTime.of(23, 59))
+                        val mins = java.time.Duration.between(now, at).toMinutes()
+                        val remain = when {
+                            mins < 0 -> AppLang.t("已超时 ${-mins} 分钟", "${-mins} min overdue")
+                            mins == 0L -> AppLang.t("现在就截止", "Due now")
+                            mins < 60 -> AppLang.t("还剩 $mins 分钟", "$mins min left")
+                            else -> AppLang.t("还剩 ${mins / 60} 小时 ${mins % 60} 分钟", "${mins / 60} h ${mins % 60} min left")
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paper).padding(horizontal = 11.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val tint = if (mins <= 10) Coral else Teal
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(t.title, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+                                Text(AppLang.t("${t.date} ${t.timeLabel()}", "${t.date} ${t.timeLabel()}"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                            }
+                            Text(remain, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = tint)
+                        }
+                    }
+                    if (dueTasks.size > 4) {
+                        Text(AppLang.t("还有 ${dueTasks.size - 4} 项快到期，去日历查看全部", "${dueTasks.size - 4} more due soon — open Calendar to see all"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                    }
+                }
+            },
+            confirmButton = {
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
+                        dueTasks = emptyList()
+                        tab = "calendar"
+                        calendarFocus = LocalDate.now().iso()
+                    }.padding(horizontal = 18.dp, vertical = 10.dp)
+                ) { Text(AppLang.t("去处理", "Open Calendar"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+            },
+            dismissButton = {
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).clickable { dueTasks = emptyList() }.padding(horizontal = 14.dp, vertical = 10.dp)
+                ) { Text(AppLang.t("知道了", "Got it"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = InkSoft) }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PermissionCheckSheet(
+    permissionState: PermissionState,
+    onDismiss: () -> Unit,
+    onRequestNotifications: () -> Unit,
+    onOpenExactAlarm: () -> Unit,
+    onOpenBattery: () -> Unit,
+    onRefresh: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Paper,
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 26.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("权限体检", fontFamily = Sans, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Spacer(Modifier.height(3.dp))
+                    Text("未开启的项目会影响提醒准点与后台存活", fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft)
+                }
+                Row(
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (permissionState.allReady) Lime else CardWhite).border(1.dp, Line, RoundedCornerShape(50)).padding(horizontal = 11.dp, vertical = 6.dp)
+                ) {
+                    Text("${permissionState.readyCount} / 3 已就绪", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            PermissionSheetRow(Icons.Rounded.NotificationsActive, Coral, CoralSoft, "通知权限", "任务提醒、作业截止与每日签到提醒", permissionState.notifications, "已开启", onRequestNotifications)
+            Spacer(Modifier.height(9.dp))
+            PermissionSheetRow(Icons.Rounded.Alarm, Violet, VioletSoft, "精确闹钟", "准点触发提醒；未开启时系统可能延迟 1–3 分钟", permissionState.exactAlarm, "已开启", onOpenExactAlarm)
+            Spacer(Modifier.height(9.dp))
+            PermissionSheetRow(Icons.Rounded.BatteryChargingFull, Teal, TealSoft, "后台运行", "关闭电池优化，重启后也能恢复已排期的提醒", permissionState.batteryUnrestricted, "不受限制", onOpenBattery)
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(18.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(18.dp)).clickable(onClick = onRefresh).padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text("重新检测", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                }
+                Row(
+                    modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(18.dp)).background(InkSolid).clickable(onClick = onDismiss),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text("完成", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionSheetRow(
+    icon: ImageVector,
+    tint: Color,
+    soft: Color,
+    title: String,
+    desc: String,
+    granted: Boolean,
+    grantedLabel: String,
+    onAction: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(22.dp)).padding(13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(soft), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text(desc, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
+        }
+        Spacer(Modifier.width(8.dp))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(if (granted) Lime else Ink)
+                .clickable(enabled = !granted, onClick = onAction)
+                .padding(horizontal = 11.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(if (granted) grantedLabel else "去开启", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (granted) InkSolid else Color.White)
+        }
+    }
+}
+
+@Composable
+private fun BottomDock(
+    selected: String,
+    onSelect: (String) -> Unit,
+    onCapture: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
+    ) {
+        val shape = RoundedCornerShape(30.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(72.dp)
+                .shadow(18.dp, shape, clip = false, ambientColor = Ink.copy(alpha = 0.14f), spotColor = Ink.copy(alpha = 0.18f))
+                .clip(shape)
+                .background(CardWhite)
+                .border(1.dp, Line.copy(alpha = 0.8f), shape)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DockItem("today", AppLang.t("今天", "Today"), Icons.Rounded.WbSunny, selected == "today", { onSelect("today") }, Modifier.weight(1f))
+                DockItem("calendar", AppLang.t("日历", "Calendar"), Icons.Rounded.CalendarMonth, selected == "calendar", { onSelect("calendar") }, Modifier.weight(1f))
+                // 中间留出位置给橙色「拆解」大按钮
+                Spacer(Modifier.weight(1f))
+                DockItem("rhythm", AppLang.t("专注", "Focus"), Icons.Rounded.CenterFocusStrong, selected == "rhythm", { onSelect("rhythm") }, Modifier.weight(1f))
+                DockItem("me", AppLang.t("我的", "Me"), Icons.Rounded.Person, selected == "me", { onSelect("me") }, Modifier.weight(1f))
+            }
+        }
+        Column(
+            modifier = Modifier.align(Alignment.TopCenter).offset(y = (-16).dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .shadow(12.dp, CircleShape, clip = false, ambientColor = Coral.copy(alpha = 0.38f), spotColor = Coral.copy(alpha = 0.45f))
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(Color(0xFFFF8A62), Coral)))
+                    .clickable(onClick = onCapture),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "智能拆解", tint = Color.White, modifier = Modifier.size(28.dp))
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(AppLang.t("拆解", "Capture"), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+        }
+    }
+}
+
+@Composable
+private fun DockItem(
+    id: String,
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pill by animateColorAsState(if (selected) Lime else Color.Transparent, tween(220), label = "dockPill")
+    val tint by animateColorAsState(if (selected) InkSolid else InkFaint, tween(220), label = "dockTint")
+    Column(
+        modifier = modifier.fillMaxHeight().clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier.width(44.dp).height(28.dp).clip(RoundedCornerShape(50)).background(pill),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            label,
+            fontFamily = Sans,
+            fontSize = 10.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) InkSolid else InkFaint
+        )
+    }
+}

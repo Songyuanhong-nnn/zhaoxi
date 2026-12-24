@@ -1,0 +1,702 @@
+package com.zhaoxi.app.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.Notes
+import androidx.compose.material.icons.rounded.PersonOutline
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import com.zhaoxi.app.ui.components.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.zhaoxi.app.ai.AiMode
+import com.zhaoxi.app.data.TaskItem
+import com.zhaoxi.app.data.TaskType
+import com.zhaoxi.app.ui.AppLang
+import com.zhaoxi.app.ui.theme.Amber
+import com.zhaoxi.app.ui.theme.CardWhite
+import com.zhaoxi.app.ui.theme.Coral
+import com.zhaoxi.app.ui.theme.CoralSoft
+import com.zhaoxi.app.ui.theme.Display
+import com.zhaoxi.app.ui.theme.Ink
+import com.zhaoxi.app.ui.theme.InkFaint
+import com.zhaoxi.app.ui.theme.InkSoft
+import com.zhaoxi.app.ui.theme.Lime
+import com.zhaoxi.app.ui.theme.Line
+import com.zhaoxi.app.ui.theme.LineSoft
+import com.zhaoxi.app.ui.theme.Paper
+import com.zhaoxi.app.ui.theme.PaperDeep
+import com.zhaoxi.app.ui.theme.Sans
+import com.zhaoxi.app.ui.theme.color
+import com.zhaoxi.app.ui.theme.icon
+import com.zhaoxi.app.ui.theme.longLabel
+import com.zhaoxi.app.ui.theme.softColor
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import com.zhaoxi.app.ui.theme.InkSolid
+
+@Composable
+fun TaskCard(
+    task: TaskItem,
+    onClick: () -> Unit,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val typeColor = task.type.color()
+    val shape = RoundedCornerShape(24.dp)
+    val bg by animateColorAsState(if (task.done) Color(0xFFFBF9F3) else CardWhite, tween(260), label = "cardBg")
+    val checkScale by animateFloatAsState(
+        targetValue = if (task.done) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.48f, stiffness = 420f),
+        label = "checkScale"
+    )
+    val iconBg by animateColorAsState(if (task.done) PaperDeep else task.type.softColor(), tween(260), label = "iconBg")
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(7.dp, shape, clip = false, ambientColor = Ink.copy(alpha = 0.05f), spotColor = Ink.copy(alpha = 0.07f))
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, if (task.done) LineSoft else Line.copy(alpha = 0.72f), shape)
+            .clickable(onClick = onClick)
+            .padding(start = 13.dp, end = 10.dp, top = 13.dp, bottom = 13.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(iconBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    task.type.icon(),
+                    contentDescription = null,
+                    tint = if (task.done) InkFaint else typeColor,
+                    modifier = Modifier.size(23.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = task.title,
+                    fontFamily = Sans,
+                    fontSize = 15.5.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (task.done) InkFaint else Ink,
+                    textDecoration = if (task.done) TextDecoration.LineThrough else TextDecoration.None,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(5.dp))
+                val metaColor = if (task.done) InkFaint else if (task.isDeadline) Coral else typeColor
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Schedule, null, tint = metaColor, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        if (task.needsTime) AppLang.t("待补时间", "Time TBD") else AppLang.t(task.timeLabel(), task.timeLabel()),
+                        fontFamily = Sans,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (task.needsTime) Coral else metaColor
+                    )
+                    Box(
+                        Modifier
+                            .padding(horizontal = 7.dp)
+                            .size(3.dp)
+                            .clip(CircleShape)
+                            .background(if (task.done) InkFaint else typeColor.copy(alpha = 0.55f))
+                    )
+                    val metaText = task.objectName ?: when (task.type) {
+                        TaskType.HOMEWORK -> AppLang.t("作业事项", "Homework")
+                        TaskType.EXAM -> AppLang.t("考试安排", "Exam")
+                        TaskType.MEETING -> AppLang.t("会议事项", "Meeting")
+                        TaskType.TASK -> AppLang.t("任务事项", "Task")
+                        else -> AppLang.t(task.type.label + "事项", task.type.english.lowercase().replaceFirstChar { it.uppercase() })
+                    }
+                    if (task.objectName != null) {
+                        Icon(Icons.Rounded.PersonOutline, null, tint = if (task.done) InkFaint else InkSoft, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(2.dp))
+                    }
+                    Text(
+                        metaText,
+                        fontFamily = Sans,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (task.done) InkFaint else InkSoft,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onToggle),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .scale(1f + 0.06f * checkScale)
+                        .clip(CircleShape)
+                        .background(if (task.done) typeColor else Color.Transparent)
+                        .border(
+                            width = 1.8.dp,
+                            color = if (task.done) typeColor else typeColor.copy(alpha = 0.34f),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = if (task.done) "恢复待办" else "标记完成",
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .scale(checkScale)
+                            .alpha(checkScale)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TaskDetailSheet(
+    task: TaskItem,
+    onDismiss: () -> Unit,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit,
+    onUpdate: (TaskItem) -> Unit,
+    onOpenAi: (TaskItem, AiMode) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var editing by remember(task.id) { mutableStateOf(false) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Paper,
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        dragHandle = { SheetHandle() }
+    ) {
+        if (editing) {
+            TaskEditContent(
+                task = task,
+                onCancel = { editing = false },
+                onSave = {
+                    onUpdate(it)
+                    onDismiss()
+                }
+            )
+        } else {
+            TaskDetailContent(
+                task = task,
+                onEdit = { editing = true },
+                onToggle = onToggle,
+                onDelete = onDelete,
+                onOpenAi = onOpenAi
+            )
+        }
+    }
+}
+
+@Composable
+private fun TaskDetailContent(
+    task: TaskItem,
+    onEdit: () -> Unit,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit,
+    onOpenAi: (TaskItem, AiMode) -> Unit
+) {
+    val fmt = remember { DateTimeFormatter.ofPattern("M月d日 HH:mm") }
+    val remindText = remember(task.date, task.time, task.done) {
+        when {
+            task.done -> "已完成，提醒已取消"
+            task.remindDateTime().isAfter(LocalDateTime.now()) -> "将在 ${task.remindDateTime().format(fmt)} 提醒"
+            else -> "提醒时间已过 · ${task.reminderLabel()}"
+        }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
+            .padding(start = 22.dp, end = 22.dp, bottom = 22.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TypeBadge(task.type)
+            Spacer(Modifier.width(8.dp))
+            PillTag(
+                text = when (task.source) { "smart" -> "智能拆解"; "manual" -> "手动创建"; else -> "朝夕" },
+                background = PaperDeep,
+                contentColor = InkSoft
+            )
+            Spacer(Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(CardWhite)
+                    .border(1.dp, Line, CircleShape)
+                    .clickable(onClick = onEdit),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Edit, contentDescription = "编辑", tint = Ink, modifier = Modifier.size(18.dp))
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            task.title,
+            fontFamily = Sans,
+            fontSize = 23.sp,
+            lineHeight = 31.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (task.done) InkFaint else Ink,
+            textDecoration = if (task.done) TextDecoration.LineThrough else TextDecoration.None
+        )
+        Spacer(Modifier.height(16.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(CardWhite)
+                .border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(24.dp))
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        ) {
+            DetailRow(
+                icon = Icons.Rounded.Schedule,
+                label = "时间",
+                value = "${task.localDate().longLabel()} · ${task.timeLabel()}",
+                secondary = remindText,
+                tint = task.type.color()
+            )
+            if (task.objectName != null) {
+                DetailRow(
+                    icon = Icons.Rounded.PersonOutline,
+                    label = "对象",
+                    value = task.objectName,
+                    secondary = "这条事项围绕「${task.objectName}」展开",
+                    tint = task.type.color()
+                )
+            }
+            DetailRow(
+                icon = Icons.Rounded.AutoAwesome,
+                label = "判定依据",
+                value = task.typeReason ?: "手动创建",
+                secondary = "类型置信度 ${task.confidence}% · 提前 ${task.remindMinutes} 分钟",
+                tint = task.type.color()
+            )
+            if (task.note.isNotBlank()) {
+                DetailRow(
+                    icon = Icons.Rounded.Notes,
+                    label = "备注",
+                    value = task.note,
+                    secondary = null,
+                    tint = Amber
+                )
+            }
+        }
+        if (task.rawSegment.isNotBlank() && task.source == "smart") {
+            Spacer(Modifier.height(12.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(CardWhite)
+                    .border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(22.dp))
+                    .padding(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("原始表达", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                    Spacer(Modifier.width(8.dp))
+                    PillTag("色块 = 命中的逻辑门", Lime.copy(alpha = 0.55f), Ink)
+                }
+                Spacer(Modifier.height(8.dp))
+                TraceText(task, maxLines = 6)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(InkSolid)
+                .padding(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(32.dp).clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = Lime, modifier = Modifier.size(16.dp))
+                }
+                Spacer(Modifier.width(9.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("AI 助手", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("调用你配置的 Agent API，把这件事想得更远", fontFamily = Sans, fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.58f))
+                }
+            }
+            Spacer(Modifier.height(11.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                AiActionChip("详细拆解", Icons.Rounded.AutoAwesome, Modifier.weight(1f)) { onOpenAi(task, AiMode.BREAKDOWN) }
+                AiActionChip("作业教学", Icons.Rounded.School, Modifier.weight(1f)) { onOpenAi(task, AiMode.TEACH) }
+                AiActionChip("设计计划", Icons.Rounded.EventNote, Modifier.weight(1f)) { onOpenAi(task, AiMode.PLAN) }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("仅点击时发送当前事项的标题、时间、对象与备注；API Key 只保存在本机。", fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 14.sp, color = Color.White.copy(alpha = 0.46f))
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(if (task.done) PaperDeep else Ink)
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    if (task.done) Icons.Rounded.RestartAlt else Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = if (task.done) InkSolid else Lime,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (task.done) "恢复为待办" else "标记为已完成",
+                    fontFamily = Sans,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (task.done) InkSolid else Color.White
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(CoralSoft)
+                    .clickable(onClick = onDelete)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = Coral, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("删除", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Coral)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailRow(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    secondary: String?,
+    tint: Color
+) {
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.Top) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(PaperDeep),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = InkFaint)
+            Spacer(Modifier.height(2.dp))
+            Text(value, fontFamily = Sans, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            if (!secondary.isNullOrBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(secondary, fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = InkSoft)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiActionChip(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier = modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(Color.White.copy(alpha = 0.10f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, null, tint = Lime, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(label, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+    }
+}
+
+@Composable
+fun TaskEditContent(
+    task: TaskItem,
+    onCancel: () -> Unit,
+    onSave: (TaskItem) -> Unit,
+    saveLabel: String = "保存修改"
+) {
+    var title by remember(task.id) { mutableStateOf(task.title) }
+    var type by remember(task.id) { mutableStateOf(task.type) }
+    var dateText by remember(task.id) { mutableStateOf(task.date) }
+    var timeText by remember(task.id) { mutableStateOf(task.time ?: "") }
+    var objectText by remember(task.id) { mutableStateOf(task.objectName ?: "") }
+    var noteText by remember(task.id) { mutableStateOf(task.note) }
+    var error by remember(task.id) { mutableStateOf<String?>(null) }
+    val focus = LocalFocusManager.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding()
+            .navigationBarsPadding()
+            .padding(start = 22.dp, end = 22.dp, bottom = 22.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("调整事项", fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("保存后会重新计算提醒时间", fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft)
+            }
+            CircleIconButton(Icons.Rounded.Close, "取消", onCancel, size = 36.dp)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("标题", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it.take(40) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            singleLine = true,
+            colors = fieldColors(),
+            placeholder = { Text("要做什么？", fontFamily = Sans, fontSize = 14.sp, color = InkFaint) }
+        )
+        Spacer(Modifier.height(14.dp))
+        Text("类型", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+        Spacer(Modifier.height(7.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TaskType.entries.forEach { t ->
+                val selected = t == type
+                val c = t.color()
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (selected) c else CardWhite)
+                        .border(1.dp, if (selected) c else Line, RoundedCornerShape(16.dp))
+                        .clickable { type = t },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(t.icon(), null, tint = if (selected) Color.White else c, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        t.label,
+                        fontFamily = Sans,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selected) Color.White else Ink
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.weight(1.25f)) {
+                Text("日期", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = dateText,
+                    onValueChange = { dateText = it.take(10) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    singleLine = true,
+                    colors = fieldColors(),
+                    placeholder = { Text("2026-12-25", fontFamily = Sans, fontSize = 13.sp, color = InkFaint) }
+                )
+            }
+            Column(modifier = Modifier.weight(0.9f)) {
+                Text("时间（可空）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = timeText,
+                    onValueChange = { timeText = it.take(5) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    singleLine = true,
+                    colors = fieldColors(),
+                    placeholder = { Text("全天", fontFamily = Sans, fontSize = 13.sp, color = InkFaint) }
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("对象（可空）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = objectText,
+            onValueChange = { objectText = it.take(16) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            singleLine = true,
+            colors = fieldColors(),
+            placeholder = { Text("人、小组或交付物", fontFamily = Sans, fontSize = 14.sp, color = InkFaint) }
+        )
+        Spacer(Modifier.height(14.dp))
+        Text("备注（可空）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = noteText,
+            onValueChange = { noteText = it.take(80) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = fieldColors(),
+            placeholder = { Text("补充说明", fontFamily = Sans, fontSize = 14.sp, color = InkFaint) }
+        )
+        if (error != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(error!!, fontFamily = Sans, fontSize = 12.sp, color = Coral, fontWeight = FontWeight.Medium)
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(PaperDeep)
+                    .clickable(onClick = onCancel),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("取消", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1.4f)
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(InkSolid)
+                    .clickable {
+                        val parsedDate = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
+                        val rawTime = timeText.trim()
+                        val parsedTime = if (rawTime.isBlank()) null else runCatching {
+                            val parts = rawTime.split(":")
+                            LocalTime.of(parts[0].toInt(), parts[1].toInt())
+                        }.getOrNull()
+                        when {
+                            title.isBlank() -> error = "标题不能为空"
+                            parsedDate == null -> error = "日期格式应为 YYYY-MM-DD，例如 2026-12-25"
+                            rawTime.isNotBlank() && parsedTime == null -> error = "时间格式应为 HH:mm，例如 09:30；全天请留空"
+                            else -> {
+                                error = null
+                                focus.clearFocus()
+                                val normalizedTime = parsedTime?.let { "%02d:%02d".format(it.hour, it.minute) }
+                                onSave(
+                                    task.copy(
+                                        title = title.trim(),
+                                        type = type,
+                                        typePhrase = if (type != task.type) null else task.typePhrase,
+                                        typeReason = if (type != task.type) "手动调整为「${type.label}」" else task.typeReason,
+                                        confidence = if (type != task.type) 100 else task.confidence,
+                                        date = parsedDate.toString(),
+                                        time = normalizedTime,
+                                        isDeadline = if (normalizedTime == null) false else task.isDeadline,
+                                        objectName = objectText.trim().ifBlank { null },
+                                        note = noteText.trim()
+                                    )
+                                )
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(saveLabel, fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = Ink,
+    unfocusedTextColor = Ink,
+    focusedContainerColor = CardWhite,
+    unfocusedContainerColor = CardWhite,
+    focusedBorderColor = Ink,
+    unfocusedBorderColor = Line,
+    cursorColor = Coral,
+    focusedLabelColor = Ink,
+    unfocusedLabelColor = InkSoft
+)

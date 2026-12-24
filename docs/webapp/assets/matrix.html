@@ -1,0 +1,3887 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>矩阵化简器 · 手动行变换 / 自动化简</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+:root{
+  --bg:#f5f4f1; --surface:#fff; --surface-2:#fbfaf8;
+  --ink:#1b1a17; --ink-2:#4a4741; --muted:#8a857c;
+  --line:#e5e1d8; --line-2:#d3cec2;
+  --accent:#22384f; --accent-2:#2f5d7c; --tint:#eef3f8;
+  --amber:#b06a13; --amber-tint:#fdf3e2; --green:#1f6b4f;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Mono",Consolas,"Liberation Mono",monospace;
+}
+html,body{margin:0;height:100%;max-width:100%;overflow-x:hidden}
+body{
+  font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg); color:var(--ink); display:flex; flex-direction:column; overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+/* ---------- header ---------- */
+header{
+  display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap;
+  padding:14px 22px; background:var(--surface); border-bottom:1px solid var(--line);
+}
+.brand{display:flex; align-items:center; gap:11px}
+.mark{
+  width:32px;height:32px;border-radius:9px;background:var(--accent);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:14px;font-weight:600;
+  letter-spacing:.02em;
+}
+h1{font-size:15px;margin:0;font-weight:650;letter-spacing:.01em}
+.sub{font-size:11.5px;color:var(--muted);margin-top:2px}
+.tools{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.tool-group{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-2)}
+.stepper{display:flex;align-items:center;background:#f0ede6;border-radius:9px;padding:2px}
+.stepper button{
+  width:24px;height:24px;border:0;background:transparent;border-radius:7px;cursor:pointer;
+  color:var(--ink-2);font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;
+}
+.stepper button:hover{background:#fff;color:var(--accent)}
+.stepper button:disabled{opacity:.28;cursor:not-allowed;background:transparent;color:var(--ink-2)}
+.stepper .val{min-width:22px;text-align:center;font-family:var(--mono);font-size:13px;font-weight:600}
+.switch{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.track{width:34px;height:19px;border-radius:20px;background:#dcd8cf;position:relative;transition:background .18s;flex:none}
+.track::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;transition:transform .18s;box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.switch input:checked + .track{background:var(--accent)}
+.switch input:checked + .track::after{transform:translateX(15px)}
+/* ---------- layout ---------- */
+main{flex:1;display:grid;grid-template-columns:1fr 408px;overflow:hidden;min-height:0}
+.stage{
+  overflow:auto;padding:26px 28px 40px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:16px;
+  background-image:radial-gradient(rgba(60,50,30,.075) 1px,transparent 1px);
+  background-size:22px 22px;background-position:-1px -1px;
+}
+.panel{background:var(--surface);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;min-height:0}
+/* ---------- matrix ---------- */
+.matrix-card{
+  background:var(--surface);border:1px solid var(--line);border-radius:16px;
+  padding:26px 30px;box-shadow:0 1px 2px rgba(30,25,15,.04),0 8px 24px -18px rgba(30,25,15,.3);
+  max-width:100%;overflow:auto;
+}
+.shell{position:relative;display:inline-block;padding:0 12px}
+.bracket{position:absolute;top:-2px;bottom:-2px;width:9px;border:1.6px solid var(--ink);opacity:.55;pointer-events:none}
+.bracket.l{left:0;border-right:0;border-radius:3px 0 0 3px}
+.bracket.r{right:0;border-left:0;border-radius:0 3px 3px 0}
+.matrix{display:grid;gap:4px 6px;position:relative}
+.aug-line{position:absolute;width:0;border-left:1.5px dashed #c2b393;pointer-events:none;display:none}
+.rlab,.clab{
+  display:flex;align-items:center;justify-content:center;font-family:var(--mono);
+  font-size:10.5px;color:var(--muted);letter-spacing:.03em;user-select:none;
+}
+.clab{height:18px}
+.clab-b{color:#a9814a;font-weight:600}
+.cell{
+  min-width:66px;min-height:54px;display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:19px;font-weight:500;color:var(--ink);
+  border-radius:8px;padding:0 11px;cursor:text;transition:background .12s,box-shadow .12s;
+  white-space:nowrap;outline:none;
+}
+.cell:hover{background:#f4f1eb}
+.cell:focus{background:var(--tint);box-shadow:inset 0 0 0 1.6px var(--accent-2)}
+.cell.hl{background:var(--amber-tint);box-shadow:inset 0 0 0 1.4px #e8c48c}
+.cell.pivot{background:#e5eef7;box-shadow:inset 0 0 0 1.5px #a9c5dd}
+.cell.pivot.hl{background:#e5eef7}
+.cell[contenteditable="false"]{cursor:default}
+.cell[contenteditable="false"]:hover{background:transparent}
+.cell.hl[contenteditable="false"]:hover{background:var(--amber-tint)}
+/* ---------- 矩阵旁的常驻操作条 ---------- */
+.stage-actions{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;max-width:100%;
+  background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:12px;padding:5px 6px;
+  box-shadow:0 1px 2px rgba(30,25,15,.05),0 10px 24px -18px rgba(30,25,15,.45);
+  backdrop-filter:blur(3px);
+}
+.sa-group{display:flex;align-items:center;gap:3px}
+.sa-sep{width:1px;height:20px;background:var(--line);margin:0 3px}
+.sa{
+  border:0;background:transparent;color:var(--ink-2);font-family:inherit;font-size:12.5px;
+  padding:7px 10px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;
+  transition:background .12s,color .12s;line-height:1;white-space:nowrap;
+}
+.sa:hover:not(:disabled){background:#f2efe8;color:var(--ink)}
+.sa:disabled{opacity:.32;cursor:not-allowed}
+.sa-i{font-size:15px;line-height:1;font-family:var(--mono)}
+.sa.primary{background:var(--accent);color:#fff;padding:7px 15px;font-weight:600}
+.sa.primary:hover:not(:disabled){background:#17293a;color:#fff}
+.sa.primary.playing{background:var(--amber)}
+.sa-count{font-family:var(--mono);font-size:11.5px;color:var(--muted);padding:0 6px;min-width:52px;text-align:center}
+/* ---------- 手写墨迹层 ---------- */
+.cell{position:relative;overflow:hidden}
+.cell .ink-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.cell.ink-on{background:#fbfaf6;box-shadow:inset 0 0 0 1px #e6e0d2;color:#c9c3b6}
+/* 手写时把格子放大一些：分数要上下两层，复数要横向排开 */
+.matrix.ink-mode .cell{min-width:88px;min-height:80px;font-size:15px}
+.cell.ink-on .ink-canvas{display:block}
+/* ---------- 大字板弹层 ---------- */
+.modal{position:fixed;inset:0;background:rgba(24,22,18,.42);display:flex;align-items:center;justify-content:center;z-index:60;padding:20px}
+.modal-card{
+  width:min(520px,100%);background:var(--surface);border-radius:14px;padding:16px;
+  border:1px solid var(--line);box-shadow:0 24px 60px -28px rgba(0,0,0,.5);
+}
+.modal-t{font-size:12.5px;font-weight:650;color:var(--ink);margin-bottom:10px}
+.modal-t span{font-weight:400;color:var(--muted);margin-left:6px;font-family:var(--mono);font-size:11.5px}
+.modal-sub{font-size:11px;color:var(--muted);line-height:1.6;margin:-4px 0 10px}
+.modal-sub b{font-family:var(--mono);color:var(--ink-2);font-weight:600}
+.zoom-wrap{
+  position:relative;height:230px;border:1px solid var(--line-2);border-radius:11px;background:#fff;overflow:hidden;
+}
+.zoom-wrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+/* ---------- 在线训练 ---------- */
+.pad-wrap{
+  position:relative;height:196px;border:1px solid var(--line-2);border-radius:11px;background:#fff;
+  overflow:hidden;
+  background-image:
+    linear-gradient(to right,rgba(0,0,0,.028) 1px,transparent 1px),
+    linear-gradient(to bottom,rgba(0,0,0,.028) 1px,transparent 1px);
+  background-size:28px 28px;
+}
+.pad-wrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.pad-ph{
+  position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);
+  text-align:center;font-size:12.5px;color:#c3bfb5;pointer-events:none;
+}
+.pad-ph[hidden]{display:none !important}
+.pad-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px}
+.pad-pred{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.pad-pred b{font-size:13.5px;color:var(--ink)}
+.pad-pred.ok b{color:var(--green)}
+.pad-pred.bad b{color:var(--amber)}
+.label-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:11px}
+.label-grid button{
+  border:1px solid var(--line-2);background:#fff;border-radius:8px;padding:7px 0;
+  font-family:var(--mono);font-size:14px;font-weight:600;color:var(--ink-2);cursor:pointer;
+  transition:.13s;
+}
+.label-grid button:hover:not(:disabled){background:var(--accent);border-color:var(--accent);color:#fff}
+.label-grid button:disabled{opacity:.32;cursor:not-allowed}
+.cnt{font-family:var(--mono);color:var(--ink-2);font-weight:600;letter-spacing:0}
+.samp-grid{display:flex;flex-wrap:wrap;gap:6px;min-height:34px}
+.samp{
+  width:42px;border:1px solid var(--line-2);border-radius:8px;background:#fff;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;padding:3px 0 2px;gap:1px;
+}
+.samp canvas{width:34px;height:34px;display:block}
+.samp b{font-family:var(--mono);font-size:9.5px;line-height:1;color:var(--muted);font-weight:650}
+.samp:hover{border-color:#c9563f;background:#fff7f5}
+.samp:hover b{color:#c9563f}
+.dist{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:8px;line-height:1.6}
+.opt{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.opt-k{font-size:11.5px;color:var(--ink-2);flex:none;width:70px}
+.seg.seg-sm{flex:1;margin-bottom:0;padding:2px}
+.seg.seg-sm button{padding:5px 2px;font-size:11.5px;border-radius:6px}
+.prog{height:5px;border-radius:3px;background:#e8e4db;overflow:hidden;margin-top:10px}
+.prog i{display:block;height:100%;width:0;background:var(--accent-2);transition:width .12s linear}
+.tstat{display:flex;gap:7px;margin-bottom:10px}
+.ts{flex:1;background:#f4f1ea;border-radius:8px;padding:7px 9px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.ts-k{font-size:10px;color:var(--muted);white-space:nowrap}
+.ts-v{font-family:var(--mono);font-size:13.5px;font-weight:650;color:var(--ink)}
+.spark{height:56px;border:1px solid var(--line);border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.spark svg{display:block}
+.formula{
+  font-family:var(--mono);font-size:10px;line-height:1.5;color:var(--ink-2);
+  background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:10px;
+}
+.formula .f-row{display:flex;align-items:baseline;justify-content:space-between;gap:6px;white-space:nowrap}
+.formula .f-row i{font-family:inherit;font-style:normal;font-size:9px;color:#b3ada0;flex:none}
+.formula .f-sum{border-top:1px dashed var(--line);padding-top:4px;margin-top:3px;color:var(--ink);font-weight:650}
+.formula .f-ce{color:#2f5d7c}
+.formula .f-mu{color:#a8721c}
+.formula .f-reg{color:#7a5a86}
+.btn.tiny{padding:5px 9px;font-size:11.5px;border-radius:7px}
+/* ---------- 练习模式 ---------- */
+.drill-stats{display:flex;gap:8px;margin-bottom:10px}
+.ds{flex:1;background:#f7f5ef;border-radius:9px;padding:8px 10px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.ds-k{font-size:10.5px;color:var(--muted);white-space:nowrap}
+.ds-v{font-family:var(--mono);font-size:15px;font-weight:600;color:var(--ink)}
+.ds-v.warn{color:var(--amber)}
+.drill-target{font-size:11.5px;color:var(--ink-2);line-height:1.55;background:var(--tint);border-radius:8px;padding:8px 10px;margin-bottom:10px}
+.grade-row{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.grade{
+  width:66px;height:66px;border-radius:17px;display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:33px;font-weight:700;color:#fff;background:var(--accent);flex:none;
+  box-shadow:0 8px 18px -10px rgba(0,0,0,.5);
+}
+.grade.g-S{background:linear-gradient(135deg,#b9812a,#e0a458)}
+.grade.g-A{background:linear-gradient(135deg,#256349,#3d8a63)}
+.grade.g-B{background:linear-gradient(135deg,#2b587a,#4a7fa3)}
+.grade.g-C{background:linear-gradient(135deg,#7d6558,#a8846f)}
+.grade-sub{font-size:12px;color:var(--ink-2);line-height:1.55}
+.ink-badge{
+  display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#8a6516;
+  background:#fdf3e2;border:1px solid #edd9b4;border-radius:7px;padding:4px 8px;
+}
+/* ---------- status strip ---------- */
+.status{
+  display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--ink-2);
+  background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:9px 14px;
+  width:fit-content;max-width:min(560px,100%);
+}
+.status .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-2);flex:none}
+.status.playing .dot{background:var(--amber);animation:pulse 1.1s infinite}
+@keyframes pulse{50%{opacity:.25}}
+/* ---------- operation chain ---------- */
+.chain{
+  display:flex;align-items:center;gap:10px;width:fit-content;max-width:min(760px,100%);
+  background:rgba(255,255,255,.72);border:1px solid var(--line);border-radius:11px;padding:8px 12px;
+  backdrop-filter:blur(2px);
+}
+.chain-k{font-size:10.5px;letter-spacing:.08em;color:var(--muted);flex:none}
+.chain-list{display:flex;align-items:center;gap:6px;overflow-x:auto;padding:2px 0;scrollbar-width:thin}
+.chip{
+  font-family:var(--mono);font-size:11.5px;color:var(--ink-2);background:#f4f1ea;
+  border:1px solid #e8e2d5;border-radius:7px;padding:3px 7px;white-space:nowrap;flex:none;
+}
+.chip:last-child{background:var(--tint);border-color:#cfdde9;color:var(--accent)}
+.arrow{color:var(--muted);font-size:11px;flex:none}
+/* ---------- panel ---------- */
+.tabs{display:flex;gap:2px;padding:6px 12px 0;background:var(--surface);border-bottom:1px solid var(--line)}
+.tab{
+  flex:1;padding:11px 0 9px;font-size:11.5px;border:0;border-bottom:2px solid transparent;letter-spacing:-.01em;
+  background:transparent;color:var(--muted);cursor:pointer;font-family:inherit;
+  transition:color .15s,border-color .15s;
+}
+.tab:hover{color:var(--ink-2)}
+.tab.on{color:var(--ink);font-weight:650;border-bottom-color:var(--accent)}
+.tab-body{flex:1;overflow:auto;background:var(--surface);padding:16px 15px 48px}
+.pane{display:none}
+.pane.on{display:block}
+.lead{font-size:12.5px;line-height:1.6;color:var(--muted);margin:0 0 14px}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--surface-2);margin-bottom:12px}
+.card-t{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:11px;font-weight:650}
+.seg{display:flex;padding:3px;background:#efece5;border-radius:10px;gap:2px;margin-bottom:12px}
+.seg button{flex:1;border:0;background:transparent;padding:7px 4px;border-radius:8px;font-size:12.5px;color:var(--ink-2);cursor:pointer;font-family:inherit}
+.seg button.on{background:#fff;color:var(--ink);font-weight:650;box-shadow:0 1px 2px rgba(0,0,0,.07)}
+.field{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--ink-2);margin-bottom:10px;flex-wrap:wrap}
+.field select,.field input{
+  font-family:var(--mono);font-size:13px;padding:6px 8px;border:1px solid var(--line-2);border-radius:8px;
+  background:#fff;color:var(--ink);outline:none;
+}
+.field select:focus,.field input:focus{border-color:var(--accent-2);box-shadow:0 0 0 3px #e6eef5}
+.field select{padding-right:4px;cursor:pointer}
+.field input{width:64px;text-align:center}
+.field .op{font-family:var(--mono);color:var(--muted)}
+.field .op.muted{font-size:11px;color:#a9a49a;font-family:inherit}
+.field .lbl{font-size:11.5px;color:var(--muted);flex:none;min-width:34px}
+.op-preview{
+  font-family:var(--mono);font-size:13.5px;font-weight:600;color:var(--accent);
+  background:var(--tint);border:1px solid #d6e3ee;border-radius:9px;
+  padding:8px 11px;margin:2px 0 12px;text-align:center;letter-spacing:.01em;
+  white-space:nowrap;overflow-x:auto;
+}
+.btn{
+  appearance:none;border:1px solid var(--line-2);background:var(--surface);border-radius:9px;
+  padding:9px 13px;font-size:12.5px;color:var(--ink);cursor:pointer;font-family:inherit;
+  transition:background .14s,border-color .14s,color .14s;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+}
+.btn:hover:not(:disabled){border-color:var(--accent-2);color:var(--accent-2);background:#fff}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover:not(:disabled){background:#1a2c3d;color:#fff}
+.btn.wide{width:100%}
+.btn-row{display:flex;gap:8px}
+.btn-row .btn{flex:1}
+.hint{font-size:11.5px;color:var(--muted);line-height:1.55;margin-top:10px}
+/* history + steps */
+.list{list-style:none;margin:0;padding:0;max-height:250px;overflow:auto}
+.list li{
+  display:flex;gap:8px;padding:8px 9px;border-radius:8px;font-size:12px;color:var(--ink-2);
+  cursor:pointer;border:1px solid transparent;line-height:1.45;transition:.12s;
+}
+.list li:hover{background:#f5f2ec}
+.list li.on{background:var(--tint);border-color:#cfdde9;color:var(--ink);font-weight:600}
+.list li .n{font-family:var(--mono);font-size:10.5px;color:var(--muted);flex:none;padding-top:1px;min-width:14px}
+.list li.on .n{color:var(--accent-2)}
+.list li .d{flex:1}
+/* ---------- 步骤徽章 / 解说条 ---------- */
+.badge{
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+  font-size:10px;line-height:1;padding:3px 6px;border-radius:5px;font-weight:600;
+  letter-spacing:.02em;background:#efece5;color:var(--ink-2);
+}
+.b-start{background:#eaeef2;color:#5b6b7a}
+.b-swap{background:#f1ecf8;color:#6a4d9c}
+.b-normalize{background:#e8f1ea;color:#2e6b45}
+.b-eliminate{background:#fdf1de;color:#a0611a}
+.b-skip{background:#f2f0ea;color:#8f8a80}
+.b-done{background:var(--accent);color:#fff}
+.narration{
+  border:1px solid var(--line);border-radius:12px;background:var(--surface);
+  padding:12px 14px 10px;margin-bottom:12px;box-shadow:0 1px 2px rgba(30,25,15,.04);
+}
+.narr-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.narr-no{font-size:11px;color:var(--muted);font-family:var(--mono)}
+.narr-op{font-family:var(--mono);font-size:14.5px;font-weight:600;color:var(--ink);line-height:1.45;word-break:break-word}
+.narr-detail{font-size:11.5px;color:var(--muted);line-height:1.55;margin-top:5px}
+.narr-track{height:3px;border-radius:3px;background:#eeeae2;margin-top:10px;overflow:hidden}
+.narr-fill{height:100%;width:0;background:var(--accent);border-radius:3px;transition:width .28s ease}
+.list-steps li{align-items:flex-start;gap:9px;padding:9px}
+.list-steps li .d{flex:1;min-width:0}
+.d-top{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:7px;font-family:var(--mono);font-size:12px;line-height:1.45;word-break:break-word}
+.d-sub{font-size:11px;color:var(--muted);font-family:inherit;line-height:1.55;margin-top:5px}
+.list-steps li.on .d-sub{color:var(--ink-2)}
+/* 变动格子的高亮动画：只加描边和缩放，不动底色，行颜色语义不丢 */
+@keyframes cellIn{
+  0%{box-shadow:inset 0 0 0 2.5px #2f6fa5,0 0 0 3px rgba(47,111,165,.16);transform:scale(1.09);}
+  55%{box-shadow:inset 0 0 0 2px #7faacd,0 0 0 2px rgba(47,111,165,.07);transform:scale(1.03);}
+  100%{box-shadow:inset 0 0 0 2px transparent,0 0 0 0 transparent;transform:scale(1);}
+}
+.cell.changed{animation:cellIn 1.05s cubic-bezier(.2,.9,.3,1);position:relative;z-index:2}
+.player{display:flex;align-items:center;gap:6px;margin-top:10px}
+.player .btn{padding:7px 10px}
+.counter{font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-left:auto}
+/* results */
+.res-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:12.5px;color:var(--ink-2)}
+.res-row:last-child{border-bottom:0}
+.res-row b{font-family:var(--mono);font-size:13.5px;color:var(--ink);font-weight:600;text-align:right}
+.mini{display:grid;gap:2px 10px;justify-content:start;font-family:var(--mono);font-size:12.5px;margin:4px 0 2px}
+.mini span{text-align:right;padding:2px 0;color:var(--ink)}
+.mini-x{
+  padding:6px 13px;border-left:1.7px solid #c9c1ae;border-right:1.7px solid #c9c1ae;
+  border-radius:2px;gap:3px 14px;margin:6px 0 2px;
+}
+.mini .mlab{text-align:left;color:var(--muted);font-size:11px;padding-right:4px}
+.sol{font-family:var(--mono);font-size:12.5px;line-height:1.95;color:var(--ink);word-break:break-word}
+.empty{font-size:12.5px;color:var(--muted);padding:6px 0}
+kbd{
+  font-family:var(--mono);font-size:10.5px;background:#f0ede6;border:1px solid var(--line-2);
+  border-bottom-width:2px;border-radius:5px;padding:1px 4px;color:var(--ink-2);
+}
+/* toast */
+#toast{
+  position:fixed;left:50%;bottom:26px;transform:translate(-50%,14px);background:#1f2b20;color:#fff;
+  font-size:12.5px;padding:9px 16px;border-radius:9px;opacity:0;pointer-events:none;transition:.22s;z-index:99;
+  box-shadow:0 8px 24px -10px rgba(0,0,0,.45);
+}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media (max-width:560px){
+  .cell{min-width:52px;min-height:46px;font-size:16px;padding:0 6px}
+  .matrix-card{padding:16px 10px;border-radius:13px}
+  .stage{padding:14px 8px 24px;gap:12px}
+  .stage-actions{padding:4px}
+  .sa{font-size:11.5px;padding:6px 8px}
+  .sa.primary{padding:6px 12px}
+  .status{font-size:11.5px;padding:8px 11px}
+}
+@media (max-width:900px){
+  body{overflow:auto;height:auto}
+  main{display:block}
+  .panel{border-left:0;border-top:1px solid var(--line)}
+  .tab-body{border-radius:0}
+  .stage{padding:18px 14px 28px}
+  .matrix-card{padding:18px 14px}
+  header{padding:12px 14px;gap:12px}
+  .tools{gap:12px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="mark">Rx</div>
+    <div>
+      <h1>矩阵化简器</h1>
+      <div class="sub">自定义矩阵 · 手动初等行变换 · 自动化行最简形</div>
+    </div>
+  </div>
+  <div class="tools">
+    <div class="tool-group">
+      <span>行</span>
+      <div class="stepper">
+        <button id="rowMinus" title="减少一行">−</button>
+        <span class="val" id="rowVal">3</span>
+        <button id="rowPlus" title="增加一行">+</button>
+      </div>
+    </div>
+    <div class="tool-group" title="左边系数矩阵 A 的列数（= 未知数个数）">
+      <span>系数列</span>
+      <div class="stepper">
+        <button id="coefMinus" title="减少一个变量列">−</button>
+        <span class="val" id="coefVal">3</span>
+        <button id="coefPlus" title="增加一个变量列">+</button>
+      </div>
+    </div>
+    <div class="tool-group" title="右边增广块 B 的列数（= 右端项个数）；0 表示按普通矩阵处理">
+      <span>增广列</span>
+      <div class="stepper">
+        <button id="augMinus" title="减少一个右端项">−</button>
+        <span class="val" id="augVal">1</span>
+        <button id="augPlus" title="增加一个右端项">+</button>
+      </div>
+    </div>
+    <button class="btn" id="presetBtn">换个例子</button>
+  </div>
+</header>
+
+<main>
+  <section class="stage">
+    <div class="matrix-card">
+      <div class="shell" id="shell">
+        <div class="bracket l"></div>
+        <div class="matrix" id="matrix"></div>
+        <div class="bracket r"></div>
+        <div class="aug-line" id="augLine"></div>
+      </div>
+    </div>
+
+    <div class="stage-actions">
+      <div class="sa-group">
+        <button class="sa" id="saUndo" title="撤销上一步行变换">
+          <span class="sa-i">↶</span>撤销
+        </button>
+        <button class="sa" id="saRedo" title="重做刚撤销的一步">
+          <span class="sa-i">↷</span>重做
+        </button>
+        <button class="sa" id="saReset" title="回到初始矩阵">
+          <span class="sa-i">↺</span>初始
+        </button>
+      </div>
+      <div class="sa-sep" id="saSep2"></div>
+      <div class="sa-group">
+        <button class="sa" id="saInk" title="手写模式：直接在格子里写，写完自动识别">
+          <span class="sa-i">✎</span>手写
+        </button>
+        <button class="sa" id="saZoom" title="开一块大字板，适合写分数和复数">
+          <span class="sa-i">⤢</span>大字板
+        </button>
+      </div>
+      <div class="sa-sep" id="saSep"></div>
+      <div class="sa-group" id="saSteps">
+        <button class="sa" id="saPrev" title="上一步（←）">
+          <span class="sa-i">‹</span>
+        </button>
+        <button class="sa primary" id="saPlay" title="播放 / 暂停（空格）">播放</button>
+        <button class="sa" id="saNext" title="下一步（→）">
+          <span class="sa-i">›</span>
+        </button>
+        <span class="sa-count" id="saCount">— / —</span>
+      </div>
+    </div>
+
+    <div class="drill-pill" id="drillPill" hidden>
+      <span class="dp-k">练习中</span>
+      <span id="pillTime">00:00</span>
+      <span class="dp-s">·</span>
+      <span id="pillSteps">0 步</span>
+      <span class="dp-s">·</span>
+      <span class="dp-k">参考</span>
+      <span id="pillOpt">0</span>
+      <span class="dp-k">步</span>
+    </div>
+
+    <div class="status" id="status">
+      <span class="dot"></span>
+      <span id="statusText">点击任意格子输入：<b>123</b>、<b>3/4</b>、<b>-1.5</b>、<b>2+3i</b> 都认；手写写不开就点「大字板」。</span>
+    </div>
+    <div class="chain" id="chainBar" hidden>
+      <span class="chain-k">变换链</span>
+      <div class="chain-list" id="chainList"></div>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <div class="tabs">
+      <button class="tab on" data-pane="manual">手动变换</button>
+      <button class="tab" data-pane="auto">自动化简</button>
+      <button class="tab" data-pane="result">结果</button>
+      <button class="tab" data-pane="drill">练习</button>
+      <button class="tab" data-pane="train">训练</button>
+    </div>
+    <div class="tab-body">
+
+      <!-- ============ MANUAL ============ -->
+      <div class="pane on" id="pane-manual">
+        <p class="lead">对当前矩阵做一次初等行变换，每一步都会记录下来，可以随时回退。</p>
+        <div class="card">
+          <div class="card-t">行变换</div>
+          <div class="seg" id="opSeg">
+            <button data-op="swap" class="on">交换</button>
+            <button data-op="scale">倍乘</button>
+            <button data-op="add">倍加</button>
+          </div>
+          <div id="opFields"></div>
+          <div class="op-preview" id="opPreview">—</div>
+          <button class="btn primary wide" id="applyOp">执行行变换</button>
+          <div class="hint" id="opHint"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-t">步骤历史</div>
+          <ol class="list" id="history"></ol>
+          <div class="btn-row" style="margin-top:12px">
+            <button class="btn" id="undoBtn">撤销一步</button>
+            <button class="btn" id="resetBtn">回到初始</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ AUTO ============ -->
+      <div class="pane" id="pane-auto">
+        <p class="lead">高斯–约当消元：从当前矩阵出发，把主元逐个归一、并消去该列其余元素，直到行最简形（RREF）。每一步都会标出「做什么、对哪几行做」。</p>
+
+        <div class="narration" id="narration" hidden>
+          <div class="narr-top">
+            <span class="narr-no" id="narrNo">第 0 / 0 步</span>
+            <span class="badge" id="narrBadge">起始</span>
+          </div>
+          <div class="narr-op" id="narrOp">初始矩阵</div>
+          <div class="narr-detail" id="narrDetail">还没做任何行变换。</div>
+          <div class="narr-track"><div class="narr-fill" id="narrBar"></div></div>
+        </div>
+
+        <div class="card">
+          <div class="btn-row">
+            <button class="btn primary" id="autoRun">一键化简</button>
+            <button class="btn" id="autoTour">逐步演示</button>
+          </div>
+          <div class="player" id="player" hidden>
+            <button class="btn" id="pPrev" title="上一步（←）">←</button>
+            <button class="btn primary" id="pPlay">播放</button>
+            <button class="btn" id="pNext" title="下一步（→）">→</button>
+            <button class="btn" id="pSpeed" title="播放速度">1×</button>
+            <span class="counter" id="pCount">0 / 0</span>
+          </div>
+          <div class="player" id="commitBar" hidden>
+            <button class="btn primary" id="autoApply" style="flex:1">采用此结果</button>
+            <button class="btn" id="autoExit" style="flex:1">退出演示</button>
+          </div>
+          <div class="hint" id="autoHint">演示时矩阵只读，变动的格子会闪一下；下面的步骤列表可以点任意一步回看。</div>
+        </div>
+        <div class="card">
+          <div class="card-t">消元步骤（可点回看）</div>
+          <ol class="list list-steps" id="steps"></ol>
+        </div>
+      </div>
+
+      <!-- ============ RESULT ============ -->
+      <div class="pane" id="pane-result">
+        <div class="card">
+          <div class="card-t">行最简形 RREF</div>
+          <div id="rrefBox"></div>
+        </div>
+        <div class="card">
+          <div class="card-t">矩阵属性</div>
+          <div id="propsBox"></div>
+        </div>
+        <div class="card">
+          <div class="card-t">解集</div>
+          <div id="solveBox"></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="copyLatex">复制 LaTeX</button>
+          <button class="btn" id="copyText">复制结果</button>
+        </div>
+        <div class="hint">
+          快捷键：<kbd>↑</kbd><kbd>↓</kbd> 换行，<kbd>Enter</kbd> 下一行，<kbd>Tab</kbd> 下一个格子。
+        </div>
+      </div>
+
+      <!-- ============ DRILL ============ -->
+      <div class="pane" id="pane-drill">
+        <p class="lead">给你一个矩阵，用左边的行变换把它化成<b>行最简形</b>。做成什么样，系统会实时判断。</p>
+
+        <div class="card">
+          <div class="card-t">难度</div>
+          <div class="seg" id="levelSeg">
+            <button data-lv="easy" class="on">入门</button>
+            <button data-lv="mid">进阶</button>
+            <button data-lv="hard">挑战</button>
+          </div>
+          <button class="btn primary wide" id="drillStart">开始一题</button>
+          <div class="hint" id="drillLvHint">2 个未知数的小矩阵，数字都很小，适合熟悉行变换。</div>
+        </div>
+
+        <div class="card" id="drillLive" hidden>
+          <div class="card-t">当前这题</div>
+          <div class="drill-stats">
+            <div class="ds"><span class="ds-k">用时</span><span class="ds-v" id="drillTime">00:00</span></div>
+            <div class="ds"><span class="ds-k">步数</span><span class="ds-v" id="drillSteps">0</span></div>
+            <div class="ds"><span class="ds-k">参考步数</span><span class="ds-v" id="drillOpt">—</span></div>
+          </div>
+          <div class="drill-target" id="drillTarget">目标：化为行最简形（每行首个非零元为 1，且所在列其余为 0）</div>
+          <div class="btn-row">
+            <button class="btn" id="drillHint">给点提示</button>
+            <button class="btn" id="drillGiveUp">看答案</button>
+          </div>
+          <div class="hint" id="drillHintBox" hidden></div>
+        </div>
+
+        <div class="card" id="drillResult" hidden>
+          <div class="card-t">本题结果</div>
+          <div class="grade-row">
+            <div class="grade" id="drillGrade">A</div>
+            <div class="grade-sub" id="drillGradeText"></div>
+          </div>
+          <div class="res-row"><span>用时</span><b id="resTime">—</b></div>
+          <div class="res-row"><span>你的步数</span><b id="resSteps">—</b></div>
+          <div class="res-row"><span>参考步数</span><b id="resOpt">—</b></div>
+          <div class="btn-row" style="margin-top:12px">
+            <button class="btn primary" id="drillAgain">再来一题</button>
+            <button class="btn" id="drillClose">收起</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-t">练习记录</div>
+          <div class="res-row"><span>已完成</span><b id="statSolved">0 题</b></div>
+          <div class="res-row"><span>平均用时</span><b id="statTime">—</b></div>
+          <div class="res-row"><span>平均步数</span><b id="statSteps">—</b></div>
+          <div class="res-row"><span>最好成绩</span><b id="statBest">—</b></div>
+          <div class="btn-row" style="margin-top:12px">
+            <button class="btn" id="statReset">清空记录</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ TRAIN ============ -->
+      <div class="pane" id="pane-train">
+        <p class="lead">写一个字符、点一下它真正的值，样本就收进训练集了。数字、负号、分数线、小数点、加号、i 都能教；样本攒够再训练，模型会按你的笔迹微调。</p>
+
+        <div class="card">
+          <div class="card-t">第一步 · 写一个字符</div>
+          <div class="pad-wrap">
+            <canvas id="padCanvas"></canvas>
+            <span class="pad-ph" id="padPh">在这里写：7、-、/、.、+、i</span>
+          </div>
+          <div class="pad-row">
+            <span class="pad-pred" id="padPred">还没写</span>
+            <button class="btn tiny" id="padClear">重写</button>
+          </div>
+          <div class="label-grid" id="labelGrid"></div>
+          <div class="hint" id="trainHint">写完在下面点它真正的值。一次只收一个字符（数字或符号）。</div>
+        </div>
+
+        <div class="card">
+          <div class="card-t">第二步 · 样本 <span class="cnt" id="sampCount">0</span></div>
+          <div class="samp-grid" id="sampGrid"><span class="empty">还没有样本</span></div>
+          <div class="dist" id="sampDist"></div>
+          <div class="btn-row" style="margin-top:11px">
+            <button class="btn" id="sampUndo">撤回一个</button>
+            <button class="btn" id="sampClear">清空样本</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-t">第三步 · 训练</div>
+          <div class="opt"><span class="opt-k">学习率</span><div class="seg seg-sm" id="lrSeg">
+            <button data-v="0.008">慢</button><button data-v="0.03" class="on">中</button><button data-v="0.08">快</button></div></div>
+          <div class="opt" title="认错时额外惩罚错误类概率高出正确的部分"><span class="opt-k">错分惩罚 μ</span><div class="seg seg-sm" id="muSeg">
+            <button data-v="0">关</button><button data-v="1" class="on">1</button><button data-v="3">3</button></div></div>
+          <div class="opt" title="偏离预训练权重越远越贵，防止只练几个样本把原来的能力忘掉"><span class="opt-k">记忆保持 λ</span><div class="seg seg-sm" id="regSeg">
+            <button data-v="0.0002">弱</button><button data-v="0.002" class="on">中</button><button data-v="0.012">强</button></div></div>
+          <div class="opt"><span class="opt-k">迭代轮数</span><div class="seg seg-sm" id="epSeg">
+            <button data-v="6">6</button><button data-v="20" class="on">20</button><button data-v="60">60</button></div></div>
+          <button class="btn primary wide" id="trainRun">开始训练</button>
+          <div class="prog" id="trainProg" hidden><i id="trainProgBar"></i></div>
+        </div>
+
+        <div class="card">
+          <div class="card-t">惩罚与正确率</div>
+          <div class="tstat">
+            <div class="ts"><span class="ts-k">样本正确率</span><span class="ts-v" id="statAcc">—</span></div>
+            <div class="ts"><span class="ts-k">平均惩罚</span><span class="ts-v" id="statLoss">—</span></div>
+            <div class="ts"><span class="ts-k">权重偏移</span><span class="ts-v" id="statDrift">—</span></div>
+          </div>
+          <div class="spark" id="spark"><span class="empty">训练后这里出现惩罚曲线</span></div>
+          <div class="formula">
+            <div class="f-row"><span class="f-ce">L₁ = −log p(y)</span><i>交叉熵</i></div>
+            <div class="f-row"><span class="f-mu">L₂ = μ·max(0, p(错)−p(y)+0.5)</span><i>错分加成</i></div>
+            <div class="f-row"><span class="f-reg">L₃ = λ‖W−W₀‖²</span><i>遗忘代价</i></div>
+            <div class="f-sum">L = L₁ + L₂ + L₃</div>
+          </div>
+          <div class="hint" id="trainNote">预训练模型：15 类字符，手写 94.8% · 印刷体 99.3%。训练只影响「手写」识别，不改变矩阵计算。</div>
+          <div class="btn-row" style="margin-top:10px">
+            <button class="btn" id="trainReset">还原预训练</button>
+            <button class="btn" id="trainSelf">自测一遍</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+</main>
+
+<div class="modal" id="zoomModal" hidden>
+  <div class="modal-card">
+    <div class="modal-t">写在文字板里<span id="zoomTarget"></span></div>
+    <div class="modal-sub">一段段写也行：先写 <b>1/2</b> → 再写 <b>+</b> → 再写 <b>3/4</b> → 再写 <b>i</b>，会自动接起来。</div>
+    <div class="zoom-wrap">
+      <canvas id="zoomCanvas"></canvas>
+      <span class="pad-ph" id="zoomPh">12 · -3/4 · 1.5 · 2+3i；也可以一段段写</span>
+    </div>
+    <div class="pad-row">
+      <span class="pad-pred" id="zoomPred">还没写</span>
+      <button class="btn tiny" id="zoomClear">重写</button>
+    </div>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="btn primary" id="zoomOk">写进这一格</button>
+      <button class="btn" id="zoomCancel">取消</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* 内置数字识别模型（MNIST 手写 + 13 种字体印刷体：手写 96.7% / 印刷体 99.3%） */
+const DIGIT_MODEL={"in":16,"hidden":64,"k":15,"classes":"0123456789-/.+i","s1":0.017916472878043106,"s2":0.02253828461714617,"b1":[-0.57326,1.39765,-0.008,-0.16802,0.33246,0.29522,-0.12024,0.28122,0.49737,-0.06348,0.64856,0.59548,-0.43746,0.35619,-0.15619,0.065,-0.06494,0.23844,-0.36006,0.02515,0.30088,0.31567,0.33025,0.16566,-0.27092,0.53376,0.03608,0.45873,0.23322,0.33301,-0.05109,0.38276,-0.48144,-0.18377,0.01457,-0.04515,-0.49115,0.4701,0.50865,0.09392,0.27546,0.36253,0.10638,0.28129,0.63985,0.56152,0.18318,0.12018,0.39988,-0.27854,-0.39904,-0.28228,0.3636,0.48124,-0.47301,-0.17842,0.01838,0.30886,0.24001,-0.40708,0.91055,0.01054,-0.55314,1.13116],"b2":[-0.06453,0.55807,0.16585,-0.26151,-0.19674,0.01283,0.44913,-0.23232,0.50955,0.16154,-0.21384,-0.45496,-0.55439,0.17147,-0.72607],"w1":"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","w2":"sPIb8f/z4usK8tML4/nyt+sOEdIQDu78CgwRJSsUEbQb/grQCdH4DBAP/sULErgSBfoOBh/L0PsRBsP57AYCzY0lCyLa8gveKvAh/d//CRcI2pkR//35BZMH2h/DEv/cFfP9yfYCAf43LdjSGgwM7M/ryPDU+AjVDZ4nDPT77xPnxhICJPjS4QeFCvbyCx78++b0Gg0eCiEe3/4XAgbmyvz+BMPG9ffUEg0LESEUFQYh6iLUyw/eAdUC9hX6Ae0Y9v31Dvjn4eXJ+d8CLgsSDSrd87cFBAgR8w7iBAAFDBoA9bD//O4L27sUEvP36M0SAjAW/QX8GuHO6u4SCwr+DhTp9A8LPR8BJ/YK8QH0xA7zFhEL8QYR0CgVCdDP5PstAfsH6QT17hH5DA0P9QsZ/t2ryP3tM+MBHAoTqPr23QIzJRDzJ9gqq+kSBwwa+tIWuygNyu6u/ujp9fcIARv+JwX67DMMGBRA3eH6+eGt9AkOFQgTEuru+A3L6iz3/RQu6AoN0+voGt39yQP/++rJ1/IPGAQJ8ALwDQ3t+/r58NAED9QtD6MSBgYHscUH8CIb56bvHSsFyhlI4/HU+u0XCPwC9vQDJfzWGw3+ASEGDu0JFesN2xD8JAPw+hYE3wfxD6r3AATu2fcZBQ7WChbYzBk0BvT9Id8J/doVCxEQEfkXEfmz3+Pu4tPW/gq0DQIM7P0O0woDKOjO8xTEAgoN9cwD+fnxGg7oFN8AAw4X9hDn3P0e+KoEDNsTDBoDCuAOCtPY4PgE2t/zJvcD3A8OFvgTFAP+CP2ZHAEa3xQf9Bj6BCfx9wwK+//qCyW9EeL7u/QQ0AL8+QW5u/YCDvEC1CAb+gnWz+jZve272wAV48j47gDL9M7k/hEDAgDP3PwS1wS1FhHbwcsU68QU7+786yUP2MIGJcbu7CXX6vDeEbMfCLUaAG8JLrMT9evw4Q+MIM8BEe3++e/Oys00Aw36Ic/e3P/UAt0MBSYhMwnWHetG/A0InbcK2hR/2vrJ0R/u3tnw8ey+rZG30wcQvRv09g4K3ssO0xfk/g4M1t7rDrkLE8rKCvDj8uvI8dncBvME/Pfj2sXo/A63+t/o+RoM6xsc8yPUqhQcvO0L/C/779PU0gkCDdbgGBERDerw6tjnBw4K7BAGysvRBITQ7RD3rfIS8Am+FfrlGcQH8QcXJfwhyQ3V+qE0YBgZ++Ec7gcWycrvCwfs6vj7zLvl4ujkspEPJxERAQjeAvL0qgv3BhmPGvMGIwko+vNCFQTKAwuz","acc":0.9933};
+
+/* =========================================================
+   分数运算（保证化简结果是精确有理数，不会出现 0.30000000004）
+   ========================================================= */
+function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { const t = a % b; a = b; b = t; } return a || 1; }
+
+class Frac {
+  /* 复数：实部 n/d + 虚部 in/id · i，两部分都是精确有理数；纯实数时 in = 0 */
+  constructor(n, d, inN, inD) {
+    if (d === undefined) d = 1;
+    if (inN === undefined) inN = 0;
+    if (inD === undefined) inD = 1;
+    if (d === 0 || inD === 0) throw new Error("分母为 0");
+    if (!Number.isFinite(n) || !Number.isFinite(d) || !Number.isFinite(inN) || !Number.isFinite(inD)) {
+      throw new Error("数值非法");
+    }
+    if (d < 0) { n = -n; d = -d; }
+    if (inD < 0) { inN = -inN; inD = -inD; }
+    const g = gcd(n, d);
+    this.n = Math.round(n / g);
+    this.d = Math.round(d / g);
+    const gi = gcd(inN, inD);
+    this.in = Math.round(inN / gi);
+    this.id = Math.round(inD / gi);
+  }
+  static of(v) { return v instanceof Frac ? v : new Frac(v, 1); }
+  /* 浮点 → 有理数（只用在高斯除法里做近似，精度取到 1e-9） */
+  static num(x) {
+    if (Number.isInteger(x)) return new Frac(x, 1);
+    const p = 1e9;
+    return new Frac(Math.round(x * p), p);
+  }
+  static iUnit() { return new Frac(0, 1, 1, 1); }
+  static from(re, im) {
+    re = Frac.of(re); im = Frac.of(im);
+    return new Frac(re.n, re.d, im.n, im.id === undefined ? im.d : im.d);
+  }
+  re() { return new Frac(this.n, this.d); }
+  im() { return new Frac(this.in, this.id); }
+  isReal() { return this.in === 0; }
+  add(o) {
+    o = Frac.of(o);
+    if (this.in === 0 && o.in === 0) return new Frac(this.n * o.d + o.n * this.d, this.d * o.d);
+    return new Frac(this.n * o.d + o.n * this.d, this.d * o.d,
+                    this.in * o.id + o.in * this.id, this.id * o.id);
+  }
+  sub(o) {
+    o = Frac.of(o);
+    if (this.in === 0 && o.in === 0) return new Frac(this.n * o.d - o.n * this.d, this.d * o.d);
+    return new Frac(this.n * o.d - o.n * this.d, this.d * o.d,
+                    this.in * o.id - o.in * this.id, this.id * o.id);
+  }
+  mul(o) {
+    o = Frac.of(o);
+    const a = this.n / this.d, b = this.in / this.id, c = o.n / o.d, d = o.in / o.id;
+    if (this.in === 0 && o.in === 0) return new Frac(this.n * o.n, this.d * o.d);
+    return new Frac(this.n * o.n * this.id * o.id - this.in * o.in * this.d * o.d,
+                    this.d * o.d * this.id * o.id,
+                    this.n * o.in * this.id * o.d + this.in * o.n * this.d * o.id,
+                    this.d * o.id * this.id * o.d);
+  }
+  div(o) {
+    o = Frac.of(o);
+    if (o.in === 0) {
+      if (o.n === 0) throw new Error("除数为 0");
+      return new Frac(this.n * o.d, this.d * o.n, this.in * o.d, this.id * o.n);
+    }
+    /* 分母 c²+d² 通分后展开，全程整数运算，保证精确 */
+    const c2 = o.n * o.n * o.id * o.id + o.in * o.in * o.d * o.d;
+    if (c2 === 0) throw new Error("除数为 0");
+    const D = this.d * this.id * c2;
+    const reN = (this.n * o.n * this.id * o.id + this.in * o.in * this.d * o.d) * o.d * o.id;
+    const imN = (this.in * o.n * this.id * o.d - this.n * o.in * this.d * o.id) * o.d * o.id;
+    return new Frac(reN, D, imN, D);
+  }
+  neg() { return new Frac(-this.n, this.d, -this.in, this.id); }
+  isZero() { return this.n === 0 && this.in === 0; }
+  isOne() { return this.n === 1 && this.d === 1 && this.in === 0; }
+  eq(o) {
+    o = Frac.of(o);
+    return this.n === o.n && this.d === o.d && this.in === o.in && this.id === o.id;
+  }
+  val() { return this.in === 0 ? this.n / this.d : NaN; }
+  /* 分母最大到多少（练习出题时用来过滤难看的分数） */
+  maxDen() { return Math.max(this.d, this.in === 0 ? 1 : this.id); }
+  static fmtUnit(n, d) { return d === 1 ? String(n) : n + "/" + d; }
+  toString() {
+    const re = Frac.fmtUnit(this.n, this.d);
+    if (this.in === 0) return re;
+    const a = Math.abs(this.in);
+    const body = (a === 1 && this.id === 1 ? "" : Frac.fmtUnit(a, this.id)) + "i";
+    if (this.n === 0) return (this.in < 0 ? "-" : "") + body;
+    return re + (this.in < 0 ? "-" : "+") + body;
+  }
+  tex() {
+    const u = (n, d) => (d === 1 ? String(n) : "\\frac{" + n + "}{" + d + "}");
+    const re = u(this.n, this.d);
+    if (this.in === 0) return re;
+    const a = Math.abs(this.in);
+    const body = (a === 1 && this.id === 1 ? "" : u(a, this.id)) + "\\mathrm{i}";
+    if (this.n === 0) return (this.in < 0 ? "-" : "") + body;
+    return re + (this.in < 0 ? "-" : "+") + body;
+  }
+}
+const ZERO = new Frac(0, 1), ONE = new Frac(1, 1);
+
+/* 解析用户输入：整数、小数、分数、负数、复数（2+3i / 3i / -1/2+1/3i）、全角符号 */
+function normNumText(raw) {
+  return String(raw == null ? "" : raw).trim()
+    .replace(/[\s\u00a0]/g, "")
+    .replace(/[−–—－]/g, "-")
+    .replace(/[＋]/g, "+")
+    .replace(/[／⁄]/g, "/")
+    .replace(/[ｉ]/g, "i")
+    .replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
+
+/* 只解析实数部分：整数 / 小数 / 分数 */
+function parseReal(s) {
+  if (s === "" || s === "-" || s === "+") return ZERO;
+  if (s.indexOf("/") >= 0) {
+    const parts = s.split("/");
+    if (parts.length !== 2) throw new Error("bad");
+    const n = parseFloat(parts[0]), d = parseFloat(parts[1]);
+    if (!Number.isFinite(n) || !Number.isFinite(d) || d === 0) throw new Error("bad");
+    return new Frac(n, d);
+  }
+  const v = parseFloat(s);
+  if (!Number.isFinite(v)) throw new Error("bad");
+  if (Number.isInteger(v)) return new Frac(v, 1);
+  const dot = s.indexOf(".");
+  let decimals = dot >= 0 ? s.length - dot - 1 : 6;
+  decimals = Math.min(decimals, 10);
+  const p = Math.pow(10, decimals);
+  return new Frac(Math.round(v * p), p);
+}
+
+function parseFrac(raw) {
+  const s = normNumText(raw);
+  if (s === "" || s === "-" || s === "+") return ZERO;
+
+  if (/i$/.test(s)) {
+    let body = s.slice(0, -1);
+    if (body === "" || body === "+") return Frac.from(ZERO, ONE);
+    if (body === "-") return Frac.from(ZERO, ZERO.sub(ONE));
+    let cut = -1;
+    for (let i = body.length - 1; i > 0; i--) {
+      if (body[i] === "+" || body[i] === "-") { cut = i; break; }
+    }
+    if (cut < 0) return Frac.from(ZERO, parseReal(body));
+    const re = parseReal(body.slice(0, cut));
+    const imTxt = body.slice(cut);
+    /* 1+i、2-i 这种省略系数 1 的写法 */
+    const im = imTxt === "+" ? ONE : (imTxt === "-" ? ZERO.sub(ONE) : parseReal(imTxt));
+    return Frac.from(re, im);
+  }
+  return parseReal(s);
+}
+
+/* =========================================================
+   矩阵算法
+   ========================================================= */
+function cloneGrid(g) { return g.map(row => row.slice()); }
+
+/* 高斯-约当消元，返回可逐步回放的步骤序列 */
+function rrefWithSteps(grid, pivotCols) {
+  const g = cloneGrid(grid);
+  const m = g.length, n = g[0].length;
+  const limit = Math.min(pivotCols, n);
+  const steps = [{
+    grid: cloneGrid(g), kind: "start", badge: "起始",
+    title: "初始矩阵", detail: "还没做任何行变换，先把主元所在的列找出来。", hl: []
+  }];
+  const pivots = [];
+  let r = 0;
+
+  /* 把一个「Ri ← Ri + k·Rj」写成漂亮的式子 */
+  const addMul = (i, k, j) => {
+    const neg = k.n < 0;
+    const abs = new Frac(Math.abs(k.n), k.d).toString();
+    const coef = abs === "1" ? "" : abs + "·";
+    return "R" + (i + 1) + " ← R" + (i + 1) + (neg ? " + " : " − ") + coef + "R" + (j + 1);
+  };
+
+  for (let c = 0; c < limit && r < m; c++) {
+    let p = -1;
+    for (let i = r; i < m; i++) { if (!g[i][c].isZero()) { p = i; break; } }
+    if (p < 0) {
+      steps.push({
+        grid: cloneGrid(g), kind: "skip", badge: "跳列",
+        title: "第 " + (c + 1) + " 列全为 0",
+        detail: "这一列从第 " + (r + 1) + " 行往下都是 0，没有主元，直接跳到下一列。", hl: []
+      });
+      continue;
+    }
+
+    if (p !== r) {
+      const t = g[p]; g[p] = g[r]; g[r] = t;
+      steps.push({
+        grid: cloneGrid(g), kind: "swap", badge: "交换",
+        title: "R" + (r + 1) + " ↔ R" + (p + 1),
+        detail: "第 " + (c + 1) + " 列的主元在第 " + (p + 1) + " 行，换到第 " + (r + 1) + " 行来。",
+        hl: [r, p], pivot: r
+      });
+    }
+
+    if (!g[r][c].isOne()) {
+      const k = g[r][c];
+      const inv = ONE.div(k);
+      for (let j = 0; j < n; j++) g[r][j] = g[r][j].mul(inv);
+      steps.push({
+        grid: cloneGrid(g), kind: "normalize", badge: "归一",
+        title: "R" + (r + 1) + " ← " + fmtK(inv) + " · R" + (r + 1),
+        detail: "主元 " + k.toString() + " 不是 1，整行除以 " + k.toString() + " 变成 1。",
+        hl: [r], pivot: r
+      });
+    }
+
+    const touched = [];
+    const ops = [];
+    for (let i = 0; i < m; i++) {
+      if (i === r) continue;
+      if (g[i][c].isZero()) continue;
+      const f = g[i][c];
+      ops.push(addMul(i, f, r));
+      for (let j = 0; j < n; j++) g[i][j] = g[i][j].sub(f.mul(g[r][j]));
+      touched.push(i);
+    }
+    if (touched.length) {
+      steps.push({
+        grid: cloneGrid(g), kind: "eliminate", badge: "消元",
+        title: ops.join("，"),
+        detail: "用 R" + (r + 1) + " 把第 " + (c + 1) + " 列除主元外的元素全部清零。",
+        hl: [r, ...touched], pivot: r
+      });
+    }
+    pivots.push(c);
+    r++;
+  }
+
+  steps.push({
+    grid: cloneGrid(g), kind: "done", badge: "完成",
+    title: "到达行最简形（RREF）",
+    detail: pivots.length
+      ? "主元 " + pivots.length + " 个，位于第 " + pivots.map(c => c + 1).join("、") + " 列。"
+      : "没有找到主元，整个矩阵的行都为 0。",
+    hl: []
+  });
+
+  return { steps, pivots, rank: r, final: g };
+}
+
+function determinant(grid) {
+  const n = grid.length;
+  const a = cloneGrid(grid);
+  let sign = 1;
+  let det = ONE;
+  for (let c = 0; c < n; c++) {
+    let p = -1;
+    for (let i = c; i < n; i++) if (!a[i][c].isZero()) { p = i; break; }
+    if (p < 0) return ZERO;
+    if (p !== c) { const t = a[p]; a[p] = a[c]; a[c] = t; sign = -sign; }
+    det = det.mul(a[c][c]);
+    for (let i = c + 1; i < n; i++) {
+      if (a[i][c].isZero()) continue;
+      const f = a[i][c].div(a[c][c]);
+      for (let j = c; j < n; j++) a[i][j] = a[i][j].sub(f.mul(a[c][j]));
+    }
+  }
+  return sign < 0 ? det.neg() : det;
+}
+
+/* =========================================================
+   状态
+   ========================================================= */
+const PRESETS = [
+  { rows: 3, coef: 3, aug: 1, data: [["1", "-2", "1", "0"], ["2", "-3", "1", "1"], ["-1", "3", "0", "4"]] },
+  { rows: 3, coef: 3, aug: 1, data: [["1", "1", "1", "6"], ["2", "-1", "1", "3"], ["3", "2", "-1", "4"]] },
+  { rows: 4, coef: 4, aug: 0, data: [["2", "1", "-1", "3"], ["1", "-1", "2", "0"], ["3", "2", "1", "5"], ["1", "0", "-1", "1"]] },
+  { rows: 3, coef: 3, aug: 0, data: [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "10"]] },
+  { rows: 3, coef: 3, aug: 2, data: [["1", "1", "0", "3", "1"], ["0", "1", "1", "5", "2"], ["1", "0", "1", "4", "1"]] }
+];
+let presetIdx = 0;
+
+/* 左边的系数矩阵和右边的增广块分开计数，互不影响 */
+const LIMITS = { rows: 8, coef: 6, aug: 6, total: 10 };
+
+const state = {
+  rows: 3, coef: 3, aug: 1,
+  data: [["0", "0", "0", "0"], ["0", "0", "0", "0"], ["0", "0", "0", "0"]],
+  op: "swap",
+  inkMode: false,
+  opSel: { a: 0, b: 1, c: 1, k: "-2", kScale: "2" },
+  history: [],
+  redo: [],
+  auto: { active: false, playing: false, steps: [], idx: 0, timer: null, replayTimer: null, hl: [], hlPivot: null, speed: 1 }
+};
+/* 总列数永远由两边相加得到，避免被单独改乱 */
+Object.defineProperty(state, "cols", { get() { return this.coef + this.aug; } });
+
+const el = id => document.getElementById(id);
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function snapshot(desc) {
+  return {
+    desc,
+    rows: state.rows, coef: state.coef, aug: state.aug,
+    data: state.data.map(r => r.slice())
+  };
+}
+function pushHistory(desc) {
+  state.history.push(snapshot(desc));
+  if (state.history.length > 60) state.history.shift();
+  state.redo = [];
+}
+function restoreHistory(i) {
+  const h = state.history[i];
+  if (!h) return;
+  state.history = state.history.slice(0, i + 1);
+  state.rows = h.rows; state.coef = h.coef; state.aug = h.aug;
+  state.data = h.data.map(r => r.slice());
+  exitAuto(true);
+  syncControls();
+  renderAll();
+}
+
+/* =========================================================
+   计算 / 渲染
+   ========================================================= */
+function currentGrid() {
+  if (state.auto.active) return cloneGrid(state.auto.steps[state.auto.idx].grid);
+  return state.data.map(row => row.map(s => { try { return parseFrac(s); } catch (e) { return ZERO; } }));
+}
+
+let prevText = null;   /* 上一次渲染的文本，用来看哪些格子变了 */
+let prevShape = "";    /* 上一次的行列尺寸，尺寸一变就不做逐格动画 */
+
+function renderMatrix() {
+  const grid = currentGrid();
+  const m = grid.length, n = grid[0].length;
+  const wrap = el("matrix");
+  wrap.classList.toggle("ink-mode", state.inkMode && !state.auto.active);
+  wrap.style.gridTemplateColumns = "24px repeat(" + n + ", minmax(" + (state.inkMode && !state.auto.active ? 86 : 64) + "px, max-content))";
+  const step = state.auto.active ? state.auto.steps[state.auto.idx] : null;
+  const hl = step ? step.hl : state.auto.hl;
+  const pivotRow = step && step.pivot !== undefined && step.pivot !== null ? step.pivot
+                 : (state.auto.hlPivot !== undefined && state.auto.hlPivot !== null ? state.auto.hlPivot : -1);
+  const editable = !state.auto.active && !state.inkMode;
+  const sameShape = prevShape === m + "x" + n;
+
+  let html = '<div class="rlab"></div>';
+  const coefCols = n - state.aug;
+  for (let c = 0; c < n; c++) {
+    const isAug = c >= coefCols;
+    const label = isAug ? (state.aug === 1 ? "b" : "b" + (c - coefCols + 1)) : "C" + (c + 1);
+    html += '<div class="clab' + (isAug ? " clab-b" : "") + '">' + label + "</div>";
+  }
+  const now = [];
+  for (let r = 0; r < m; r++) {
+    html += '<div class="rlab">R' + (r + 1) + "</div>";
+    now.push([]);
+    for (let c = 0; c < n; c++) {
+      const val = editable ? (state.data[r] && state.data[r][c] !== undefined ? state.data[r][c] : "0")
+                           : grid[r][c].toString();
+      now[r].push(val);
+      const on = r === pivotRow ? " pivot" : (hl.indexOf(r) >= 0 ? " hl" : "");
+      const changed = sameShape && prevText && prevText[r] && prevText[r][c] !== undefined &&
+                      prevText[r][c] !== val && !editable ? " changed" : "";
+      const inkOn = state.inkMode && !state.auto.active ? " ink-on" : "";
+      html += '<div class="cell' + on + changed + inkOn + '" contenteditable="' + editable + '" spellcheck="false"' +
+              ' data-r="' + r + '" data-c="' + c + '" inputmode="text">' + esc(val) +
+              (inkOn ? '<canvas class="ink-canvas"></canvas>' : "") + "</div>";
+    }
+  }
+  wrap.innerHTML = html;
+  prevText = now;
+  prevShape = m + "x" + n;
+  requestAnimationFrame(drawAugLine);
+}
+
+function drawAugLine() {
+  const lines = document.querySelectorAll(".aug-line");
+  const n = state.cols;
+  if (state.aug <= 0 || n - state.aug < 1) { lines.forEach(l => l.style.display = "none"); return; }
+  const ref = document.querySelector('.cell[data-r="0"][data-c="' + (n - state.aug - 1) + '"]');
+  const first = document.querySelector('.cell[data-r="0"][data-c="0"]');
+  const lastCell = document.querySelector('.cell[data-r="' + (state.rows - 1) + '"][data-c="0"]');
+  if (!ref || !first || !lastCell) { lines.forEach(l => l.style.display = "none"); return; }
+  const s = el("shell").getBoundingClientRect();
+  const rr = ref.getBoundingClientRect();
+  const f = first.getBoundingClientRect();
+  const l = lastCell.getBoundingClientRect();
+  const line = el("augLine");
+  line.style.display = "block";
+  line.style.left = (rr.right - s.left + 5) + "px";
+  line.style.top = (f.top - s.top) + "px";
+  line.style.height = (l.bottom - f.top) + "px";
+}
+
+function analyze() {
+  const grid = currentGrid();
+  const n = grid[0].length;
+  const coefCols = Math.max(1, n - state.aug);
+  const res = rrefWithSteps(grid, coefCols);
+  return { grid, n, coefCols, aug: state.aug, ...res };
+}
+
+function recalc() {
+  const A = analyze();
+  renderResult(A);
+  if (!state.auto.active) renderHistory();
+  checkDrill(A);
+}
+
+function renderResult(A) {
+  /* RREF 缩略 */
+  const g = A.final;
+  const m = g.length, n = g[0].length;
+  let mini = '<div class="mini" style="grid-template-columns:repeat(' + n + ',minmax(34px,auto))">';
+  for (let r = 0; r < m; r++) {
+    for (let c = 0; c < n; c++) {
+      const augCol = A.aug > 0 && c === A.coefCols;
+      mini += '<span style="' + (augCol ? "border-left:1px dashed #cbbfa8;padding-left:10px;margin-left:3px;" : "") + '">' + esc(g[r][c].toString()) + "</span>";
+    }
+  }
+  mini += "</div>";
+  el("rrefBox").innerHTML = mini;
+
+  /* 属性 */
+  const row = (k, v) => '<div class="res-row"><span>' + k + '</span><b>' + v + "</b></div>";
+  let props = "";
+  if (A.aug > 0) {
+    props += row("rank(系数矩阵 A)", rankOf(g, A.coefCols));
+    props += row("rank(增广矩阵 A|B)", rankOf(g, n));
+  } else {
+    props += row("秩 rank(A)", A.rank);
+  }
+  props += row("主元列", A.pivots.length ? A.pivots.map(c => "C" + (c + 1)).join(", ") : "—");
+  props += row("尺寸", m + " × " + A.coefCols + (A.aug > 0 ? " ＋ " + m + " × " + A.aug + "（增广）" : ""));
+  if (A.aug === 0 && m === n) props += row("行列式", esc(determinant(A.grid).toString()));
+  el("propsBox").innerHTML = props;
+
+  /* 解 */
+  el("solveBox").innerHTML = A.aug > 0 ? solveHTML(A)
+    : '<div class="empty">当前没有增广列，按一般矩阵分析。把右上角「增广列」调成 1 列以上，最后一列（或几列）就当作等号右边，可以直接解线性方程组。</div>';
+
+  /* 状态条 */
+  if (!state.auto.active) {
+    const isRref = A.final.every((row, i) => row.every((f, j) => f.eq(A.grid[i][j])));
+    el("status").classList.remove("playing");
+    if (isRref) {
+      const extra = A.aug > 0 ? " rank(A) = " + rankOf(A.final, A.coefCols) + "，rank(A|B) = " + rankOf(A.final, A.n) + "。" : "";
+      el("statusText").innerHTML = A.rank === 0
+        ? "当前是零矩阵，本身即为行最简形。"
+        : "当前已是行最简形（RREF），主元 " + A.pivots.length + " 个，位于 " + A.pivots.map(c => "C" + (c + 1)).join("、") + "。" + extra;
+    } else {
+      el("statusText").innerHTML = A.aug > 0
+        ? "当前矩阵：rank(A) = " + rankOf(A.final, A.coefCols) + "，rank(A|B) = " + rankOf(A.final, A.n) +
+          "，主元 " + A.pivots.length + " 个。可以去「自动化简」一步到位。"
+        : "当前矩阵：秩 " + A.rank + "，主元 " + A.pivots.length + " 个。可以去「自动化简」一步到位。";
+    }
+  }
+}
+
+function rankOf(grid, colLimit) {
+  const sub = grid.map(row => row.slice(0, colLimit));
+  return rrefWithSteps(sub, colLimit).rank;
+}
+
+/* 单独解一个右端项（第 bk 列） */
+function solveOne(g, A, bk) {
+  const vars = A.coefCols;
+  const pivotSet = new Set(A.pivots);
+
+  for (let r = 0; r < g.length; r++) {
+    let zero = true;
+    for (let c = 0; c < vars; c++) if (!g[r][c].isZero()) { zero = false; break; }
+    if (zero && !g[r][bk].isZero()) return { kind: "none" };
+  }
+
+  const free = [];
+  for (let c = 0; c < vars; c++) if (!pivotSet.has(c)) free.push(c);
+
+  if (free.length === 0) {
+    return { kind: "unique", vals: A.pivots.map((pc, r) => g[r][bk]) };
+  }
+
+  const tName = i => "t" + (i + 1);
+  const lines = [];
+  A.pivots.forEach((pc, r) => {
+    let expr = "";
+    free.forEach((fc, i) => {
+      const coef = g[r][fc];
+      if (coef.isZero()) return;
+      const neg = coef.neg();
+      const sign = neg.n < 0 ? "−" : "+";
+      const abs = new Frac(Math.abs(neg.n), neg.d).toString();
+      expr += " " + sign + " " + (abs === "1" ? "" : abs + "·") + tName(i);
+    });
+    const b = g[r][bk];
+    let head;
+    if (b.isZero()) head = expr ? expr.trim().replace(/^\+ /, "").replace(/^([−+])\s+/, "$1") : "0";
+    else head = esc(b.toString()) + expr;
+    lines.push("x" + (pc + 1) + " = " + head);
+  });
+  free.forEach((fc, i) => lines.push(tName(i) + " = x" + (fc + 1) + "（自由）"));
+  return { kind: "inf", free: free.length, lines };
+}
+
+function solveHTML(A) {
+  const g = A.final, n = g[0].length, coefCols = A.coefCols;
+  const res = [];
+  for (let bk = coefCols; bk < n; bk++) res.push(solveOne(g, A, bk));
+  const single = res.length === 1;
+  const tag = k => (single ? "" : "b" + (k + 1) + " 列：");
+
+  /* 单右端项：沿用简洁输出 */
+  if (single) {
+    const s = res[0];
+    if (s.kind === "none") return '<div class="sol">无解：存在形如 0 = 非零 的矛盾行，rank(A) &lt; rank(A|b)。</div>';
+    if (s.kind === "unique") {
+      let out = "";
+      s.vals.forEach((v, i) => { out += "x" + (A.pivots[i] + 1) + " = " + esc(v.toString()) + "<br>"; });
+      return '<div class="sol">唯一解：<br>' + out + "</div>";
+    }
+    return '<div class="sol">无穷多解，' + s.free + ' 个自由变量：<br>' + s.lines.join("<br>") + "</div>";
+  }
+
+  /* 多右端项：AX = B */
+  const allUnique = res.every(s => s.kind === "unique");
+  let head = '<div class="sol" style="margin-bottom:8px">AX = B，共 ' + res.length + ' 个右端项。</div>';
+
+  if (allUnique) {
+    let grid = '<div class="mini mini-x" style="grid-template-columns:auto repeat(' + res.length + ',minmax(36px,auto))">';
+    for (let r = 0; r < A.pivots.length; r++) {
+      grid += '<span class="mlab">x' + (A.pivots[r] + 1) + "</span>";
+      for (let k = 0; k < res.length; k++) {
+        grid += '<span style="text-align:right">' + esc(res[k].vals[r].toString()) + "</span>";
+      }
+    }
+    grid += "</div>";
+    const names = A.pivots.map(pc => "x" + (pc + 1)).join("、");
+    return head + '<div class="sol">唯一解 X（行 ' + names + "，列 " +
+      Array.from({ length: res.length }, (_, i) => "b" + (i + 1)).join("、") + "）：</div>" + grid;
+  }
+
+  let out = "";
+  res.forEach((s, k) => {
+    out += "<b>" + tag(k) + "</b>";
+    if (s.kind === "none") out += "无解（存在 0 = 非零 的矛盾行）<br>";
+    else if (s.kind === "unique") out += s.vals.map((v, i) => "x" + (A.pivots[i] + 1) + " = " + esc(v.toString())).join("，") + "<br>";
+    else out += "无穷多解，" + s.free + " 个自由变量<br>" + s.lines.join("<br>") + "<br>";
+  });
+  return head + '<div class="sol">' + out + "</div>";
+}
+
+function renderHistory() {
+  const box = el("history");
+  if (!state.history.length) { box.innerHTML = '<li><span class="d">还没有变换记录</span></li>'; return; }
+  box.innerHTML = state.history.map((h, i) =>
+    '<li class="' + (i === state.history.length - 1 ? "on" : "") + '" data-i="' + i + '">' +
+    '<span class="n">' + (i === 0 ? "·" : i) + '</span><span class="d">' + esc(h.desc) + "</span></li>"
+  ).join("");
+  const on = box.querySelector("li.on");
+  keepVisible(box, on);
+}
+
+function renderChain() {
+  const bar = el("chainBar"), list = el("chainList");
+  const ops = state.history.slice(1);
+  if (state.auto.active || ops.length === 0) { bar.hidden = true; return; }
+  bar.hidden = false;
+  list.innerHTML = ops.map((h, i) =>
+    (i ? '<span class="arrow">→</span>' : "") + '<span class="chip">' + esc(h.desc) + "</span>"
+  ).join("");
+  list.scrollLeft = list.scrollWidth;
+}
+
+/* 只在列表内部滚动，不把整页带着跳走 */
+function keepVisible(list, item) {
+  if (!list || !item) return;
+  const r = item.getBoundingClientRect(), lr = list.getBoundingClientRect();
+  if (r.top < lr.top) list.scrollTop += r.top - lr.top - 4;
+  else if (r.bottom > lr.bottom) list.scrollTop += r.bottom - lr.bottom + 4;
+}
+
+function renderSteps() {
+  const box = el("steps");
+  const st = state.auto;
+  if (!st.active || !st.steps.length) {
+    box.innerHTML = '<li><span class="d" style="color:var(--muted)">点「逐步演示」开始，每一步都能点回去看</span></li>';
+    return;
+  }
+  box.innerHTML = st.steps.map((s, i) =>
+    '<li class="' + (i === st.idx ? "on" : "") + " k-" + s.kind + '" data-i="' + i + '">' +
+      '<span class="n">' + i + "</span>" +
+      '<div class="d">' +
+        '<div class="d-top"><span class="badge b-' + s.kind + '">' + s.badge + "</span>" + esc(s.title) + "</div>" +
+        (i === st.idx ? '<div class="d-sub">' + esc(s.detail) + "</div>" : "") +
+      "</div></li>"
+  ).join("");
+  const active = box.querySelector("li.on");
+  keepVisible(box, active);
+}
+
+function renderNarration() {
+  const st = state.auto;
+  const box = el("narration");
+  if (!st.active || !st.steps.length) { box.hidden = true; return; }
+  box.hidden = false;
+  const s = st.steps[st.idx];
+  const total = st.steps.length - 1;
+  el("narrNo").textContent = "第 " + st.idx + " / " + total + " 步";
+  el("narrBadge").textContent = s.badge;
+  el("narrBadge").className = "badge b-" + s.kind;
+  el("narrOp").textContent = s.title;
+  el("narrDetail").textContent = s.detail;
+  el("narrBar").style.width = (total ? (st.idx / total) * 100 : 0) + "%";
+}
+
+function renderAll() {
+  renderMatrix();
+  renderOpForm();
+  renderSteps();
+  renderNarration();
+  recalc();
+  renderChain();
+  syncStageActions();
+  el("player").hidden = !state.auto.active;
+  el("commitBar").hidden = !state.auto.active;
+  el("autoRun").disabled = state.auto.active;
+  el("autoTour").disabled = state.auto.active;
+  el("pCount").textContent = state.auto.active ? (state.auto.idx + " / " + (state.auto.steps.length - 1)) : "0 / 0";
+  el("pPlay").textContent = state.auto.playing ? "暂停" : "播放";
+  el("status").classList.toggle("playing", state.auto.active);
+  if (state.auto.active) {
+    const s = state.auto.steps[state.auto.idx];
+    el("statusText").innerHTML = "<b>" + s.badge + "</b> · " + esc(s.title);
+  }
+  if (drill.active && !drill.done) tickDrill();
+}
+
+/* 矩阵下方那条常驻操作栏 */
+function syncStageActions() {
+  const st = state.auto;
+  el("saUndo").disabled = state.history.length <= 1;
+  el("saRedo").disabled = !state.redo.length;
+  el("saReset").disabled = state.history.length <= 1;
+  el("saSteps").hidden = !st.active;
+  el("saSep").hidden = !st.active;
+  el("saCount").textContent = st.active ? (st.idx + " / " + (st.steps.length - 1)) : "— / —";
+  el("saPlay").textContent = st.playing ? "暂停" : "播放";
+  el("saPlay").classList.toggle("playing", st.playing);
+  el("saPrev").disabled = !st.active || st.idx <= 0;
+  el("saNext").disabled = !st.active || st.idx >= st.steps.length - 1;
+}
+
+/* =========================================================
+   手动操作面板
+   ========================================================= */
+function rowSelect(id, sel) {
+  let s = '<select id="' + id + '">';
+  for (let i = 0; i < state.rows; i++) s += '<option value="' + i + '"' + (i === sel ? " selected" : "") + ">R" + (i + 1) + "</option>";
+  return s + "</select>";
+}
+
+/* 把系数 k 写成式子里好看的样子 */
+function fmtK(k) {
+  const abs = new Frac(Math.abs(k.n), k.d).toString();
+  return (k.n < 0 ? "−" : "") + abs;
+}
+
+function renderOpForm() {
+  const box = el("opFields");
+  const maxR = state.rows;
+  const s = state.opSel;
+  const ix = i => Math.max(0, Math.min(maxR - 1, i));
+  const def = Math.min(1, maxR - 1);
+
+  if (state.op === "swap") {
+    box.innerHTML =
+      '<div class="field"><span class="lbl">行</span>' + rowSelect("opA", ix(s.a)) +
+      '<span class="op">⟷</span>' + rowSelect("opB", maxR > 1 ? ix(s.b) : def) + "</div>";
+    el("opHint").textContent = "交换两行，行列式变号，解集不变。";
+  } else if (state.op === "scale") {
+    box.innerHTML =
+      '<div class="field"><span class="lbl">行</span>' + rowSelect("opA", ix(s.a)) +
+      '<span class="op">×</span><input id="opK" value="' + esc(s.kScale) + '" placeholder="k">' +
+      '<span class="op muted">（k ≠ 0）</span></div>';
+    el("opHint").textContent = "整行乘以非零常数 k，用来把主元化成 1。";
+  } else {
+    box.innerHTML =
+      '<div class="field"><span class="lbl">目标行</span>' + rowSelect("opA", ix(s.a)) +
+      '<span class="op muted">被改的就是这一行</span></div>' +
+      '<div class="field"><span class="lbl">加上</span><input id="opK" value="' + esc(s.k) + '" placeholder="k">' +
+      '<span class="op">×</span>' + rowSelect("opC", maxR > 1 ? ix(s.c) : def) + '<span class="op muted">这一行</span></div>';
+    el("opHint").textContent = "目标行的每个元素 = 自己 + k × 源行，源行本身不变。k 取负数就是「减」。";
+  }
+  updateOpPreview();
+}
+
+/* 记住上一次的选择，连续操作不用重新选 */
+function syncOpSel() {
+  const s = state.opSel;
+  if (el("opA")) s.a = +el("opA").value;
+  if (el("opB")) s.b = +el("opB").value;
+  if (el("opC")) s.c = +el("opC").value;
+  if (el("opK")) {
+    if (state.op === "scale") s.kScale = el("opK").value;
+    else s.k = el("opK").value;
+  }
+  updateOpPreview();
+}
+
+/* 操作前的实时公式预览，方向一目了然 */
+function updateOpPreview() {
+  const box = el("opPreview");
+  if (!box) return;
+  const a = +(el("opA") ? el("opA").value : 0);
+  let text = "";
+  try {
+    if (state.op === "swap") {
+      const b = +el("opB").value;
+      text = "R" + (a + 1) + " ⟷ R" + (b + 1);
+    } else if (state.op === "scale") {
+      const k = parseFrac(el("opK").value);
+      text = "R" + (a + 1) + " ← " + fmtK(k) + " · R" + (a + 1);
+    } else {
+      const k = parseFrac(el("opK").value);
+      const c = +el("opC").value;
+      const sign = k.n < 0 ? " − " : " + ";
+      const abs = new Frac(Math.abs(k.n), k.d).toString();
+      text = "R" + (a + 1) + " ← R" + (a + 1) + sign + (abs === "1" ? "" : abs + "·") + "R" + (c + 1);
+    }
+  } catch (e) {
+    text = "系数格式不对";
+  }
+  box.textContent = text;
+}
+
+function applyOp() {
+  syncOpSel();
+  let k;
+  try { k = el("opK") ? parseFrac(el("opK").value) : ONE; }
+  catch (e) { toast("系数格式不对，试试 2、-1.5 或 3/4"); return; }
+
+  const a = +el("opA").value;
+  const grid = currentGrid();
+  const m = grid.length, n = grid[0].length;
+  let desc = "";
+
+  if (state.op === "swap") {
+    const b = +el("opB").value;
+    if (a === b) { toast("两行相同，无需交换"); return; }
+    const t = grid[a]; grid[a] = grid[b]; grid[b] = t;
+    desc = "R" + (a + 1) + " ⟷ R" + (b + 1);
+    state.auto.hl = [a, b];
+    state.auto.hlPivot = a;
+  } else if (state.op === "scale") {
+    if (k.isZero()) { toast("k 不能为 0"); return; }
+    for (let j = 0; j < n; j++) grid[a][j] = grid[a][j].mul(k);
+    desc = "R" + (a + 1) + " ← " + fmtK(k) + " · R" + (a + 1);
+    state.auto.hl = [a];
+    state.auto.hlPivot = a;
+  } else {
+    const c = +el("opC").value;
+    if (k.isZero()) { toast("k = 0 时这一步没有意义"); return; }
+    if (c === a) { toast("目标行和源行不能是同一行"); return; }
+    for (let j = 0; j < n; j++) grid[a][j] = grid[a][j].add(k.mul(grid[c][j]));
+    const sign = k.n < 0 ? " − " : " + ";
+    const abs = new Frac(Math.abs(k.n), k.d).toString();
+    desc = "R" + (a + 1) + " ← R" + (a + 1) + sign + (abs === "1" ? "" : abs + "·") + "R" + (c + 1);
+    state.auto.hl = [a, c];
+    state.auto.hlPivot = a;
+  }
+
+  if (state.auto.active) exitAuto(true);
+  state.data = grid.map(row => row.map(f => f.toString()));
+  pushHistory(desc);
+  renderAll();
+}
+
+/* =========================================================
+   自动演示
+   ========================================================= */
+function computeAuto() {
+  const A = analyze();
+  return A.steps;
+}
+
+function startAuto() {
+  const steps = computeAuto();
+  state.auto.active = true;
+  state.auto.steps = steps;
+  state.auto.idx = 0;
+  state.auto.playing = false;
+  state.auto.hl = [];
+  clearInterval(state.auto.timer);
+  state.auto.timer = null;
+  renderAll();
+}
+
+function autoRunAll() {
+  const steps = computeAuto();
+  if (!steps.length) return;
+  state.auto.active = true;
+  state.auto.steps = steps;
+  state.auto.idx = steps.length - 1;
+  state.auto.playing = false;
+  state.auto.hl = steps[steps.length - 1].hl;
+  clearInterval(state.auto.timer);
+  state.auto.timer = null;
+  renderAll();
+  toast("答案已生成，马上从第 1 步开始回放");
+
+  /* 先给结果，停一下，再回到第 0 步重播一遍 */
+  clearTimeout(state.auto.replayTimer);
+  state.auto.replayTimer = setTimeout(() => {
+    if (!state.auto.active || state.auto.playing) return;
+    state.auto.idx = 0;
+    renderAll();
+    state.auto.replayTimer = setTimeout(() => {
+      if (state.auto.active && !state.auto.playing) playToggle();
+    }, 700);
+  }, 1500);
+}
+
+function exitAuto(silent) {
+  state.auto.active = false;
+  state.auto.playing = false;
+  state.auto.steps = [];
+  state.auto.idx = 0;
+  state.auto.hl = [];
+  state.auto.hlPivot = null;
+  prevText = null;
+  clearInterval(state.auto.timer);
+  state.auto.timer = null;
+  clearTimeout(state.auto.replayTimer);
+  state.auto.replayTimer = null;
+  if (!silent) renderAll();
+}
+
+function gotoStep(i) {
+  const st = state.auto;
+  if (!st.active) return;
+  st.idx = Math.max(0, Math.min(st.steps.length - 1, i));
+  renderAll();
+}
+
+function playToggle() {
+  const st = state.auto;
+  if (!st.active) return;
+  if (st.playing) {
+    st.playing = false;
+    clearInterval(st.timer); st.timer = null;
+  } else {
+    if (st.idx >= st.steps.length - 1) st.idx = 0;
+    st.playing = true;
+    const tick = Math.round(1000 / (st.speed || 1));
+    st.timer = setInterval(() => {
+      if (st.idx >= st.steps.length - 1) {
+        st.playing = false; clearInterval(st.timer); st.timer = null; renderAll(); return;
+      }
+      st.idx++;
+      renderMatrix(); renderSteps(); renderNarration(); syncStageActions();
+      el("pCount").textContent = st.idx + " / " + (st.steps.length - 1);
+      const s = st.steps[st.idx];
+      el("statusText").innerHTML = "<b>" + s.badge + "</b> · " + esc(s.title);
+    }, tick);
+  }
+  renderAll();
+}
+
+function cycleSpeed() {
+  const order = [1, 1.6, 0.6, 2];
+  const i = order.indexOf(state.auto.speed || 1);
+  state.auto.speed = order[(i + 1) % order.length];
+  el("pSpeed").textContent = state.auto.speed + "×";
+  if (state.auto.playing) { clearInterval(state.auto.timer); state.auto.playing = false; playToggle(); }
+}
+
+function applyAutoResult() {
+  if (!state.auto.active) return;
+  const last = state.auto.steps[state.auto.steps.length - 1];
+  const data = last.grid.map(row => row.map(f => f.toString()));
+  exitAuto(true);
+  state.data = data;
+  pushHistory("化简为行最简形（RREF）");
+  renderAll();
+  toast("结果已写回矩阵");
+}
+
+/* =========================================================
+   尺寸 / 预设
+   ========================================================= */
+function syncControls() {
+  el("rowVal").textContent = state.rows;
+  el("coefVal").textContent = state.coef;
+  el("augVal").textContent = state.aug;
+  el("rowMinus").disabled = state.rows <= 1;
+  el("rowPlus").disabled = state.rows >= LIMITS.rows;
+  el("coefMinus").disabled = state.coef <= 1;
+  el("coefPlus").disabled = state.coef >= LIMITS.coef || state.cols >= LIMITS.total;
+  el("augMinus").disabled = state.aug <= 0;
+  el("augPlus").disabled = state.aug >= LIMITS.aug || state.cols >= LIMITS.total;
+}
+
+/* 按「左侧保留几列 / 右侧保留几列」重建矩阵，互相不干扰 */
+function rebuild(newRows, newCoef, newAug, desc) {
+  newRows = Math.max(1, Math.min(LIMITS.rows, newRows));
+  newCoef = Math.max(1, Math.min(LIMITS.coef, newCoef));
+  newAug = Math.max(0, Math.min(LIMITS.aug, newAug));
+
+  const oldCoef = state.coef;
+  const out = [];
+  for (let i = 0; i < newRows; i++) {
+    const src = state.data[i] || [];
+    const row = [];
+    /* 左边只从旧的左块取，右边只从旧的右块取，中间加列不会互相抢占 */
+    for (let j = 0; j < newCoef; j++) row.push(j < oldCoef && src[j] !== undefined ? src[j] : "0");
+    for (let j = 0; j < newAug; j++) {
+      const v = src[oldCoef + j];
+      row.push(v !== undefined ? v : "0");
+    }
+    out.push(row);
+  }
+  abortDrill();
+  state.rows = newRows; state.coef = newCoef; state.aug = newAug; state.data = out;
+  state.history = [];
+  state.auto.hl = [];
+  prevText = null;
+  exitAuto(true);
+  pushHistory(desc);
+  syncControls();
+  renderAll();
+}
+
+const setRows = n => rebuild(n, state.coef, state.aug, "行数改为 " + Math.max(1, Math.min(LIMITS.rows, n)));
+const setCoefCols = n => {
+  const v = Math.max(1, Math.min(LIMITS.coef, n));
+  if (v === state.coef) { toast(v <= 1 ? "系数列至少留 1 列" : "系数列最多 " + LIMITS.coef + " 列"); return; }
+  rebuild(state.rows, v, state.aug, "系数列改为 " + v + " 列");
+};
+const setAug = n => {
+  const v = Math.max(0, Math.min(LIMITS.aug, n));
+  if (v === state.aug) { toast(n < 0 ? "增广列已经是 0 了" : "增广列最多 " + LIMITS.aug + " 列"); return; }
+  rebuild(state.rows, state.coef, v, v === 0 ? "关闭增广列" : "增广列改为 " + v + " 列");
+};
+
+function loadPreset(p) {
+  abortDrill();
+  rebuild(p.rows, p.coef, p.aug, "载入示例 " + p.rows + " × " + (p.coef + p.aug) + (p.aug ? "（含 " + p.aug + " 列增广）" : ""));
+  state.data = p.data.map(r => r.slice());
+  state.history = [snapshot("示例：" + p.rows + " × " + (p.coef + p.aug))];
+  prevText = null;
+  renderAll();
+}
+
+/* =========================================================
+   事件绑定
+   ========================================================= */
+el("rowPlus").onclick = () => setRows(state.rows + 1);
+el("rowMinus").onclick = () => setRows(state.rows - 1);
+el("coefPlus").onclick = () => setCoefCols(state.coef + 1);
+el("coefMinus").onclick = () => setCoefCols(state.coef - 1);
+el("augPlus").onclick = () => setAug(state.aug + 1);
+el("augMinus").onclick = () => setAug(state.aug - 1);
+el("presetBtn").onclick = () => {
+  presetIdx = (presetIdx + 1) % PRESETS.length;
+  loadPreset(PRESETS[presetIdx]);
+};
+
+el("opSeg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-op]");
+  if (!b) return;
+  state.op = b.dataset.op;
+  [...el("opSeg").children].forEach(x => x.classList.toggle("on", x === b));
+  renderOpForm();
+});
+el("applyOp").onclick = applyOp;
+
+/* ---- 撤销 / 重做（矩阵旁的那两个按钮也调这两个函数）---- */
+function doUndo() {
+  if (state.history.length <= 1) { toast("已经回到初始状态"); return; }
+  const removed = state.history.pop();
+  state.redo.push(removed);
+  const h = state.history[state.history.length - 1];
+  state.rows = h.rows; state.coef = h.coef; state.aug = h.aug;
+  state.data = h.data.map(r => r.slice());
+  exitAuto(true);
+  syncControls();
+  renderAll();
+}
+
+function doRedo() {
+  if (!state.redo.length) { toast("没有可以重做的步骤"); return; }
+  const h = state.redo.pop();
+  state.history.push({ desc: h.desc, rows: h.rows, coef: h.coef, aug: h.aug, data: h.data.map(r => r.slice()) });
+  state.rows = h.rows; state.coef = h.coef; state.aug = h.aug;
+  state.data = h.data.map(r => r.slice());
+  exitAuto(true);
+  syncControls();
+  renderAll();
+}
+
+el("undoBtn").onclick = doUndo;
+el("resetBtn").onclick = () => {
+  if (state.history.length <= 1) { toast("当前就是初始状态"); return; }
+  restoreHistory(0);
+  toast("已回到初始矩阵");
+};
+
+el("history").addEventListener("click", e => {
+  const li = e.target.closest("li[data-i]");
+  if (li) restoreHistory(+li.dataset.i);
+});
+
+el("autoRun").onclick = autoRunAll;
+el("autoTour").onclick = () => {
+  startAuto();
+  el("autoHint").textContent = "用 ← → 或「播放」逐步查看，每步的说明写在下面的列表里。";
+};
+el("pPrev").onclick = () => gotoStep(state.auto.idx - 1);
+el("pNext").onclick = () => gotoStep(state.auto.idx + 1);
+el("pPlay").onclick = playToggle;
+el("pSpeed").onclick = cycleSpeed;
+
+/* 矩阵旁的常驻按钮 */
+el("saUndo").onclick = doUndo;
+el("saRedo").onclick = doRedo;
+el("saReset").onclick = () => el("resetBtn").click();
+el("saPrev").onclick = () => gotoStep(state.auto.idx - 1);
+el("saNext").onclick = () => gotoStep(state.auto.idx + 1);
+el("saPlay").onclick = playToggle;
+
+/* 手动面板里的选择变化时，实时刷新公式预览 */
+el("opFields").addEventListener("input", syncOpSel);
+el("opFields").addEventListener("change", syncOpSel);
+el("autoApply").onclick = applyAutoResult;
+el("autoExit").onclick = () => { exitAuto(); toast("已退出演示，矩阵没有被改动"); };
+
+/* 演示中用 ← → 翻步，空格播放/暂停 */
+document.addEventListener("keydown", e => {
+  if (!state.auto.active) return;
+  if (e.target.closest("input,textarea,select,[contenteditable='true']")) return;
+  if (e.key === "ArrowLeft") { e.preventDefault(); gotoStep(state.auto.idx - 1); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); gotoStep(state.auto.idx + 1); }
+  else if (e.key === " ") { e.preventDefault(); playToggle(); }
+});
+
+el("steps").addEventListener("click", e => {
+  const li = e.target.closest("li[data-i]");
+  if (li) gotoStep(+li.dataset.i);
+});
+
+document.querySelectorAll(".tab").forEach(t => {
+  t.onclick = () => {
+    switchPane(t.dataset.pane);
+    if (t.dataset.pane === "train") trainOpen();
+  };
+});
+
+/* ---- 单元格编辑 ---- */
+const matrixEl = el("matrix");
+
+/* 点进去就能直接打字：占位的 0 自动清空，有值则整格选中方便覆盖 */
+matrixEl.addEventListener("focusin", e => {
+  const cell = e.target.closest(".cell");
+  if (!cell) return;
+  state.lastCell = { r: +cell.dataset.r, c: +cell.dataset.c };
+  if (state.auto.active) return;
+  if (state.inkMode) return;
+  const txt = cell.textContent.trim();
+  const sel = window.getSelection();
+  if (!sel) return;
+  const range = document.createRange();
+  if (txt === "" || txt === "0") {
+    cell.textContent = "";
+    range.setStart(cell, 0);
+    range.collapse(true);
+  } else {
+    range.selectNodeContents(cell);
+  }
+  sel.removeAllRanges();
+  sel.addRange(range);
+});
+
+matrixEl.addEventListener("input", e => {
+  const cell = e.target.closest(".cell");
+  if (!cell || state.auto.active) return;
+  const r = +cell.dataset.r, c = +cell.dataset.c;
+  if (!state.data[r]) state.data[r] = [];
+  state.data[r][c] = cell.textContent.replace(/[\s\u00a0]/g, "");
+  recalc();
+});
+
+matrixEl.addEventListener("focusout", e => {
+  const cell = e.target.closest(".cell");
+  if (!cell || state.auto.active) return;
+  const r = +cell.dataset.r, c = +cell.dataset.c;
+  let v = "0";
+  try { v = parseFrac(cell.textContent).toString(); } catch (err) { v = "0"; }
+  state.data[r][c] = v;
+  cell.textContent = v;
+  /* 让当前这一步的历史快照跟着改，撤销时不会把刚输入的值还原掉 */
+  const top = state.history[state.history.length - 1];
+  if (top) top.data = state.data.map(row => row.slice());
+  recalc();
+});
+
+matrixEl.addEventListener("keydown", e => {
+  const cell = e.target.closest(".cell");
+  if (!cell || state.auto.active) return;
+  const r = +cell.dataset.r, c = +cell.dataset.c;
+  const focus = (rr, cc) => {
+    const t = matrixEl.querySelector('.cell[data-r="' + rr + '"][data-c="' + cc + '"]');
+    if (!t) return;
+    e.preventDefault();
+    t.focus();
+    const range = document.createRange();
+    range.selectNodeContents(t);
+    const sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(range);
+  };
+  if (e.key === "ArrowDown") focus(Math.min(state.rows - 1, r + 1), c);
+  else if (e.key === "ArrowUp") focus(Math.max(0, r - 1), c);
+  else if (e.key === "Enter") { e.preventDefault(); focus(Math.min(state.rows - 1, r + 1), c); }
+});
+
+/* 整块粘贴：支持从 Excel / 文本里粘贴一片数字 */
+matrixEl.addEventListener("paste", e => {
+  const cell = e.target.closest(".cell");
+  if (!cell || state.auto.active) return;
+  const text = (e.clipboardData || window.clipboardData).getData("text");
+  if (!text) return;
+  e.preventDefault();
+  if (/[\t\n]/.test(text.trim())) {
+    const r0 = +cell.dataset.r, c0 = +cell.dataset.c;
+    const lines = text.replace(/\r/g, "").split("\n").filter(l => l.trim() !== "");
+    lines.forEach((line, i) => {
+      const parts = line.split(/\t|,|;|\s{2,}/).filter(s => s.trim() !== "");
+      const r = r0 + i;
+      if (r >= state.rows) return;
+      parts.forEach((p, j) => {
+        const c = c0 + j;
+        if (c >= state.cols) return;
+        let v = "0";
+        try { v = parseFrac(p).toString(); } catch (err) { v = "0"; }
+        state.data[r][c] = v;
+      });
+    });
+    renderMatrix();
+    recalc();
+    toast("已粘贴 " + lines.length + " 行数据");
+    return;
+  }
+  const clean = text.replace(/[\s\u00a0]/g, "");
+  document.execCommand("insertText", false, clean);
+});
+
+/* ---- 复制 ---- */
+function copy(text, msg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast(msg)).catch(() => fallback());
+  } else fallback();
+  function fallback() {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast(msg); } catch (e) { toast("复制失败，请手动选择"); }
+    document.body.removeChild(ta);
+  }
+}
+
+el("copyLatex").onclick = () => {
+  const A = analyze();
+  const g = A.grid;
+  const spec = A.aug > 0 ? "c".repeat(A.coefCols) + "|" + "c".repeat(A.n - A.coefCols) : "c".repeat(A.n);
+  let tex = "\\left(\\begin{array}{" + spec + "}\n";
+  tex += g.map(row => row.map(f => f.tex()).join(" & ")).join(" \\\\\n");
+  tex += "\n\\end{array}\\right)";
+  copy(tex, "LaTeX 已复制");
+};
+
+el("copyText").onclick = () => {
+  const A = analyze();
+  const lines = [];
+  lines.push("RREF:");
+  A.final.forEach(row => {
+    if (A.aug > 0) {
+      lines.push("  " + row.slice(0, A.coefCols).map(f => f.toString()).join("\t") +
+                 "  |  " + row.slice(A.coefCols).map(f => f.toString()).join("\t"));
+    } else {
+      lines.push("  " + row.map(f => f.toString()).join("\t"));
+    }
+  });
+  lines.push("rank = " + rankOf(A.final, A.n) + (A.aug > 0 ? "（其中 rank(A) = " + rankOf(A.final, A.coefCols) + "）" : ""));
+  if (A.aug === 0 && A.grid.length === A.n) lines.push("det = " + determinant(A.grid).toString());
+  copy(lines.join("\n"), "结果已复制");
+};
+
+/* toast */
+let toastTimer = null;
+function toast(msg) {
+  const t = el("toast");
+  t.textContent = msg;
+  t.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("on"), 1900);
+}
+
+window.addEventListener("resize", () => requestAnimationFrame(drawAugLine));
+
+/* =========================================================
+   数字识别：16×16 输入的小型 MLP，权重全部内置，完全离线
+   ========================================================= */
+const DIGIT = (function () {
+  const HID = 64, DIN = 256, K = DIGIT_MODEL.k || 10;
+  const CLS = DIGIT_MODEL.classes || "0123456789";
+  let W1 = null, W2 = null, B1 = null, B2 = null;     /* 当前权重（可训练） */
+  let W1B = null, W2B = null;                          /* 预训练权重，遗忘惩罚的参照点 */
+  let V1 = null, V2 = null, VB1 = null, VB2 = null;    /* 动量缓存 */
+  let ready = false;
+  let trainedSteps = 0;
+
+  function b64Int8(str, len) {
+    const bin = atob(str);
+    const out = new Float32Array(len);
+    for (let i = 0; i < len; i++) out[i] = ((bin.charCodeAt(i) << 24) >> 24);
+    return out;
+  }
+
+  function init() {
+    if (ready || typeof DIGIT_MODEL === "undefined") return;
+    const m = DIGIT_MODEL;
+    const q1 = b64Int8(m.w1, HID * DIN);
+    const q2 = b64Int8(m.w2, K * HID);
+    W1 = new Float32Array(HID * DIN);
+    W2 = new Float32Array(K * HID);
+    /* int8 权重 × 比例尺 = 等价的浮点权重，之后训练直接改浮点 */
+    for (let i = 0; i < W1.length; i++) W1[i] = q1[i] * m.s1;
+    for (let i = 0; i < W2.length; i++) W2[i] = q2[i] * m.s2;
+    B1 = Float32Array.from(m.b1);
+    B2 = Float32Array.from(m.b2);
+    W1B = W1.slice();
+    W2B = W2.slice();
+    ready = true;
+  }
+
+  function forward(x) {
+    const h = new Float32Array(HID);
+    for (let j = 0; j < HID; j++) {
+      const off = j * DIN;
+      let acc = B1[j];
+      for (let i = 0; i < DIN; i++) {
+        const v = x[i];
+        if (v) acc += W1[off + i] * v;
+      }
+      h[j] = acc > 0 ? acc : 0;
+    }
+    const z = new Float32Array(K);
+    for (let k = 0; k < K; k++) {
+      const off = k * HID;
+      let acc = B2[k];
+      for (let j = 0; j < HID; j++) acc += W2[off + j] * h[j];
+      z[k] = acc;
+    }
+    let mx = -1e9;
+    for (let k = 0; k < K; k++) if (z[k] > mx) mx = z[k];
+    let sum = 0;
+    const p = new Float32Array(K);
+    for (let k = 0; k < K; k++) { p[k] = Math.exp(z[k] - mx); sum += p[k]; }
+    for (let k = 0; k < K; k++) p[k] /= sum;
+    return { p, h };
+  }
+
+  function infer(x) {
+    init();
+    if (!ready) return { digit: 0, conf: 0 };
+    const { p } = forward(x);
+    let best = 0;
+    for (let k = 1; k < K; k++) if (p[k] > p[best]) best = k;
+    return { digit: best, conf: p[best] };
+  }
+
+  function probs(x) {
+    init();
+    return ready ? forward(x).p : new Float32Array(K);
+  }
+
+  /* 一批样本做一次 SGD（动量 + 遗忘惩罚），返回这次的各项损失 */
+  function trainBatch(batch, opt) {
+    init();
+    if (!ready) return { ce: 0, margin: 0, reg: 0, wrong: 0 };
+    if (!V1) {
+      V1 = new Float32Array(W1.length); V2 = new Float32Array(W2.length);
+      VB1 = new Float32Array(HID); VB2 = new Float32Array(K);
+    }
+    const gW1 = new Float32Array(W1.length);
+    const gW2 = new Float32Array(W2.length);
+    const gB1 = new Float32Array(HID);
+    const gB2 = new Float32Array(K);
+    const dz = new Float32Array(K);
+    const dh = new Float32Array(HID);
+    const mu = opt.mu || 0, margin = opt.margin || 0;
+    let ce = 0, marg = 0, wrong = 0;
+
+    for (let bi = 0; bi < batch.length; bi++) {
+      const s = batch[bi];
+      const y = s.label;
+      const { p, h } = forward(s.vec);
+
+      let best = 0;
+      for (let k = 1; k < K; k++) if (p[k] > p[best]) best = k;
+      if (best !== y) wrong++;
+
+      ce += -Math.log(Math.max(p[y], 1e-7));
+
+      /* 交叉熵对 logits 的梯度：p − onehot */
+      for (let k = 0; k < K; k++) dz[k] = p[k];
+      dz[y] -= 1;
+
+      /* 错分惩罚：认错且错的那个概率还压着正确答案时，额外推一把 */
+      if (mu > 0 && best !== y) {
+        const gap = p[best] - p[y] + margin;
+        if (gap > 0) {
+          marg += mu * gap;
+          const S = mu * (p[best] - p[y]);
+          dz[best] += p[best] * (mu - S);
+          dz[y] += p[y] * (-mu - S);
+        }
+      }
+
+      dh.fill(0);
+      for (let k = 0; k < K; k++) {
+        const d = dz[k];
+        if (!d) continue;
+        gB2[k] += d;
+        const off = k * HID;
+        for (let j = 0; j < HID; j++) {
+          gW2[off + j] += d * h[j];
+          dh[j] += W2[off + j] * d;
+        }
+      }
+      for (let j = 0; j < HID; j++) {
+        if (h[j] <= 0) continue;
+        const d = dh[j];
+        if (!d) continue;
+        gB1[j] += d;
+        const off = j * DIN;
+        for (let i = 0; i < DIN; i++) {
+          const v = s.vec[i];
+          if (v) gW1[off + i] += d * v;
+        }
+      }
+    }
+
+    const n = Math.max(1, batch.length);
+    const lr = (opt.lr || 0.03) / n;
+    const mom = opt.momentum === undefined ? 0.85 : opt.momentum;
+    const reg = opt.reg || 0;
+    let regTerm = 0;
+
+    for (let i = 0; i < W1.length; i++) {
+      let g = lr * gW1[i];
+      if (reg) { const d = W1[i] - W1B[i]; g += reg * d; regTerm += 0.5 * reg * d * d; }
+      V1[i] = mom * V1[i] - g;
+      W1[i] += V1[i];
+    }
+    for (let i = 0; i < W2.length; i++) {
+      let g = lr * gW2[i];
+      if (reg) { const d = W2[i] - W2B[i]; g += reg * d; regTerm += 0.5 * reg * d * d; }
+      V2[i] = mom * V2[i] - g;
+      W2[i] += V2[i];
+    }
+    for (let j = 0; j < HID; j++) { VB1[j] = mom * VB1[j] - lr * gB1[j]; B1[j] += VB1[j]; }
+    for (let k = 0; k < K; k++) { VB2[k] = mom * VB2[k] - lr * gB2[k]; B2[k] += VB2[k]; }
+
+    trainedSteps++;
+    return { ce: ce / n, margin: marg / n, reg: regTerm, wrong };
+  }
+
+  /* 在样本集上评估：正确率、平均惩罚、最差的一格 */
+  function evaluate(samples) {
+    init();
+    if (!ready || !samples.length) return { acc: 0, ce: 0, worst: null, n: 0 };
+    let ok = 0, ce = 0, worst = null, worstP = -1;
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      const { p } = forward(s.vec);
+      let best = 0;
+      for (let k = 1; k < K; k++) if (p[k] > p[best]) best = k;
+      const pen = -Math.log(Math.max(p[s.label], 1e-7));
+      ce += pen;
+      if (best === s.label) ok++;
+      if (pen > worstP) { worstP = pen; worst = { label: s.label, got: best, penalty: pen, conf: p[s.label] }; }
+    }
+    return { acc: ok / samples.length, ce: ce / samples.length, worst, n: samples.length };
+  }
+
+  function drift() {
+    init();
+    if (!ready) return 0;
+    let num = 0, den = 0;
+    for (let i = 0; i < W1.length; i++) {
+      const d = W1[i] - W1B[i];
+      num += d * d;
+      den += W1B[i] * W1B[i];
+    }
+    if (!den) return 0;
+    return Math.sqrt(num / den);
+  }
+
+  function quant(W, scale) {
+    const q = new Uint8Array(W.length);
+    for (let i = 0; i < W.length; i++) {
+      let v = Math.round(W[i] / scale);
+      if (v > 127) v = 127; else if (v < -127) v = -127;
+      q[i] = v & 255;
+    }
+    return q;
+  }
+
+  function maxAbs(W) {
+    let mx = 1e-9;
+    for (let i = 0; i < W.length; i++) { const a = Math.abs(W[i]); if (a > mx) mx = a; }
+    return mx;
+  }
+
+  /* 导出成可存 localStorage 的小体积结构（int8 + 比例尺） */
+  function exportState() {
+    init();
+    if (!ready) return null;
+    const s1 = maxAbs(W1) / 127, s2 = maxAbs(W2) / 127;
+    return {
+      v: 2, s1, s2, steps: trainedSteps,
+      w1: bytesToB64(quant(W1, s1)),
+      w2: bytesToB64(quant(W2, s2)),
+      b1: Array.from(B1, v => Math.round(v * 10000) / 10000),
+      b2: Array.from(B2, v => Math.round(v * 10000) / 10000),
+    };
+  }
+
+  function importState(st) {
+    init();
+    if (!ready || !st || !st.w1 || !st.w2) return false;
+    try {
+      const q1 = b64ToBytes(st.w1, HID * DIN);
+      const q2 = b64ToBytes(st.w2, K * HID);
+      for (let i = 0; i < W1.length; i++) W1[i] = ((q1[i] << 24) >> 24) * st.s1;
+      for (let i = 0; i < W2.length; i++) W2[i] = ((q2[i] << 24) >> 24) * st.s2;
+      if (st.b1 && st.b1.length === HID) B1 = Float32Array.from(st.b1);
+      if (st.b2 && st.b2.length === K) B2 = Float32Array.from(st.b2);
+      if (V1) { V1.fill(0); V2.fill(0); VB1.fill(0); VB2.fill(0); }
+      trainedSteps = st.steps || 0;
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function reset() {
+    init();
+    if (!ready) return;
+    W1.set(W1B); W2.set(W2B);
+    const m = DIGIT_MODEL;
+    B1 = Float32Array.from(m.b1);
+    B2 = Float32Array.from(m.b2);
+    if (V1) { V1.fill(0); V2.fill(0); VB1.fill(0); VB2.fill(0); }
+    trainedSteps = 0;
+  }
+
+  return { infer, probs, trainBatch, evaluate, drift, exportState, importState, reset, init,
+           K, CLS, get steps() { return trainedSteps; } };
+})();
+/* 预处理：灰度 + 自适应阈值 + 墨迹外接框 + 列投影 */
+function prepGlyph(imgData) {
+  const W = imgData.width, H = imgData.height, d = imgData.data;
+  const lum = new Float32Array(W * H);
+  let lo = 255, hi = 0;
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+    const v = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+    lum[p] = v;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  if (hi - lo < 18) return null;                       /* 基本纯色 → 空格子 */
+  const thr = lo + (hi - lo) * 0.55;
+  let minX = W, minY = H, maxX = -1, maxY = -1, count = 0;
+  const colHit = new Uint8Array(W);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (lum[y * W + x] < thr) {
+        count++;
+        colHit[x] = 1;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  /* 只写一个负号时墨迹很少，阈值不能卡太死 */
+  if (maxX < 0 || count < 18 || count / (W * H) < 0.0022) return null;
+  if (maxX - minX < 1 || maxY - minY < 2) return null;
+  return { lum, W, H, lo, hi, thr, minX, minY, maxX, maxY, count, colHit };
+}
+
+/* 竖直投影切段，用来把「−2」拆成负号 + 数字 */
+function columnSegments(g, maxGap) {
+  const need = maxGap === undefined ? 3 : maxGap;
+  const segs = [];
+  let start = -1, gap = 0;
+  for (let x = g.minX; x <= g.maxX; x++) {
+    if (g.colHit[x]) {
+      if (start < 0) start = x;
+      gap = 0;
+    } else if (start >= 0) {
+      gap++;
+      if (gap >= need) { segs.push({ x0: start, x1: x - gap }); start = -1; gap = 0; }
+    }
+  }
+  if (start >= 0) segs.push({ x0: start, x1: g.maxX });
+  return segs;
+}
+
+function segmentBox(g, x0, x1) {
+  let y0 = g.H, y1 = -1;
+  for (let y = 0; y < g.H; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (g.lum[y * g.W + x] < g.thr) {
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        break;
+      }
+    }
+  }
+  if (y1 < 0) return null;
+  return { x0, x1, y0, y1 };
+}
+
+/* 把指定外接框里的墨迹归一化成 16×16 */
+function boxToVec(g, B) {
+  const bw = B.x1 - B.x0 + 1, bh = B.y1 - B.y0 + 1;
+  if (bw < 2 || bh < 2) return null;
+  const scale = 14 / Math.max(bw, bh);
+  const nw = Math.max(1, Math.round(bw * scale));
+  const nh = Math.max(1, Math.round(bh * scale));
+  const ox = (16 - nw) >> 1, oy = (16 - nh) >> 1;
+  const out = new Float32Array(256);
+  for (let y = 0; y < nh; y++) {
+    const sy = B.y0 + Math.min(bh - 1, Math.floor(y * bh / nh));
+    for (let x = 0; x < nw; x++) {
+      const sx = B.x0 + Math.min(bw - 1, Math.floor(x * bw / nw));
+      const v = g.lum[sy * g.W + sx];
+      let q = (g.hi - v) / (g.hi - g.lo);
+      if (q < 0) q = 0; else if (q > 1) q = 1;
+      out[(oy + y) * 16 + (ox + x)] = q;
+    }
+  }
+  return out;
+}
+
+/* 识别一格：空 / 负号 / 数字（含负号+数字的组合） */
+/* 找「贴在左边、位于垂直中线、上下留白」的短横条 —— 负号特征，不依赖断开 */
+function findLeadingMinus(g, y0, y1, x0, x1) {
+  const Hh = y1 - y0 + 1, Ww = x1 - x0 + 1;
+  const midY = (y0 + y1) / 2;
+  const xLimit = x0 + Math.round(Ww * 0.5);
+  const yTop = Math.max(y0, Math.round(midY - Hh * 0.2));
+  const yBot = Math.min(y1, Math.round(midY + Hh * 0.2));
+
+  for (let y = yTop; y <= yBot; y++) {
+    /* 只看这一行最左边那一段连续墨迹，避免把右边的字也算进来 */
+    let start = -1, end = -1;
+    for (let x = x0; x <= xLimit; x++) {
+      const ink = g.lum[y * g.W + x] < g.thr;
+      if (ink) {
+        if (start < 0) start = x;
+        end = x;
+      } else if (start >= 0) break;
+    }
+    if (start < 0) continue;
+    /* 一直画到扫描窗口边缘的，多半是斜线穿过来的，不是独立的短横 */
+    if (end >= xLimit - 1) continue;
+    const span = end - start + 1;
+    if (span < Ww * 0.09 || span > Ww * 0.52) continue;
+
+    /* 这一段的纵向厚度要薄：数字在这个高度上是竖笔，会很长 */
+    const rowHasInk = yy => {
+      for (let x = start; x <= end; x++) if (g.lum[yy * g.W + x] < g.thr) return true;
+      return false;
+    };
+    let up = y, dn = y;
+    while (up - 1 >= y0 && rowHasInk(up - 1)) up--;
+    while (dn + 1 <= y1 && rowHasInk(dn + 1)) dn++;
+    if (dn - up + 1 > Math.max(8, Hh * 0.22)) continue;
+
+    /* 上下两行的横向位置要基本重合：斜线每行都会往旁边挪 */
+    const rowRange = yy => {
+      let a = -1, b = -1;
+      for (let x = Math.max(x0, start - 3); x <= Math.min(x1, end + 3); x++) {
+        if (g.lum[yy * g.W + x] < g.thr) { if (a < 0) a = x; b = x; }
+      }
+      return a < 0 ? null : { a, b };
+    };
+    const r1 = rowRange(up), r2 = rowRange(dn);
+    if (!r1 || !r2) continue;
+    const ovr = Math.min(r1.b, r2.b) - Math.max(r1.a, r2.a) + 1;
+    const unr = Math.max(r1.b, r2.b) - Math.min(r1.a, r2.a) + 1;
+    if (ovr / unr < 0.55) continue;
+
+    /* 这一段下面（或上面）不能还有墨，否则只是某个字中间的一笔 */
+    let foreign = 0;
+    const cols = end - start + 1;
+    for (let x = start; x <= end; x++) {
+      for (let yy = y0; yy <= y1; yy++) {
+        if (yy >= up - 1 && yy <= dn + 1) continue;
+        if (g.lum[yy * g.W + x] < g.thr) { foreign++; break; }
+      }
+    }
+    if (foreign > cols * 0.22) continue;
+    return { y, x0: start, x1: end };
+  }
+  return null;
+}
+
+/* =========================================================
+   识别：一格里的内容可能是
+     · 整数 / 小数 / 复数（横向排列的字符序列：-12、1.5、2+3i）
+     · 分数（上下两层，中间一道斜线：3/4、-3/4）
+   ========================================================= */
+const NC = 15;
+const CLS = "0123456789-/.+i";
+const S_MINUS = 10, S_SLASH = 11, S_DOT = 12, S_PLUS = 13, S_I = 14;
+
+function inkBoxIn(g, x0, x1, y0, y1) {
+  let a = g.W, b = -1, c = g.H, d = -1;
+  const xa = Math.max(0, x0), xb = Math.min(g.W - 1, x1);
+  const ya = Math.max(0, y0), yb = Math.min(g.H - 1, y1);
+  for (let y = ya; y <= yb; y++) {
+    for (let x = xa; x <= xb; x++) {
+      if (g.lum[y * g.W + x] < g.thr) {
+        if (x < a) a = x;
+        if (x > b) b = x;
+        if (y < c) c = y;
+        if (y > d) d = y;
+      }
+    }
+  }
+  return b < 0 ? null : { x0: a, x1: b, y0: c, y1: d };
+}
+
+/* 4 邻域连通域，用来把「分数线」这种横跨两层的笔画摘出去 */
+function inkComponents(g, box) {
+  const W = g.W, Ht = g.H;
+  const seen = new Uint8Array(W * Ht);
+  const out = [];
+  const stack = [];
+  for (let y = box.y0; y <= box.y1; y++) {
+    for (let x = box.x0; x <= box.x1; x++) {
+      const start = y * W + x;
+      if (seen[start] || g.lum[start] >= g.thr) continue;
+      let x0 = x, x1 = x, y0 = y, y1 = y, n = 0;
+      stack.length = 0;
+      stack.push(start);
+      seen[start] = 1;
+      while (stack.length) {
+        const cur = stack.pop();
+        const cy = (cur / W) | 0, cx = cur - cy * W;
+        n++;
+        if (cx < x0) x0 = cx;
+        if (cx > x1) x1 = cx;
+        if (cy < y0) y0 = cy;
+        if (cy > y1) y1 = cy;
+        if (cx > 0) { const k = cur - 1; if (!seen[k] && g.lum[k] < g.thr) { seen[k] = 1; stack.push(k); } }
+        if (cx < W - 1) { const k = cur + 1; if (!seen[k] && g.lum[k] < g.thr) { seen[k] = 1; stack.push(k); } }
+        if (cy > 0) { const k = cur - W; if (!seen[k] && g.lum[k] < g.thr) { seen[k] = 1; stack.push(k); } }
+        if (cy < Ht - 1) { const k = cur + W; if (!seen[k] && g.lum[k] < g.thr) { seen[k] = 1; stack.push(k); } }
+      }
+      if (n >= 6) out.push({ x0, x1, y0, y1, n });
+    }
+  }
+  return out;
+}
+
+/* 一段的各类别 log 概率（含几何先验） */
+function segScore(g, box, refH) {
+  /* 先收紧到这一段真正的墨迹，否则「一横」会被当成占满整格高度的图形 */
+  const tight = inkBoxIn(g, box.x0, box.x1, box.y0, box.y1);
+  if (!tight) return null;
+  const w = tight.x1 - tight.x0 + 1, h = tight.y1 - tight.y0 + 1;
+  if (w < 2 || h < 2) return null;
+  const vec = boxToVec(g, tight);
+  if (!vec) return null;
+  const p = DIGIT.probs(vec);
+  const logp = new Float32Array(NC);
+  for (let k = 0; k < NC; k++) logp[k] = Math.log(Math.max(p[k], 1e-6));
+
+  const ratio = w / h;
+
+  /* 斜线方向：右上 + 左下 有墨、左上 + 右下 空 → 像 / */
+  let tl = 0, tr = 0, bl = 0, br = 0, tot = 0;
+  const mx = (tight.x0 + tight.x1) / 2, my = (tight.y0 + tight.y1) / 2;
+  for (let y = tight.y0; y <= tight.y1; y++) {
+    for (let x = tight.x0; x <= tight.x1; x++) {
+      if (g.lum[y * g.W + x] >= g.thr) continue;
+      tot++;
+      if (y < my) { if (x < mx) tl++; else tr++; }
+      else { if (x < mx) bl++; else br++; }
+    }
+  }
+  const nComp = inkComponents(g, tight).length;
+  if (nComp >= 2) {
+    for (let k = 0; k < 10; k++) logp[k] -= 2.1 * (nComp - 1);
+    if (nComp === 2) logp[S_I] += 1.0;          /* i 本来就是「一点 + 一竖」 */
+    logp[S_DOT] -= 2.0;
+  }
+
+  const diag = tot ? ((tr + bl) - (tl + br)) / tot : 0;
+
+  /* 笔画随行往下走的方向：/ 的每行重心会稳定往左移（屏幕坐标 y 向下） */
+  const band = h * 0.33;
+  let topX = 0, topN = 0, botX = 0, botN = 0;
+  for (let y = tight.y0; y <= tight.y1; y++) {
+    for (let x = tight.x0; x <= tight.x1; x++) {
+      if (g.lum[y * g.W + x] >= g.thr) continue;
+      if (y < tight.y0 + band) { topX += x; topN++; }
+      else if (y > tight.y1 - band) { botX += x; botN++; }
+    }
+  }
+  /* 太小的字形（点号、负号）算斜率没有意义，会全是噪声 */
+  const slope = (h >= 12 && topN && botN) ? -((botX / botN) - (topX / topN)) / Math.max(1, h * 0.67) : 0;
+  const sl = Math.max(-1, Math.min(1, slope / 0.5));
+  /* 斜得分明就是分数线；数字里没有这么斜的笔画 */
+  if (slope > 0.3) {
+    logp[S_SLASH] += 6.0;
+    for (let k = 0; k < 10; k++) logp[k] -= 6.0;
+  } else if (slope > 0.18) {
+    logp[S_SLASH] += 3.6 * Math.max(0, sl);
+    for (let k = 0; k < 10; k++) logp[k] -= 1.6;
+  }
+  if (slope < 0.1) logp[S_SLASH] -= 4;
+
+  if (diag > 0.16) logp[S_SLASH] += 1.6 * diag;
+
+  /* 单个数字不会特别宽（两位粘一起才会） */
+  if (ratio > 1.05) for (let k = 0; k < 10; k++) logp[k] -= 1.1 * (ratio - 1.05);
+
+  /* 几何先验：有些字形的形状本身就能排除 */
+  if (!(ratio > 1.0 && h <= refH * 0.34)) logp[S_MINUS] -= 5;
+  if (!(h >= refH * 0.42 && ratio < 1.7 && w >= 3)) logp[S_SLASH] -= 6;
+  if (!(w <= Math.max(6, refH * 0.30) && h <= Math.max(6, refH * 0.30))) logp[S_DOT] -= 7;
+  if (!(h <= refH * 0.95 && ratio > 0.55 && ratio < 1.9 && h >= 4)) logp[S_PLUS] -= 3.5;
+  if (!(ratio < 0.62 && h >= refH * 0.3)) logp[S_I] -= 2.5;
+
+  return { logp, p, w, h, ratio };
+}
+
+/* 只认数字 0-9（分数上下两层用） */
+function bestDigit(g, box) {
+  const vec = boxToVec(g, box);
+  if (!vec) return null;
+  const p = DIGIT.probs(vec);
+  let best = 0;
+  for (let k = 1; k < 10; k++) if (p[k] > p[best]) best = k;
+  return { d: best, conf: p[best] };
+}
+
+/* 上下两层的分数结构 */
+function dashLike(c, refW) {
+  const w = c.x1 - c.x0 + 1, h = c.y1 - c.y0 + 1;
+  return w >= 4 && h <= Math.max(6, refW * 0.3) && w / h > 1.1;
+}
+
+/* 把「一横」从一组连通域里摘掉（分子里写的负号） */
+function stripSign(list, refW) {
+  if (list.length < 2) return { neg: false, rest: list };
+  const sorted = list.slice().sort((a, b) => a.x0 - b.x0);
+  const first = sorted[0];
+  if (dashLike(first, refW) && first.x1 < sorted[1].x0 + 2) {
+    return { neg: true, rest: sorted.slice(1) };
+  }
+  return { neg: false, rest: list };
+}
+
+function detectFraction(g) {
+  let box = { x0: g.minX, x1: g.maxX, y0: g.minY, y1: g.maxY };
+  let neg = false;
+
+  const m = findLeadingMinus(g, box.y0, box.y1, box.x0, box.x1);
+  if (m) {
+    const rest = inkBoxIn(g, m.x1 + 3, g.maxX, g.minY, g.maxY);
+    if (rest) { neg = true; box = rest; }
+  }
+
+  const W0 = box.x1 - box.x0 + 1, H0 = box.y1 - box.y0 + 1;
+  if (H0 < 16 || H0 / W0 < 1.2) return null;
+
+  let comps = inkComponents(g, box);
+  if (comps.length < 2) return null;
+
+  /* 细长、填充率低的那个多半是分数线，先摘出去 */
+  if (comps.length >= 3) {
+    const sorted = comps.slice().sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1));
+    const kept = [];
+    for (let i = 0; i < sorted.length; i++) {
+      const c = sorted[i];
+      const w = c.x1 - c.x0 + 1, h = c.y1 - c.y0 + 1;
+      const fill = c.n / (w * h);
+      const middle = i > 0 && i < sorted.length - 1;
+      const lineLike = (w > h ? w / h : h / w) > 1.5 && fill < 0.3;
+      if (middle && lineLike) continue;
+      kept.push(c);
+    }
+    if (kept.length >= 2) comps = kept;
+  }
+
+  /* 按最大的竖向间隙分层 */
+  const byY = comps.slice().sort((a, b) => a.y0 - b.y0);
+  let bestGap = -1, at = -1;
+  for (let i = 0; i < byY.length - 1; i++) {
+    const gap = byY[i + 1].y0 - byY[i].y1;
+    if (gap > bestGap) { bestGap = gap; at = i; }
+  }
+  if (at < 0 || bestGap < 2) return null;
+
+  let top = byY.slice(0, at + 1), bot = byY.slice(at + 1);
+  if (!top.length || !bot.length) return null;
+
+  const sr = stripSign(top, W0);
+  if (sr.neg) { neg = !neg; top = sr.rest; }
+  const sr2 = stripSign(bot, W0);
+  if (sr2.neg) bot = sr2.rest;
+  if (!top.length || !bot.length) return null;
+
+  const union = list => ({
+    x0: Math.min.apply(null, list.map(c => c.x0)),
+    x1: Math.max.apply(null, list.map(c => c.x1)),
+    y0: Math.min.apply(null, list.map(c => c.y0)),
+    y1: Math.max.apply(null, list.map(c => c.y1)),
+  });
+  const tb = union(top), bb = union(bot);
+
+  const ov = Math.min(tb.x1, bb.x1) - Math.max(tb.x0, bb.x0);
+  const minW = Math.min(tb.x1 - tb.x0, bb.x1 - bb.x0);
+  if (minW < 4 || ov < minW * 0.3) return null;
+
+  const s1 = recognizeLinear(g, tb, true);
+  const s2 = recognizeLinear(g, bb, true);
+  if (!s1 || !s2) return null;
+  const t1 = String(s1.text || ""), t2 = String(s2.text || "");
+  if (!/^[0-9]{1,3}$/.test(t1) || !/^[0-9]{1,3}$/.test(t2)) return null;
+  if (t1.length + t2.length > 4) return null;
+  if (s1.conf < 0.45 || s2.conf < 0.45) return null;
+
+  return {
+    kind: "value",
+    text: (neg ? "-" : "") + t1 + "/" + t2,
+    conf: Math.min(s1.conf, s2.conf),
+    layout: "fraction",
+  };
+}
+
+/* 横向序列的语法状态机：区分整数 / 小数 / 分数 / 复数 */
+function nextState(st, cnt, cls) {
+  const isDigit = cls <= 9;
+  const c = { i: cnt.i, d: cnt.d, f: cnt.f, m: cnt.m, md: cnt.md, mf: cnt.mf };
+  const sign = cls === S_PLUS || cls === S_MINUS;
+
+  /* 0 起始：可带负号，然后进实部 */
+  if (st === 0) {
+    if (cls === S_MINUS) return { st: 0, cnt: c };
+    if (isDigit && c.i < 3) { c.i++; return { st: 1, cnt: c }; }
+    return null;
+  }
+  /* 实部整数位 */
+  if (st === 1) {
+    if (isDigit && c.i < 3) { c.i++; return { st: 1, cnt: c }; }
+    if (cls === S_DOT) return { st: 2, cnt: c };
+    if (cls === S_SLASH) return { st: 4, cnt: c };
+    if (sign) return { st: 6, cnt: c };
+    if (cls === S_I) return { st: 12, cnt: c };
+    return null;
+  }
+  /* 实部小数点后 / 小数位 */
+  if (st === 2) {
+    if (isDigit && c.d < 2) { c.d++; return { st: 3, cnt: c }; }
+    return null;
+  }
+  if (st === 3) {
+    if (isDigit && c.d < 2) { c.d++; return { st: 3, cnt: c }; }
+    if (sign) return { st: 6, cnt: c };
+    if (cls === S_I) return { st: 12, cnt: c };
+    return null;
+  }
+  /* 实部分数线 / 分母 */
+  if (st === 4) {
+    if (isDigit && c.f < 3) { c.f++; return { st: 5, cnt: c }; }
+    return null;
+  }
+  if (st === 5) {
+    if (isDigit && c.f < 3) { c.f++; return { st: 5, cnt: c }; }
+    if (sign) return { st: 6, cnt: c };
+    if (cls === S_I) return { st: 12, cnt: c };
+    return null;
+  }
+  /* 中间的正负号 → 进虚部 */
+  if (st === 6) {
+    if (isDigit && c.m < 3) { c.m++; return { st: 7, cnt: c }; }
+    return null;
+  }
+  /* 虚部整数位 */
+  if (st === 7) {
+    if (isDigit && c.m < 3) { c.m++; return { st: 7, cnt: c }; }
+    if (cls === S_DOT) return { st: 8, cnt: c };
+    if (cls === S_SLASH) return { st: 10, cnt: c };
+    if (cls === S_I) return { st: 12, cnt: c };
+    return null;
+  }
+  /* 虚部小数 */
+  if (st === 8) {
+    if (isDigit && c.md < 2) { c.md++; return { st: 9, cnt: c }; }
+    return null;
+  }
+  if (st === 9) {
+    if (isDigit && c.md < 2) { c.md++; return { st: 9, cnt: c }; }
+    if (cls === S_I) return { st: 12, cnt: c };
+    return null;
+  }
+  /* 虚部分数 */
+  if (st === 10) {
+    if (isDigit && c.mf < 3) { c.mf++; return { st: 11, cnt: c }; }
+    return null;
+  }
+  if (st === 11) {
+    if (isDigit && c.mf < 3) { c.mf++; return { st: 11, cnt: c }; }
+    if (cls === S_I) return { st: 12, cnt: c };
+    return null;
+  }
+  return null;
+}
+
+const ACCEPT_ST = { 1: 1, 3: 1, 5: 1, 9: 1, 11: 1, 12: 1 };
+
+/* 横向切分 + 语法 DP */
+function recognizeLinear(g, region, digitsOnly) {
+  const reg = region || { x0: g.minX, x1: g.maxX, y0: g.minY, y1: g.maxY };
+  const x0 = reg.x0, x1 = reg.x1, n = x1 - x0 + 1;
+  const refH = reg.y1 - reg.y0 + 1;
+  if (n < 2 || refH < 3) return null;
+
+  const proj = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    let c = 0;
+    for (let y = reg.y0; y <= reg.y1; y++) if (g.lum[y * g.W + (x0 + i)] < g.thr) c++;
+    proj[i] = c;
+  }
+
+  const cutSet = new Set([0, n]);
+
+  /* 小数点这种小墨点：不管两边贴得多近，都在它左右各切一刀 */
+  if (!digitsOnly) {
+    inkComponents(g, reg).forEach(c => {
+      const cw = c.x1 - c.x0 + 1, chh = c.y1 - c.y0 + 1;
+      if (cw > refH * 0.32 || chh > refH * 0.32) return;
+      if (c.n > refH * refH * 0.1) return;
+      const l = c.x0 - x0, r = c.x1 - x0 + 1;
+      if (l > 0 && r < n) { cutSet.add(l); cutSet.add(r); }
+    });
+  }
+
+  for (let i = 1; i < n; i++) {
+    if (proj[i] !== 0) continue;
+    let j = i;
+    while (j < n && proj[j] === 0) j++;
+    if (j - i >= 2) cutSet.add(Math.floor((i + j) / 2));
+    i = j - 1;
+  }
+  /* 几乎没有空白时（笔画连在一起），才找「浅谷」当候选切点，避免乱切 */
+  if (cutSet.size < 3) {
+    let maxProj = 1;
+    for (let i = 0; i < n; i++) if (proj[i] > maxProj) maxProj = proj[i];
+    const valleyLimit = Math.max(3, maxProj * 0.22);
+    for (let i = 1; i < n - 1; i++) {
+      if (proj[i] > 0 && proj[i] <= proj[i - 1] && proj[i] <= proj[i + 1] && proj[i] <= valleyLimit) cutSet.add(i);
+    }
+  }
+  let list = Array.from(cutSet).sort((a, b) => a - b);
+  if (list.length > 18) {
+    const keep = [0, n];
+    const step = list.length / 17;
+    for (let k = 1; k < 17; k++) keep.push(list[Math.floor(k * step)]);
+    list = Array.from(new Set(keep)).sort((a, b) => a - b);
+  }
+
+  const segCache = new Map();
+  const segAt = (i, j) => {
+    const key = i + ":" + j;
+    let v = segCache.get(key);
+    if (v === undefined) {
+      v = segScore(g, { x0: x0 + list[i], x1: x0 + list[j] - 1, y0: reg.y0, y1: reg.y1 }, refH);
+      segCache.set(key, v);
+    }
+    return v;
+  };
+
+  const zero = { i: 0, d: 0, f: 0, m: 0, md: 0, mf: 0 };
+  const nodes = new Map();
+  const put = (pos, st, cnt, score, text, parts, conf) => {
+    const k = pos + "|" + st + "|" + cnt.i + "," + cnt.d + "," + cnt.f + "," + cnt.m + "," + cnt.md + "," + cnt.mf;
+    const old = nodes.get(k);
+    if (!old || score > old.score) {
+      const nd = { pos, st, cnt, score, text, parts, conf, key: k };
+      nodes.set(k, nd);
+      return nd;
+    }
+    return null;
+  };
+  put(0, 0, zero, 0, "", 0, 1);
+
+  for (let pi = 0; pi < list.length - 1; pi++) {
+    const layer = [];
+    nodes.forEach(nd => { if (nd.pos === pi) layer.push(nd); });
+    if (!layer.length) continue;
+    for (const nd of layer) {
+      if (nd.parts >= 9) continue;
+      for (let pj = pi + 1; pj < list.length; pj++) {
+        if (list[pj] - list[pi] < 2) continue;
+        const seg = segAt(pi, pj);
+        if (!seg) continue;
+        for (let cls = 0; cls < NC; cls++) {
+          if (digitsOnly && cls > 9) continue;
+          const nx = nextState(nd.st, nd.cnt, cls);
+          if (!nx) continue;
+          if (nx.st === 12 && pj !== list.length - 1) continue;   /* i 必须收尾 */
+          const add = seg.logp[cls] - (nd.parts ? 0.1 : 0);
+          put(pj, nx.st, nx.cnt, nd.score + add, nd.text + CLS[cls], nd.parts + 1,
+              Math.min(nd.conf, seg.p[cls]));
+        }
+      }
+    }
+  }
+
+  let best = null;
+  const last = list.length - 1;
+  nodes.forEach(nd => {
+    if (nd.pos !== last) return;
+    if (!ACCEPT_ST[nd.st]) return;
+    if (digitsOnly && nd.st !== 1) return;
+    if (!best || nd.score > best.score) best = nd;
+  });
+  if (window.__REC_DEBUG) window.__lastDP = { list, best, nodes };
+  if (!best) return null;
+  if (!best.text) return { kind: "sign", conf: 0.9 };
+  if (best.text.length > 8) return null;
+  return { kind: "value", text: best.text, conf: best.conf, layout: "linear" };
+}
+
+/* 对外入口：返回 { kind: empty | sign | value, text, conf } */
+function classifyGlyph(imgData) {
+  const g = prepGlyph(imgData);
+  if (!g) return { kind: "empty" };
+
+  const frac = detectFraction(g);
+  if (frac) return frac;
+
+  const lin = recognizeLinear(g);
+  if (lin) return lin;
+
+  const box = { x0: g.minX, x1: g.maxX, y0: g.minY, y1: g.maxY };
+  const vec = boxToVec(g, box);
+  if (!vec) return { kind: "empty" };
+  const p = DIGIT.probs(vec);
+  let best = 0;
+  for (let k = 1; k < NC; k++) if (p[k] > p[best]) best = k;
+  return { kind: "value", text: CLS[best], conf: p[best], layout: "single" };
+}
+
+/* =========================================================
+   手写模式：格子里直接写，停顿一下才识别（负号可以和数字一起写）
+   ========================================================= */
+let inkActive = null;
+let inkTimer = null;
+let inkLastAt = 0;
+
+const INK_WAIT = 800;      /* 停笔多久才识别，留给「负号 + 数字」连着写的时间 */
+
+function ensureInkCanvas(cell) {
+  const canvas = cell.querySelector(".ink-canvas");
+  if (!canvas) return null;
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.max(1, Math.round(rect.width * dpr));
+  const h = Math.max(1, Math.round(rect.height * dpr));
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.lineWidth = Math.max(2.4, rect.height * 0.062);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#1b1a17";
+  return { canvas, ctx, rect };
+}
+
+/* 只更新这一格，不重画整个矩阵，避免把别的格子里没写完的字擦掉 */
+function paintCellValue(cell, val) {
+  cell.textContent = val;
+  const cv = document.createElement("canvas");
+  cv.className = "ink-canvas";
+  cell.appendChild(cv);
+}
+
+function commitInk() {
+  clearTimeout(inkTimer);
+  inkTimer = null;
+  if (!inkActive) return;
+  const { cell, canvas } = inkActive;
+  inkActive = null;
+  if (!cell.isConnected) return;
+
+  const r = +cell.dataset.r, c = +cell.dataset.c;
+  const tmp = document.createElement("canvas");
+  tmp.width = canvas.width;
+  tmp.height = canvas.height;
+  const tctx = tmp.getContext("2d");
+  tctx.fillStyle = "#ffffff";
+  tctx.fillRect(0, 0, tmp.width, tmp.height);
+  tctx.drawImage(canvas, 0, 0);
+  const res = classifyGlyph(tctx.getImageData(0, 0, tmp.width, tmp.height));
+
+  const cur = String(state.data[r][c] || "0");
+  let next = cur;
+  let advanced = false;
+
+  if (res.kind === "empty") {
+    paintCellValue(cell, cur);          /* 没写东西就还原 */
+    return;
+  }
+  if (res.kind === "sign") {
+    /* 只写了一个负号：先挂个负号，等接着写数字（不跳格） */
+    next = cur === "0" || cur === "" ? "-" : (cur.startsWith("-") ? cur.slice(1) : "-" + cur);
+  } else {
+    const t = String(res.text || "");
+    if (!t) { paintCellValue(cell, cur); return; }
+    /* 续写：当前停在 3/、2+ 这种半截状态，这次只写了一个符号，或者只写了 i，都接在后面 */
+    const pending = /[\/+.\-]$/.test(cur) || /^[\/+.\-]$/.test(t) || t === "i";
+    next = (pending && cur !== "0") ? cur + t : t;
+    advanced = isCompleteValue(next);
+    if (res.conf < 0.5) toast("这格识别把握不大（" + Math.round(res.conf * 100) + "%），可以直接改");
+  }
+
+  state.data[r][c] = next;
+  const top = state.history[state.history.length - 1];
+  if (top) top.data = state.data.map(row => row.slice());
+  paintCellValue(cell, next);
+  recalc();
+  if (advanced) focusNextCell(r, c);
+}
+
+/* 值已经写完整了吗（3/ 或 2+ 这种半截状态就先留在本格） */
+function isCompleteValue(v) {
+  if (!v || v === "-" || v === "+") return false;
+  if (/[\/+.\-]$/.test(v)) return false;
+  try { parseFrac(v); return true; } catch (e) { return false; }
+}
+
+function focusNextCell(r, c) {
+  let nc = c + 1, nr = r;
+  if (nc >= state.cols) { nc = 0; nr = r + 1; }
+  if (nr >= state.rows) { nr = 0; nc = 0; }
+  const next = document.querySelector('.cell[data-r="' + nr + '"][data-c="' + nc + '"]');
+  if (next) {
+    next.classList.add("hl");
+    setTimeout(() => next.classList.remove("hl"), 450);
+  }
+}
+
+function toggleInk() {
+  state.inkMode = !state.inkMode;
+  el("saInk").classList.toggle("primary", state.inkMode);
+  clearTimeout(inkTimer);
+  inkActive = null;
+  toast(state.inkMode
+    ? "手写模式：停笔一下才识别；多位数、分数（3/4）、复数（2+3i）都能写，写不开点「大字板」"
+    : "已退出手写模式");
+  renderMatrix();
+}
+
+/* 手写事件（委托到矩阵容器） */
+matrixEl.addEventListener("pointerdown", e => {
+  if (!state.inkMode || state.auto.active) return;
+  const cell = e.target.closest(".cell");
+  if (!cell) return;
+  e.preventDefault();
+
+  state.lastCell = { r: +cell.dataset.r, c: +cell.dataset.c };
+  /* 切到别的格子前，先把上一格的墨迹结算掉 */
+  if (inkActive && inkActive.cell !== cell) commitInk();
+  clearTimeout(inkTimer);
+
+  const ctxInfo = ensureInkCanvas(cell);
+  if (!ctxInfo) return;
+
+  /* 隔久了再落笔视为重写，清空旧墨迹 */
+  if (!inkActive || inkActive.cell !== cell || Date.now() - inkLastAt > 3000) {
+    ctxInfo.ctx.clearRect(0, 0, ctxInfo.rect.width, ctxInfo.rect.height);
+  }
+  inkActive = { cell, canvas: ctxInfo.canvas, ctx: ctxInfo.ctx, rect: ctxInfo.rect, drawing: true, moved: false };
+  inkLastAt = Date.now();
+
+  const p = { x: e.clientX - ctxInfo.rect.left, y: e.clientY - ctxInfo.rect.top };
+  inkActive.ctx.beginPath();
+  inkActive.ctx.moveTo(p.x, p.y);
+  inkActive.ctx.lineTo(p.x + 0.1, p.y + 0.1);
+  inkActive.ctx.stroke();
+  try { cell.setPointerCapture(e.pointerId); } catch (err) {}
+});
+
+matrixEl.addEventListener("pointermove", e => {
+  if (!inkActive || !inkActive.drawing) return;
+  const p = { x: e.clientX - inkActive.rect.left, y: e.clientY - inkActive.rect.top };
+  inkActive.ctx.lineTo(p.x, p.y);
+  inkActive.ctx.stroke();
+  inkActive.moved = true;
+  inkLastAt = Date.now();
+});
+
+matrixEl.addEventListener("pointerup", e => {
+  if (!inkActive || !inkActive.drawing) return;
+  inkActive.drawing = false;
+  inkLastAt = Date.now();
+  if (!inkActive.moved) return;                /* 只是点了一下，什么都不做 */
+  clearTimeout(inkTimer);
+  inkTimer = setTimeout(commitInk, INK_WAIT);  /* 停笔后才识别，给写负号留时间 */
+});
+
+matrixEl.addEventListener("pointercancel", () => {
+  if (inkActive) inkActive.drawing = false;
+  clearTimeout(inkTimer);
+  inkTimer = setTimeout(commitInk, INK_WAIT);
+});
+
+/* 手写模式下双击清空该格 */
+matrixEl.addEventListener("dblclick", e => {
+  if (!state.inkMode || state.auto.active) return;
+  const cell = e.target.closest(".cell");
+  if (!cell) return;
+  const r = +cell.dataset.r, c = +cell.dataset.c;
+  clearTimeout(inkTimer);
+  inkActive = null;
+  state.data[r][c] = "0";
+  const top = state.history[state.history.length - 1];
+  if (top) top.data = state.data.map(row => row.slice());
+  paintCellValue(cell, "0");
+  recalc();
+});
+
+/* 绑定 */
+el("saInk").onclick = toggleInk;
+/* =========================================================
+   练习模式：出题 → 自己做行变换 → 实时判分
+   ========================================================= */
+const DRILL_LV = {
+  easy: { n: 2, mag: 3, rows: 2, name: "入门", tag: "2 个未知数的小矩阵，数字都很小，适合先把行变换练顺。" },
+  mid: { n: 3, mag: 4, rows: 3, name: "进阶", tag: "3 个未知数，会出现负数和 0，注意主元的位置。" },
+  hard: { n: 3, mag: 6, rows: 4, name: "挑战", tag: "4 个方程 3 个未知数（超定），数字更大，容易算错。" },
+};
+
+const drill = {
+  level: "easy", active: false, done: false, startAt: 0,
+  timer: null, optimal: 0, hints: 0, revealed: false,
+};
+
+const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const fmtTime = ms => {
+  const t = Math.max(0, Math.round(ms / 1000));
+  return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0");
+};
+const toFracGrid = nums => nums.map(r => r.map(v => new Frac(v, 1)));
+const gradeRank = g => { const m = { S: 0, A: 1, B: 2, C: 3 }; return m[g] === undefined ? 9 : m[g]; };
+
+let drillMem = {};   /* localStorage 不可用时（某些 WebView）退回内存保存 */
+function drillStats() {
+  try {
+    const raw = localStorage.getItem("matrixlab_drill");
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return drillMem;
+}
+function saveDrillStats(o) {
+  drillMem = o;
+  try { localStorage.setItem("matrixlab_drill", JSON.stringify(o)); } catch (e) {}
+}
+
+function switchPane(name) {
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x.dataset.pane === name));
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "pane-" + name));
+}
+
+/* 造题：先定一个整数解，再随机系数矩阵求右端项，最后用行变换打乱 */
+function makeProblem(level) {
+  const cfg = DRILL_LV[level];
+  const n = cfg.n, rows = cfg.rows, mag = cfg.mag;
+  let grid = null, guard = 0;
+
+  while (guard++ < 80) {
+    const A = [];
+    for (let r = 0; r < rows; r++) {
+      const row = [];
+      for (let c = 0; c < n; c++) row.push(randInt(-mag, mag));
+      A.push(row);
+    }
+    if (A.every(row => row.every(v => v === 0))) continue;
+    const full = toFracGrid(A).map((row, i) => row);
+    if (rrefWithSteps(full, n).rank < n) continue;      /* 列不满秩就换一组 */
+
+    const sol = [];
+    for (let c = 0; c < n; c++) sol.push(randInt(-3, 4));
+    const g = A.map((row, i) => row.concat([row.reduce((sum, v, j) => sum + v * sol[j], 0)]));
+
+    /* 打乱几次，让题目不那么规整 */
+    const times = level === "easy" ? 2 : level === "mid" ? 3 : 4;
+    for (let k = 0; k < times; k++) {
+      const i = randInt(0, rows - 1), j = randInt(0, rows - 1);
+      if (i !== j) { const t = g[i]; g[i] = g[j]; g[j] = t; }
+      const src = randInt(0, rows - 1), dst = randInt(0, rows - 1);
+      if (src === dst) continue;
+      let m = randInt(-2, 2);
+      if (m === 0) m = 1;
+      for (let c = 0; c <= n; c++) g[dst][c] += m * g[src][c];
+    }
+
+    /* 别让数字被行变换放大得太离谱 */
+    let big = 0;
+    for (let r2 = 0; r2 < rows; r2++) for (let c2 = 0; c2 <= n; c2++) big = Math.max(big, Math.abs(g[r2][c2]));
+    if (big > mag * 3) continue;
+
+    const fg = toFracGrid(g);
+    const res = rrefWithSteps(fg, n);
+    const isRref = res.final.every((row, i) => row.every((f, j) => f.eq(fg[i][j])));
+    if (isRref) continue;                                /* 别一上来就是答案 */
+    const ops = res.steps.filter(x => x.kind === "swap" || x.kind === "normalize" || x.kind === "eliminate").length;
+    const messy = res.final.some(row => row.some(f => f.d > 4));
+    if (level !== "hard" && messy) continue;             /* 入门/进阶别出现难看的分数 */
+    if (level === "easy" && ops > 5) continue;           /* 入门题不能太长 */
+    grid = g;
+    return { rows, coef: n, aug: 1, optimal: Math.max(1, ops), data: g.map(r => r.map(v => String(v))) };
+  }
+  /* 兜底：给一道固定的题 */
+  return {
+    rows: 3, coef: 3, aug: 1, optimal: 4,
+    data: [["1", "-2", "1", "0"], ["2", "-3", "1", "1"], ["-1", "3", "0", "4"]],
+  };
+}
+
+function startDrill() {
+  clearInterval(drill.timer);
+  const p = makeProblem(drill.level);
+  drill.active = true;
+  drill.done = false;
+  drill.hints = 0;
+  drill.revealed = false;
+  drill.optimal = p.optimal;
+  drill.startAt = Date.now();
+
+  state.rows = p.rows; state.coef = p.coef; state.aug = p.aug;
+  state.data = p.data.map(r => r.slice());
+  state.history = [];
+  state.redo = [];
+  state.inkMode = false;
+  prevText = null;
+  exitAuto(true);
+  pushHistory("练习题目 " + p.rows + " × " + (p.coef + p.aug));
+  syncControls();
+  renderAll();
+
+  el("drillLive").hidden = false;
+  el("drillResult").hidden = true;
+  el("drillHintBox").hidden = true;
+  el("drillSteps").textContent = "0";
+  el("drillSteps").classList.remove("warn");
+  el("drillOpt").textContent = p.optimal + " 步";
+  el("drillTime").textContent = "00:00";
+  el("drillHint").disabled = false;
+  el("drillGiveUp").disabled = false;
+  el("drillPill").hidden = false;
+  el("drillPill").classList.remove("done");
+  el("drillPill").querySelector(".dp-k").textContent = "练习中";
+  el("pillTime").textContent = "00:00";
+  el("pillSteps").textContent = "0 步";
+  el("pillOpt").textContent = p.optimal;
+  el("drillTarget").innerHTML = "目标：把 " + p.rows + "×" + (p.coef + p.aug) +
+    " 矩阵化成行最简形（每行第一个非零元为 1，且所在列其余元素全为 0）";
+
+  clearInterval(drill.timer);
+  drill.timer = setInterval(tickDrill, 300);
+  switchPane("manual");
+  toast("题目已载入，用左边的行变换做吧");
+}
+
+function tickDrill() {
+  if (!drill.active || drill.done) return;
+  const ms = Date.now() - drill.startAt;
+  el("drillTime").textContent = fmtTime(ms);
+  const steps = Math.max(0, state.history.length - 1);
+  el("drillSteps").textContent = steps;
+  el("drillSteps").classList.toggle("warn", steps > drill.optimal * 2);
+  el("pillTime").textContent = fmtTime(ms);
+  el("pillSteps").textContent = steps + " 步";
+}
+
+function abortDrill() {
+  if (!drill.active) return;
+  drill.active = false;
+  drill.done = false;
+  clearInterval(drill.timer);
+  drill.timer = null;
+  el("drillLive").hidden = true;
+  el("drillPill").hidden = true;
+}
+
+function checkDrill(A) {
+  if (!drill.active || drill.done) return;
+  if (state.auto.active) return;
+  const isRref = A.final.every((row, i) => row.every((f, j) => f.eq(A.grid[i][j])));
+  if (!isRref) return;
+  finishDrill(false);
+}
+
+function finishDrill(revealed) {
+  if (!drill.active || drill.done) return;
+  drill.done = true;
+  drill.revealed = revealed;
+  clearInterval(drill.timer);
+  drill.timer = null;
+
+  const ms = Date.now() - drill.startAt;
+  const steps = Math.max(0, state.history.length - 1);
+  const ratio = steps / Math.max(1, drill.optimal);
+  let grade = ratio <= 1 ? "S" : ratio <= 1.4 ? "A" : ratio <= 2 ? "B" : "C";
+  if (drill.hints > 0) grade = ["S", "A", "B", "C"][Math.min(3, gradeRank(grade) + drill.hints)] || "C";
+  if (revealed) grade = "C";
+
+  const text = {
+    S: "几乎是最优解，行变换已经很熟练了。",
+    A: "干脆利落，再省几步就是满分路线。",
+    B: "做对了，中间有几处绕路，可以看看步骤列表。",
+    C: revealed ? "看了答案，建议再独立做一遍同样的题。" : "完成了，对照一下参考步数，看看哪里能更直接。",
+  }[grade];
+
+  el("drillGrade").textContent = grade;
+  el("drillGrade").className = "grade g-" + grade;
+  el("drillGradeText").textContent = text;
+  el("resTime").textContent = fmtTime(ms);
+  el("resSteps").textContent = steps + " 步" + (drill.hints ? "（用了 " + drill.hints + " 次提示）" : "");
+  el("resOpt").textContent = drill.optimal + " 步";
+  el("drillResult").hidden = false;
+
+  el("drillHint").disabled = true;
+  el("drillGiveUp").disabled = true;
+  el("drillPill").classList.add("done");
+  el("drillPill").querySelector(".dp-k").textContent = "已完成";
+  el("pillSteps").textContent = steps + " 步";
+
+  const st = drillStats();
+  const n = (st.solved || 0) + 1;
+  st.solved = n;
+  st.totalMs = (st.totalMs || 0) + ms;
+  st.totalSteps = (st.totalSteps || 0) + steps;
+  if (!st.best || gradeRank(grade) < gradeRank(st.best)) st.best = grade;
+  saveDrillStats(st);
+  renderDrillStats();
+}
+
+function renderDrillStats() {
+  const st = drillStats();
+  const n = st.solved || 0;
+  el("statSolved").textContent = n + " 题";
+  el("statTime").textContent = n ? fmtTime(Math.round(st.totalMs / n)) : "—";
+  el("statSteps").textContent = n ? (st.totalSteps / n).toFixed(1) + " 步" : "—";
+  el("statBest").textContent = st.best || "—";
+}
+
+/* ---- 绑定 ---- */
+el("levelSeg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-lv]");
+  if (!b) return;
+  drill.level = b.dataset.lv;
+  [...el("levelSeg").children].forEach(x => x.classList.toggle("on", x === b));
+  el("drillLvHint").textContent = DRILL_LV[drill.level].tag;
+});
+
+el("drillStart").onclick = startDrill;
+el("drillAgain").onclick = startDrill;
+el("drillClose").onclick = () => { el("drillResult").hidden = true; };
+el("drillHint").onclick = () => {
+  if (!drill.active || drill.done) return;
+  const steps = computeAuto();
+  const next = steps.find((s, i) => i > 0 && (s.kind === "swap" || s.kind === "normalize" || s.kind === "eliminate"));
+  if (!next) { toast("已经没什么可做的了，检查一下是不是已经化简好了"); return; }
+  drill.hints++;
+  const box = el("drillHintBox");
+  box.hidden = false;
+  box.innerHTML = "下一步可以做：<b>" + esc(next.title) + "</b><br>" + esc(next.detail);
+  tickDrill();
+};
+el("drillGiveUp").onclick = () => {
+  if (!drill.active || drill.done) return;
+  finishDrill(true);
+  autoRunAll();
+  toast("已展示标准化简过程，跟着看一遍");
+};
+el("statReset").onclick = () => {
+  saveDrillStats({});
+  renderDrillStats();
+  toast("练习记录已清空");
+};
+
+/* =========================================================
+   大字板：一块更大的书写区，适合写分数（3/4）和复数（2+3i）
+   ========================================================= */
+const ZOOM = { cv: null, ctx: null, rect: null, drawing: false, moved: false, x: 0, y: 0, result: null, target: null };
+
+function zoomSetup() {
+  const cv = el("zoomCanvas");
+  if (!cv) return;
+  const w = cv.parentElement.clientWidth, h = cv.parentElement.clientHeight;
+  if (!w || !h) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(w * dpr);
+  cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.lineWidth = Math.max(3, h * 0.045);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#16150f";
+  ZOOM.cv = cv; ZOOM.ctx = ctx; ZOOM.rect = { w, h };
+  ZOOM.result = null;
+  el("zoomPh").hidden = false;
+  el("zoomPred").className = "pad-pred";
+  el("zoomPred").textContent = "还没写";
+}
+
+function openZoom() {
+  if (state.auto.active) { toast("演示进行中，先退出演示再写"); return; }
+  const t = state.lastCell || { r: 0, c: 0 };
+  ZOOM.target = t;
+  el("zoomTarget").textContent = "R" + (t.r + 1) + " · C" + (t.c + 1);
+  el("zoomModal").hidden = false;
+  setTimeout(zoomSetup, 20);
+}
+
+function closeZoom() {
+  el("zoomModal").hidden = true;
+  ZOOM.ctx = null;
+}
+
+function zoomAnalyze() {
+  if (!ZOOM.ctx) return;
+  const img = ZOOM.ctx.getImageData(0, 0, ZOOM.cv.width, ZOOM.cv.height);
+  const res = classifyGlyph(img);
+  if (res.kind === "empty") { el("zoomPh").hidden = false; ZOOM.result = null; return; }
+  el("zoomPh").hidden = true;
+  if (res.kind === "sign") {
+    ZOOM.result = "-";
+    el("zoomPred").className = "pad-pred";
+    el("zoomPred").innerHTML = "只看到一横 · 接着写数字";
+    return;
+  }
+  const t = String(res.text || "");
+  ZOOM.result = t;
+  const ok = isCompleteValue(t);
+  el("zoomPred").className = "pad-pred" + (ok && res.conf >= 0.5 ? " ok" : "");
+  el("zoomPred").innerHTML = "识别 <b>" + esc(t) + "</b> · " + Math.round(res.conf * 100) + "%" +
+    (ok ? "" : "（还没写完）");
+}
+
+function writeCell(t, val) {
+  /* 先让格子失焦：重绘 DOM 会触发 focusout，把刚写的值又写回旧的 0 */
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  state.data[t.r][t.c] = val;
+  const top = state.history[state.history.length - 1];
+  if (top) top.data = state.data.map(row => row.slice());
+  renderMatrix();
+  recalc();
+}
+
+function zoomApply() {
+  if (!ZOOM.result) { toast("先写一个值"); return; }
+  const t = ZOOM.target;
+  if (!t) { toast("先点一个格子"); return; }
+
+  const cur = String(state.data[t.r][t.c] || "0");
+  const piece = String(ZOOM.result);
+  /* 上一段停在 1/2+ 这种位置、这次只写了一个符号、或者只写了 i，都接在后面 */
+  const pending = /[\/+.\-]$/.test(cur) || /^[\/+.\-]$/.test(piece) || piece === "i";
+  const next = (pending && cur !== "0") ? cur + piece : piece;
+
+  if (!/^[0-9i+\-./]+$/.test(next)) { toast("这段没认准：" + next + "，重写一下"); return; }
+
+  writeCell(t, next);
+
+  if (!isCompleteValue(next)) {
+    zoomSetup();
+    el("zoomTarget").textContent = "R" + (t.r + 1) + " · C" + (t.c + 1) + " · 已写 " + next;
+    toast("先记下 " + next + "，接着写下一段");
+    return;
+  }
+  closeZoom();
+  toast("已写入 " + next);
+}
+
+(function bindZoom() {
+  const cv = el("zoomCanvas");
+  if (!cv) return;
+
+  cv.addEventListener("pointerdown", e => {
+    if (!ZOOM.ctx) zoomSetup();
+    if (!ZOOM.ctx) return;
+    e.preventDefault();
+    clearTimeout(inkTimer);
+    ZOOM.drawing = true;
+    ZOOM.moved = false;
+    const r = cv.getBoundingClientRect();
+    ZOOM.x = e.clientX - r.left;
+    ZOOM.y = e.clientY - r.top;
+    ZOOM.ctx.beginPath();
+    ZOOM.ctx.moveTo(ZOOM.x, ZOOM.y);
+    ZOOM.ctx.lineTo(ZOOM.x + 0.1, ZOOM.y + 0.1);
+    ZOOM.ctx.stroke();
+    el("zoomPh").hidden = true;
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+
+  cv.addEventListener("pointermove", e => {
+    if (!ZOOM.drawing || !ZOOM.ctx) return;
+    const r = cv.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    if (Math.abs(x - ZOOM.x) + Math.abs(y - ZOOM.y) > 1.2) ZOOM.moved = true;
+    ZOOM.x = x; ZOOM.y = y;
+    ZOOM.ctx.lineTo(x, y);
+    ZOOM.ctx.stroke();
+  });
+
+  const end = () => {
+    if (!ZOOM.drawing) return;
+    ZOOM.drawing = false;
+    if (ZOOM.moved) zoomAnalyze();
+  };
+  cv.addEventListener("pointerup", end);
+  cv.addEventListener("pointercancel", end);
+
+  el("saZoom").onclick = openZoom;
+  el("zoomClear").onclick = zoomSetup;
+  el("zoomOk").onclick = zoomApply;
+  el("zoomCancel").onclick = closeZoom;
+  el("zoomModal").addEventListener("click", e => { if (e.target === el("zoomModal")) closeZoom(); });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !el("zoomModal").hidden) closeZoom();
+  });
+})();
+
+/* =========================================================
+   在线训练：写一个字 + 标出它是什么 → 微调识别模型
+   ========================================================= */
+function bytesToB64(bytes) {
+  let bin = "";
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  }
+  return btoa(bin);
+}
+function b64ToBytes(str, len) {
+  const bin = atob(str);
+  const out = new Uint8Array(len || bin.length);
+  for (let i = 0; i < out.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+const K_SAMPLES = "matrixlab_samples_v1";
+const K_MODEL = "matrixlab_digit_v2";
+let trainMem = {};      /* localStorage 不可用时的内存兜底 */
+
+function storeGet(key) {
+  try { const v = localStorage.getItem(key); if (v) return v; } catch (e) {}
+  return trainMem[key] || null;
+}
+function storeSet(key, val) {
+  trainMem[key] = val;
+  try { localStorage.setItem(key, val); } catch (e) {}
+}
+
+const TRAIN = {
+  samples: [],                       /* { label, vec:Float32Array(256) } */
+  lr: 0.03, mu: 1, reg: 0.002, epochs: 20,
+  hist: [], before: null,
+  running: false, cv: null, ctx: null, rect: null,
+  drawing: false, moved: false, lastX: 0, lastY: 0,
+  pred: null,
+};
+
+function loadTrainSamples() {
+  const raw = storeGet(K_SAMPLES);
+  if (!raw) return;
+  try {
+    const arr = JSON.parse(raw);
+    TRAIN.samples = arr.map(o => ({
+      label: o.l,
+      vec: Float32Array.from(b64ToBytes(o.q, 256), v => v / 255),
+    })).filter(s => s.label >= 0 && s.label <= 9 && s.vec.length === 256);
+  } catch (e) { TRAIN.samples = []; }
+}
+
+function saveTrainSamples() {
+  const arr = TRAIN.samples.map(s => ({
+    l: s.label,
+    q: bytesToB64(Uint8Array.from(s.vec, v => Math.max(0, Math.min(255, Math.round(v * 255))))),
+  }));
+  storeSet(K_SAMPLES, JSON.stringify(arr));
+}
+
+function saveModelState() {
+  const st = DIGIT.exportState();
+  if (st) storeSet(K_MODEL, JSON.stringify(st));
+}
+function loadModelState() {
+  const raw = storeGet(K_MODEL);
+  if (!raw) return;
+  try { DIGIT.importState(JSON.parse(raw)); } catch (e) {}
+}
+
+/* ---------- 写字板 ---------- */
+function padSetup() {
+  const cv = el("padCanvas");
+  if (!cv) return;
+  const wrap = cv.parentElement;
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  if (!w || !h) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(w * dpr);
+  cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.lineWidth = Math.max(3, h * 0.05);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#16150f";
+  TRAIN.cv = cv; TRAIN.ctx = ctx; TRAIN.rect = { w, h };
+}
+
+function padClear() {
+  if (!TRAIN.ctx) return;
+  TRAIN.ctx.fillStyle = "#fff";
+  TRAIN.ctx.fillRect(0, 0, TRAIN.rect.w, TRAIN.rect.h);
+  TRAIN.ctx.lineWidth = Math.max(3, TRAIN.rect.h * 0.05);
+  TRAIN.ctx.strokeStyle = "#16150f";
+  el("padPh").hidden = false;
+  TRAIN.pred = null;
+  setPred("pad-pred", "还没写");
+  enableLabels(false);
+}
+
+function setPred(cls, html) {
+  const box = el("padPred");
+  box.className = cls;
+  box.innerHTML = html;
+}
+
+function enableLabels(on) {
+  [...el("labelGrid").children].forEach(b => { b.disabled = !on; });
+}
+
+function padAnalyze() {
+  if (!TRAIN.ctx) return;
+  const img = TRAIN.ctx.getImageData(0, 0, TRAIN.cv.width, TRAIN.cv.height);
+  const g = prepGlyph(img);
+  if (!g) { el("padPh").hidden = false; return; }
+
+  const res = classifyGlyph(img);
+  if (res.kind === "empty") { el("padPh").hidden = false; return; }
+  el("padPh").hidden = true;
+
+  if (res.kind === "sign") {
+    setPred("pad-pred bad", "只看到一横 · 想教它认负号就点下面的「−」");
+    TRAIN.pred = null;
+    enableLabels(false);
+    return;
+  }
+  const text = String(res.text || "");
+  if (text.length !== 1) {
+    setPred("pad-pred bad", "写了 " + text.length + " 个字符 · 一次只收一个");
+    TRAIN.pred = null;
+    enableLabels(false);
+    return;
+  }
+
+  const vec = boxToVec(g, { x0: g.minX, x1: g.maxX, y0: g.minY, y1: g.maxY });
+  if (!vec) return;
+  TRAIN.pred = vec;
+  const pct = Math.round(res.conf * 100);
+  const shown = text === "-" ? "−" : text;
+  setPred(res.conf >= 0.6 ? "pad-pred ok" : "pad-pred",
+    "模型猜 <b>" + esc(shown) + "</b> · " + pct + "%");
+  enableLabels(true);
+}
+
+function bindPad() {
+  const cv = el("padCanvas");
+  if (!cv) return;
+
+  cv.addEventListener("pointerdown", e => {
+    if (!TRAIN.ctx) padSetup();
+    if (!TRAIN.ctx) return;
+    e.preventDefault();
+    clearTimeout(inkTimer);          /* 别让手写格的待识别把训练板打断 */
+    TRAIN.drawing = true;
+    TRAIN.moved = false;
+    const r = cv.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    TRAIN.lastX = x; TRAIN.lastY = y;
+    TRAIN.ctx.beginPath();
+    TRAIN.ctx.moveTo(x, y);
+    TRAIN.ctx.lineTo(x + 0.1, y + 0.1);
+    TRAIN.ctx.stroke();
+    el("padPh").hidden = true;
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+
+  cv.addEventListener("pointermove", e => {
+    if (!TRAIN.drawing || !TRAIN.ctx) return;
+    const r = cv.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    if (Math.abs(x - TRAIN.lastX) + Math.abs(y - TRAIN.lastY) > 1.2) TRAIN.moved = true;
+    TRAIN.lastX = x; TRAIN.lastY = y;
+    TRAIN.ctx.lineTo(x, y);
+    TRAIN.ctx.stroke();
+  });
+
+  const end = () => {
+    if (!TRAIN.drawing) return;
+    TRAIN.drawing = false;
+    if (TRAIN.moved) padAnalyze();
+  };
+  cv.addEventListener("pointerup", end);
+  cv.addEventListener("pointercancel", end);
+  cv.addEventListener("pointerleave", e => { if (TRAIN.drawing && e.buttons === 0) end(); });
+}
+
+/* ---------- 样本 ---------- */
+function vecThumb(vec, size) {
+  const src = document.createElement("canvas");
+  src.width = 16; src.height = 16;
+  const sctx = src.getContext("2d");
+  const img = sctx.createImageData(16, 16);
+  for (let i = 0; i < 256; i++) {
+    const v = Math.max(0, Math.min(1, vec[i]));
+    const g = Math.round(255 - v * 232);
+    img.data[i * 4] = g;
+    img.data[i * 4 + 1] = g;
+    img.data[i * 4 + 2] = g;
+    img.data[i * 4 + 3] = 255;
+  }
+  sctx.putImageData(img, 0, 0);
+
+  const out = document.createElement("canvas");
+  out.width = size; out.height = size;
+  const o = out.getContext("2d");
+  o.imageSmoothingEnabled = true;
+  o.drawImage(src, 0, 0, size, size);
+  return out;
+}
+
+function renderSamples() {
+  const box = el("sampGrid");
+  box.innerHTML = "";
+  if (!TRAIN.samples.length) {
+    box.innerHTML = '<span class="empty">还没有样本</span>';
+  } else {
+    TRAIN.samples.forEach((s, i) => {
+      const d = document.createElement("div");
+      d.className = "samp";
+      d.dataset.i = i;
+      d.title = "点一下删掉这个样本";
+      d.appendChild(vecThumb(s.vec, 34));
+      const tag = document.createElement("b");
+      tag.textContent = (DIGIT.CLS[s.label] || "?").replace("-", "−");
+      d.appendChild(tag);
+      box.appendChild(d);
+    });
+  }
+  el("sampCount").textContent = TRAIN.samples.length;
+
+  const cnt = new Array(NC).fill(0);
+  TRAIN.samples.forEach(s => cnt[s.label]++);
+  const parts = [];
+  for (let d = 0; d < NC; d++) if (cnt[d]) parts.push(CLS[d].replace("-", "−") + "×" + cnt[d]);
+  el("sampDist").textContent = parts.length ? parts.join("  ") : "样本分布会显示在这里";
+}
+
+function addSample(label) {
+  if (!TRAIN.pred) { toast("先在框里写一个字符"); return; }
+  const vec = TRAIN.pred;
+  const p = DIGIT.probs(vec);
+  const pen = -Math.log(Math.max(p[label], 1e-7));
+  let best = 0;
+  for (let k = 1; k < NC; k++) if (p[k] > p[best]) best = k;
+
+  TRAIN.samples.push({ label, vec });
+  saveTrainSamples();
+  padClear();
+  renderSamples();
+  refreshStats();
+  const nameOf = i => esc(CLS[i].replace("-", "−"));
+  const tail = best !== label ? "（原来认成 " + CLS[best] + "）" : "（本来就认对）";
+  toast("收下 " + CLS[label] + " · 惩罚 " + pen.toFixed(2) + tail);
+  const hint = el("trainHint");
+  if (hint) {
+    hint.innerHTML = "刚收：<b>" + nameOf(label) + "</b> · 惩罚 <b>" + pen.toFixed(2) + "</b>" + tail +
+      "。样本凑到 5 个以上再训练，效果比较明显。";
+  }
+}
+
+/* ---------- 曲线与统计 ---------- */
+function renderSpark() {
+  const box = el("spark");
+  const h = TRAIN.hist;
+  if (h.length < 2) {
+    box.innerHTML = '<span class="empty">训练后这里出现惩罚曲线</span>';
+    return;
+  }
+  const W = Math.max(180, (box.clientWidth || 330) - 2), H = 54;
+  let lo = Infinity, hi = -Infinity;
+  h.forEach(v => { if (v < lo) lo = v; if (v > hi) hi = v; });
+  const span = Math.max(1e-6, hi - lo);
+  const X = i => 2 + i * (W - 4) / (h.length - 1);
+  const Y = v => H - 5 - (v - lo) / span * (H - 12);
+  const pts = h.map((v, i) => X(i).toFixed(1) + "," + Y(v).toFixed(1)).join(" ");
+  box.innerHTML =
+    '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '">' +
+    '<polygon points="2,' + (H - 3) + " " + pts + " " + (W - 2) + "," + (H - 3) + '" fill="#eef3f8"/>' +
+    '<polyline points="' + pts + '" fill="none" stroke="#2f5d7c" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>' +
+    '<circle cx="' + X(h.length - 1).toFixed(1) + '" cy="' + Y(h[h.length - 1]).toFixed(1) + '" r="2.3" fill="#2f5d7c"/>' +
+    "</svg>";
+}
+
+function refreshStats() {
+  const S = TRAIN.samples;
+  const accEl = el("statAcc"), lossEl = el("statLoss"), driftEl = el("statDrift");
+  if (!S.length) {
+    accEl.textContent = "—";
+    lossEl.textContent = "—";
+  } else {
+    const r = DIGIT.evaluate(S);
+    accEl.textContent = Math.round(r.acc * 100) + "%" +
+      (TRAIN.before ? " ← " + Math.round(TRAIN.before.acc * 100) + "%" : "");
+    lossEl.textContent = r.ce.toFixed(2) +
+      (TRAIN.before ? " ← " + TRAIN.before.ce.toFixed(2) : "");
+  }
+  const d = DIGIT.drift() * 100;
+  driftEl.textContent = d < 0.05 ? "0%" : d.toFixed(1) + "%";
+  renderSpark();
+}
+
+/* ---------- 训练 ---------- */
+function runTrain() {
+  if (TRAIN.running) return;
+  const S = TRAIN.samples;
+  if (S.length < 2) { toast("至少先写 2 个样本再训练"); return; }
+
+  TRAIN.running = true;
+  TRAIN.hist = [];
+  TRAIN.before = DIGIT.evaluate(S);
+
+  const ep = TRAIN.epochs;
+  const btn = el("trainRun");
+  btn.disabled = true;
+  btn.textContent = "训练中…";
+  el("trainProg").hidden = false;
+  el("trainProgBar").style.width = "0";
+
+  const order = S.map((_, i) => i);
+  let cur = 0;
+  const BS = Math.max(2, Math.min(6, Math.round(S.length / 3)));
+
+  function chunk() {
+    const t0 = performance.now();
+    while (cur < ep && performance.now() - t0 < 26) {
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = (Math.random() * (i + 1)) | 0;
+        const t = order[i]; order[i] = order[j]; order[j] = t;
+      }
+      let sum = 0, cnt = 0;
+      for (let b = 0; b < order.length; b += BS) {
+        const batch = [];
+        for (let q = b; q < Math.min(order.length, b + BS); q++) batch.push(S[order[q]]);
+        const r = DIGIT.trainBatch(batch, { lr: TRAIN.lr, mu: TRAIN.mu, reg: TRAIN.reg, margin: 0.5 });
+        sum += r.ce + r.margin + r.reg;
+        cnt++;
+      }
+      TRAIN.hist.push(sum / Math.max(1, cnt));
+      cur++;
+    }
+    el("trainProgBar").style.width = Math.round(cur / ep * 100) + "%";
+    renderSpark();
+
+    if (cur < ep) { setTimeout(chunk, 0); return; }
+
+    TRAIN.running = false;
+    btn.disabled = false;
+    btn.textContent = "再训练一轮";
+    setTimeout(() => { el("trainProg").hidden = true; el("trainProgBar").style.width = "0"; }, 600);
+
+    saveModelState();
+    const after = DIGIT.evaluate(S);
+    const b = TRAIN.before;
+    refreshStats();
+    toast("训练完成：正确率 " + Math.round(b.acc * 100) + "% → " + Math.round(after.acc * 100) +
+          "%，平均惩罚 " + b.ce.toFixed(2) + " → " + after.ce.toFixed(2));
+  }
+  setTimeout(chunk, 40);
+}
+
+function trainOpen() {
+  const fit = () => {
+    const cv = el("padCanvas");
+    if (!cv) return;
+    const w = cv.parentElement.clientWidth;
+    if (!TRAIN.rect || Math.abs(w - TRAIN.rect.w) > 2) padSetup();
+  };
+  fit();
+  setTimeout(fit, 50);          /* 刚显示的那一帧宽度可能还没算出来 */
+  renderSamples();
+  refreshStats();
+}
+
+/* 窗口尺寸变了，写字板跟着重设（会清空当前那一笔） */
+window.addEventListener("resize", () => {
+  const pane = el("pane-train");
+  if (pane && pane.classList.contains("on")) setTimeout(() => {
+    const cv = el("padCanvas");
+    if (!cv) return;
+    if (Math.abs(cv.parentElement.clientWidth - (TRAIN.rect ? TRAIN.rect.w : 0)) > 2) {
+      padSetup();
+      enableLabels(false);
+      setPred("pad-pred", "还没写");
+    }
+  }, 80);
+});
+
+/* ---------- 绑定 ---------- */
+(function buildTrainUI() {
+  const box = el("labelGrid");
+  if (!box) return;
+  box.innerHTML = "";
+  const LABELS = [["0", 0], ["1", 1], ["2", 2], ["3", 3], ["4", 4], ["5", 5], ["6", 6],
+    ["7", 7], ["8", 8], ["9", 9], ["−", 10], ["/", 11], [".", 12], ["+", 13], ["i", 14]];
+  LABELS.forEach(([txt, idx]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = txt;
+    b.dataset.d = idx;
+    b.disabled = true;
+    b.onclick = () => addSample(idx);
+    box.appendChild(b);
+  });
+
+  bindPad();
+  el("padClear").onclick = () => { padSetup(); padClear(); };
+
+  el("sampGrid").addEventListener("click", e => {
+    const d = e.target.closest(".samp");
+    if (!d) return;
+    const i = +d.dataset.i;
+    TRAIN.samples.splice(i, 1);
+    saveTrainSamples();
+    renderSamples();
+    refreshStats();
+    toast("删掉了一个样本");
+  });
+
+  el("sampUndo").onclick = () => {
+    if (!TRAIN.samples.length) { toast("还没收样本"); return; }
+    TRAIN.samples.pop();
+    saveTrainSamples();
+    renderSamples();
+    refreshStats();
+  };
+  el("sampClear").onclick = () => {
+    if (!TRAIN.samples.length) { toast("样本本来就是空的"); return; }
+    TRAIN.samples = [];
+    saveTrainSamples();
+    renderSamples();
+    refreshStats();
+    toast("样本已清空");
+  };
+
+  function bindSeg(id, apply) {
+    const seg = el(id);
+    seg.addEventListener("click", e => {
+      const b = e.target.closest("button[data-v]");
+      if (!b) return;
+      [...seg.children].forEach(x => x.classList.toggle("on", x === b));
+      apply(parseFloat(b.dataset.v));
+    });
+  }
+  bindSeg("lrSeg", v => { TRAIN.lr = v; });
+  bindSeg("muSeg", v => { TRAIN.mu = v; });
+  bindSeg("regSeg", v => { TRAIN.reg = v; });
+  bindSeg("epSeg", v => { TRAIN.epochs = v; });
+
+  el("trainRun").onclick = runTrain;
+
+  el("trainReset").onclick = () => {
+    DIGIT.reset();
+    storeSet(K_MODEL, "");
+    TRAIN.before = null;
+    TRAIN.hist = [];
+    renderSpark();
+    refreshStats();
+    toast("已还原成预训练模型");
+  };
+
+  el("trainSelf").onclick = () => {
+    if (!TRAIN.samples.length) { toast("还没有样本可测"); return; }
+    const r = DIGIT.evaluate(TRAIN.samples);
+    const w = r.worst;
+    const extra = w ? "；最差的是 " + w.label + "（被认成 " + w.got + "，惩罚 " + w.penalty.toFixed(2) + "）" : "";
+    toast("样本 " + r.n + " 个：正确率 " + Math.round(r.acc * 100) + "%，平均惩罚 " + r.ce.toFixed(2) + extra);
+  };
+})();
+
+/* =========================================================
+   启动
+   ========================================================= */
+syncControls();
+pushHistory("初始矩阵");
+renderAll();
+renderDrillStats();
+loadTrainSamples();
+loadModelState();
+renderSamples();
+refreshStats();
+</script>
+</body>
+</html>

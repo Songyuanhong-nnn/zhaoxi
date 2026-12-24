@@ -1,0 +1,848 @@
+package com.zhaoxi.app.ui.screens
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import com.zhaoxi.app.ui.components.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.zhaoxi.app.data.TaskItem
+import com.zhaoxi.app.data.TaskType
+import com.zhaoxi.app.data.iso
+import com.zhaoxi.app.state.ZhaoxiState
+import com.zhaoxi.app.ui.AppLang
+import com.zhaoxi.app.ui.components.CircleIconButton
+import com.zhaoxi.app.ui.components.TaskCard
+import com.zhaoxi.app.ui.theme.CardWhite
+import com.zhaoxi.app.ui.theme.Coral
+import com.zhaoxi.app.ui.theme.CoralSoft
+import com.zhaoxi.app.ui.theme.Display
+import com.zhaoxi.app.ui.theme.Ink
+import com.zhaoxi.app.ui.theme.InkFaint
+import com.zhaoxi.app.ui.theme.InkSoft
+import com.zhaoxi.app.ui.theme.Lime
+import com.zhaoxi.app.ui.theme.Line
+import com.zhaoxi.app.ui.theme.Paper
+import com.zhaoxi.app.ui.theme.PaperDeep
+import com.zhaoxi.app.ui.theme.Sans
+import com.zhaoxi.app.ui.theme.Teal
+import com.zhaoxi.app.ui.theme.longLabel
+import com.zhaoxi.app.ui.theme.color
+import com.zhaoxi.app.ui.theme.parseHex
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.YearMonth
+import java.time.temporal.TemporalAdjusters
+import kotlin.math.min
+import com.zhaoxi.app.ui.theme.InkSolid
+
+@Composable
+fun CalendarScreen(
+    state: ZhaoxiState,
+    focusDateIso: String?,
+    onFocusConsumed: () -> Unit,
+    onOpenTask: (TaskItem) -> Unit,
+    onOpenCapture: () -> Unit,
+    onSmartPlan: () -> Unit,
+    onOpenHabits: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val today = remember { LocalDate.now() }
+    val todayIso = today.iso()
+    val tasks = state.data.tasks
+    val byDate = remember(tasks) { tasks.groupBy { it.date } }
+    var month by remember { mutableStateOf(YearMonth.from(today)) }
+    var selectedIso by rememberSaveable { mutableStateOf(todayIso) }
+    var sub by rememberSaveable { mutableIntStateOf(0) }   // 0 = 日历，1 = 记账
+    val selectedDate = remember(selectedIso) { runCatching { LocalDate.parse(selectedIso) }.getOrDefault(today) }
+
+    LaunchedEffect(focusDateIso) {
+        if (!focusDateIso.isNullOrBlank()) {
+            runCatching { LocalDate.parse(focusDateIso) }.getOrNull()?.let { d ->
+                selectedIso = d.iso()
+                month = YearMonth.from(d)
+                sub = 0
+            }
+            onFocusConsumed()
+        }
+    }
+
+    val overdueCount = remember(tasks) {
+        val now = LocalTime.now()
+        tasks.count { t ->
+            !t.done && (t.localDate().isBefore(today) || (t.localDate() == today && t.localTime()?.isBefore(now) == true))
+        }
+    }
+
+    val selectedTasks = remember(tasks, selectedIso) {
+        byDate[selectedIso].orEmpty().sortedWith(compareBy<TaskItem>({ it.done }, { it.time ?: "00:00" }, { it.createdAt }))
+    }
+
+    fun moveMonth(delta: Long) {
+        val target = month.plusMonths(delta)
+        month = target
+        val day = min(selectedDate.dayOfMonth, target.lengthOfMonth())
+        val next = if (target == YearMonth.from(today)) today else target.atDay(day)
+        selectedIso = next.iso()
+    }
+
+    fun goToday() {
+        month = YearMonth.from(today)
+        selectedIso = todayIso
+    }
+
+    Column(modifier.fillMaxSize().background(Paper)) {
+        // 顶部标题 + 「日历 / 记账」二级分区：记账不再挤在日历议程下面
+        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 18.dp, end = 18.dp, top = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(AppLang.t("日历", "Calendar"), fontFamily = Sans, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        AppLang.t("月历、议程与记账本 · 各自一个分区", "Month view, agenda and ledger · each in its own tab"),
+                        fontFamily = Sans, fontSize = 12.sp, color = InkSoft
+                    )
+                }
+                if (sub == 0) {
+                    if (selectedIso != todayIso || month != YearMonth.from(today)) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(CardWhite)
+                                .border(1.dp, Line, RoundedCornerShape(50))
+                                .clickable { goToday() }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Today, null, tint = Ink, modifier = Modifier.size(14.dp))
+                            Text(AppLang.t("回到今天", "Today"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    // 右上角按钮不再是无用的装饰 icon：点开直接进「习惯日历」（打卡和徽章）
+                    com.zhaoxi.app.ui.components.PressBox(
+                        onClick = onOpenHabits,
+                        modifier = Modifier.size(40.dp).clip(CircleShape).background(InkSolid)
+                    ) {
+                        Icon(
+                            Icons.Rounded.EventAvailable,
+                            AppLang.t("打开习惯日历", "Open habit calendar"),
+                            tint = Lime,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(11.dp))
+            // 二级分区切换：日历 | 记账
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(PaperDeep).padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(
+                    Triple(0, Icons.Rounded.EventAvailable, AppLang.t("日历", "Calendar") to AppLang.t("议程与月历", "Agenda & month")),
+                    Triple(1, Icons.Rounded.Payments, AppLang.t("记账", "Ledger") to AppLang.t("只记流水", "Expense log"))
+                ).forEach { (idx, icon, labels) ->
+                    val on = sub == idx
+                    val bg by animateColorAsState(if (on) InkSolid else Color.Transparent, tween(220), label = "calSegBg")
+                    Row(
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(bg)
+                            .clickable { sub = idx }.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(icon, null, tint = if (on) Lime else InkSoft, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Column {
+                            Text(labels.first, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink)
+                            Text(labels.second, fontFamily = Sans, fontSize = 8.5.sp, color = if (on) Color.White.copy(alpha = 0.68f) else InkFaint, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+
+        AnimatedContent(
+            targetState = sub,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                val forward = targetState > initialState
+                (slideInHorizontally(tween(280)) { if (forward) it / 4 else -it / 4 } + fadeIn(tween(240))) togetherWith
+                    (slideOutHorizontally(tween(240)) { if (forward) -it / 4 else it / 4 } + fadeOut(tween(180)))
+            },
+            label = "calendarSub"
+        ) { page ->
+            if (page == 0) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 158.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item(key = "monthCard") {
+                        val shape = RoundedCornerShape(30.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .shadow(9.dp, shape, clip = false, ambientColor = Ink.copy(alpha = 0.05f), spotColor = Ink.copy(alpha = 0.07f))
+                                .clip(shape)
+                                .background(CardWhite)
+                                .border(1.dp, Line.copy(alpha = 0.78f), shape)
+                                .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 12.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text(
+                                        month.monthValue.toString(),
+                                        fontFamily = Display, fontSize = 32.sp, lineHeight = 34.sp,
+                                        fontWeight = FontWeight.Bold, color = Ink
+                                    )
+                                    Text(
+                                        AppLang.t(" 月", " "), fontFamily = Sans, fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold, color = Ink,
+                                        modifier = Modifier.padding(bottom = 3.dp)
+                                    )
+                                    Text(
+                                        "  ${month.year}", fontFamily = Display, fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold, color = InkSoft,
+                                        modifier = Modifier.padding(bottom = 4.dp, start = 2.dp)
+                                    )
+                                }
+                                Spacer(Modifier.weight(1f))
+                                CircleIconButton(Icons.Rounded.ChevronLeft, AppLang.t("上个月", "Previous month"), { moveMonth(-1) }, size = 34.dp, container = Paper)
+                                Spacer(Modifier.width(6.dp))
+                                CircleIconButton(Icons.Rounded.ChevronRight, AppLang.t("下个月", "Next month"), { moveMonth(1) }, size = 34.dp, container = Paper)
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Row(Modifier.fillMaxWidth()) {
+                                if (AppLang.code == "en") {
+                                    listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEachIndexed { i, w ->
+                                        Text(
+                                            w, modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
+                                            fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold,
+                                            color = if (i >= 5) Coral.copy(alpha = 0.75f) else InkFaint
+                                        )
+                                    }
+                                } else {
+                                    listOf("一", "二", "三", "四", "五", "六", "日").forEachIndexed { i, w ->
+                                        Text(
+                                            w, modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
+                                            fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold,
+                                            color = if (i >= 5) Coral.copy(alpha = 0.75f) else InkFaint
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            AnimatedContent(
+                                targetState = month,
+                                modifier = Modifier.fillMaxWidth().height(288.dp),
+                                transitionSpec = {
+                                    val forward = targetState > initialState
+                                    (slideInHorizontally(tween(260)) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(220))) togetherWith
+                                        (slideOutHorizontally(tween(220)) { if (forward) -it / 3 else it / 3 } + fadeOut(tween(160)))
+                                },
+                                label = "monthGrid"
+                            ) { shownMonth ->
+                                MonthGrid(
+                                    month = shownMonth,
+                                    today = today,
+                                    selected = selectedDate,
+                                    byDate = byDate,
+                                    onSelect = { date ->
+                                        selectedIso = date.iso()
+                                        if (YearMonth.from(date) != month) month = YearMonth.from(date)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    item(key = "agendaHeader") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    if (selectedIso == todayIso) AppLang.t("今天", "Today") + " · " + selectedDate.longLabel(today) else selectedDate.longLabel(today),
+                                    fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    if (selectedTasks.isEmpty()) AppLang.t("这一天还没有安排", "Nothing scheduled this day")
+                                    else AppLang.t("共 ${selectedTasks.size} 件 · 已完成 ${selectedTasks.count { it.done }} 件", "${selectedTasks.size} items · ${selectedTasks.count { it.done }} done"),
+                                    fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(InkSolid)
+                                    .clickable(onClick = onSmartPlan)
+                                    .padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, null, tint = Lime, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(AppLang.t("智能排期", "Auto plan"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                if (overdueCount > 0) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Box(
+                                        modifier = Modifier.size(20.dp).clip(CircleShape).background(Coral),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(overdueCount.toString(), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    }
+                                } else {
+                                    Spacer(Modifier.width(2.dp))
+                                }
+                            }
+                        }
+                    }
+
+                    if (selectedTasks.isEmpty()) {
+                        item(key = "emptyAgenda") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(26.dp))
+                                    .background(CardWhite.copy(alpha = 0.72f))
+                                    .border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(26.dp))
+                                    .padding(horizontal = 22.dp, vertical = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(56.dp).clip(CircleShape).background(PaperDeep),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.AutoAwesome, null, tint = InkSoft, modifier = Modifier.size(24.dp))
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Text(AppLang.t("这一天没有安排", "Nothing planned this day"), fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    AppLang.t("把一句话交给拆解台，时间、对象和类型会自动就位。", "Send one sentence to Capture and time, object and type fall into place."),
+                                    fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = InkSoft, textAlign = TextAlign.Center
+                                )
+                                Spacer(Modifier.height(14.dp))
+                                Text(
+                                    AppLang.t("去拆解一件事", "Capture something"),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(InkSolid)
+                                        .clickable(onClick = onOpenCapture)
+                                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                                    fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White
+                                )
+                            }
+                        }
+                    } else {
+                        // 按 section 分组：作业 / 考试 / 会议 / 任务
+                        val orderedTypes = listOf(TaskType.HOMEWORK, TaskType.EXAM, TaskType.MEETING, TaskType.TASK)
+                        orderedTypes.forEach { type ->
+                            val group = selectedTasks.filter { it.type == type }
+                            if (group.isNotEmpty()) {
+                                item(key = "sec_${type.name}") {
+                                    AgendaSectionHeader(type = type, count = group.size, done = group.count { it.done })
+                                }
+                                items(items = group, key = { it.id }) { task ->
+                                    TaskCard(
+                                        task = task,
+                                        onClick = { onOpenTask(task) },
+                                        onToggle = { state.toggleTask(task.id) },
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = tween(220),
+                                            placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+                                            fadeOutSpec = tween(160)
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "ledgerHint") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(CardWhite.copy(alpha = 0.7f))
+                                .border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(20.dp))
+                                .clickable { sub = 1 }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(CoralSoft), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Payments, null, tint = Coral, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(AppLang.t("记账在单独的「记账」分区", "Ledger has its own tab now"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Text(AppLang.t("金额、分类都能点选，不用手打；日历里不再挤成一长条", "Pick amounts and categories with one tap — no more cramped calendar page"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 2)
+                            }
+                            Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            } else {
+                LedgerPage(state = state, today = today)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgendaSectionHeader(type: TaskType, count: Int, done: Int) {
+    val (icon, tint, soft, label) = when (type) {
+        TaskType.HOMEWORK -> Quad(Icons.Rounded.AutoAwesome, Teal, Teal.copy(alpha = 0.12f), AppLang.t("作业", "Homework"))
+        TaskType.EXAM -> Quad(Icons.Rounded.EventAvailable, Coral, CoralSoft, AppLang.t("考试", "Exams"))
+        TaskType.MEETING -> Quad(Icons.Rounded.Today, Color(0xFF6C63FF), Color(0xFF6C63FF).copy(alpha = 0.12f), AppLang.t("会议", "Meetings"))
+        TaskType.TASK -> Quad(Icons.Rounded.EventAvailable, InkSoft, PaperDeep, AppLang.t("任务", "Tasks"))
+        else -> Quad(Icons.Rounded.EventAvailable, Teal, Teal.copy(alpha = 0.12f), AppLang.t(type.label, type.english.lowercase().replaceFirstChar { it.uppercase() }))
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(26.dp).clip(RoundedCornerShape(9.dp)).background(soft), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(14.dp))
+        }
+        Spacer(Modifier.width(7.dp))
+        Text(label, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            AppLang.t("$count 项 · 完成 $done", "$count · $done done"),
+            fontFamily = Sans, fontSize = 10.sp, color = InkFaint
+        )
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.height(1.dp).weight(0.001f))
+    }
+}
+
+private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+// 记账分类：颜色与英文都在一处维护
+private data class LedgerCat(val zh: String, val en: String, val hex: String, val glyph: String)
+
+private val LEDGER_CATS = listOf(
+    LedgerCat("餐饮", "Food", "#FF6B4A", "餐"),
+    LedgerCat("交通", "Transit", "#2F6FED", "行"),
+    LedgerCat("学习", "Study", "#6C63FF", "学"),
+    LedgerCat("日用", "Daily", "#0E9B82", "用"),
+    LedgerCat("娱乐", "Fun", "#D65DB1", "乐"),
+    LedgerCat("其他", "Other", "#8A948F", "他")
+)
+
+private fun ledgerCatLabel(name: String): String =
+    LEDGER_CATS.firstOrNull { it.zh == name }?.let { AppLang.t(it.zh, it.en) } ?: AppLang.t("其他", "Other")
+
+private fun ledgerCatHex(name: String): String = LEDGER_CATS.firstOrNull { it.zh == name }?.hex ?: "#8A948F"
+
+/** 独立记账分区：金额、日期可直接点选，分类点选，备注可留空。 */
+@Composable
+private fun LedgerPage(state: ZhaoxiState, today: LocalDate) {
+    val todayIso = today.iso()
+    val yesterdayIso = today.minusDays(1).iso()
+    var dateIso by rememberSaveable { mutableStateOf(todayIso) }
+    var amountText by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var cat by rememberSaveable { mutableStateOf("餐饮") }
+    var showMonthAll by rememberSaveable { mutableStateOf(false) }
+    val all = state.data.ledger
+    val dayList = remember(all, dateIso) { all.filter { it.date == dateIso }.sortedByDescending { it.createdAt } }
+    val monthKey = dateIso.take(7)
+    val monthList = remember(all, monthKey) { all.filter { it.date.startsWith(monthKey) }.sortedByDescending { it.createdAt } }
+    val monthTotal = remember(monthList) { monthList.sumOf { it.amount } }
+    val dayTotal = remember(dayList) { dayList.sumOf { it.amount } }
+    val amount = amountText.toDoubleOrNull()
+    val quickAmounts = listOf(5.0, 10.0, 15.0, 20.0, 30.0, 50.0)
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 158.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(key = "summary") {
+            val shape = RoundedCornerShape(28.dp)
+            Column(
+                Modifier.fillMaxWidth().clip(shape).background(InkSolid).padding(horizontal = 17.dp, vertical = 15.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(AppLang.t("${dateIso.take(7).replace("-", " 年 ")} 月支出", "Spent in ${dateIso.take(7)}"), fontFamily = Sans, fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.6f))
+                        Spacer(Modifier.height(3.dp))
+                        Text("¥%.2f".format(monthTotal), fontFamily = Display, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Lime)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(AppLang.t("当天支出", "Spent this day"), fontFamily = Sans, fontSize = 10.sp, color = Color.White.copy(alpha = 0.55f))
+                        Text("¥%.2f".format(dayTotal), fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                }
+                Spacer(Modifier.height(9.dp))
+                Text(
+                    AppLang.t("只记流水，不接支付、不绑卡；数据只在本机。", "Expense log only · offline, no payments or bank cards."),
+                    fontFamily = Sans, fontSize = 9.5.sp, color = Color.White.copy(alpha = 0.5f)
+                )
+            }
+        }
+
+        item(key = "composer") {
+            val shape = RoundedCornerShape(28.dp)
+            Column(
+                Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shape).padding(15.dp)
+            ) {
+                Text(AppLang.t("记一笔", "Add an expense"), fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Spacer(Modifier.height(9.dp))
+                // 日期：今天 / 昨天 / 跟随日历所选日期（若不同）
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DateChip(AppLang.t("今天", "Today"), dateIso == todayIso) { dateIso = todayIso }
+                    DateChip(AppLang.t("昨天", "Yesterday"), dateIso == yesterdayIso) { dateIso = yesterdayIso }
+                    Text(
+                        dateIso + " · " + runCatching { LocalDate.parse(dateIso).zhWeekLabel() }.getOrDefault(""),
+                        fontFamily = Sans, fontSize = 10.sp, color = InkFaint, modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                // 金额：点选快捷金额，也可以自己输入
+                Text(AppLang.t("金额（可点选，也可输入）", "Amount (tap or type)"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    quickAmounts.take(6).forEach { v ->
+                        val label = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString()
+                        val on = amountText.toDoubleOrNull() == v
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                .background(if (on) InkSolid else PaperDeep)
+                                .clickable { amountText = label }.padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("¥$label", fontFamily = Display, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { raw -> amountText = raw.filter { it.isDigit() || it == '.' }.take(8) },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    placeholder = { Text(AppLang.t("自定义金额 ¥", "Custom amount ¥"), fontFamily = Sans, fontSize = 12.sp, color = InkFaint) },
+                    shape = RoundedCornerShape(14.dp),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Display, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Ink, unfocusedBorderColor = Line,
+                        focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Coral
+                    )
+                )
+                Spacer(Modifier.height(10.dp))
+                // 分类：点选
+                Text(AppLang.t("分类（点选）", "Category (tap)"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LEDGER_CATS.forEach { c ->
+                        val on = cat == c.zh
+                        val color = parseHex(c.hex, Teal)
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) color else PaperDeep)
+                                .clickable { cat = c.zh }.padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(AppLang.t(c.zh, c.en), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else InkSoft)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(20) },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    placeholder = { Text(AppLang.t("备注（可空）如 食堂午饭", "Note (optional), e.g. canteen lunch"), fontFamily = Sans, fontSize = 11.5.sp, color = InkFaint) },
+                    shape = RoundedCornerShape(14.dp),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 12.5.sp, color = Ink),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Ink, unfocusedBorderColor = Line,
+                        focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Coral
+                    )
+                )
+                Spacer(Modifier.height(10.dp))
+                val ready = amount != null && amount > 0
+                Box(
+                    Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(16.dp))
+                        .background(if (ready) InkSolid else PaperDeep)
+                        .clickable(enabled = ready) {
+                            if (amount != null && amount > 0) {
+                                state.addLedger(dateIso, amount, cat, note)
+                                amountText = ""; note = ""
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (ready) AppLang.t("记一笔 · ${ledgerCatLabel(cat)} ¥%.2f".format(amount ?: 0.0), "Add · ${ledgerCatLabel(cat)} ¥%.2f".format(amount ?: 0.0))
+                        else AppLang.t("先点选或输入金额", "Pick or enter an amount"),
+                        fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                        color = if (ready) Lime else InkFaint
+                    )
+                }
+            }
+        }
+
+        item(key = "dayListHeader") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(AppLang.t("${dateIso.take(10)} 的流水", "Entries on ${dateIso.take(10)}"), fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(
+                        AppLang.t("当天 ${dayList.size} 笔 · 合计 ¥%.2f".format(dayTotal), "${dayList.size} entries · total ¥%.2f".format(dayTotal)),
+                        fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft
+                    )
+                }
+            }
+        }
+
+        if (dayList.isEmpty()) {
+            item(key = "dayEmpty") {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CardWhite.copy(alpha = 0.72f))
+                        .border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(22.dp)).padding(vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(AppLang.t("这一天还没有流水", "No expenses on this day yet"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                    Spacer(Modifier.height(3.dp))
+                    Text(AppLang.t("上面点好金额与分类，再点「记一笔」", "Pick an amount and category above, then tap Add"), fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint)
+                }
+            }
+        } else {
+            items(items = dayList, key = { it.id }) { e ->
+                LedgerRow(entry = e, onDelete = { state.deleteLedger(e.id) })
+            }
+        }
+
+        item(key = "monthAll") {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(24.dp)).padding(14.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { showMonthAll = !showMonthAll },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(AppLang.t("本月全部流水", "All entries this month"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text(
+                            AppLang.t("${monthList.size} 笔 · 合计 ¥%.2f".format(monthTotal), "${monthList.size} entries · total ¥%.2f".format(monthTotal)),
+                            fontFamily = Sans, fontSize = 10.sp, color = InkSoft
+                        )
+                    }
+                    Text(if (showMonthAll) AppLang.t("收起", "Fold") else AppLang.t("展开", "Open"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                }
+                if (showMonthAll) {
+                    Spacer(Modifier.height(8.dp))
+                    // 按分类汇总
+                    val byCat = monthList.groupBy { it.category }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LEDGER_CATS.forEach { c ->
+                            val sum = byCat[c.zh]?.sumOf { it.amount } ?: 0.0
+                            if (sum > 0) {
+                                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(parseHex(c.hex, Teal).copy(alpha = 0.10f)).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(AppLang.t(c.zh, c.en), fontFamily = Sans, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = parseHex(c.hex, Teal))
+                                    Text("¥%.0f".format(sum), fontFamily = Display, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    monthList.forEach { e ->
+                        LedgerRow(entry = e, onDelete = { state.deleteLedger(e.id) }, compact = true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DateChip(label: String, active: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(50)).background(if (active) Lime else PaperDeep)
+            .clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 7.dp)
+    ) {
+        Text(label, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+    }
+}
+
+@Composable
+private fun LedgerRow(entry: com.zhaoxi.app.data.LedgerEntry, onDelete: () -> Unit, compact: Boolean = false) {
+    val c = parseHex(ledgerCatHex(entry.category), Teal)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).background(if (compact) Paper else CardWhite)
+            .border(1.dp, if (compact) Color.Transparent else Line.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(26.dp).clip(RoundedCornerShape(9.dp)).background(c.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+            Text(ledgerCatLabel(entry.category).take(1), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = c)
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                ledgerCatLabel(entry.category) + if (entry.note.isNotBlank()) " · ${entry.note}" else "",
+                fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1
+            )
+            Text(entry.date, fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
+        }
+        Text("¥%.2f".format(entry.amount), fontFamily = Display, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier.size(28.dp).clip(CircleShape).background(CoralSoft).clickable(onClick = onDelete),
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Rounded.DeleteOutline, AppLang.t("删除这笔", "Delete entry"), tint = Coral, modifier = Modifier.size(14.dp)) }
+    }
+}
+
+@Composable
+private fun MonthGrid(
+    month: YearMonth,
+    today: LocalDate,
+    selected: LocalDate,
+    byDate: Map<String, List<TaskItem>>,
+    onSelect: (LocalDate) -> Unit
+) {
+    val start = remember(month) {
+        month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    }
+    val cells = remember(month) { List(42) { start.plusDays(it.toLong()) } }
+    Column(Modifier.fillMaxSize()) {
+        for (row in 0 until 6) {
+            Row(Modifier.fillMaxWidth().height(48.dp)) {
+                for (col in 0 until 7) {
+                    val date = cells[row * 7 + col]
+                    val inMonth = YearMonth.from(date) == month
+                    val isSelected = date == selected
+                    val isToday = date == today
+                    val dayTasks = byDate[date.iso()].orEmpty()
+                    val overdue = date.isBefore(today) && dayTasks.any { !it.done }
+                    val bg by animateColorAsState(
+                        when {
+                            isSelected -> Ink
+                            isToday -> Lime
+                            else -> Color.Transparent
+                        },
+                        tween(200), label = "calCellBg"
+                    )
+                    val numColor by animateColorAsState(
+                        when {
+                            isSelected -> Color.White
+                            !inMonth -> InkFaint.copy(alpha = 0.45f)
+                            overdue -> Coral
+                            isToday -> InkSolid
+                            else -> Ink
+                        },
+                        tween(200), label = "calCellNum"
+                    )
+                    val scale by animateFloatAsState(
+                        if (isSelected) 1f else 0.92f,
+                        spring(dampingRatio = 0.55f, stiffness = 520f),
+                        label = "calCellScale"
+                    )
+                    val dots = dayTasks.map { it.type }.distinct().take(3).map { it.color() }
+                    val allDone = dayTasks.isNotEmpty() && dayTasks.all { it.done }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onSelect(date) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .scale(scale)
+                                .clip(CircleShape)
+                                .background(bg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                date.dayOfMonth.toString(),
+                                fontFamily = Display,
+                                fontSize = 15.5.sp,
+                                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.SemiBold,
+                                color = numColor
+                            )
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (dots.isEmpty()) {
+                                Box(Modifier.size(4.dp))
+                            } else {
+                                dots.forEach { c ->
+                                    Box(
+                                        Modifier
+                                            .size(4.dp)
+                                            .clip(CircleShape)
+                                            .background(if (inMonth) c.copy(alpha = if (allDone) 0.42f else 1f) else c.copy(alpha = 0.28f))
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun LocalDate.zhWeekLabel(): String = when (dayOfWeek.value) {
+    1 -> "周一"; 2 -> "周二"; 3 -> "周三"; 4 -> "周四"; 5 -> "周五"; 6 -> "周六"; else -> "周日"
+}

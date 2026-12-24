@@ -1,0 +1,279 @@
+package com.zhaoxi.app.update
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import com.zhaoxi.app.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URL
+import java.net.UnknownHostException
+import java.security.MessageDigest
+
+data class UpdateRelease(
+    val tag: String,
+    val version: String,
+    val name: String,
+    val notes: String,
+    val apkUrl: String,
+    val apkSize: Long,
+    val htmlUrl: String,
+    val publishedAt: String,
+    val apkSha256: String? = null
+)
+
+sealed class UpdateCheckResult {
+    data class Available(val release: UpdateRelease) : UpdateCheckResult()
+    data object UpToDate : UpdateCheckResult()
+    data class Failure(val message: String, val messageEn: String = message) : UpdateCheckResult()
+}
+
+/** 下载 / 校验阶段的错误，同时携带中英文文案。 */
+class UpdateException(val zh: String, val en: String) : Exception(zh)
+
+/** GitHub Releases 应用内更新：检查最新正式版、校验下载、交给系统安装器。 */
+object UpdateChecker {
+    const val RELEASES_LATEST_URL = "https://api.github.com/repos/Songyuanhong-nnn/zhaoxi/releases/latest"
+    const val RELEASES_PAGE_URL = "https://github.com/Songyuanhong-nnn/zhaoxi/releases"
+    /** 回前台时的自动检查间隔；手动检查不受此限制。 */
+    const val AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
+    private const val UA = "Zhaoxi-Android-Updater"
+
+    fun currentVersion(context: Context): String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull().orEmpty().ifBlank { BuildConfig.VERSION_NAME }
+
+    /** 仅比较点分数字：v1.10.0 > v1.9.9；忽略前缀 v 与后缀 -beta。 */
+    fun compareVersions(a: String, b: String): Int {
+        fun parts(v: String): List<Int> =
+            v.trim().removePrefix("v").removePrefix("V").split("-", "+", " ").first()
+                .split(".").map { seg -> seg.takeWhile { it.isDigit() }.toIntOrNull() ?: 0 }
+        val pa = parts(a); val pb = parts(b)
+        val n = maxOf(pa.size, pb.size)
+        for (i in 0 until n) {
+            val x = pa.getOrElse(i) { 0 }
+            val y = pb.getOrElse(i) { 0 }
+            if (x != y) return x.compareTo(y)
+        }
+        return 0
+    }
+
+    fun isNewer(latestTag: String, currentVersion: String): Boolean = compareVersions(latestTag, currentVersion) > 0
+
+    /** 上次检查为空、时钟回拨或已超过间隔时允许自动检查。 */
+    fun isCheckDue(lastCheckedMs: Long, nowMs: Long, intervalMs: Long = AUTO_CHECK_INTERVAL_MS): Boolean =
+        lastCheckedMs <= 0L || nowMs < lastCheckedMs || nowMs - lastCheckedMs >= intervalMs
+
+    fun parseRelease(json: String): UpdateRelease? {
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        if (o.optBoolean("draft", false) || o.optBoolean("prerelease", false)) return null
+        val tag = o.optString("tag_name").trim()
+        if (tag.isBlank()) return null
+        val assets = o.optJSONArray("assets")
+        var apkUrl: String? = null
+        var apkSize = 0L
+        var apkSha256: String? = null
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val a = assets.optJSONObject(i) ?: continue
+                val name = a.optString("name")
+                val url = a.optString("browser_download_url")
+                if (name.endsWith(".apk", ignoreCase = true) && (url.startsWith("https://") || (BuildConfig.DEBUG && url.startsWith("http://10.0.2.2")))) {
+                    apkUrl = url
+                    apkSize = a.optLong("size", 0L)
+                    val digest = a.optString("digest").lowercase()
+                    apkSha256 = digest.removePrefix("sha256:").takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+                    break
+                }
+            }
+        }
+        val url = apkUrl ?: return null
+        return UpdateRelease(
+            tag = tag,
+            version = tag.removePrefix("v").removePrefix("V"),
+            name = o.optString("name").ifBlank { "Zhaoxi $tag" },
+            notes = o.optString("body").ifBlank { "发现新版本，建议更新。" },
+            apkUrl = url,
+            apkSize = apkSize,
+            htmlUrl = o.optString("html_url").ifBlank { RELEASES_PAGE_URL },
+            publishedAt = o.optString("published_at"),
+            apkSha256 = apkSha256
+        )
+    }
+
+    fun check(currentVersion: String, endpoint: String = RELEASES_LATEST_URL): UpdateCheckResult {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 12_000
+                readTimeout = 15_000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", UA)
+                setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                instanceFollowRedirects = true
+            }
+            val code = conn.responseCode
+            if (code != 200) {
+                val msg = when (code) {
+                    403, 429 -> "GitHub 请求过于频繁，请稍后再试"
+                    404 -> "还没有已发布的版本"
+                    else -> "GitHub 返回 HTTP " + code
+                }
+                val msgEn = when (code) {
+                    403, 429 -> "GitHub is rate-limiting requests — try again later"
+                    404 -> "No releases published yet"
+                    else -> "GitHub returned HTTP " + code
+                }
+                return UpdateCheckResult.Failure(msg, msgEn)
+            }
+            val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val rel = parseRelease(text) ?: return UpdateCheckResult.Failure("最新 Release 未附带可用的 APK 资产", "The latest release has no usable APK asset")
+            if (isNewer(rel.tag, currentVersion)) UpdateCheckResult.Available(rel) else UpdateCheckResult.UpToDate
+        } catch (e: SocketTimeoutException) {
+            UpdateCheckResult.Failure("连接 GitHub 超时，请检查网络", "Timed out reaching GitHub — check your connection")
+        } catch (e: UnknownHostException) {
+            UpdateCheckResult.Failure("连接不上 GitHub，请检查网络", "Cannot reach GitHub — check your connection")
+        } catch (e: Exception) {
+            UpdateCheckResult.Failure("检查更新失败，请稍后再试", "Update check failed — please try again later")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    suspend fun checkAsync(currentVersion: String, context: Context? = null): UpdateCheckResult = withContext(Dispatchers.IO) {
+        // 仅 Debug 构建允许通过本机 SharedPreferences 临时指向本地 mock 端点，用于更新流程验证。
+        val endpoint = if (BuildConfig.DEBUG && context != null) {
+            context.getSharedPreferences("zhaoxi_update_debug", Context.MODE_PRIVATE)
+                .getString("endpoint", null)?.takeIf { it.startsWith("http") } ?: RELEASES_LATEST_URL
+        } else RELEASES_LATEST_URL
+        check(currentVersion, endpoint)
+    }
+
+    private fun sha256(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { b -> "%02x".format(b.toInt() and 0xff) }
+    }
+
+    private fun matchesRelease(file: File, release: UpdateRelease): Boolean {
+        if (!file.exists() || file.length() < 100 * 1024) return false
+        if (release.apkSize > 0 && file.length() != release.apkSize) return false
+        val expected = release.apkSha256 ?: return true
+        return runCatching { sha256(file) == expected }.getOrDefault(false)
+    }
+
+    /** 下载 APK 到应用缓存目录；校验长度与 GitHub 提供的 SHA-256，返回文件。 */
+    suspend fun downloadApk(context: Context, release: UpdateRelease, onProgress: (Int) -> Unit): Result<File> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+                val safeVersion = release.version.replace(Regex("[^0-9A-Za-z._-]"), "_")
+                val target = File(dir, "zhaoxi-" + safeVersion + ".apk")
+                val part = File(dir, "zhaoxi-" + safeVersion + ".apk.part")
+                if (matchesRelease(target, release)) {
+                    onProgress(100)
+                    return@runCatching target
+                }
+                if (target.exists()) target.delete()
+                if (part.exists()) part.delete()
+                var conn: HttpURLConnection? = null
+                try {
+                    conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 15_000
+                        readTimeout = 45_000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", UA)
+                        setRequestProperty("Accept", "application/octet-stream")
+                    }
+                    val code = conn.responseCode
+                    if (code !in 200..299) throw UpdateException("下载失败：HTTP $code", "Download failed: HTTP $code")
+                    val expectedBytes = release.apkSize.takeIf { it > 0 } ?: conn.contentLengthLong
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    var read = 0L
+                    var lastPct = -1
+                    conn.inputStream.use { input ->
+                        part.outputStream().use { out ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                digest.update(buf, 0, n)
+                                read += n
+                                if (expectedBytes > 0) {
+                                    val pct = ((read * 100) / expectedBytes).toInt().coerceIn(0, 100)
+                                    if (pct != lastPct) {
+                                        lastPct = pct
+                                        withContext(Dispatchers.Main) { onProgress(pct) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (read < 100 * 1024) throw UpdateException("下载的文件不完整，请重试", "The downloaded file is incomplete — please retry")
+                    if (expectedBytes > 0 && read != expectedBytes) throw UpdateException("安装包大小校验失败，请重试", "Install package size check failed — please retry")
+                    val actualSha = digest.digest().joinToString("") { b -> "%02x".format(b.toInt() and 0xff) }
+                    if (release.apkSha256 != null && actualSha != release.apkSha256) throw UpdateException("安装包完整性校验失败，已丢弃，请重试", "Install package integrity check failed — discarded, please retry")
+                    if (!part.renameTo(target)) {
+                        part.copyTo(target, overwrite = true)
+                        part.delete()
+                    }
+                    withContext(Dispatchers.Main) { onProgress(100) }
+                    target
+                } catch (e: SocketTimeoutException) {
+                    throw UpdateException("下载超时，请检查网络后重试", "Download timed out — check your network and retry")
+                } catch (e: IOException) {
+                    throw UpdateException("网络中断，请检查连接后重试", "Network interrupted — check your connection and retry")
+                } finally {
+                    if (part.exists()) part.delete()
+                    conn?.disconnect()
+                }
+            }
+        }
+
+    fun canInstallPackages(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
+
+    fun openInstallPermission(context: Context) {
+        val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }.onFailure {
+            runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+    }
+
+    /** 拉起系统安装器；若尚未授权“安装未知应用”，先跳转授权页并返回 false。 */
+    fun installApk(context: Context, apk: File): Boolean {
+        if (!apk.exists()) return false
+        if (!canInstallPackages(context)) {
+            openInstallPermission(context)
+            return false
+        }
+        return runCatching {
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", apk)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+}

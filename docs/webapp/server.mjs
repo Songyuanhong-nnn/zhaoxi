@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+/**
+ * 朝夕 Zhaoxi · 跨端主机（Windows / macOS / Linux 通用，零依赖 Node 18+）
+ *
+ * 作用：
+ *  1. 在 http://本机IP:8765/ 提供网页版朝夕（手机 / 电脑 / 平板浏览器打开即用）；
+ *  2. 充当「一起专注」局域网房主，接口与 Android 版 WorldService 完全兼容：
+ *     /state、/api/join、/api/heartbeat 的 JSON 字段一致，Android 同学可直接填 IP:端口 加入；
+ *     同时本服务新增 /api/host 给网页端房主同步倒计时，Android 同学和网页同学看到的是同一个房间。
+ *
+ * 用法：node server.mjs [--port 8765] [--open]
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const World = require('./world.js');
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+const portArg = args.indexOf('--port');
+const START_PORT = portArg >= 0 ? parseInt(args[portArg + 1], 10) || 8765 : 8765;
+const AUTO_OPEN = args.includes('--open');
+const PEER_TIMEOUT = 25000;
+const HOST_STALE = 12000;
+
+const MIME = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.webmanifest':'application/manifest+json; charset=utf-8','.ico':'image/x-icon','.txt':'text/plain; charset=utf-8','.md':'text/markdown; charset=utf-8'};
+
+const peers = new Map(); // name -> {name, level, minutes, task, focusing, source, seen}
+let host = { name:'朝夕主机', level:1, minutes:0, focusing:false, paused:false, remainSec:0, totalSec:0, enforced:false, taskTitle:'', ts:0 };
+// 共享世界状态（小镇皮肤 / 小朝 / 互动记录）：房主合并所有加入者的快照，再回传
+let world = World.blank();
+
+function lanIPs(){
+  const out=[];
+  for(const list of Object.values(os.networkInterfaces())) for(const it of list||[]){
+    if(it.family==='IPv4' && !it.internal){ out.push(it.address); }
+  }
+  return out;
+}
+function hostAlive(){ return host.ts>0 && Date.now()-host.ts<HOST_STALE; }
+function roomJson(){
+  const now=Date.now();
+  for(const [k,v] of peers){ if(now-v.seen>PEER_TIMEOUT) peers.delete(k); }
+  const live=hostAlive();
+  const participants=[];
+  participants.push({name:host.name||'朝夕主机', level:host.level||1, minutes:host.minutes||0, focusing:!!(live&&host.focusing&&!host.paused), task:host.taskTitle||'', source:'web'});
+  for(const p of [...peers.values()].sort((a,b)=>a.name.localeCompare(b.name,'zh'))){
+    participants.push({name:p.name, level:p.level||1, minutes:p.minutes||0, focusing:!!p.focusing, task:p.task||'', source:p.source||'web'});
+  }
+  return {
+    name:host.name||'朝夕主机', level:host.level||1, minutes:host.minutes||0, ts:now,
+    focusing:!!(live&&host.focusing&&!host.paused), paused:!!(live&&host.paused),
+    remainSec: live?(host.remainSec||0):0, totalSec: live?(host.totalSec||0):0,
+    enforced: live?!!host.enforced:false, taskTitle:host.taskTitle||'',
+    participants, host:'node'
+  };
+}
+function q(url){ const u=new URL(url,'http://x'); return Object.fromEntries(u.searchParams.entries()); }
+function num(v,d=0){ const n=parseInt(v,10); return Number.isFinite(n)?n:d; }
+function send(res,code,type,body){
+  const buf=Buffer.isBuffer(body)?body:Buffer.from(body||'');
+  res.writeHead(code,{'Content-Type':type,'Content-Length':buf.length,'Cache-Control':'no-store','Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS'});
+  res.end(buf);
+}
+function json(res,obj){ send(res,200,'application/json; charset=utf-8',JSON.stringify(obj)); }
+function readBody(req,limit=512*1024){
+  return new Promise(resolve=>{
+    let size=0; const chunks=[];
+    req.on('data',c=>{ size+=c.length; if(size>limit){ resolve(''); req.destroy(); return; } chunks.push(c); });
+    req.on('end',()=>resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error',()=>resolve(''));
+  });
+}
+
+const server=http.createServer((req,res)=>{
+  if(req.method==='OPTIONS'){ send(res,204,'text/plain',''); return; }
+  const u=new URL(req.url,'http://x');
+  const route=u.pathname;
+  if(route==='/api/ping'){ json(res,{ok:true,app:'zhaoxi-host',version:'2.5.2',room:hostAlive()}); return; }
+  if(route==='/state'){ json(res,roomJson()); return; }
+  if(route==='/api/host'){
+    const p=q(req.url);
+    host={name:(p.name||host.name||'朝夕主机').slice(0,12), level:num(p.level,1), minutes:num(p.minutes,0), focusing:p.focusing==='1', paused:p.paused==='1', remainSec:num(p.remainSec,0), totalSec:num(p.totalSec,0), enforced:p.enforced==='1', taskTitle:(p.taskTitle||'').slice(0,20), ts:Date.now()};
+    json(res,roomJson()); return;
+  }
+  if(route==='/api/join'){
+    const p=q(req.url); const name=(p.name||'同学').trim().slice(0,8)||'同学';
+    const old=peers.get(name)||{};
+    peers.set(name,{name, level:old.level||1, minutes:old.minutes||0, task:'', focusing:false, source:'web', seen:Date.now()});
+    json(res,roomJson()); return;
+  }
+  if(route==='/api/world'){
+    if(req.method==='POST'){
+      readBody(req).then(text=>{
+        let incoming=null; try{ incoming=JSON.parse(text); }catch(e){ incoming=null; }
+        if(incoming){ world=World.merge(world,incoming); }
+        json(res,{ok:true,world});
+      });
+      return;
+    }
+    json(res,{ok:true,world});
+    return;
+  }
+  if(route==='/api/heartbeat'){
+    const p=q(req.url); const name=(p.name||'同学').trim().slice(0,12)||'同学';
+    const old=peers.get(name)||{};
+    peers.set(name,{name, level:num(p.level,old.level||1), minutes:num(p.minutes,old.minutes||0), task:(p.task||'').slice(0,20), focusing:p.focus==='1', source:(p.source==='web'?'web':'app'), seen:Date.now()});
+    json(res,roomJson()); return;
+  }
+  // ----- static files
+  let rel=decodeURIComponent(route); if(rel==='/') rel='/index.html';
+  const file=path.normalize(path.join(__dirname,rel));
+  if(!file.startsWith(__dirname)){ send(res,403,'text/plain','forbidden'); return; }
+  fs.stat(file,(err,st)=>{
+    if(err||!st.isFile()){ send(res,404,'text/plain; charset=utf-8','not found'); return; }
+    const ext=path.extname(file).toLowerCase();
+    res.writeHead(200,{'Content-Type':MIME[ext]||'application/octet-stream','Content-Length':st.size,'Cache-Control':ext==='.html'?'no-cache':'public, max-age=300'});
+    fs.createReadStream(file).pipe(res);
+  });
+});
+
+function listen(port,tries=0){
+  server.once('error',e=>{
+    if(e.code==='EADDRINUSE'&&tries<10){ listen(port+1,tries+1); }
+    else { console.error('启动失败：',e.message); process.exit(1); }
+  });
+  server.listen(port,'0.0.0.0',()=>{
+    const ips=lanIPs();
+    console.log('\n朝夕 Zhaoxi · 跨端主机已启动（v2.5.2）');
+    console.log('  本机浏览器:  http://localhost:'+port+'/');
+    for(const ip of ips) console.log('  同一 WiFi 的同学（手机 / 电脑 / Android App）:  http://'+ip+':'+port+'/');
+    console.log('  Android App 「一起专注 → 加入」填: '+((ips[0]||'127.0.0.1')+':'+port));
+    console.log('  共享世界：小镇皮肤 / 小朝资料 / 互动记录会随房间同步给所有加入者。');
+    console.log('  关闭窗口或按 Ctrl+C 停止；房间地址会随之失效。\n');
+    if(AUTO_OPEN){
+      const url='http://localhost:'+port+'/';
+      try{
+        if(process.platform==='win32') spawn('cmd',['/c','start','',url],{detached:true,stdio:'ignore'}).unref();
+        else if(process.platform==='darwin') spawn('open',[url],{detached:true,stdio:'ignore'}).unref();
+        else spawn('xdg-open',[url],{detached:true,stdio:'ignore'}).unref();
+      }catch(e){}
+    }
+  });
+}
+listen(START_PORT);

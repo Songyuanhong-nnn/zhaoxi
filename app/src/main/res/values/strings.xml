@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">朝夕</string>
+    <string name="widget_label">朝夕 · 习惯日历</string>
+    <string name="widget_description">4×4 习惯日历：左上角切换学习、锻炼、戒瘾等项目，在日历上点日期打卡，底部一键签到</string>
+
+    <string name="shortcut_capture_short">拆解</string>
+    <string name="shortcut_capture_long">智能拆解一段话</string>
+    <string name="shortcut_checkin_short">签到</string>
+    <string name="shortcut_checkin_long">今日签到打卡</string>
+    <string name="shortcut_habits_short">习惯</string>
+    <string name="shortcut_habits_long">打开习惯日历</string>
+    <string name="shortcut_rhythm_short">节奏</string>
+    <string name="shortcut_rhythm_long">查看节奏与徽章</string>
+</resources>
