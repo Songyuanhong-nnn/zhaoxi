@@ -21,7 +21,9 @@ import com.zhaoxi.app.data.iso
 import com.zhaoxi.app.notify.ReminderScheduler
 import com.zhaoxi.app.parser.AdaptivePlanner
 import com.zhaoxi.app.widget.TodayWidgetProvider
+import com.zhaoxi.app.sync.McpSync
 import com.zhaoxi.app.world.WorldState
+import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -34,6 +36,16 @@ class ZhaoxiState(private val appContext: Context) {
 
     init {
         ReminderScheduler.rescheduleAll(appContext, data)
+        // v2.5.3：开了「自动同步」就在启动时和 MCP 服务器对一次（后台线程，失败不影响使用）
+        if (McpSync.auto(appContext)) {
+            Thread {
+                runCatching {
+                    val remote = McpSync.request(appContext, "PUT", pushBody())
+                    applyRemote(remote)
+                    McpSync.markSynced(appContext)
+                }
+            }.apply { isDaemon = true; start() }
+        }
     }
 
     fun reload() {
@@ -51,7 +63,7 @@ class ZhaoxiState(private val appContext: Context) {
         val current = data.tasks.firstOrNull { it.id == id } ?: return
         val nextDone = !current.done
         commit(data.copy(tasks = data.tasks.map {
-            if (it.id == id) it.copy(done = nextDone) else it
+            if (it.id == id) it.copy(done = nextDone, updatedAt = System.currentTimeMillis()) else it
         }))
     }
 
@@ -61,12 +73,66 @@ class ZhaoxiState(private val appContext: Context) {
     }
 
     fun updateTask(task: TaskItem) {
-        commit(data.copy(tasks = data.tasks.map { if (it.id == task.id) task else it }))
+        commit(data.copy(tasks = data.tasks.map { if (it.id == task.id) task.copy(updatedAt = System.currentTimeMillis()) else it }))
     }
 
     fun deleteTask(id: String) {
+        McpSync.rememberDeleted(appContext, id, System.currentTimeMillis())
         commit(data.copy(tasks = data.tasks.filterNot { it.id == id }))
     }
+
+    // ------------------------------------------------------------ v2.5.3 MCP 日程同步
+
+    private fun pushBody(): String {
+        val root = JSONObject()
+        root.put("tasks", McpSync.tasksToArray(data.tasks))
+        root.put("deleted", McpSync.deleted(appContext))
+        return root.toString()
+    }
+
+    /** 用服务器合并后的状态更新本机：墓碑生效 + 同 id 取 updatedAt 更新的一方。 */
+    private fun applyRemote(remote: JSONObject) {
+        val delObj = remote.optJSONObject("deleted") ?: JSONObject()
+        val delMap = LinkedHashMap<String, Long>()
+        val keys = delObj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val ts = delObj.optLong(k, 0L)
+            delMap[k] = ts
+            McpSync.rememberDeleted(appContext, k, ts)
+        }
+        val remoteArr = remote.optJSONArray("tasks") ?: org.json.JSONArray()
+        val merged = McpSync.mergeById(data.tasks, remoteArr, delMap)
+        if (merged.size != data.tasks.size || merged.indices.any { merged[it] != data.tasks[it] }) {
+            commit(data.copy(tasks = merged))
+        }
+    }
+
+    fun mcpUrl(): String = McpSync.url(appContext)
+    fun mcpToken(): String = McpSync.token(appContext)
+    fun mcpAuto(): Boolean = McpSync.auto(appContext)
+    fun mcpLastAt(): Long = McpSync.lastAt(appContext)
+
+    fun setMcpSync(url: String, token: String, auto: Boolean) {
+        McpSync.setConfig(appContext, url, token)
+        McpSync.setAuto(appContext, auto)
+    }
+
+    /** 拉取：GET /api/state → 合并进本机。返回给界面提示的一句话。 */
+    fun mcpPull(): String = runCatching {
+        val remote = McpSync.request(appContext, "GET")
+        applyRemote(remote)
+        McpSync.markSynced(appContext)
+        "已从服务器拉取 · 共 ${data.tasks.size} 条事项"
+    }.getOrElse { "拉取失败：${it.message ?: "网络错误"}" }
+
+    /** 推送：PUT /api/state（顺带把服务器的合并结果带回来）。 */
+    fun mcpPush(): String = runCatching {
+        val remote = McpSync.request(appContext, "PUT", pushBody())
+        applyRemote(remote)
+        McpSync.markSynced(appContext)
+        "已同步到服务器 · 共 ${data.tasks.size} 条事项"
+    }.getOrElse { "同步失败：${it.message ?: "网络错误"}" }
 
     fun checkIn(): CheckInOutcome {
         val today = LocalDate.now()

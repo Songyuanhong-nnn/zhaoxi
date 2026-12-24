@@ -1,7 +1,7 @@
 {
-  "version": "2.5.2",
+  "version": "2.5.3",
   "released": "2026-12-24",
-  "notes": "引导真动效（聚光孔平滑移动 + 呼吸光环 + 手指指示）；喝水 4 秒冷却 + 上浮反馈 + 进度条动画；学习工具可折叠；解析器按时间节点重构（一个时间点挂多个任务、口水词词库、去掉「要开…」动词外壳）",
+  "notes": "网页版对齐手机端（引导/建档阶段隐藏死导航、建档可跳过、默认城市改北京）；新增 AI 智能体 · MCP 日程同步（小爱等 Agent 通过 MCP 读写日程，网页版一键拉取/推送/自动同步）",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }

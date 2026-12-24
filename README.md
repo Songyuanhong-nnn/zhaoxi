@@ -15,9 +15,10 @@
 - **桌面组件**：4×4 习惯日历组件，直接放在桌面打卡。
 - **健康与饮水**：记录手表 / 手环体征与每日喝水，给出今日安排建议；喝水有防连点保护。
 - **跨端同步**：Android、网页版 / PWA、Windows 桌面版可加入同一个「一起专注」房间，小镇 / 小朝 / 互动记录互通。
+- **AI 智能体 · MCP**：小爱同学等支持 MCP 的手机 AI Agent 可直接读写日程（设置里一键复制服务地址 / Token）；App 与网页版通过同一份状态双向同步。
 - **本地优先**：数据只存本机；可选接入你自己的 AI（OpenAI 兼容接口），不填也能用。
 
-当前版本：**v2.5.2**（Android 8.0+ / 跨端网页版 / Windows 桌面版 / iOS 源码工程）。
+当前版本：**v2.5.3**（Android 8.0+ / 跨端网页版 / Windows 桌面版 / iOS 源码工程）。
 
 ## 相关网站
 
@@ -31,10 +32,10 @@
 
 ## 下载途径
 
-- **Android APK**：[`docs/assets/zhaoxi-v2.5.2.apk`](docs/assets/zhaoxi-v2.5.2.apk) 或 [Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest)（`zhaoxi-v2.5.2.apk`）
-- **Windows 桌面版**：[Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest) 里的 `zhaoxi-pc-v2.5.2.exe`（内置网页版，双击即用）
-- **跨端网页包**：[`docs/assets/zhaoxi-web-v2.5.2.zip`](docs/assets/zhaoxi-web-v2.5.2.zip)，或直接使用[在线网页版](https://songyuanhong-nnn.github.io/zhaoxi/webapp/)；iPhone / iPad 用 Safari 打开网页版 → 分享 → 添加到主屏幕即可安装。
-- **iOS Xcode 工程**：[Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest) 里的 `zhaoxi-ios-v2.5.2-source.zip`（需在 macOS + Xcode 用你自己的 Apple 开发者证书签名后导出 IPA）。
+- **Android APK**：[`docs/assets/zhaoxi-v2.5.3.apk`](docs/assets/zhaoxi-v2.5.3.apk) 或 [Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest)（`zhaoxi-v2.5.3.apk`）
+- **Windows 桌面版**：[Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest) 里的 `zhaoxi-pc-v2.5.3.exe`（内置网页版，双击即用）
+- **跨端网页包**：[`docs/assets/zhaoxi-web-v2.5.3.zip`](docs/assets/zhaoxi-web-v2.5.3.zip)，或直接使用[在线网页版](https://songyuanhong-nnn.github.io/zhaoxi/webapp/)；iPhone / iPad 用 Safari 打开网页版 → 分享 → 添加到主屏幕即可安装。
+- **iOS Xcode 工程**：[Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest) 里的 `zhaoxi-ios-v2.5.3-source.zip`（需在 macOS + Xcode 用你自己的 Apple 开发者证书签名后导出 IPA）。
 
 ## 使用教程
 

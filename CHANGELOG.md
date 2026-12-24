@@ -2,6 +2,22 @@
 
 本项目遵循语义化版本；所有日期为本地日期（UTC+8）。
 
+## [v2.5.3] · 2026-12-24 · AI 智能体 · MCP 日程同步 / 网页版对齐手机端 / 根主页修复
+
+### 新增 Added
+- **朝夕 MCP 服务**（独立部署：`zhaoxi-mcp`，Streamable HTTP `POST /mcp` + 旧版 SSE `/sse`）：手机 AI Agent（小爱同学等）凭「名称 / 服务器 URL / Auth Token（可选）」接入，11 个工具：`get_now`、`add_schedule`（整句自然语言拆多条）、`parse_schedule`、`add_task`、`list_schedule`、`get_today`、`update_task`、`complete_task`、`delete_task`、`search_tasks`、`get_stats`。
+- **App / 网页版 ↔ MCP 双向同步**：同一份状态 `{tasks, deleted, updatedAt}`；REST `GET/PUT /api/state` 按 id + `updatedAt` 取新、删除用墓碑下发，不会「删了又同步回来」。
+- **安卓端**：设置新增「AI 智能体 · MCP 日程同步」（复制地址、一键同步、只拉取、自动同步开关；TaskItem 增 `updatedAt`，删除记墓碑；新增 `sync/McpSync.kt`）。
+- **网页版**：设置新增「AI 智能体 · MCP 日程同步」卡片（地址/Token、立即同步、只拉取、只推送、自动同步），并支持 `?sharecode=` 等查询参数原样透传。
+
+### 修复 Fixed
+- **网页版对齐手机端**：欢迎 / 建档阶段不再显示点了没反应的侧栏导航（此前 5 个入口都停在同一个引导页）；档案页新增「先跳过，直接进入」；默认城市改为北京。
+- **根主页（`songyuanhong-nnn.github.io`）**：修复朝夕卡片嵌套 `<a>` 导致卡片被拆开、项目网格错位；子站配图改为正确素材并压缩 Minecraft 配图为 120 KB 缩略图；更新朝夕到 v2.5.3 并补上官网 / 网页版入口；脱敏 Minecraft 页的昵称；删除含个人联系方式的旧下载页。
+
+### 测试 Tests
+- Android JUnit **131 项全部通过**（新增 V253Test 5 项：API 地址换算、任务 JSON 往返、按 updatedAt 合并与墓碑）。
+- MCP 服务 `node test.js` 20 项断言通过；线上实例实测 initialize / tools/list / add_schedule / list_schedule / 清理；网页版 Playwright 实测「建档跳过 → 拆解新增 → 同步推送 → Agent 添加 → 网页拉取」。
+
 ## [v2.5.2] · 2026-12-24 · 引导真动效 / 喝水冷却与反馈 / 学习工具折叠 / 拆解器按时间节点重构
 
 ### 变更 Changed

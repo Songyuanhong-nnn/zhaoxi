@@ -1,6 +1,7 @@
 package com.zhaoxi.app.ui.screens
 
 import androidx.compose.material.icons.rounded.ArrowBack
+import kotlinx.coroutines.launch
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -158,6 +159,7 @@ fun ProfileScreen(
     var pendingImport by remember { mutableStateOf<com.zhaoxi.app.data.AppData?>(null) }
     var showWhatsNew by remember { mutableStateOf(false) }
     var showAiCheck by remember { mutableStateOf(false) }
+    var showMcpSync by remember { mutableStateOf(false) }
 
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
@@ -762,6 +764,15 @@ fun ProfileScreen(
                         trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
                     )
                     SettingRow(
+                        icon = Icons.Rounded.Refresh,
+                        iconTint = Teal,
+                        iconBg = TealSoft,
+                        title = "AI 智能体 · MCP 日程同步",
+                        subtitle = "小爱等 AI Agent 通过 MCP 读写日程；点开可复制地址 / Token 并立即同步",
+                        onClick = { showMcpSync = true },
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
+                    SettingRow(
                         icon = Icons.Rounded.Info,
                         iconTint = Amber,
                         iconBg = AmberSoft,
@@ -855,6 +866,8 @@ fun ProfileScreen(
 
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.5.3" to "新增「AI 智能体 · MCP 日程同步」：小爱同学等 AI Agent 通过 MCP 服务读写日程，App 内一键拉取 / 同步 / 自动同步（每次打开 App 时推拉一次）；网页版对齐手机端（建档可跳过、引导阶段不再显示点了没反应的侧栏导航）。",
+            "v2.5.2" to "新手引导真动效（聚光孔平滑移动 + 呼吸光环 + 手指指示）；喝水 4 秒冷却 + 上浮反馈；学习工具可折叠；拆解器按「时间节点 + 事件」重构（一个时间点可挂多个任务、口水词词库）。",
             "v2.5.1" to "安卓端同步 v2.4 / v2.5 全部能力：国外城市天气与时区；周概览左右滑动切周、过去日期浅灰；近一星期安排；健康与饮水（手表/手环体征 + 喝水提醒）；小镇可进入咖啡馆 / 食堂室内、菜畦采摘与喷泉许愿；同场玩家进镇；小朝喂食 / 摸摸 / 改名改图像按钮、老数据可补选一次形象；高亮式新手引导；系统分享 / zhaoxi://capture 深链接入 AI 智能体；导出 .ics 到手机日历；解析器接入词库。",
             "v2.4.0" to "天气支持国外城市（自动时区 + 搜索结果选择）；今天页周概览可左右滑动切周、过去日期浅灰可读；新增近一星期安排；健康与饮水（手表/手环体征 + 每日规划 + 喝水提醒）；设置内新增更新日志与功能说明、AI 智能体联动自检；小镇新增菜畦采摘与喷泉许愿。",
             "v2.3.0" to "小镇配色固定青草镇；小朝形象注册时选一次；新用户必填昵称 / 兴趣多选 / 隐私同意；智能拆解扩展 12 类事件；公告栏与场所面板可交互；专注页入口合并。",
@@ -946,6 +959,101 @@ fun ProfileScreen(
             },
             confirmButton = {
                 Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { showAiCheck = false }.padding(horizontal = 16.dp, vertical = 9.dp)) {
+                    Text("关闭", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
+                }
+            }
+        )
+    }
+
+    if (showMcpSync) {
+        val mcpScope = androidx.compose.runtime.rememberCoroutineScope()
+        var mcpUrl by remember { mutableStateOf(state.mcpUrl()) }
+        var mcpToken by remember { mutableStateOf(state.mcpToken()) }
+        var mcpAuto by remember { mutableStateOf(state.mcpAuto()) }
+        var mcpBusy by remember { mutableStateOf(false) }
+        var mcpStatus by remember {
+            mutableStateOf(
+                if (state.mcpLastAt() > 0)
+                    "上次同步：" + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(state.mcpLastAt()))
+                else "还没有同步过"
+            )
+        }
+        fun runMcp(kind: String) {
+            if (mcpBusy) return
+            mcpBusy = true
+            state.setMcpSync(mcpUrl, mcpToken, mcpAuto)
+            mcpScope.launch {
+                val msg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    if (kind == "pull") state.mcpPull() else state.mcpPush()
+                }
+                mcpStatus = msg
+                mcpBusy = false
+                onBanner(msg)
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showMcpSync = false },
+            containerColor = CardWhite, shape = RoundedCornerShape(28.dp),
+            title = { Text("AI 智能体 · MCP 日程同步", fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("在手机 AI Agent（如小爱同学「MCP 服务」）里添加：\n· 名称：朝夕日程\n· 服务器 URL：下方地址\n· Auth Token：下方 Token（可选，不填也能连）\n之后说「把明天上午 8 点的英语考试记到朝夕」它就会写进来；这里也能拉到它加的日程。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft)
+                    OutlinedTextField(
+                        value = mcpUrl, onValueChange = { mcpUrl = it },
+                        label = { Text("MCP 服务地址", fontFamily = Sans, fontSize = 10.5.sp) },
+                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 11.sp, color = Ink),
+                        shape = RoundedCornerShape(14.dp), maxLines = 4,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Ink, unfocusedBorderColor = Line,
+                            focusedContainerColor = Paper, unfocusedContainerColor = Paper,
+                            cursorColor = Coral, focusedTextColor = Ink, unfocusedTextColor = Ink
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = mcpToken, onValueChange = { mcpToken = it },
+                        label = { Text("Auth Token（可选）", fontFamily = Sans, fontSize = 10.5.sp) },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 11.sp, color = Ink),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Ink, unfocusedBorderColor = Line,
+                            focusedContainerColor = Paper, unfocusedContainerColor = Paper,
+                            cursorColor = Coral, focusedTextColor = Ink, unfocusedTextColor = Ink
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(if (mcpAuto) LimeSoft else PaperDeep)
+                            .clickable(enabled = !mcpBusy) {
+                                mcpAuto = !mcpAuto
+                                state.setMcpSync(mcpUrl, mcpToken, mcpAuto)
+                                if (mcpAuto) runMcp("push")
+                                onBanner(if (mcpAuto) "自动同步已开启：每次打开 App 时推拉一次" else "自动同步已关闭")
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            if (mcpAuto) "✓ 自动同步已开启（每次打开 App 时同步；改动后点「立即同步」）"
+                            else "点一下开启自动同步（每次打开 App 时推拉一次）",
+                            fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold,
+                            color = if (mcpAuto) Ink else InkSoft
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.clip(RoundedCornerShape(50)).background(if (mcpBusy) PaperDeep else InkSolid).clickable(enabled = !mcpBusy) { runMcp("push") }.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                            Text(if (mcpBusy) "同步中…" else "立即同步", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (mcpBusy) InkFaint else Lime)
+                        }
+                        Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable(enabled = !mcpBusy) { runMcp("pull") }.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                            Text("只拉取", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                        }
+                    }
+                    Text(mcpStatus, fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                }
+            },
+            confirmButton = {
+                Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { showMcpSync = false }.padding(horizontal = 16.dp, vertical = 9.dp)) {
                     Text("关闭", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
                 }
             }

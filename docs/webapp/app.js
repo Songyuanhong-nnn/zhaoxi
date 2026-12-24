@@ -16,7 +16,9 @@ const todayIso=()=>iso(new Date());
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const KEY='zhaoxi_web_v1';
-const APP_VERSION='2.5.2';
+const APP_VERSION='2.5.3';
+// 朝夕 MCP 服务（小爱同学等 AI Agent 用；App/网页版通过同一份状态做双向同步）
+const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp?sharecode=KCZR2MKEJA';
 
 const DEFAULT=()=>({
   v:1, lang:'zh', name:'',
@@ -24,14 +26,16 @@ const DEFAULT=()=>({
   tasks:[], checkins:[], habits:[], ledger:[],
   focus:{coins:0,owned:[],quests:[],dayMinutes:{},sessions:0,minutes:0,exp:0,badDays:0},
   active:null, onboardDone:false, seenTutorial:false, words:{known:[],wrong:[],history:[]},
-  city:{name:'淮安',en:"Huai'an",country:'中国',countryCode:'CN',admin1:'江苏',timezone:'Asia/Shanghai',lat:33.61,lon:119.02}, notif:false, seenDue:{}, theme:'system',
+  city:{name:'北京',en:'Beijing',country:'中国',countryCode:'CN',admin1:'北京',timezone:'Asia/Shanghai',lat:39.9,lon:116.4}, notif:false, seenDue:{}, theme:'system',
   health:{steps:0,sleepH:0,hr:0,weight:0,watch:'',water:0,waterDate:'',remindWater:false,waterEvery:60,lastWaterAt:0,lastSync:''},
   deviceId:'', courses:[],
   pet:{form:'bun',name:'小朝',exp:0,lastFeed:'',meals:0,lastPetDate:''},
   petLocked:false, petChosen:false,
   life:{bond:0,dates:0,calls:0,cooks:0},
   townSkin:'meadow',
-  hideIosInstall:false
+  hideIosInstall:false,
+  gateSkipped:false, deleted:{},
+  sync:{url:MCP_URL,token:'',auto:false,lastAt:0}
 });
 let S=DEFAULT();
 let UI={chat:null,updating:false,townOpen:false,fish:null,tab:'today',calSub:'calendar',mePage:'main',month:new Date(),selDate:todayIso(),captureText:'',captureResults:null,manualOpen:false,manualTab:0,roomOpen:false,room:null,roomMode:'',roomAddr:'',mascotOpen:false,tutStep:0,wordMode:'cards',wordUnit:1,wordDeck:[],wordIdx:0,wordReveal:false,dictInput:'',weather:null,weatherLoading:false,lastDue:0,toolsOpen:false,waterCoolUntil:0,waterTimer:null};
@@ -114,7 +118,7 @@ async function applyUpdate(){
   try{ if(navigator.serviceWorker&&navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({type:'SKIP_WAITING'}); }catch(e){}
   const u=new URL(location.href); u.searchParams.set('v',String(Date.now())); location.replace(u.toString());
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){} if(typeof schedulePushSync==='function') schedulePushSync();}
 
 /* ============================== 跨端世界状态（小镇皮肤 / 小朝 / 互动记录） ==============================
    与 Android WorldSync 同一合并规则：town 后写覆盖、pet 数值取 max、record 逐键取 max，可幂等重复合并。
@@ -238,7 +242,7 @@ function streak(){let n=0,d=new Date(); if(iso(d)===todayIso() && !S.checkins.in
 function addTask(task){S.tasks.push(task); save(); scheduleReminder(task);}
 function toggleTask(id){const x=S.tasks.find(t=>t.id===id); if(!x)return; x.done=!x.done; save(); render();}
 function updateTask(id,fields){const x=S.tasks.find(t=>t.id===id); if(!x)return; Object.assign(x,fields); save(); render();}
-function deleteTask(id){S.tasks=S.tasks.filter(t=>t.id!==id); save(); render();}
+function deleteTask(id){S.tasks=S.tasks.filter(t=>t.id!==id); S.deleted=S.deleted||{}; S.deleted[id]=Date.now(); save(); render();}
 function checkIn(){const td=todayIso(); if(S.checkins.includes(td)){toast(t('今天已经签过到啦','Already checked in today'));return;} S.checkins.push(td); petGain(15,'checkin'); save(); render(); toast(t(`签到成功 · 已连续 ${streak()} 天 · 小朝 +15 成长`,`Checked in · ${streak()}-day streak · Xiaochao +15 growth`));}
 function rewardCoins(min,enforced){if(min<=0)return 0; let base=min; if(min>=25)base+=10; if(min>=50)base+=10; return enforced?Math.round(base*1.2):base;}
 function abandonPenalty(enforced){return enforced?15:8;}
@@ -303,8 +307,13 @@ function noteText(note){
   return s;
 }
 function renderSide(){
-  const nav=[['today','☀️','今天','Today'],['calendar','🗓️','日历','Calendar'],['compact:capture','➕','拆解','Capture'],['focus','🎯','专注','Focus'],['me','👤','我的','Me']];
   let h=`<div class="brand"><div class="logo">朝</div><div><b>${t('朝夕','Zhaoxi')}</b><small>ZHAOXI · DAILY RITUAL</small></div></div>`;
+  // v2.5.3：首次进入（欢迎 / 建档）时不再显示侧栏导航 —— 之前点了 5 个入口都停在同一个引导页
+  if(gateStage<2){
+    h+=`<div class="info-line" style="padding:14px 10px 0;line-height:1.7">${t('完成上手设置后，这里会出现「今天 / 日历 / 拆解 / 专注 / 我的」。','After setup, Today / Calendar / Capture / Focus / Me appear here.')}</div>`;
+    $('#side').innerHTML=h; return;
+  }
+  const nav=[['today','☀️','今天','Today'],['calendar','🗓️','日历','Calendar'],['compact:capture','➕','拆解','Capture'],['focus','🎯','专注','Focus'],['me','👤','我的','Me']];
   nav.forEach(n=>{
     if(n[0].startsWith('compact:')){ h+=`<button class="nav-item" style="background:linear-gradient(135deg,#FF8A62,#FF6B4A);color:#fff;justify-content:center" data-act="openCapture">${n[1]} ${t(n[2],n[3])}</button>`; return; }
     h+=`<button class="nav-item ${UI.tab===n[0]?'on':''}" data-act="tab" data-arg="${n[0]}"><span class="ico">${n[1]}</span>${t(n[2],n[3])}</button>`;
@@ -523,6 +532,7 @@ function waterTick(){
 
 /* ---------- 设置：更新日志与功能说明 / AI 智能体联动自检 ---------- */
 const WHATSNEW=[
+  ['v2.5.3','2026-12-24','网页版对齐手机端：欢迎/建档阶段不再显示点了没反应的侧栏导航，建档可一键跳过直接进入；默认城市改为北京。新增「AI 智能体 · MCP 日程同步」：小爱等 AI Agent 通过 MCP 服务读写日程，网页版一键拉取/推送/自动同步，双向一致。'],
   ['v2.5.2','2026-12-24','小朝引导改为真动效（聚光孔平滑移动 + 呼吸光环 + 手指点按指示）；喝水加 4 秒冷却与 +250 上浮反馈，进度条平滑增长；学习工具改为可折叠；解析器按「时间节点 + 事件」重构：同一时间段可挂多个任务、口水词/量词进词库、「要开实验室组会→实验室组会」。'],
   ['v2.5.1','2026-12-24','安卓端同步 v2.4/v2.5 全部能力：国外城市天气、周概览滑动与近一周安排、健康饮水、小镇室内咖啡馆/食堂、同场玩家、小朝图像化互动与一次性补选形象、高亮引导、词库拆句修复、导出 .ics 到手机日历、AI 联动自检；版本号改为小步递增。'],
   ['v2.4.0','2026-12-24','天气支持国外城市（自动时区 + 结果列表选择）；今天页周概览可左右滑切周、过去日期浅灰可读；新增「近一星期安排」；健康与饮水（手表/手环体征 + 喝水提醒）；设置内新增更新日志与功能说明、AI 智能体联动自检；小镇新增菜畦采摘与喷泉许愿。'],
@@ -1554,7 +1564,21 @@ function renderSettings(){
     <div class="kv"><div><b>${t('AI 智能体联动 · 连接自检','AI assistant bridge · self-check')}</b><small>${t('测试系统 AI（小爱 / 小艺 / 小度 / Siri 快捷指令 / 分享）能否把文本送进朝夕','Test whether system AI can send text into Zhaoxi')}</small></div><button class="btn sm soft" data-act="openAiBridge">${t('自检','Check')}</button></div>
     <div class="kv"><div><b>${t('检查更新','Check for updates')}</b><small>${UI.updating?t('正在联网检查 GitHub Releases…','Checking GitHub Releases…'):t(`当前 v${APP_VERSION} · 联网检查 GitHub Releases 最新版`,'Current v'+APP_VERSION+' · checks the latest GitHub release when online')}</small></div><button class="btn sm soft" data-act="checkUpdate">${UI.updating?t('检查中…','Checking…'):t('检查','Check')}</button></div>
     <div class="kv"><div><b>${t('本机与设备识别','Device')}</b><small>${t('已识别：','Detected: ')}<b>${esc((DEV&&DEV.label)||'…')}</b> · ${t('标识','ID')} <b class="num">${esc(shortDeviceId())}</b><br>${t('数据存于本机 localStorage，重开自动恢复；每次打开自动检查新版，顶部「立即更新」一键切换。','Data lives in localStorage and restores on reopen; every launch checks for updates — “Update now” switches instantly.')}</small></div>${(DEV&&DEV.ios&&!DEV.standalone)?`<button class="btn sm" data-act="installPwa">${t('安装到主屏幕','Install')}</button>`:''}</div>
-    <div class="kv"><div><b>${t('版本','Version')}</b><small>${t(`当前 v${APP_VERSION} · 网页 / PWA 跨端版，与 Android v2.5.2 同功能`,'Web / PWA cross-platform · same features as Android v2.5.1')}</small></div><span class="chip">v${APP_VERSION}</span></div>
+    <div class="kv"><div><b>${t('版本','Version')}</b><small>${t(`当前 v${APP_VERSION} · 网页 / PWA 跨端版，与 Android 端同功能`,'Web / PWA cross-platform · same features as the Android app')}</small></div><span class="chip">v${APP_VERSION}</span></div>
+  </section>
+  <div class="sec-title">${t('AI 智能体 · MCP 日程同步','AI agent · MCP sync')}</div>
+  <section class="card">
+    <div class="kv"><div><b>${t('MCP 服务地址','MCP endpoint')}</b><small>${t('手机 AI Agent（小爱同学等）添加 MCP 服务时，名称填「朝夕日程」，URL 填这个地址','In your phone AI agent’s MCP settings: name 朝夕日程, URL below')}</small></div><button class="btn sm soft" data-act="copyMcpUrl">${t('复制','Copy')}</button></div>
+    <div class="info-line" style="word-break:break-all">${esc(syncCfg().url||MCP_URL)}</div>
+    <div class="kv" style="margin-top:10px"><div><b>${t('Auth Token（可选）','Auth token (optional)')}</b><small>${t('与 AI Agent 里的 Auth Token 对应；不填也能连','Matches the Auth Token field in the agent; optional')}</small></div><button class="btn sm soft" data-act="copyMcpToken">${t('复制','Copy')}</button></div>
+    <div class="kv"><div><b>${t('本机与服务器同步','Sync this device')}</b><small>${esc(syncStatusText())}</small></div><div class="chips"><button class="chip ${S.sync&&S.sync.auto?'on':''}" data-act="toggleSyncAuto" type="button">${t('自动同步','Auto sync')}</button></div></div>
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+      <button class="btn sm lime" data-act="syncNow" type="button">${t('立即同步','Sync now')}</button>
+      <button class="btn sm soft" data-act="syncPull" type="button">${t('只拉取','Pull')}</button>
+      <button class="btn sm soft" data-act="syncPush" type="button">${t('只推送','Push')}</button>
+      <button class="btn sm soft" data-act="editSyncCfg" type="button">${t('自定义地址 / Token','Custom URL / token')}</button>
+    </div>
+    <div class="info-line" style="margin-top:8px">${t('开启后：AI Agent 用 MCP 加的日程会同步到这台设备；这台设备加的日程也会推给 Agent。','When on: tasks added by the AI agent via MCP appear on this device, and tasks added here are pushed back to the agent.')}</div>
   </section>
   <div class="sec-title">${t('开源与支持','Open source & support')}</div>
   <section class="card">
@@ -1626,6 +1650,7 @@ function profileGateHtml(){
     </section>
 
     <button class="btn block ${d.stage&&d.petForm&&d.consent?'lime':''}" style="height:52px;border-radius:20px;margin-top:14px" data-act="saveProfileGate" type="button">${t('完成设置，进入朝夕','Finish setup & enter Zhaoxi')}</button>
+    <button class="btn block soft" style="height:46px;border-radius:18px;margin-top:10px" data-act="skipGate" type="button">${t('先跳过，直接进入 ›','Skip for now — go straight in ›')}</button>
     <div class="info-line" style="text-align:center;margin-top:10px">${t('这些信息只保存在本机浏览器，不会上传服务器。','Stored only in this browser; never uploaded.')}</div>
   </div>`;
 }
@@ -1852,6 +1877,23 @@ const ACTIONS={
   lang(a){ S.lang=a==='en'?'en':'zh'; save(); closeModal(); UI.weather=null; UI.weatherLoading=false; render(); if(gateStage===2 && UI.tab==='today'){ fetchWeather(); toast(S.lang==='en'?'Language: English':'界面语言：中文'); } },
   openSettings(){ UI.tab='me'; UI.mePage='settings'; render(); window.scrollTo({top:0}); },
   meMain(){ UI.mePage='main'; render(); },
+  skipGate(){ S.onboardDone=true; S.gateSkipped=true; save(); UI.draft=null; render(); toast(t('已跳过建档，随时可在「我的 → 设置 → 我的档案」补上','Skipped — fill it in anytime via Me → Settings → Profile')); },
+  syncNow(){ pushSync(false); },
+  syncPull(){ pullSync(false); },
+  syncPush(){ pushSync(false); },
+  toggleSyncAuto(){
+    S.sync=S.sync||{}; S.sync.auto=!S.sync.auto; save(); render();
+    if(S.sync.auto){ pushSync(true).then(ok=>toast(ok?t('自动同步已开启，并完成了一次同步','Auto sync on — synced once'):t('自动同步已开启，但首次同步失败，检查网络或地址','Auto sync on, first sync failed — check URL / network'))); }
+    else toast(t('自动同步已关闭','Auto sync off'));
+  },
+  copyMcpUrl(){ copyText(syncCfg().url||MCP_URL); },
+  copyMcpToken(){ const tk=syncCfg().token||''; if(!tk){ toast(t('未设置 Token（服务端为可选鉴权，不填也能连）','No token set — optional on this server')); return; } copyText(tk); },
+  editSyncCfg(){
+    const c=syncCfg();
+    const u=prompt(t('MCP 服务地址（留空恢复默认）','MCP server URL (blank = default)'), c.url||MCP_URL); if(u===null) return;
+    const tk=prompt(t('Auth Token（可选，留空 = 不填）','Auth token (optional, blank = none)'), c.token||''); if(tk===null) return;
+    S.sync=S.sync||{}; S.sync.url=(u||'').trim()||MCP_URL; S.sync.token=(tk||'').trim(); save(); render(); toast(t('已保存同步地址','Sync settings saved'));
+  },
   checkin(){ checkIn(); },
   makeupCheckin(){ const y=iso(addDays(new Date(),-1)); if(S.checkins.includes(y)){toast(t('昨天已经签过了','Yesterday is already checked in'));return;} if(todayMinutes()<10){toast(t('今天先专注满 10 分钟才能补签昨天','Focus 10 minutes today before making up yesterday'));return;} if((S.focus.coins||0)<8){toast(t('工分不够，补签需要 8 工分','Not enough coins — a make-up costs 8'));return;} S.focus.coins-=8; S.checkins.push(y); S.checkins.sort(); save(); render(); toast(t('已补签昨天 · 扣除 8 工分','Yesterday made up · -8 coins')); },
   maskClose(a,arg,el,e){ if(e&&e.target.classList&&e.target.classList.contains('modal-mask')) closeModal(); },
@@ -2025,10 +2067,103 @@ function profileEditFields(){
 function syncEditDraft(){ if(!UI.draft)return; const a=$('#editAge'),m=$('#editMajor'); if(a)UI.draft.age=a.value.replace(/[^0-9]/g,'').slice(0,3); if(m)UI.draft.major=m.value.slice(0,16); }
 function refreshProfileEdit(){ const b=$('#profileEditBox'); if(b) b.innerHTML=profileEditFields(); }
 
+/* ============================== v2.5.3 · MCP 双向同步 ============================== */
+let _syncTimer=null, _syncing=false;
+function syncCfg(){
+  S.sync=S.sync||{};
+  return {url:String(S.sync.url||MCP_URL||'').trim(), token:String(S.sync.token||'').trim(), auto:!!S.sync.auto};
+}
+function syncBase(raw){
+  try{
+    const u=new URL(raw);
+    let path=u.pathname.replace(/\/+$/,'');
+    if(/\/mcp$/i.test(path)) path=path.replace(/\/mcp$/i,'/api/state');
+    else if(!/\/api\/state$/i.test(path)) path=path+'/api/state';
+    return u.origin+path+(u.search||'');
+  }catch(e){ return ''; }
+}
+function syncStatusText(){
+  const c=syncCfg();
+  if(!c.url) return t('未设置地址','No URL');
+  const last=c.auto?t('自动同步已开启','Auto sync on'):t('自动同步未开启（点右侧开启）','Auto sync off (turn on →)');
+  const at=S.sync&&S.sync.lastAt?t(' · 上次同步 '+(new Date(S.sync.lastAt).toLocaleTimeString()).slice(0,5),' · last '+ (new Date(S.sync.lastAt).toLocaleTimeString()).slice(0,5)):'';
+  return last+at;
+}
+function schedulePushSync(){
+  if(_syncing) return;
+  let c; try{ c=syncCfg(); }catch(e){ return; }
+  if(!c.auto||!c.url) return;
+  clearTimeout(_syncTimer);
+  _syncTimer=setTimeout(()=>{ pushSync(true); }, 1500);
+}
+async function syncFetch(method, body){
+  const c=syncCfg(); const base=syncBase(c.url);
+  if(!base) throw new Error(t('同步地址无效','Invalid sync URL'));
+  const headers={'Accept':'application/json'};
+  if(c.token) headers['X-Auth-Token']=c.token;
+  if(body) headers['Content-Type']='application/json';
+  const r=await fetch(base,{method,headers,body:body?JSON.stringify(body):undefined});
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  return r.json();
+}
+function mergeRemote(remote){
+  const del=(remote&&remote.deleted)||{};
+  S.deleted=Object.assign({},S.deleted||{});
+  // 1) 服务器上的删除（墓碑）→ 删掉本机对应事项
+  S.tasks=(S.tasks||[]).filter(t=>{ const d=del[t.id]; if(d && Number(d) > Number(t.updatedAt||0)) return false; return true; });
+  // 2) 合并事项：同 id 取 updatedAt 更新的一方；本机没有的直接加
+  const map=new Map(S.tasks.map(t=>[t.id,t]));
+  (remote&&remote.tasks||[]).forEach(rt=>{
+    if(!rt||!rt.id) return;
+    const d=del[rt.id]; if(d && Number(d) > Number(rt.updatedAt||0)) return;
+    const cur=map.get(rt.id);
+    if(!cur){ map.set(rt.id, rt); return; }
+    if(Number(rt.updatedAt||0) > Number(cur.updatedAt||0)) map.set(rt.id, Object.assign({},cur,rt));
+  });
+  Object.keys(del).forEach(id=>{ if(!S.deleted[id]) S.deleted[id]=Number(del[id])||Date.now(); });
+  S.tasks=Array.from(map.values());
+}
+async function pullSync(silent){
+  const c=syncCfg();
+  if(!c.url){ if(!silent) toast(t('先在设置里填写同步地址','Set the sync URL first')); return false; }
+  try{
+    _syncing=true;
+    const remote=await syncFetch('GET');
+    mergeRemote(remote);
+    S.sync.lastAt=Date.now();
+    _syncing=false; save(); render();
+    if(!silent) toast(t('已从服务器拉取日程','Pulled from server'));
+    return true;
+  }catch(e){ _syncing=false; if(!silent) toast(t('拉取失败：','Pull failed: ')+e.message); return false; }
+}
+async function pushSync(silent){
+  const c=syncCfg();
+  if(!c.url){ if(!silent) toast(t('先在设置里填写同步地址','Set the sync URL first')); return false; }
+  try{
+    _syncing=true;
+    const remote=await syncFetch('PUT',{tasks:S.tasks||[], deleted:S.deleted||{}});
+    mergeRemote(remote);
+    S.sync.lastAt=Date.now();
+    _syncing=false; save(); render();
+    if(!silent) toast(t('已同步到服务器','Synced to server'));
+    return true;
+  }catch(e){ _syncing=false; if(!silent) toast(t('同步失败：','Sync failed: ')+e.message); return false; }
+}
+function copyText(txt){
+  txt=String(txt||'');
+  const done=()=>toast(t('已复制','Copied'));
+  function fallback(){
+    try{ const ta=document.createElement('textarea'); ta.value=txt; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); done(); }
+    catch(e){ toast(t('复制失败，请手动长按选择','Copy failed — select manually')); }
+  }
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done).catch(fallback); }
+  else fallback();
+}
+
 /* ============================== 总渲染 ============================== */
 function render(){
+  const stage=!S.onboardDone?0:((!S.profile.stage&&!S.gateSkipped)?1:2); gateStage=stage;
   renderSide();
-  const stage=!S.onboardDone?0:(!S.profile.stage?1:2); gateStage=stage;
   if(stage<2){ $('#bottom').innerHTML=''; $('#mascotRoot').innerHTML=''; renderGate(); return; }
   let html='';
   switch(UI.tab){
@@ -2114,7 +2249,7 @@ function init(){
   applyWorldToState();
   if(worldTimer){clearInterval(worldTimer);worldTimer=null;}
   worldTimer=setInterval(()=>{ if(UI.roomMode) pullWorld(); },3000);
-  if(!S.onboardDone) gateStage=0; else gateStage=S.profile.stage?2:1;
+  if(!S.onboardDone) gateStage=0; else gateStage=(S.profile.stage||S.gateSkipped)?2:1;
   // 恢复未结束的专注：仍有效则继续 ticker，过期则结算
   if(S.active){ if(remainSec()<=0){ finishFocus(false); } else { startFocusTicker(); } }
   render();

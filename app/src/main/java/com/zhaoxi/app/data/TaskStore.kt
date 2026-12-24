@@ -128,6 +128,7 @@ object TaskStore {
                 put("note", t.note)
                 put("source", t.source)
                 put("explicitDate", t.explicitDate)
+                put("updatedAt", t.updatedAt)
             })
         }
         root.put("tasks", arr)
@@ -263,7 +264,8 @@ object TaskStore {
                     remindMinutes = o.optInt("remindMinutes", 30),
                     note = o.optString("note", ""),
                     source = o.optString("source", "manual"),
-                    explicitDate = o.optBoolean("explicitDate", true)
+                    explicitDate = o.optBoolean("explicitDate", true),
+                    updatedAt = o.optLong("updatedAt", 0L)
                 )
             )
         }

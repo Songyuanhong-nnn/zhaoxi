@@ -48,7 +48,9 @@ data class TaskItem(
     val remindMinutes: Int = 30,
     val note: String = "",
     val source: String = "manual",
-    val explicitDate: Boolean = true
+    val explicitDate: Boolean = true,
+    /** v2.5.3：最后修改时间（毫秒），MCP / 跨端同步时按它取新的一方；0 表示旧数据。 */
+    val updatedAt: Long = 0L
 ) {
     fun localDate(): LocalDate = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
 
