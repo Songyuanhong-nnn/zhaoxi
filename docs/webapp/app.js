@@ -16,7 +16,7 @@ const todayIso=()=>iso(new Date());
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const KEY='zhaoxi_web_v1';
-const APP_VERSION='2.5.3';
+const APP_VERSION='2.5.4';
 // 朝夕 MCP 服务（小爱同学等 AI Agent 用；App/网页版通过同一份状态做双向同步）
 const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp?sharecode=KCZR2MKEJA';
 
@@ -38,7 +38,7 @@ const DEFAULT=()=>({
   sync:{url:MCP_URL,token:'',auto:false,lastAt:0}
 });
 let S=DEFAULT();
-let UI={chat:null,updating:false,townOpen:false,fish:null,tab:'today',calSub:'calendar',mePage:'main',month:new Date(),selDate:todayIso(),captureText:'',captureResults:null,manualOpen:false,manualTab:0,roomOpen:false,room:null,roomMode:'',roomAddr:'',mascotOpen:false,tutStep:0,wordMode:'cards',wordUnit:1,wordDeck:[],wordIdx:0,wordReveal:false,dictInput:'',weather:null,weatherLoading:false,lastDue:0,toolsOpen:false,waterCoolUntil:0,waterTimer:null};
+let UI={chat:null,updating:false,townOpen:false,fish:null,tab:'today',calSub:'calendar',mePage:'main',month:new Date(),selDate:todayIso(),daySel:todayIso(),captureText:'',captureResults:null,manualOpen:false,manualTab:0,roomOpen:false,room:null,roomMode:'',roomAddr:'',mascotOpen:false,tutStep:0,wordMode:'cards',wordUnit:1,wordDeck:[],wordIdx:0,wordReveal:false,dictInput:'',weather:null,weatherLoading:false,lastDue:0,toolsOpen:false,waterCoolUntil:0,waterTimer:null};
 let gateStage=0; // 0 onboarding,1 profile,2 app
 let town=null; let landTown=null;
 let focusTick=null, roomTimer=null, weatherTimer=null, townHudTimer=null;
@@ -341,12 +341,18 @@ function greeting(){
 function todayTasks(){return sortTasks(S.tasks.filter(t=>t.date===todayIso()));}
 function renderToday(){
   initDeviceIfNeeded();
-  const td=todayIso(), d=new Date(), list=todayTasks(), done=list.filter(x=>x.done).length, total=list.length;
-  const pct=total?Math.round(done/total*100):0;
+  const td=todayIso(), d=new Date();
+  const dayIso=(UI.daySel&&/^\d{4}-\d{2}-\d{2}$/.test(UI.daySel))?UI.daySel:td;
+  const isToday=dayIso===td;
+  const dayDate=new Date(+dayIso.slice(0,4),+dayIso.slice(5,7)-1,+dayIso.slice(8,10));
+  const dayLabel=`${dayDate.getMonth()+1}月${dayDate.getDate()}日 · ${weekShort(dayDate)}`;
+  const list=sortTasks(S.tasks.filter(x=>x.date===dayIso)), done=list.filter(x=>x.done).length, total=list.length;
+  const todayList=S.tasks.filter(x=>x.date===td), tDone=todayList.filter(x=>x.done).length, tTotal=todayList.length;
+  const pct=tTotal?Math.round(tDone/tTotal*100):0;
   const checked=S.checkins.includes(td), st=streak();
   const pendingAll=S.tasks.filter(x=>!x.done).length;
   const taskHtml = total===0
-    ? `<div class="empty"><b>${t('今天还没有安排','Nothing planned today')}</b>${t('点下方橙色「拆解」，一句话自动分成作业、考试、会议与任务。','Tap the orange Capture button — one sentence becomes homework, exams, meetings and tasks.')}<div style="margin-top:12px"><button class="btn" data-act="openCapture">${t('去拆解一件事','Capture something')}</button></div></div>`
+    ? `<div class="empty"><b>${isToday?t('今天还没有安排','Nothing planned today'):esc(dayLabel)+t(' 还没有安排',' has nothing planned')}</b>${t('点下方橙色「拆解」，一句话自动分成作业、考试、会议与任务。','Tap the orange Capture button — one sentence becomes homework, exams, meetings and tasks.')}<div style="margin-top:12px"><button class="btn" data-act="openCapture">${t('去拆解一件事','Capture something')}</button></div></div>`
     : TYPE_ORDER.map(ty=>{const g=list.filter(x=>x.type===ty); if(!g.length)return ''; const m=TYPE_META[ty]; return `<div class="sec-head"><span class="ico" style="background:${m.soft};color:${m.color}">${m.icon}</span>${typeLabel(ty)} <small>${g.length} ${t('项','item(s)')}</small><span class="bar" style="flex:1;height:1px;background:var(--line)"></span></div>`+g.map(taskCard).join('');}).join('');
   return `${iosInstallBanner()}
   <div class="page-head"><div><h1>${t('今天','Today')}</h1><p>${t('一句话安放今天 · 跨端同步你的节奏',`Put today into one sentence · your rhythm on every device`)}</p></div>
@@ -357,7 +363,7 @@ function renderToday(){
     <h2>${greeting()}，${esc(S.name||(S.lang==='en'?'friend':'同学'))}</h2>
     <p class="sub">${t('把今天过得具体一点。','Make today a little more concrete.')}</p>
     <div class="stats">
-      <div><div class="big">${done}/${total}</div><div class="stat-l">${t('已完成','Done')}</div></div>
+      <div><div class="big">${tDone}/${tTotal}</div><div class="stat-l">${t('已完成','Done')}</div></div>
       <div><div class="ring">${pct}%</div><div class="stat-l" style="text-align:center">${t('完成率','Completion')}</div></div>
     </div>
     <div class="strip"><span class="dot">🔥</span><span>${st>0?t(`连续签到 ${st} 天`,`${st}-day check-in streak`):t('今天还没签到','Not checked in yet')}</span>
@@ -373,10 +379,11 @@ function renderToday(){
   <div class="sec-title">${t('天气与穿搭','Weather & outfit')} <small>${t('体感、带伞与坐垫返潮','Feels-like, umbrella & cushion damp')}</small></div>
   <section class="card weather" id="weatherBox">${weatherInner()}</section>
   ${weekCardHtml()}
-  <div class="sec-title">${t('今日安排','Today')} <small>${total?t(`共 ${total} 项 · 已完成 ${done} 项`,`${total} items · ${done} done`):t('还没有事项','No items yet')}</small><span class="bar"></span>
-    <button class="btn sm soft" data-act="openCapture">＋ ${t('拆解','Capture')}</button></div>
-  ${taskHtml}
-  ${nextWeekHtml()}
+  <div class="sec-title day-head"><span>${isToday?t('今日安排','Today'):esc(dayLabel)+' '+t('安排','Plan')}</span> <small>${total?t(`共 ${total} 项 · 已完成 ${done} 项`,`${total} items · ${done} done`):t('还没有事项','No items yet')}</small><span class="bar"></span>
+    ${isToday?'':`<button class="btn sm soft" data-act="dayToday" type="button">${t('回今天','Today')}</button>`}
+    <button class="btn sm soft" data-act="smartPlanToday" type="button">✨ ${t('智能排期','Auto plan')}</button>
+    <button class="btn sm soft" data-act="openCapture" type="button">＋ ${t('拆解','Capture')}</button></div>
+  <div class="day-anim" data-day="${dayIso}">${taskHtml}</div>
   ${healthCardHtml()}
   `;
 }
@@ -397,44 +404,62 @@ function weekStartOf(offset){
 }
 function weekCardHtml(){
   const off=UI.weekOffset||0; const ws=weekStartOf(off); const td=todayIso();
+  const dayIso=(UI.daySel&&UI.daySel.length===10)?UI.daySel:td;
   const byDate={}; S.tasks.forEach(x=>{(byDate[x.date]=byDate[x.date]||[]).push(x);});
   const md=d=>`${d.getMonth()+1}/${d.getDate()}`;
   let cells='';
   for(let i=0;i<7;i++){
     const d=addDays(ws,i), ds=iso(d); const list=byDate[ds]||[]; const done=list.filter(x=>x.done).length;
-    const past=ds<td, isToday=ds===td;
+    const past=ds<td, isToday=ds===td, isSel=ds===dayIso;
     const typ=[...new Set(list.map(x=>x.type))].slice(0,3);
     const dots=typ.map(ty=>`<i style="background:${(TYPE_META[ty]||TYPE_META.task).color}"></i>`).join('');
-    const cls='week-day'+(past?' past':'')+(isToday?' today':'')+(list.length?' has':'');
-    cells+=`<button class="${cls}" data-act="weekJump" data-arg="${ds}" type="button"><span class="wd-name">${isToday?t('今天','Today'):weekShort(d)}</span><span class="wd-num">${d.getDate()}</span><span class="wd-dots">${dots||'<i class="ghost"></i>'}</span><span class="wd-cnt">${list.length?`${done}/${list.length}`:'·'}</span></button>`;
+    const cls='week-day'+(past?' past':'')+(isToday?' today':'')+(isSel?' sel':'')+(list.length?' has':'');
+    cells+=`<button class="${cls}" data-act="pickDay" data-arg="${ds}" type="button" aria-pressed="${isSel}"><span class="wd-name">${isToday?t('今天','Today'):weekShort(d)}</span><span class="wd-num">${d.getDate()}</span><span class="wd-dots">${dots||'<i class="ghost"></i>'}</span><span class="wd-cnt">${list.length?`${done}/${list.length}`:'·'}</span></button>`;
   }
   const end=addDays(ws,6);
   const label=off===0?t('本周','This week'):off<0?t(`前 ${-off} 周`,'-'+(-off)+' wk'):t(`后 ${off} 周`,'+'+off+' wk');
-  return `<div class="sec-title">${t('一周概览','Week overview')} <small>${t('周一到周日 · 左右滑动或点箭头切换星期','Mon–Sun · swipe or tap arrows to change week')}</small><span class="bar"></span><button class="btn sm soft" data-act="weekPrev" type="button" aria-label="previous week">‹</button><button class="btn sm soft" data-act="weekNext" type="button" aria-label="next week">›</button></div>
-  <section class="card week-card" id="weekCard"><div class="week-head"><b>${label}</b><span>${md(ws)} – ${md(end)}</span>${off!==0?`<button class="chip" data-act="weekToday" type="button">${t('回到本周','This week')}</button>`:''}</div><div class="week-strip" id="weekStrip">${cells}</div></section>`;
-}
-function nextWeekHtml(){
-  const base=new Date(); const out=[];
-  for(let i=1;i<=6;i++){
-    const d=addDays(base,i), ds=iso(d);
-    const list=S.tasks.filter(x=>x.date===ds).sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'));
-    const rows=list.length?list.map(x=>{const m=TYPE_META[x.type]||TYPE_META.task; return `<button class="nw-task" data-act="nwOpen" data-arg="${esc(x.id)}" type="button"><span class="nw-ico" style="background:${m.soft};color:${m.color}">${m.icon}</span><span class="nw-title${x.done?' done':''}">${esc(x.title)}</span><span class="nw-time">${x.time?esc(x.time)+(x.isDeadline?t(' 截止',' due'):''):''}</span></button>`;}).join(''):`<div class="nw-empty">${t('这天没有安排','Nothing planned')}</div>`;
-    out.push(`<div class="nw-day"><div class="nw-date"><b>${weekShort(d)}</b><small>${d.getMonth()+1}/${d.getDate()}</small></div><div class="nw-list">${rows}</div></div>`);
-  }
-  return `<div class="sec-title">${t('近一星期安排','Next 7 days')} <small>${t('今天之后的 6 天 · 点一条可看详情','The 6 days after today · tap to open')}</small><span class="bar"></span></div>
-  <section class="card nw-card">${out.join('')}</section>`;
+  const wd=UI._weekDir||0; UI._weekDir=0;
+  const anim=wd?(' wk-in-'+(wd>0?'l':'r')):'';
+  return `<div class="sec-title">${t('一周概览','Week overview')} <small>${t('左右滑动切周 · 点一天看当天安排','Swipe to change week · tap a day')}</small><span class="bar"></span><button class="btn sm soft" data-act="weekPrev" type="button" aria-label="previous week">‹</button><button class="btn sm soft" data-act="weekNext" type="button" aria-label="next week">›</button></div>
+  <section class="card week-card" id="weekCard"><div class="week-head"><b>${label}</b><span>${md(ws)} – ${md(end)}</span>${off!==0?`<button class="chip" data-act="weekToday" type="button">${t('回到本周','This week')}</button>`:''}</div><div class="week-strip${anim}" id="weekStrip">${cells}</div></section>`;
 }
 function bindWeekSwipe(){
   const el=$('#weekStrip'); if(!el||el._sw) return; el._sw=true;
-  let x0=null,y0=null;
-  el.addEventListener('pointerdown',e=>{ x0=e.clientX; y0=e.clientY; });
-  el.addEventListener('pointerup',e=>{ if(x0===null) return; const dx=e.clientX-x0, dy=e.clientY-y0; x0=null; if(Math.abs(dx)>42&&Math.abs(dx)>Math.abs(dy)*1.4){ if(dx<0) weekNext(); else weekPrev(); } });
-  el.addEventListener('pointercancel',()=>{ x0=null; });
+  let x0=null,y0=null,lock=null;
+  const settle=()=>{ el.style.transition='transform .26s cubic-bezier(.22,.9,.3,1.04), opacity .26s ease'; el.style.transform='translate3d(0,0,0)'; el.style.opacity='1'; };
+  el.addEventListener('pointerdown',e=>{ if(e.pointerType==='mouse'&&e.button!==0) return; x0=e.clientX; y0=e.clientY; lock=null; el.style.transition='none'; });
+  el.addEventListener('pointermove',e=>{
+    if(x0===null) return;
+    const mx=e.clientX-x0, my=e.clientY-y0;
+    if(lock===null){ if(Math.abs(mx)>7||Math.abs(my)>7) lock=Math.abs(mx)>Math.abs(my)*1.25?'x':'y'; }
+    if(lock!=='x') return;
+    const damp=Math.max(-110,Math.min(110,mx));
+    el.style.transform=`translate3d(${damp}px,0,0)`; el.style.opacity=String(1-Math.min(.28,Math.abs(damp)/480));
+  });
+  const end=e=>{
+    if(x0===null) return;
+    const mx=e.clientX-x0, my=e.clientY-y0; x0=null;
+    if(lock==='x' && Math.abs(mx)>46 && Math.abs(mx)>Math.abs(my)){
+      const dir=mx<0?1:-1;
+      el.style.transition='transform .15s ease, opacity .15s ease';
+      el.style.transform=`translate3d(${dir>0?-48:48}px,0,0)`; el.style.opacity='.12';
+      setTimeout(()=>{ if(dir>0) weekNext(); else weekPrev(); },115);
+    } else settle();
+  };
+  el.addEventListener('pointerup',end);
+  el.addEventListener('pointercancel',()=>{ x0=null; settle(); });
 }
-function weekPrev(){ UI.weekOffset=Math.max(-8,(UI.weekOffset||0)-1); render(); }
-function weekNext(){ UI.weekOffset=Math.min(8,(UI.weekOffset||0)+1); render(); }
-function weekToday(){ UI.weekOffset=0; render(); }
-function weekJump(ds){ UI.selDate=ds; UI.tab='calendar'; UI.calSub='calendar'; render(); }
+function weekPrev(){ UI._weekDir=-1; UI.weekOffset=Math.max(-8,(UI.weekOffset||0)-1); render(); }
+function weekNext(){ UI._weekDir=1; UI.weekOffset=Math.min(8,(UI.weekOffset||0)+1); render(); }
+function weekToday(){ UI.weekOffset=0; UI._weekDir=0; render(); }
+function pickDay(ds){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(ds||'')) return;
+  UI.daySel=ds;
+  const d=new Date(+ds.slice(0,4),+ds.slice(5,7)-1,+ds.slice(8,10));
+  const mon=weekStartOf(0);
+  UI.weekOffset=Math.max(-8,Math.min(8,Math.floor((d.getTime()-mon.getTime())/(7*86400000))));
+  UI._weekDir=0; render();
+}
 
 /* ---------- 健康与饮水（手表 / 手环体征 + 喝水提醒） ---------- */
 function healthTips(){
@@ -532,6 +557,7 @@ function waterTick(){
 
 /* ---------- 设置：更新日志与功能说明 / AI 智能体联动自检 ---------- */
 const WHATSNEW=[
+  ['v2.5.4','2026-12-25','今天页做减法：删掉单独的「近一星期安排」，点周概览任意一天就在下方看当天安排；周概览改为跟手拖动 + 切周滑入动画，卡顿感去掉；新增「智能排期」入口。设置去掉「AI 智能体联动 · 连接自检」；手机日历改为订阅地址自动同步（.ics 下载只作备用）。'],
   ['v2.5.3','2026-12-24','网页版对齐手机端：欢迎/建档阶段不再显示点了没反应的侧栏导航，建档可一键跳过直接进入；默认城市改为北京。新增「AI 智能体 · MCP 日程同步」：小爱等 AI Agent 通过 MCP 服务读写日程，网页版一键拉取/推送/自动同步，双向一致。'],
   ['v2.5.2','2026-12-24','小朝引导改为真动效（聚光孔平滑移动 + 呼吸光环 + 手指点按指示）；喝水加 4 秒冷却与 +250 上浮反馈，进度条平滑增长；学习工具改为可折叠；解析器按「时间节点 + 事件」重构：同一时间段可挂多个任务、口水词/量词进词库、「要开实验室组会→实验室组会」。'],
   ['v2.5.1','2026-12-24','安卓端同步 v2.4/v2.5 全部能力：国外城市天气、周概览滑动与近一周安排、健康饮水、小镇室内咖啡馆/食堂、同场玩家、小朝图像化互动与一次性补选形象、高亮引导、词库拆句修复、导出 .ics 到手机日历、AI 联动自检；版本号改为小步递增。'],
@@ -548,7 +574,7 @@ const FEATURES=[
   ['小朝',[['形象与成长','5 种形象注册时选定；签到 +15、专注每分钟 +1、喂食 +20、每日首次抚摸 +8，5 个成长阶段。'],['喂养','5 工分/次、每日 3 次；可改名（≤8 字）。']]],
   ['天气与城市',[['支持国外城市','搜索框可输入 Paris / Tokyo / New York 等，结果列表显示所属国家；天气按城市当地时区取数。'],['体感三栏','穿搭 / 带伞 / 坐垫返潮。']]],
   ['健康与饮水',[['体征来源','Android 检测蓝牙手环/手表；网页版支持 Web Bluetooth 扫描心率设备，或手动填写步数/睡眠/心率/体重。'],['喝水提醒','开启后按设定间隔（30/60/90 分钟）弹通知或页内提示，并记录每日饮水。'],['规划参考','睡眠不足、步数偏少、静息心率偏高会改变今日建议。']]],
-  ['系统 AI 联动',[['入口','分享 / 快捷指令 / Deep Link（zhaoxi://capture?text=…，网页 ?capture=…），收到的文本先拆解、预览确认再写入。'],['自检','设置 →「AI 智能体联动 · 连接自检」里可一键跑一条测试句，并查看各端入口是否注册。']]],
+  ['AI 智能体 · MCP 联动',[['入口','手机 AI Agent（小爱同学等）在「MCP 服务」里添加朝夕的地址；不用特地提朝夕，说「记到日历 / 安排一下」就会写入。'],['二次处理','parse_schedule 先拆出草案 → AI 润色 → add_events 写回；不需要润色就直接 add_schedule 一步写入。'],['同步','网页版 / 安卓设置里可拉取 / 推送 / 自动同步；手机系统日历用订阅地址自动更新（不用导出文件）。']]],
   ['数据与同步',[['本地优先','数据存本机 localStorage / SharedPreferences，换机用导出 / 导入 JSON。'],['跨端同步','一起专注房间共享世界状态；设备标识用于区分设备。']]]
 ];
 function openWhatsNew(){
@@ -558,32 +584,6 @@ function openWhatsNew(){
     <div class="wn-sec">${t('更新日志','Release notes')}</div>
     ${WHATSNEW.map(v=>`<div class="wn-ver"><b>${esc(v[0])} <small>${esc(v[1])}</small></b><p>${esc(v[2])}</p></div>`).join('')}
     <div class="foot"><button class="btn soft" data-act="closeModal" type="button">${t('关闭','Close')}</button></div>`);
-}
-function aiSelfTestResult(txt){
-  const P2=window.ZhaoxiParser; if(!P2) return {ok:false, msg:'parser 未加载'};
-  const list=P2.parse(txt, new Date());
-  return {ok:list.length>0, list};
-}
-function openAiBridge(){
-  const isAnd=/Android/i.test(navigator.userAgent||'');
-  const checks=[
-    [t('拆解引擎（本机）','Capture engine (local)'), !!window.ZhaoxiParser],
-    [t('分享 / 链接入口（?capture= 或 ?text=）','Share / link entry (?capture= or ?text=)'), true],
-    [t('深链协议 zhaoxi://capture','Deep link zhaoxi://capture'), isAnd?t('Android 已在 Manifest 注册','Registered in Android manifest'):t('仅 Android 原生版支持；本页可用链接入口','Android app only; use link entry here')],
-    [t('Service Worker（PWA 离线/更新）','Service Worker (PWA)'), ('serviceWorker' in navigator)],
-    [t('系统通知权限','Notification permission'), (typeof Notification!=='undefined'?Notification.permission:'unsupported')]
-  ];
-  const sample=t('明天上午10点有期中考试，下午开会，晚上把物理作业写完','Tomorrow 10am midterm exam, afternoon meeting, finish physics homework tonight');
-  openModal(`<h3>${t('AI 智能体联动 · 连接自检','AI assistant bridge · self-check')}</h3><div class="msub">${t('检查系统 AI（小爱 / 小艺 / 小度 / Siri 快捷指令 / 任意分享面板）把文本送进朝夕的链路是否就绪。','Check whether system AI (XiaoAi / Xiaoyi / XiaoDu / Siri Shortcuts / any share sheet) can send text into Zhaoxi.')}</div>
-    <div class="ai-check">${checks.map(c=>`<div class="ai-row"><span class="ai-ok ${c[1]?'on':''}">${c[1]?'✓':'—'}</span><b>${esc(c[0])}</b><small>${c[1]?t('就绪','Ready'):t('未就绪','Not ready')}</small></div>`).join('')}</div>
-    <div class="info-line">${t('自测方法：① 点「运行自检」看一条测试句能否拆成任务；② 手机上对系统助手说「把这段话分享到朝夕」或点分享面板里的朝夕；③ 复制示例链接测试：','How to test: 1) run the self-test below; 2) on a phone share text to Zhaoxi or use a shortcut; 3) copy the sample link:')}</div>
-    <div class="ai-link"><code>${esc(location.origin+location.pathname)}?capture=${encodeURIComponent(sample)}</code></div>
-    <div id="aiSelfTestBox"></div>
-    <div class="foot"><button class="btn soft" data-act="closeModal" type="button">${t('关闭','Close')}</button><button class="btn" data-act="aiSelfTest" data-arg="${esc(sample)}" type="button">${t('运行自检','Run self-test')}</button></div>`);
-}
-function aiSelfTest(txt){
-  const box=$('#aiSelfTestBox'); const r=aiSelfTestResult(txt);
-  if(box) box.innerHTML = r.ok ? `<div class="ai-result"><b>${t('通过：拆出 '+r.list.length+' 项','Pass: '+r.list.length+' item(s)')}</b>${r.list.map(x=>`<div class="ai-res-row"><span class="chip">${(TYPE_META[x.type]||TYPE_META.task).icon} ${typeLabel(x.type)}</span><b>${esc(x.title)}</b><small>${esc(x.date)} ${x.time?esc(x.time):''}</small></div>`).join('')}</div>` : `<div class="empty">${t('未拆出任务，请检查输入','No task parsed — check the input')}</div>`;
 }
 function wishFountain(){
   const ag=ensureAgents(); if(!ag) return;
@@ -838,8 +838,8 @@ function nextFreeSlot(startMin,dur,busy){
   }
   return null;
 }
-function smartPlan(){
-  const td=todayIso(), day=UI.selDate||td; let moved=0, planned=0, shifted=0, blocked=0;
+function smartPlan(dayArg){
+  const td=todayIso(), day=dayArg||UI.selDate||td; let moved=0, planned=0, shifted=0, blocked=0;
   S.tasks.forEach(x=>{ if(!x.done && x.date<td){ x.date=day; moved++; } });
   const dayCourses=coursesOn(day);
   const busy=dayCourses.map(c=>[toMin(c.start),toMin(c.end)]);
@@ -1444,7 +1444,7 @@ function petIcon(k){
 /* ---------- 小朝高亮式新手引导（coach-mark） ---------- */
 const COACH=[
   {sel:['#side [data-act="openCapture"]','.bottom [data-act="openCapture"]'], zh:'底部橙色「拆解」：把一句话拆成作业、考试、会议、任务，标题自动去掉口水词和符号。', en:'The orange Capture button splits a sentence into tasks and strips filler words and symbols.'},
-  {sel:['#side [data-arg="calendar"]','.d-item[data-arg="calendar"]'], zh:'「日历」：今日安排、一周概览（左右滑切周、过去日期浅灰）、近一星期和课表都在里面。', en:'Calendar: today, week overview (swipe to change week, past days greyed), next 7 days and timetable.'},
+  {sel:['#side [data-arg="calendar"]','.d-item[data-arg="calendar"]'], zh:'「日历」：今日安排、一周概览（左右滑切周、点一天看当天）、课表和智能排期都在里面。', en:'Calendar: today, week overview (swipe weeks, tap a day), timetable and Auto plan.'},
   {sel:['#side [data-arg="focus"]','.d-item[data-arg="focus"]'], zh:'「专注」：选时长直接开始；想在小镇里逛、聊天、进店，就点「横屏游玩」。', en:'Focus starts right away; for the town, chats and shops use Landscape.'},
   {sel:['#mascotRoot .pet'], zh:'我是小朝：点我打开养成面板，可以喂食、摸摸、改名，我会慢慢长大。', en:'I’m Xiaochao — tap me to feed, pet, rename and watch me grow.'}
 ];
@@ -1558,10 +1558,9 @@ function renderSettings(){
     <div class="kv"><div><b>${t('导出备份','Export backup')}</b><small>${t('下载 JSON；手机、电脑、Linux 之间可直接导入恢复','Download JSON; import on phone, desktop or Linux')}</small></div><button class="btn sm soft" data-act="exportData">${t('导出','Export')}</button></div>
     <div class="kv"><div><b>${t('从备份导入','Import backup')}</b><small>${t('按 id 合并：同一条覆盖，新的追加','Merge by id: overwrite matching, append new')}</small></div><button class="btn sm soft" data-act="importData">${t('导入','Import')}</button></div>
     <div class="kv"><div><b>${t('清空全部数据','Clear all data')}</b><small>${t('事项、打卡、记账、习惯、工分与设置全部回到初始','Tasks, check-ins, ledger, habits, coins and settings reset')}</small></div><button class="btn sm" style="background:var(--coral-soft);color:var(--coral)" data-act="clearData">${t('清空','Clear')}</button></div>
-    <div class="kv"><div><b>${t('导出到手机日历 (.ics)','Export to phone calendar (.ics)')}</b><small>${t('把全部事项导出为 iCalendar 文件，手机日历点开即可添加','Export all items as an iCalendar file; open it to add to your phone calendar')}</small></div><button class="btn sm soft" data-act="exportICS">${t('导出','Export')}</button></div>
+    <div class="kv"><div><b>${t('同步到手机日历','Sync to phone calendar')}</b><small>${t('订阅朝夕日历地址，手机系统日历自动跟着更新（不用导出 .ics 文件）；也可以复制地址到日历应用里「通过网址添加」','Subscribe to the Zhaoxi calendar feed so the phone calendar stays in sync (no .ics file); or copy the URL into your calendar app by URL')}</small></div><div class="chips"><button class="chip" data-act="subCalendar" type="button">${t('订阅','Subscribe')}</button><button class="chip" data-act="copyFeed" type="button">${t('复制地址','Copy URL')}</button><button class="chip" data-act="exportICS" type="button">.ics</button></div></div>
     <div class="kv"><div><b>${t('健康与设备','Health & devices')}</b><small>${t('检测手表/手环、记录步数/睡眠/心率、喝水提醒','Watch/band detection, steps/sleep/HR, water reminder')}</small></div><button class="btn sm soft" data-act="openHealth">${t('设置','Open')}</button></div>
     <div class="kv"><div><b>${t('更新日志与功能说明','What’s new & feature guide')}</b><small>${t('所有版本的更新点 + 每个功能怎么用（拆解 / 小镇 / 专注 / 小朝 / 天气 / 健康 / AI 联动）','All release notes + how each feature works')}</small></div><button class="btn sm soft" data-act="openWhatsNew">${t('查看','Open')}</button></div>
-    <div class="kv"><div><b>${t('AI 智能体联动 · 连接自检','AI assistant bridge · self-check')}</b><small>${t('测试系统 AI（小爱 / 小艺 / 小度 / Siri 快捷指令 / 分享）能否把文本送进朝夕','Test whether system AI can send text into Zhaoxi')}</small></div><button class="btn sm soft" data-act="openAiBridge">${t('自检','Check')}</button></div>
     <div class="kv"><div><b>${t('检查更新','Check for updates')}</b><small>${UI.updating?t('正在联网检查 GitHub Releases…','Checking GitHub Releases…'):t(`当前 v${APP_VERSION} · 联网检查 GitHub Releases 最新版`,'Current v'+APP_VERSION+' · checks the latest GitHub release when online')}</small></div><button class="btn sm soft" data-act="checkUpdate">${UI.updating?t('检查中…','Checking…'):t('检查','Check')}</button></div>
     <div class="kv"><div><b>${t('本机与设备识别','Device')}</b><small>${t('已识别：','Detected: ')}<b>${esc((DEV&&DEV.label)||'…')}</b> · ${t('标识','ID')} <b class="num">${esc(shortDeviceId())}</b><br>${t('数据存于本机 localStorage，重开自动恢复；每次打开自动检查新版，顶部「立即更新」一键切换。','Data lives in localStorage and restores on reopen; every launch checks for updates — “Update now” switches instantly.')}</small></div>${(DEV&&DEV.ios&&!DEV.standalone)?`<button class="btn sm" data-act="installPwa">${t('安装到主屏幕','Install')}</button>`:''}</div>
     <div class="kv"><div><b>${t('版本','Version')}</b><small>${t(`当前 v${APP_VERSION} · 网页 / PWA 跨端版，与 Android 端同功能`,'Web / PWA cross-platform · same features as the Android app')}</small></div><span class="chip">v${APP_VERSION}</span></div>
@@ -2022,8 +2021,11 @@ const ACTIONS={
   weekPrev(){ weekPrev(); },
   weekNext(){ weekNext(); },
   weekToday(){ weekToday(); },
-  weekJump(a){ weekJump(a); },
-  nwOpen(a){ openTask(a); },
+  pickDay(a){ pickDay(a); },
+  dayToday(){ UI.daySel=todayIso(); UI.weekOffset=0; render(); },
+  smartPlanToday(){ smartPlan(UI.daySel||todayIso()); },
+  subCalendar(){ subCalendar(); },
+  copyFeed(){ copyText(calendarFeedUrl()); },
   openHealth(){ openHealth(); },
   drinkWater(){ drinkWater(); },
   setWatch(a){ setWatch(a); },
@@ -2033,8 +2035,6 @@ const ACTIONS={
   waterEvery(a){ waterEvery(a); },
   openWhatsNew(){ openWhatsNew(); },
   toggleTools(){ UI.toolsOpen=!UI.toolsOpen; render(); },
-  openAiBridge(){ openAiBridge(); },
-  aiSelfTest(a){ aiSelfTest(a); },
   saveCourses(){ saveCourses(); },
   courseExample(){ const ta=$('#courseInput'); if(ta){ ta.value=UI._courseExample||''; } },
   courseClear(){ const ta=$('#courseInput'); if(ta) ta.value=''; },
@@ -2105,6 +2105,22 @@ async function syncFetch(method, body){
   const r=await fetch(base,{method,headers,body:body?JSON.stringify(body):undefined});
   if(!r.ok) throw new Error('HTTP '+r.status);
   return r.json();
+}
+function calendarFeedUrl(){
+  try{
+    const u=new URL(syncCfg().url||MCP_URL);
+    let path=u.pathname.replace(/\/+$/,'');
+    if(/\/mcp$/i.test(path)) path=path.replace(/\/mcp$/i,'/api/calendar.ics');
+    else if(/\/api\/state$/i.test(path)) path=path.replace(/\/api\/state$/i,'/api/calendar.ics');
+    else if(!/\.ics$/i.test(path)) path=path+'/api/calendar.ics';
+    return u.origin+path+(u.search||'');
+  }catch(e){ return ''; }
+}
+function subCalendar(){
+  const u=calendarFeedUrl();
+  if(!u){ toast(t('同步地址无效','Invalid URL')); return; }
+  toast(t('正在打开日历订阅… iPhone 会弹「订阅日历」；安卓 / 电脑请用「复制地址」到日历应用里通过网址添加','Opening calendar subscription… on iPhone tap Subscribe; on Android / desktop copy the URL and add the calendar by URL'));
+  try{ location.href=u.replace(/^https?:\/\//i,'webcal://'); }catch(e){}
 }
 function mergeRemote(remote){
   const del=(remote&&remote.deleted)||{};

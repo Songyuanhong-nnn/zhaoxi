@@ -627,21 +627,6 @@ textarea.field{resize:vertical;min-height:120px;line-height:1.7}
 .week-day.past.today{background:var(--lime);border-color:var(--lime)}
 .week-day.past.today .wd-num,.week-day.past.today .wd-name,.week-day.past.today .wd-cnt{color:#14231D}
 
-.nw-card{padding:10px 12px}
-.nw-day{display:flex;gap:10px;padding:8px 0;border-top:1px dashed var(--nw-line)}
-.nw-day:first-child{border-top:0}
-.nw-date{width:46px;flex:none;text-align:center}
-.nw-date b{display:block;font-size:11.5px;color:var(--ink)}
-.nw-date small{font-size:10px;color:var(--ink3)}
-.nw-list{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
-.nw-task{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:var(--paper);border-radius:10px;padding:6px 8px;transition:transform .12s,background .15s}
-.nw-task:hover{transform:translateX(2px);background:var(--deep)}
-.nw-ico{width:20px;height:20px;border-radius:7px;display:grid;place-items:center;font-size:11px;flex:none}
-.nw-title{flex:1;min-width:0;font-size:11.5px;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.nw-title.done{text-decoration:line-through;color:var(--ink3)}
-.nw-time{font-size:10px;color:var(--ink3);font-family:var(--display);font-weight:700;flex:none}
-.nw-empty{font-size:10.5px;color:var(--ink3);padding:4px 2px}
-
 .health-card{padding:12px}
 .hc-top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .hc-top>div{flex:1}
@@ -738,3 +723,19 @@ textarea.field{resize:vertical;min-height:120px;line-height:1.7}
 @keyframes coachRing{0%{transform:scale(.82);opacity:.9}70%{transform:scale(1.16);opacity:0}100%{transform:scale(1.16);opacity:0}}
 .coach-hole{transition:left .3s cubic-bezier(.2,.9,.3,1.04),top .3s cubic-bezier(.2,.9,.3,1.04),width .3s cubic-bezier(.2,.9,.3,1.04),height .3s cubic-bezier(.2,.9,.3,1.04)}
 @media (prefers-reduced-motion:reduce){.coach-ring{animation:none}.tools-wrap{transition:none}.water-plus{animation:none;opacity:0}}
+
+/* ===================== v2.5.4 周概览跟手滑动 / 选中 / 切周动画 + 当日安排切换 ===================== */
+.week-strip{will-change:transform;cursor:grab}
+.week-strip:active{cursor:grabbing}
+.week-day.sel{background:var(--ink-solid);border-color:var(--ink-solid)}
+.week-day.sel .wd-name,.week-day.sel .wd-num,.week-day.sel .wd-cnt{color:#fff}
+.week-day.today.sel{background:var(--lime);border-color:var(--lime)}
+.week-day.today.sel .wd-name,.week-day.today.sel .wd-num,.week-day.today.sel .wd-cnt{color:#14231D}
+@keyframes wkInL{from{opacity:.25;transform:translateX(22px)}to{opacity:1;transform:none}}
+@keyframes wkInR{from{opacity:.25;transform:translateX(-22px)}to{opacity:1;transform:none}}
+.week-strip.wk-in-l{animation:wkInL .26s cubic-bezier(.22,.9,.3,1.03)}
+.week-strip.wk-in-r{animation:wkInR .26s cubic-bezier(.22,.9,.3,1.03)}
+@keyframes dayIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.day-anim{animation:dayIn .22s ease-out}
+.sec-title.day-head{flex-wrap:wrap;gap:6px}
+@media (prefers-reduced-motion:reduce){.week-strip.wk-in-l,.week-strip.wk-in-r,.day-anim{animation:none}}

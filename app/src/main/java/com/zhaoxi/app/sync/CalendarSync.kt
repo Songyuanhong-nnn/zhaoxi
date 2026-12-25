@@ -1,0 +1,162 @@
+package com.zhaoxi.app.sync
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.Context
+import android.content.pm.PackageManager
+import android.provider.CalendarContract
+import com.zhaoxi.app.data.TaskItem
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.TimeZone
+
+/**
+ * v2.5.4：把朝夕事项直接写进手机系统日历（CalendarContract），不再靠导出 .ics 文件。
+ * 每个事项在本机 prefs 记一份 taskId → eventId 映射：改时间/标题会更新对应事件，删掉事项或已过期则移除事件。
+ */
+object CalendarSync {
+    private const val PREFS = "zhaoxi_calendar_sync"
+    const val READ = Manifest.permission.READ_CALENDAR
+    const val WRITE = Manifest.permission.WRITE_CALENDAR
+    val PERMISSIONS = arrayOf(READ, WRITE)
+
+    fun hasPermission(ctx: Context): Boolean =
+        ctx.checkSelfPermission(READ) == PackageManager.PERMISSION_GRANTED &&
+            ctx.checkSelfPermission(WRITE) == PackageManager.PERMISSION_GRANTED
+
+    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** 优先本地日历 / 主日历，其次任意可写（CAL_ACCESS_CONTRIBUTOR 及以上）的日历。 */
+    private fun pickCalendarId(ctx: Context): Long? {
+        val proj = arrayOf(
+            CalendarContract.Calendars._ID,
+            CalendarContract.Calendars.ACCOUNT_TYPE,
+            CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
+            CalendarContract.Calendars.IS_PRIMARY,
+            CalendarContract.Calendars.VISIBLE
+        )
+        var best: Long? = null
+        var bestScore = Int.MIN_VALUE
+        runCatching {
+            ctx.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, proj, null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getLong(0)
+                    val type = c.getString(1) ?: ""
+                    val access = c.getInt(2)
+                    val primary = c.getInt(3)
+                    val visible = c.getInt(4)
+                    if (access < CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR) continue
+                    var score = 0
+                    if (type == CalendarContract.ACCOUNT_TYPE_LOCAL) score += 50
+                    if (primary == 1) score += 30
+                    if (visible == 1) score += 10
+                    if (type.contains("google", true)) score += 15
+                    if (score > bestScore) { bestScore = score; best = id }
+                }
+            }
+        }
+        return best
+    }
+
+    private fun zonedMillis(date: LocalDate, time: LocalTime): Long =
+        LocalDateTime.of(date, time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    private fun startMillis(t: TaskItem): Long = zonedMillis(t.localDate(), t.localTime() ?: LocalTime.of(9, 0))
+
+    private fun endMillis(t: TaskItem): Long =
+        zonedMillis(t.localDate(), t.localTime()?.plusMinutes(60) ?: LocalTime.of(9, 45))
+
+    private fun eventExists(ctx: Context, id: Long): Boolean {
+        if (id <= 0) return false
+        var ok = false
+        runCatching {
+            ctx.contentResolver.query(
+                ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id),
+                arrayOf(CalendarContract.Events._ID), null, null, null
+            )?.use { ok = it.moveToFirst() }
+        }
+        return ok
+    }
+
+    private fun addReminder(ctx: Context, eventId: Long) {
+        runCatching {
+            val cv = ContentValues().apply {
+                put(CalendarContract.Reminders.EVENT_ID, eventId)
+                put(CalendarContract.Reminders.MINUTES, 30)
+                put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+            }
+            ctx.contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, cv)
+        }
+    }
+
+    /** 同步一次：新增 / 更新 / 删除镜像事件；返回给界面的一句话。 */
+    fun sync(ctx: Context, tasks: List<TaskItem>): String {
+        if (!hasPermission(ctx)) return "还没有日历权限，无法写入手机日历"
+        val calId = pickCalendarId(ctx) ?: return "手机里没有可写入的日历账户（请先在系统日历里登录账户或新建本地日历）"
+        val map = runCatching { JSONObject(prefs(ctx).getString("map", "{}") ?: "{}") }.getOrElse { JSONObject() }
+        val tz = TimeZone.getDefault().id
+        val today = LocalDate.now().minusDays(1).toString()
+        val future = tasks.filter { it.date >= today }
+        val keep = HashSet<String>()
+        var added = 0; var updated = 0; var removed = 0
+        for (t in future) {
+            keep.add(t.id)
+            val sig = "${t.title}|${t.date}|${t.time ?: ""}|${t.note}|${t.done}"
+            val prev = map.optJSONObject(t.id)
+            val cv = ContentValues().apply {
+                put(CalendarContract.Events.CALENDAR_ID, calId)
+                put(CalendarContract.Events.TITLE, t.title)
+                put(CalendarContract.Events.DESCRIPTION, t.note)
+                put(CalendarContract.Events.DTSTART, startMillis(t))
+                put(CalendarContract.Events.DTEND, endMillis(t))
+                put(CalendarContract.Events.EVENT_TIMEZONE, tz)
+                put(CalendarContract.Events.HAS_ALARM, if (t.done) 0 else 1)
+            }
+            val existId = prev?.optLong("eventId", -1L) ?: -1L
+            if (prev != null && prev.optString("sig") == sig && eventExists(ctx, existId)) continue
+            try {
+                if (existId > 0 && eventExists(ctx, existId)) {
+                    val n = ctx.contentResolver.update(
+                        ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existId), cv, null, null
+                    )
+                    if (n > 0) {
+                        updated++
+                        map.put(t.id, JSONObject().put("eventId", existId).put("sig", sig))
+                        if (!t.done) addReminder(ctx, existId)
+                        continue
+                    }
+                }
+                val uri = ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, cv)
+                val id = uri?.lastPathSegment?.toLongOrNull() ?: -1L
+                if (id > 0) {
+                    added++
+                    map.put(t.id, JSONObject().put("eventId", id).put("sig", sig))
+                    if (!t.done) addReminder(ctx, id)
+                }
+            } catch (e: Exception) {
+                // 单条失败不影响其它事项
+            }
+        }
+        // 映射里有、但事项已不存在（或已过期）→ 删掉手机日历里的事件
+        val mapped = map.keys().asSequence().toList()
+        for (k in mapped) {
+            if (keep.contains(k)) continue
+            val evId = map.optJSONObject(k)?.optLong("eventId", -1L) ?: -1L
+            if (evId > 0) runCatching {
+                ctx.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, evId), null, null)
+            }
+            removed++
+            map.remove(k)
+        }
+        prefs(ctx).edit().putString("map", map.toString()).apply()
+        val parts = mutableListOf<String>()
+        if (added > 0) parts.add("新增 $added")
+        if (updated > 0) parts.add("更新 $updated")
+        if (removed > 0) parts.add("移除 $removed")
+        return if (parts.isEmpty()) "手机日历已是最新（共 ${future.size} 项）" else "已同步到手机日历：${parts.joinToString("，")}"
+    }
+}

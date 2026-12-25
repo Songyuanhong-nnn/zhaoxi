@@ -143,6 +143,20 @@ fun ProfileScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val today = remember { LocalDate.now() }
+    // v2.5.4：同步到手机日历（直接写 CalendarContract，不再导出 .ics 文件）
+    val calPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants.isNotEmpty() && grants.values.all { it }) {
+            Thread {
+                val msg = runCatching { com.zhaoxi.app.sync.CalendarSync.sync(context, state.data.tasks) }
+                    .getOrElse { "同步到手机日历失败：${it.message ?: "未知错误"}" }
+                android.os.Handler(android.os.Looper.getMainLooper()).post { onBanner(msg) }
+            }.start()
+        } else {
+            onBanner("需要「日历」权限才能写入手机日历（系统设置 → 应用 → 朝夕 → 权限）")
+        }
+    }
     val data = state.data
     val tasks = data.tasks
     val streak = TaskStore.streak(data.checkins, today)
@@ -158,7 +172,6 @@ fun ProfileScreen(
     var lastExport by remember { mutableStateOf<com.zhaoxi.app.data.ExportResult?>(null) }
     var pendingImport by remember { mutableStateOf<com.zhaoxi.app.data.AppData?>(null) }
     var showWhatsNew by remember { mutableStateOf(false) }
-    var showAiCheck by remember { mutableStateOf(false) }
     var showMcpSync by remember { mutableStateOf(false) }
 
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -743,24 +756,17 @@ fun ProfileScreen(
                         icon = Icons.Rounded.CalendarMonth,
                         iconTint = Teal,
                         iconBg = TealSoft,
-                        title = "导出到手机日历 (.ics)",
-                        subtitle = "把未完成的事项生成日历文件：分享到系统日历或微信，一键导入",
+                        title = "同步到手机日历",
+                        subtitle = "把事项直接写入系统日历（新增 / 更新 / 删除联动），不再导出 .ics 文件",
                         onClick = {
-                            val r = com.zhaoxi.app.data.DataExporter.exportIcs(context, state.data)
-                            if (r.success && r.shareUri != null) {
-                                runCatching { context.startActivity(com.zhaoxi.app.data.DataExporter.icsShareIntent(r.shareUri)) }
-                                    .onFailure { onBanner("没有可用的日历或分享应用") }
-                            } else onBanner(r.message)
+                            if (com.zhaoxi.app.sync.CalendarSync.hasPermission(context)) {
+                                Thread {
+                                    val msg = runCatching { com.zhaoxi.app.sync.CalendarSync.sync(context, state.data.tasks) }
+                                        .getOrElse { "同步到手机日历失败：${it.message ?: "未知错误"}" }
+                                    android.os.Handler(android.os.Looper.getMainLooper()).post { onBanner(msg) }
+                                }.start()
+                            } else calPermLauncher.launch(com.zhaoxi.app.sync.CalendarSync.PERMISSIONS)
                         },
-                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
-                    )
-                    SettingRow(
-                        icon = Icons.Rounded.AutoAwesome,
-                        iconTint = Violet,
-                        iconBg = VioletSoft,
-                        title = "AI 智能体联动 · 连接自检",
-                        subtitle = "检查小爱 / 小艺 / Siri 快捷指令 / 分享面板能否把句子送进朝夕拆解",
-                        onClick = { showAiCheck = true },
                         trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
                     )
                     SettingRow(
@@ -866,6 +872,7 @@ fun ProfileScreen(
 
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.5.4" to "今天页合并「近一星期安排」：点周概览任意一天，下面直接看那天的安排；周概览跟手拖动 + 切周动画；设置去掉「AI 智能体联动 · 连接自检」；手机日历改为直接写入系统日历（不再导出 .ics 文件）；MCP 服务泛化 + add_events / 手机日历订阅地址。",
             "v2.5.3" to "新增「AI 智能体 · MCP 日程同步」：小爱同学等 AI Agent 通过 MCP 服务读写日程，App 内一键拉取 / 同步 / 自动同步（每次打开 App 时推拉一次）；网页版对齐手机端（建档可跳过、引导阶段不再显示点了没反应的侧栏导航）。",
             "v2.5.2" to "新手引导真动效（聚光孔平滑移动 + 呼吸光环 + 手指指示）；喝水 4 秒冷却 + 上浮反馈；学习工具可折叠；拆解器按「时间节点 + 事件」重构（一个时间点可挂多个任务、口水词词库）。",
             "v2.5.1" to "安卓端同步 v2.4 / v2.5 全部能力：国外城市天气与时区；周概览左右滑动切周、过去日期浅灰；近一星期安排；健康与饮水（手表/手环体征 + 喝水提醒）；小镇可进入咖啡馆 / 食堂室内、菜畦采摘与喷泉许愿；同场玩家进镇；小朝喂食 / 摸摸 / 改名改图像按钮、老数据可补选一次形象；高亮式新手引导；系统分享 / zhaoxi://capture 深链接入 AI 智能体；导出 .ics 到手机日历；解析器接入词库。",
@@ -909,56 +916,6 @@ fun ProfileScreen(
             },
             confirmButton = {
                 Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { showWhatsNew = false }.padding(horizontal = 16.dp, vertical = 9.dp)) {
-                    Text("关闭", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
-                }
-            }
-        )
-    }
-
-    if (showAiCheck) {
-        var result by remember { mutableStateOf<List<com.zhaoxi.app.data.TaskItem>?>(null) }
-        val sample = "明天上午10点有期中考试，下午开会，晚上把物理作业写完"
-        AlertDialog(
-            onDismissRequest = { showAiCheck = false },
-            containerColor = CardWhite, shape = RoundedCornerShape(28.dp),
-            title = { Text("AI 智能体联动 · 连接自检", fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("检查系统 AI（小爱 / 小艺 / 小度 / Siri 快捷指令 / 任意分享面板）把文本送进朝夕的链路是否就绪。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 17.sp, color = InkSoft)
-                    listOf(
-                        "拆解引擎（本机 SmartParser）" to true,
-                        "系统分享入口（ACTION_SEND text/plain）" to true,
-                        "深链协议 zhaoxi://capture?text=…" to true,
-                        "词库 ZhaoxiLexicon（${com.zhaoxi.app.parser.ZhaoxiLexicon.ALL.size} 词）" to true,
-                        "导出到手机日历 (.ics)" to true
-                    ).forEach { (label, ok) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(if (ok) LimeSoft else PaperDeep), contentAlignment = Alignment.Center) {
-                                Text(if (ok) "✓" else "—", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (ok) Teal else InkFaint)
-                            }
-                            Spacer(Modifier.width(7.dp))
-                            Text(label, fontFamily = Sans, fontSize = 11.5.sp, color = Ink)
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text("自测方法：① 点下方「运行自检」看测试句能否拆成任务；② 手机上对系统助手说「把这段话分享到朝夕」；③ 或在浏览器 / 快捷指令里打开 zhaoxi://capture?text=明天上午10点有期中考试", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft)
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
-                        result = com.zhaoxi.app.parser.SmartParser.parse(sample)
-                    }.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                        Text("运行自检", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Lime)
-                    }
-                    result?.let { list ->
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).padding(9.dp)) {
-                            Text("测试句：$sample", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
-                            Spacer(Modifier.height(4.dp))
-                            if (list.isEmpty()) Text("没有拆出事项（异常）", fontFamily = Sans, fontSize = 11.sp, color = Coral)
-                            else list.forEach { t -> Text("· ${t.type.label}｜${t.title}｜${t.date} ${t.time ?: "全天"}", fontFamily = Sans, fontSize = 10.5.sp, color = Ink) }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { showAiCheck = false }.padding(horizontal = 16.dp, vertical = 9.dp)) {
                     Text("关闭", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
                 }
             }

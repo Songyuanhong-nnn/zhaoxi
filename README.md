@@ -9,16 +9,16 @@
 **朝夕 Zhaoxi** 是一款离线优先的个人日程与专注工具：一句话拆成事项，日历自己排期，像素小镇陪你专注，桌面组件把习惯钉在桌面。
 
 - **智能拆解**：一句话自动拆成作业 / 考试 / 会议 / 任务，以及旅游、聚餐、电影、健身、购物、看病、纪念日、搬家维修、做饭烘焙、宠物、约会社交、通勤接送等 12 类生活事件；按「时间节点 + 事件」分段，一个时间点可以挂多个任务。
-- **日历与课表**：自适应月历、今日安排、周概览（左右滑动切周，过去日期浅灰可读）、近一星期安排；可粘贴课表并自动避让排期。
+- **日历与课表**：自适应月历、今日安排、周概览（跟手滑动切周、点一天看当天安排）；可粘贴课表，智能排期自动避让。
 - **像素小镇 · 专注**：木工坊、陶窑、织造坊、巧工阁、星象台；咖啡馆与食堂可进入室内；8 位居民按真实时间生活，可以对话、送礼、邀约同行。专注换工分，工分换器物。
 - **小朝**：选一次形象，喂食 / 摸摸 / 改名都是图像按钮；5 个成长阶段；带高亮式新手引导。
 - **桌面组件**：4×4 习惯日历组件，直接放在桌面打卡。
 - **健康与饮水**：记录手表 / 手环体征与每日喝水，给出今日安排建议；喝水有防连点保护。
 - **跨端同步**：Android、网页版 / PWA、Windows 桌面版可加入同一个「一起专注」房间，小镇 / 小朝 / 互动记录互通。
-- **AI 智能体 · MCP**：小爱同学等支持 MCP 的手机 AI Agent 可直接读写日程（设置里一键复制服务地址 / Token）；App 与网页版通过同一份状态双向同步。
+- **AI 智能体 · MCP**：小爱同学等支持 MCP 的手机 AI Agent 填上服务地址即可读写日程（不用特地提朝夕）；`add_schedule` 一步写入或 `parse_schedule → AI 润色 → add_events` 二次处理；App / 网页版双向同步；手机日历用订阅地址自动同步。
 - **本地优先**：数据只存本机；可选接入你自己的 AI（OpenAI 兼容接口），不填也能用。
 
-当前版本：**v2.5.3**（Android 8.0+ / 跨端网页版 / Windows 桌面版 / iOS 源码工程）。
+当前版本：**v2.5.4**（Android 8.0+ / 跨端网页版 / Windows 桌面版 / iOS 源码工程）。
 
 ## 相关网站
 
@@ -32,16 +32,16 @@
 
 ## 下载途径
 
-- **Android APK**：[`docs/assets/zhaoxi-v2.5.3.apk`](docs/assets/zhaoxi-v2.5.3.apk) 或 [Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest)（`zhaoxi-v2.5.3.apk`）
-- **Windows 桌面版**：[Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest) 里的 `zhaoxi-pc-v2.5.3.exe`（内置网页版，双击即用）
-- **跨端网页包**：[`docs/assets/zhaoxi-web-v2.5.3.zip`](docs/assets/zhaoxi-web-v2.5.3.zip)，或直接使用[在线网页版](https://songyuanhong-nnn.github.io/zhaoxi/webapp/)；iPhone / iPad 用 Safari 打开网页版 → 分享 → 添加到主屏幕即可安装。
-- **iOS Xcode 工程**：[Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest) 里的 `zhaoxi-ios-v2.5.3-source.zip`（需在 macOS + Xcode 用你自己的 Apple 开发者证书签名后导出 IPA）。
+- **Android APK**：[`docs/assets/zhaoxi-v2.5.4.apk`](docs/assets/zhaoxi-v2.5.4.apk) 或 [Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest)（`zhaoxi-v2.5.4.apk`）
+- **Windows 桌面版**：[Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest) 里的 `zhaoxi-pc-v2.5.4.exe`（内置网页版，双击即用）
+- **跨端网页包**：[`docs/assets/zhaoxi-web-v2.5.4.zip`](docs/assets/zhaoxi-web-v2.5.4.zip)，或直接使用[在线网页版](https://songyuanhong-nnn.github.io/zhaoxi/webapp/)；iPhone / iPad 用 Safari 打开网页版 → 分享 → 添加到主屏幕即可安装。
+- **iOS Xcode 工程**：[Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest) 里的 `zhaoxi-ios-v2.5.4-source.zip`（需在 macOS + Xcode 用你自己的 Apple 开发者证书签名后导出 IPA）。
 
 ## 使用教程
 
 1. **安装**：Android 下载 APK 安装；Windows 双击 exe；iPhone / iPad 用 Safari 打开网页版并「添加到主屏幕」。
 2. **拆解**：点底部橙色「＋」，输入一句话（例如「后天上午 8 点有英语考试，记得带耳机」），确认后上传到日历。
-3. **日历与安排**：今天页的周概览可左右滑动切周；下方有近一星期安排与健康饮水。
+3. **日历与安排**：今天页周概览左右滑动切周、点任意一天下方就是那天安排；「智能排期」一键安放没时间的作业与复习；设置里可把日程同步到手机日历（订阅地址或直写）。
 4. **专注**：底部「专注」进入像素小镇，走到木工坊刨床前按「互动」开工；想逛小镇点「横屏游玩」。
 5. **小朝**：右下角小朝，点开看今日建议，喂食 / 摸摸 / 改名都是图标按钮。
 6. **桌面组件与习惯**：在「我的 → 桌面组件」一键添加 4×4 习惯日历。

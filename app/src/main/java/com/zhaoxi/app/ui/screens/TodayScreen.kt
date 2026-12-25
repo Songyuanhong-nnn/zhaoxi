@@ -352,13 +352,6 @@ fun TodayScreen(
             )
         }
 
-        item(key = "nextweek") {
-            NextWeekCard(today = today, tasks = tasks) { date ->
-                selectedIso = date.iso()
-                filter = 0
-            }
-        }
-
         item(key = "health") {
             HealthCard(state = state)
         }
@@ -1008,6 +1001,9 @@ private fun WeekStrip(
     val weekEnd = remember(weekStart) { weekStart.plusDays(6) }
     val shape = RoundedCornerShape(28.dp)
     val byDate = remember(tasks) { tasks.groupBy { it.date } }
+    // v2.5.4：跟手拖动 + 松手吸附 / 切周滑入（原来是松手才硬切）
+    val dragX = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1016,14 +1012,33 @@ private fun WeekStrip(
             .background(CardWhite)
             .border(1.dp, Line.copy(alpha = 0.75f), shape)
             .pointerInput(Unit) {
-                var total = 0f
                 detectHorizontalDragGestures(
-                    onDragStart = { total = 0f },
-                    onHorizontalDrag = { _, dragAmount -> total += dragAmount },
+                    onDragStart = { scope.launch { dragX.stop() } },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        scope.launch { dragX.snapTo((dragX.value + dragAmount).coerceIn(-130f, 130f)) }
+                    },
                     onDragEnd = {
-                        if (total < -48f) weekOffset += 1
-                        else if (total > 48f) weekOffset -= 1
-                    }
+                        scope.launch {
+                            val v = dragX.value
+                            when {
+                                v <= -56f -> {
+                                    dragX.animateTo(-56f, tween(90))
+                                    weekOffset += 1
+                                    dragX.snapTo(22f)
+                                    dragX.animateTo(0f, tween(230))
+                                }
+                                v >= 56f -> {
+                                    dragX.animateTo(56f, tween(90))
+                                    weekOffset -= 1
+                                    dragX.snapTo(-22f)
+                                    dragX.animateTo(0f, tween(230))
+                                }
+                                else -> dragX.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+                            }
+                        }
+                    },
+                    onDragCancel = { scope.launch { dragX.animateTo(0f, tween(160)) } }
                 )
             }
             .padding(horizontal = 6.dp, vertical = 11.dp)
@@ -1035,7 +1050,7 @@ private fun WeekStrip(
             )
             Spacer(Modifier.weight(1f))
             Text(
-                AppLang.t("周概览 · 左右滑动切周", "Week · swipe to switch"),
+                AppLang.t("周概览 · 左右滑切周 · 点一天看当天", "Week · swipe · tap a day"),
                 fontFamily = Sans, fontSize = 9.sp, color = InkFaint
             )
             if (weekOffset != 0) {
@@ -1049,7 +1064,12 @@ private fun WeekStrip(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().graphicsLayer {
+                translationX = dragX.value
+                alpha = 1f - (kotlin.math.abs(dragX.value) / 130f) * 0.35f
+            }
+        ) {
             for (i in 0..6) {
                 val date = weekStart.plusDays(i.toLong())
                 val isSelected = date == selected
@@ -1131,63 +1151,6 @@ private fun WeekStrip(
             }
         }
     }
-}
-
-/** v2.4：近一星期安排 —— 今天起 7 天有事项的日子一目了然，点一下跳到那天。 */
-@Composable
-private fun NextWeekCard(today: LocalDate, tasks: List<TaskItem>, onPick: (LocalDate) -> Unit) {
-    val days = remember(today) { (0L..6L).map { today.plusDays(it) } }
-    val byDate = remember(tasks) { tasks.groupBy { it.date } }
-    val shape = RoundedCornerShape(24.dp)
-    Column(
-        modifier = Modifier.fillMaxWidth().clip(shape).background(CardWhite)
-            .border(1.dp, Line.copy(alpha = 0.8f), shape).padding(horizontal = 14.dp, vertical = 12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(AppLang.t("近一星期安排", "Next 7 days"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-            Spacer(Modifier.weight(1f))
-            Text(AppLang.t("点日期跳到那天", "Tap a day to jump"), fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
-        }
-        Spacer(Modifier.height(8.dp))
-        days.forEach { d ->
-            val list = byDate[d.iso()].orEmpty()
-            val pending = list.count { !it.done }
-            if (list.isNotEmpty() || d == today) {
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(d) }.padding(vertical = 5.dp, horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        if (d == today) AppLang.t("今天", "Today") else "${d.monthValue}/${d.dayOfMonth} ${d.zhWeekLabel()}",
-                        fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (d == today) Coral else Ink, modifier = Modifier.width(76.dp)
-                    )
-                    Column(Modifier.weight(1f)) {
-                        if (list.isEmpty()) {
-                            Text(AppLang.t("暂无安排", "Free"), fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint)
-                        } else {
-                            Text(
-                                list.take(2).joinToString(" · ") { it.title },
-                                fontFamily = Sans, fontSize = 11.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis
-                            )
-                            if (list.size > 2) Text(AppLang.t("等 ${list.size} 件", "and ${list.size - 2} more"), fontFamily = Sans, fontSize = 9.sp, color = InkFaint)
-                        }
-                    }
-                    if (list.isNotEmpty()) {
-                        Box(Modifier.clip(RoundedCornerShape(50)).background(if (pending > 0) LimeSoft else PaperDeep).padding(horizontal = 7.dp, vertical = 3.dp)) {
-                            Text(
-                                if (pending > 0) AppLang.t("$pending 件待办", "$pending to do") else AppLang.t("已完成", "Done"),
-                                fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (pending > 0) Teal else InkFaint
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun LocalDate.zhWeekLabel(): String = when (dayOfWeek.value) {
-    1 -> "周一"; 2 -> "周二"; 3 -> "周三"; 4 -> "周四"; 5 -> "周五"; 6 -> "周六"; else -> "周日"
 }
 
 /** v2.4：健康与饮水 —— 体征（手表/手环或手动）+ 每日饮水与提醒。 */
