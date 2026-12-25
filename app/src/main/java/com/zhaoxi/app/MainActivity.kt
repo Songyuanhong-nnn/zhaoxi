@@ -103,7 +103,9 @@ import com.zhaoxi.app.data.iso
 import com.zhaoxi.app.notify.NotificationHelper
 import com.zhaoxi.app.state.ZhaoxiState
 import com.zhaoxi.app.ui.components.ConfettiBurst
-import com.zhaoxi.app.ui.components.IntroGuide
+import com.zhaoxi.app.ui.components.IntroTour
+import com.zhaoxi.app.ui.components.TourAnchors
+import com.zhaoxi.app.ui.components.tourAnchor
 import com.zhaoxi.app.ui.components.MascotBuddy
 import com.zhaoxi.app.ui.components.PermissionState
 import com.zhaoxi.app.ui.components.TaskDetailSheet
@@ -123,6 +125,7 @@ import com.zhaoxi.app.ui.screens.CaptureScreen
 import com.zhaoxi.app.ui.screens.CourseScreen
 import com.zhaoxi.app.ui.screens.EmbedWebScreen
 import com.zhaoxi.app.ui.screens.HabitScreen
+import com.zhaoxi.app.ui.screens.NewsReaderScreen
 import com.zhaoxi.app.ui.screens.OnboardingScreen
 import com.zhaoxi.app.ui.screens.ProfileEditScreen
 import com.zhaoxi.app.ui.screens.ProfileScreen
@@ -240,10 +243,13 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         )
     }
     var openMcpRequest by remember { mutableStateOf(false) }
+    var showNews by rememberSaveable { mutableStateOf(false) }
     fun setIntroDone(done: Boolean) {
         context.getSharedPreferences("zhaoxi_mascot", Context.MODE_PRIVATE).edit()
-            .putBoolean("intro_v271_done", done).apply()
+            .putBoolean("intro_v271_done", done)
+            .putBoolean("coach_v251_done", true).apply()
         introDone = done
+        if (done) coachDone = true else TourAnchors.clear()
     }
     var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var calendarFocus by remember { mutableStateOf<String?>(null) }
@@ -419,9 +425,12 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
 
     BackHandler(
         enabled = showCapture || showWidget || showHabits || showPermissionCheck ||
-            showCourses || showProfileEdit || showWordStudy || embedProject != null
+            showCourses || showProfileEdit || showWordStudy || embedProject != null ||
+            showNews || (onboardingDone && !introDone)
     ) {
         when {
+            showNews -> showNews = false
+            onboardingDone && !introDone -> setIntroDone(true)
             embedProject != null -> embedProject = null
             showCapture -> showCapture = false
             showWidget -> showWidget = false
@@ -435,6 +444,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
 
     /** 打开三个内嵌工具：WebView 支持的直接内嵌，其余跳系统浏览器。 */
     fun openTool(p: com.zhaoxi.app.data.ProjectItem) {
+        // v2.7.2：每日英语新闻改为内置阅读器（不再打开失效的外链）
+        if (p.id == "news") { showNews = true; return }
         if (p.id == "word" || p.embed == com.zhaoxi.app.data.ProjectEmbed.NATIVE) {
             showWordStudy = true
             return
@@ -529,7 +540,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     },
                     onOpenHabits = { showHabits = true }
                 )
-                "rhythm" -> RhythmScreen(state = state, onBanner = { banner = it }, onOpenNews = { com.zhaoxi.app.data.ProjectCatalog.byId("news")?.let { openTool(it) } }, onOpenWord = { showWordStudy = true })
+                "rhythm" -> RhythmScreen(state = state, onBanner = { banner = it }, onOpenNews = { showNews = true }, onOpenWord = { showWordStudy = true })
                 else -> ProfileScreen(
                     state = state,
                     permissionState = permissionState,
@@ -659,6 +670,19 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             )
         }
 
+        AnimatedVisibility(
+            visible = showNews,
+            modifier = Modifier.fillMaxSize(),
+            enter = slideInVertically(tween(320)) { it } + fadeIn(tween(220)),
+            exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(200))
+        ) {
+            NewsReaderScreen(
+                state = state,
+                onClose = { showNews = false },
+                onBanner = { banner = it }
+            )
+        }
+
         // 内嵌网页：全屏覆盖整个页面（含底部导航栏），不再受主页内容区高度限制；
         // 这样网页自己的底部弹层（词卡 / 释义）能完整展开，不会被底栏盖住或只露出一半。
         if (embedProject != null) {
@@ -775,11 +799,15 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             })
         }
 
-        // v2.7.1：首次使用功能导览 —— 普通学生视角解释「30 秒看懂 / 东西在哪 / AI 助手与 MCP 是什么 / 要不要现在开启」
-        if (gateStage == 2 && !showSplash && !introDone) {
-            IntroGuide(
+        // v2.7.2：圈选式功能导览 —— 小朝带路，逐步圈出真实控件（拆解 / 周概览 / 新闻卡 / 设置入口）
+        if (gateStage == 2 && !showSplash && !introDone && !showNews) {
+            IntroTour(
+                anchors = TourAnchors.map,
+                petForm = state.world().pet.form,
+                onNeedTab = { t -> tab = t },
                 onLater = {
                     setIntroDone(true)
+                    tab = "today"
                     banner = AppLang.t(
                         "以后在「我的 → 设置 → 功能导览」可以重看，也能开启 AI 助手联动",
                         "Replay it in Me → Settings anytime, or turn on the AI link there"
@@ -1067,6 +1095,7 @@ private fun BottomDock(
         ) {
             Box(
                 modifier = Modifier
+                    .tourAnchor("capture")
                     .size(56.dp)
                     .shadow(12.dp, CircleShape, clip = false, ambientColor = Coral.copy(alpha = 0.38f), spotColor = Coral.copy(alpha = 0.45f))
                     .clip(CircleShape)

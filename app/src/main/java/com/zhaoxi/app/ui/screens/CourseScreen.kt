@@ -50,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import com.zhaoxi.app.ui.components.Text
+import com.zhaoxi.app.ui.components.blockTouches
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -197,7 +198,7 @@ fun CourseScreen(
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(Paper),
+        modifier = modifier.fillMaxSize().background(Paper).blockTouches(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

@@ -133,7 +133,7 @@ fun TownLifeCard(agents: TownAgents, state: ZhaoxiState, version: Int, onBanner:
                     val lv = affinityLevel(p.affinity)
                     val lvName = affinityLevelName(p.affinity)
                     Row(
-                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (lv >= 2) Color(0xFFFFE9E3) else Paper).padding(horizontal = 6.dp, vertical = 6.dp),
+                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (lv >= 2) com.zhaoxi.app.ui.theme.CoralSoft else Paper).padding(horizontal = 6.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(Modifier.size(8.dp).clip(CircleShape).background(Color(p.def.shirt)))
@@ -274,7 +274,7 @@ fun TownFishPanel(agents: TownAgents, onDismiss: () -> Unit, onCaught: () -> Uni
                         Spacer(Modifier.height(4.dp))
                         Text(AppLang.t("稳线 ${"%.1f".format(hold)} / 5.0 s · 区间 ${(z.second - z.first).toInt()}%", "Steady ${"%.1f".format(hold)} / 5.0 s · zone ${(z.second - z.first).toInt()}%"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
                         Spacer(Modifier.height(8.dp))
-                        BigBtn(AppLang.t("👆 狂点！把浮标顶在区间里", "👆 Tap fast! Keep it in the zone"), Lime, Ink) {
+                        BigBtn(AppLang.t("👆 狂点！把浮标顶在区间里", "👆 Tap fast! Keep it in the zone"), Lime, com.zhaoxi.app.ui.theme.OnLime) {
                             marker = (marker + 7.2f).coerceAtMost(100f)
                         }
                     }

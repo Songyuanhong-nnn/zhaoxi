@@ -572,3 +572,12 @@ private fun SmallChip(label: String, onClick: () -> Unit) {
         Text(label, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Ink)
     }
 }
+
+/** v2.7.2 导览气泡里的小朝头像（复用同一套呼吸 / 眨眼绘制）。 */
+@Composable
+fun PetAvatarSmall(form: String, modifier: Modifier = Modifier) {
+    val tr = rememberInfiniteTransition(label = "petAvatar")
+    val bob by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Reverse), label = "avatarBob")
+    val blink by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Reverse), label = "avatarBlink")
+    PetCanvas(form, bob, blink, modifier)
+}

@@ -37,6 +37,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import com.zhaoxi.app.ui.components.Text
+import com.zhaoxi.app.ui.components.blockTouches
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
@@ -107,7 +108,7 @@ fun ProfileEditScreen(
     var consent by remember { mutableStateOf(false) }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(Paper),
+        modifier = modifier.fillMaxSize().background(Paper).blockTouches(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -437,7 +438,7 @@ fun EmbedWebScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize().background(Paper)) {
+    Box(modifier = modifier.fillMaxSize().background(Paper).blockTouches()) {
         // 关键修复：WebView 放进安全区（状态栏 / 刘海 / 底部导航条）之内。
         // 之前整屏铺到刘海与导航条下面：矩阵化简器左上角 LOGO 被刘海盖住；
         // 新闻页的 fixed 底部弹层视口比可见区域高，弹层被顶到屏幕下面划不上来。

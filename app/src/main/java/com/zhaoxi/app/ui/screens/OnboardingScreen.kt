@@ -328,7 +328,7 @@ fun OnboardingScreen(
                     Text("进入朝夕", fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.size(24.dp).clip(CircleShape).background(Lime), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Check, null, tint = Ink, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Rounded.Check, null, tint = OnLime, modifier = Modifier.size(14.dp))
                     }
                 }
             }

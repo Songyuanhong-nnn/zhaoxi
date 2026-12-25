@@ -37,6 +37,7 @@ import com.zhaoxi.app.ai.WordGen
 import com.zhaoxi.app.data.WordCard
 import com.zhaoxi.app.state.ZhaoxiState
 import com.zhaoxi.app.ui.AppLang
+import com.zhaoxi.app.ui.components.blockTouches
 import com.zhaoxi.app.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -160,6 +161,10 @@ fun WordStudyScreen(
         if (queue.isNotEmpty() && qIdx >= queue.size && !recDone) {
             recDone = true
             state.addWordRecord(poolLabel, AppLang.t("默写", "Spell"), rightCount, queue.size)
+            if (com.zhaoxi.app.data.ReadingStore.autoReviewCheckin(context, state)) {
+                com.zhaoxi.app.audio.Sfx.play(context, "ok")
+                onBanner(AppLang.t("完成一轮复习 · 自动打卡 +2 工分", "Finished a review round — auto +2 coins"))
+            }
         }
     }
     fun submitAnswer() {
@@ -186,6 +191,10 @@ fun WordStudyScreen(
         if (mcqList.isNotEmpty() && mcqIdx >= mcqList.size && !mcqRecDone) {
             mcqRecDone = true
             state.addWordRecord(poolLabel, AppLang.t("选择", "Choice"), mcqRight, mcqList.size)
+            if (com.zhaoxi.app.data.ReadingStore.autoReviewCheckin(context, state)) {
+                com.zhaoxi.app.audio.Sfx.play(context, "ok")
+                onBanner(AppLang.t("完成一轮复习 · 自动打卡 +2 工分", "Finished a review round — auto +2 coins"))
+            }
         }
     }
 
@@ -213,7 +222,7 @@ fun WordStudyScreen(
     var aiCount by remember { mutableIntStateOf(15) }
     var aiRunning by remember { mutableStateOf(false) }
 
-    Column(modifier.fillMaxSize().background(Paper).statusBarsPadding()) {
+    Column(modifier.fillMaxSize().background(Paper).statusBarsPadding().blockTouches()) {
         // 顶部栏
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -622,6 +631,10 @@ fun WordStudyScreen(
                                     if (!pRecDone) {
                                         pRecDone = true
                                         state.addWordRecord(AppLang.t("段落", "Passage"), AppLang.t("段落", "Passage"), matched, ref.size)
+            if (com.zhaoxi.app.data.ReadingStore.autoReviewCheckin(context, state)) {
+                com.zhaoxi.app.audio.Sfx.play(context, "ok")
+                onBanner(AppLang.t("完成一轮复习 · 自动打卡 +2 工分", "Finished a review round — auto +2 coins"))
+            }
                                     }
                                 }, contentAlignment = Alignment.Center) {
                                     Text(AppLang.t("对照检查", "Check"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Lime)

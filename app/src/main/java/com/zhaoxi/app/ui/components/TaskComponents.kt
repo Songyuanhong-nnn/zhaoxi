@@ -101,9 +101,10 @@ fun TaskCard(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val ctx = LocalContext.current
     val typeColor = task.type.color()
     val shape = RoundedCornerShape(24.dp)
-    val bg by animateColorAsState(if (task.done) Color(0xFFFBF9F3) else CardWhite, tween(260), label = "cardBg")
+    val bg by animateColorAsState(if (task.done) com.zhaoxi.app.ui.theme.DoneCard else CardWhite, tween(260), label = "cardBg")
     val checkScale by animateFloatAsState(
         targetValue = if (task.done) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.48f, stiffness = 420f),
@@ -195,7 +196,11 @@ fun TaskCard(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onToggle),
+                    .clickable {
+                        // v2.7.2：标记完成 / 取消都补上提示音（之前完成事项没有音效）
+                        com.zhaoxi.app.audio.Sfx.play(ctx, if (task.done) "click" else "ok")
+                        onToggle()
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Box(

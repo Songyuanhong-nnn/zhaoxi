@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import com.zhaoxi.app.ui.components.Text
+import com.zhaoxi.app.ui.components.tourAnchor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -289,15 +290,17 @@ fun TodayScreen(
         }
 
         item(key = "week") {
-            WeekStrip(
-                today = today,
-                selected = selectedDate,
-                tasks = tasks,
-                onSelect = { date ->
-                    selectedIso = date.iso()
-                    filter = 0
-                }
-            )
+            Box(Modifier.fillMaxWidth().tourAnchor("week")) {
+                WeekStrip(
+                    today = today,
+                    selected = selectedDate,
+                    tasks = tasks,
+                    onSelect = { date ->
+                        selectedIso = date.iso()
+                        filter = 0
+                    }
+                )
+            }
         }
 
         item(key = "health") {
@@ -700,7 +703,7 @@ private fun HeroCard(
     }
 
     val buttonColor by animateColorAsState(if (checked) Color.White.copy(alpha = 0.12f) else Lime, tween(280), label = "checkinBtn")
-    val buttonText by animateColorAsState(if (checked) Lime else Ink, tween(280), label = "checkinBtnText")
+    val buttonText by animateColorAsState(if (checked) Lime else OnLime, tween(280), label = "checkinBtnText")
 
     Box(
         modifier = Modifier

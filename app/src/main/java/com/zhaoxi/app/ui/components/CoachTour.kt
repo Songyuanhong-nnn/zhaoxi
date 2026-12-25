@@ -189,7 +189,7 @@ fun CoachTour(onDone: () -> Unit) {
                         Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Lime).padding(horizontal = 7.dp, vertical = 3.dp)) {
                             Text(
                                 AppLang.t("小朝引导 ${s + 1}/${steps.size}", "Xiaochao guide ${s + 1}/${steps.size}"),
-                                fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Ink
+                                fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.OnLime
                             )
                         }
                         Spacer(Modifier.width(7.dp))

@@ -65,6 +65,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import com.zhaoxi.app.ui.components.Text
+import com.zhaoxi.app.ui.components.tourAnchor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -534,7 +535,7 @@ fun ProfileScreen(
             Column {
                 val shapeE = RoundedCornerShape(28.dp)
                 Row(
-                    modifier = Modifier.fillMaxWidth().clip(shapeE).background(CardWhite)
+                    modifier = Modifier.fillMaxWidth().tourAnchor("settings").clip(shapeE).background(CardWhite)
                         .border(1.dp, Line.copy(alpha = 0.8f), shapeE)
                         .clickable { page = 1 }.padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -574,12 +575,22 @@ fun ProfileScreen(
                         subtitle = if (sfxOn) AppLang.t("签到、喝水、完成事项的轻提示音（已开启）", "Light tones for check-in, water and done (on)") else AppLang.t("提示音已关闭", "Sounds off"),
                         onClick = { },
                         trailing = {
-                            Box(Modifier.clip(RoundedCornerShape(50)).background(if (sfxOn) InkSolid else PaperDeep).clickable {
-                                val next = !sfxOn; state.setSfx(next); sfxOn = next
-                                if (next) com.zhaoxi.app.audio.Sfx.play(context, "ok")
-                                onBanner(if (next) "音效已开启" else "音效已关闭")
-                            }.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                                Text(if (sfxOn) AppLang.t("已开启", "On") else AppLang.t("已关闭", "Off"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (sfxOn) Lime else InkSoft)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable {
+                                    if (!sfxOn) { state.setSfx(true); sfxOn = true }
+                                    com.zhaoxi.app.audio.Sfx.play(context, "ok")
+                                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ com.zhaoxi.app.audio.Sfx.play(context, "coin") }, 320)
+                                    onBanner("试听：签到 + 完成提示音；没听到请调大媒体音量（并关闭静音 / 勿扰）")
+                                }.padding(horizontal = 11.dp, vertical = 6.dp)) {
+                                    Text(AppLang.t("试听", "Test"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                }
+                                Box(Modifier.clip(RoundedCornerShape(50)).background(if (sfxOn) InkSolid else PaperDeep).clickable {
+                                    val next = !sfxOn; state.setSfx(next); sfxOn = next
+                                    if (next) com.zhaoxi.app.audio.Sfx.play(context, "ok")
+                                    onBanner(if (next) "音效已开启" else "音效已关闭")
+                                }.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                    Text(if (sfxOn) AppLang.t("已开启", "On") else AppLang.t("已关闭", "Off"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (sfxOn) Lime else InkSoft)
+                                }
                             }
                         }
                     )
@@ -977,6 +988,7 @@ fun ProfileScreen(
 
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.7.2" to "专注页「每日英语新闻」改为内置短文（外链已失效）：点生词看中文释义、滑到文末并停留 8 秒自动打卡 +5 工分，不再需要点打卡按钮；复习完成一轮自动 +2（每日 3 次），闪卡/默写/选择/段落都算。深色模式任务完成卡与新闻卡改跟随主题；全部提示音改用音频合成并走媒体音量，完成事项也补了音效；设置→音效可点「试听」。首次导览改为小朝带路的圈选式引导，逐步圈出真实控件；桌面组件页修掉点击穿透（点 4×4 会误触下层的主题/语言按钮）。",
             "v2.7.1" to "首次使用新增「功能导览」：用普通学生能看懂的话讲清朝夕能做什么、各功能藏在哪，并专门解释「手机 AI 助手 + MCP」是什么、怎么 3 步开启；最后一页可直接选「去设置开启」（自动打开 MCP 对话框并复制地址）或「以后再说」。设置里「功能导览」可随时重看，MCP 对话框也改成了白话 3 步说明。",
             "v2.7.0" to "小镇可玩性升级：食堂吃饭「咬—嚼—咽—消化」动画、后厨帮工洗盘子赚工分、钓鱼改为区间随时间收窄的连点稳线；日记本改为书页外观并支持纸上预览与分享；学习工具移到「我的」、每日英语新闻与复习奖励放到「专注」；任务详情去掉判定依据 / 原始表达，可拍照上传作业附件；新增屏幕使用提醒（娱乐应用超时通知）与小朝宠物桌面组件；音效开关；常用国外城市一键切换；MCP 打开自动拉取、只推送本次改动。",
             "v2.6.0" to "小镇生活 2.0：树下捡香菇、花坛摘野花、工坊拿材料（边角木料/陶土/线团/齿轮）；菜摊粮肉铺买食材、9 道菜谱在灶台做菜、食堂 6 道菜与咖啡馆 5 种饮品点单；背包里吃东西（饱腹度 + 小朝成长）；新增「日记本」（我的 → 日记本：每天一页 + 心情 + 自动统计完成/专注/签到）。",
@@ -1418,11 +1430,11 @@ private fun DiaryDialog(state: ZhaoxiState, onClose: () -> Unit) {
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(AppLang.t("朝夕日记本", "Zhaoxi Diary"), fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Text(AppLang.t("每天一页 · 像翻书一样记下今天", "One page a day — like turning a book"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                    Text(AppLang.t("朝夕日记本", "Zhaoxi Diary"), fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2B2A24))
+                    Text(AppLang.t("每天一页 · 像翻书一样记下今天", "One page a day — like turning a book"), fontFamily = Sans, fontSize = 10.sp, color = Color(0xFF5C5748))
                 }
                 Box(Modifier.clip(RoundedCornerShape(50)).background(if (preview) InkSolid else paper).clickable { preview = !preview }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    Text(if (preview) AppLang.t("回到书写", "Write") else AppLang.t("纸上预览", "Preview"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (preview) Lime else Ink)
+                    Text(if (preview) AppLang.t("回到书写", "Write") else AppLang.t("纸上预览", "Preview"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (preview) Lime else Color(0xFF2B2A24))
                 }
             }
         },
@@ -1469,17 +1481,17 @@ private fun DiaryDialog(state: ZhaoxiState, onClose: () -> Unit) {
                         Box(Modifier.align(Alignment.TopEnd).offset(x = (-26).dp, y = (-4).dp).width(10.dp).height(34.dp).background(Coral, RoundedCornerShape(bottomStart = 5.dp, bottomEnd = 5.dp)))
                         Column(Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(28.dp).clip(CircleShape).background(if (date > today) Paper else Ink).clickable(enabled = date > "1000-01-01") {
+                                Box(Modifier.size(28.dp).clip(CircleShape).background(if (date > today) Color(0xFFEFE6D0) else Color(0xFF14231D)).clickable(enabled = date > "1000-01-01") {
                                     if (date > "1970-01-02") runCatching { date = LocalDate.parse(date).minusDays(1).toString() }
-                                }, contentAlignment = Alignment.Center) { Text("‹", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Lime) }
+                                }, contentAlignment = Alignment.Center) { Text("‹", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (date > today) Color(0xFF8A7F63) else Lime) }
                                 Text(
                                     date + (if (date == today) " · 今天" else ""),
                                     fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2B2A24),
                                     modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
-                                Box(Modifier.size(28.dp).clip(CircleShape).background(if (date < today) Ink else Paper).clickable(enabled = date < today) {
+                                Box(Modifier.size(28.dp).clip(CircleShape).background(if (date < today) Color(0xFF14231D) else Color(0xFFEFE6D0)).clickable(enabled = date < today) {
                                     if (date < today) runCatching { date = LocalDate.parse(date).plusDays(1).toString() }
-                                }, contentAlignment = Alignment.Center) { Text("›", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (date < today) Lime else InkFaint) }
+                                }, contentAlignment = Alignment.Center) { Text("›", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (date < today) Lime else Color(0xFF8A7F63)) }
                             }
                             Spacer(Modifier.height(6.dp))
                             Text("📊 $stats", fontFamily = Sans, fontSize = 10.5.sp, color = sepia, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFFEFE6D0)).padding(horizontal = 9.dp, vertical = 6.dp))
@@ -1527,9 +1539,9 @@ private fun DiaryDialog(state: ZhaoxiState, onClose: () -> Unit) {
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (existing != null) {
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable {
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFEFE6D0)).clickable {
                         state.deleteDiary(date); onClose()
-                    }.padding(horizontal = 12.dp, vertical = 8.dp)) { Text(AppLang.t("删除", "Delete"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Coral) }
+                    }.padding(horizontal = 12.dp, vertical = 8.dp)) { Text(AppLang.t("删除", "Delete"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB23617)) }
                 }
                 if (!preview) {
                     Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFE9D27A)).clickable {
@@ -1542,7 +1554,7 @@ private fun DiaryDialog(state: ZhaoxiState, onClose: () -> Unit) {
         },
         dismissButton = {
             Box(Modifier.clip(RoundedCornerShape(50)).clickable { onClose() }.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text(AppLang.t("关闭", "Close"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                Text(AppLang.t("关闭", "Close"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF5C5748))
             }
         }
     )

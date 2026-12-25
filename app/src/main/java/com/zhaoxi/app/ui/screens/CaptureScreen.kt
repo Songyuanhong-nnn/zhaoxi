@@ -49,6 +49,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import com.zhaoxi.app.ui.components.Text
+import com.zhaoxi.app.ui.components.blockTouches
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -178,7 +179,7 @@ fun CaptureScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Paper)) {
+    Box(Modifier.fillMaxSize().background(Paper).blockTouches()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             // 顶部栏
             Row(
@@ -363,7 +364,7 @@ fun CaptureScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("拆解结果", fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
                             Spacer(Modifier.width(8.dp))
-                            PillTag("${results.size} 项", Lime, Ink)
+                            PillTag("${results.size} 项", Lime, com.zhaoxi.app.ui.theme.OnLime)
                             Spacer(Modifier.weight(1f))
                             if (results.isNotEmpty()) {
                                 Row(

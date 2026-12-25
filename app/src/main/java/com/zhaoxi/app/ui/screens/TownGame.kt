@@ -1301,14 +1301,14 @@ private fun NoticeBoardDialog(agents: TownAgents, onChat: (String) -> Unit, onDi
                 Spacer(Modifier.width(8.dp))
                 Text(AppLang.t("朝夕镇 · 公告栏", "Zhaoxi Town · Notice board"), fontFamily = Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFF4DC))
             }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFFFFF8E6)).padding(10.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(CardWhite).padding(10.dp)) {
                 Text(AppLang.t("公告栏 · 今日小镇", "Notice board · Today in town"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.height(3.dp))
                 Text(AppLang.t("广场的喷泉今天第一次喷出了彩虹水雾，傍晚去看最好。", "The plaza fountain threw its first rainbow mist today — best at dusk."), fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
             }
             Spacer(Modifier.height(8.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(CardWhite).padding(10.dp)) {
-                Text(AppLang.t("镇上的人（点一下去找 TA）", "People out & about (tap to visit)"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8A5A12))
+                Text(AppLang.t("镇上的人（点一下去找 TA）", "People out & about (tap to visit)"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.Teal)
                 Spacer(Modifier.height(2.dp))
                 if (out.isEmpty()) Text(AppLang.t("大家都回屋休息了。", "Everyone is resting indoors."), fontFamily = Sans, fontSize = 11.sp, color = InkFaint)
                 out.forEach { p ->
@@ -1329,7 +1329,7 @@ private fun NoticeBoardDialog(agents: TownAgents, onChat: (String) -> Unit, onDi
             if (fresh.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(CardWhite).padding(10.dp)) {
-                    Text(AppLang.t("镇上的新鲜事", "Fresh news"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8A5A12))
+                    Text(AppLang.t("镇上的新鲜事", "Fresh news"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.Teal)
                     Spacer(Modifier.height(4.dp))
                     fresh.forEach { (p, m) ->
                         Row(

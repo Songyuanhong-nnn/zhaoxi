@@ -16,7 +16,7 @@ const todayIso=()=>iso(new Date());
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const KEY='zhaoxi_web_v1';
-const APP_VERSION='2.7.1';
+const APP_VERSION='2.7.2';
 // 朝夕 MCP 服务（小爱同学等 AI Agent 用；App/网页版通过同一份状态做双向同步）
 const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp?sharecode=KCZR2MKEJA';
 
@@ -42,7 +42,7 @@ const DEFAULT=()=>({
   ai:{base:'https://api.openai.com/v1',key:'',model:'gpt-4o-mini'}
 });
 let S=DEFAULT();
-let UI={chat:null,updating:false,townOpen:false,fish:null,tab:'today',calSub:'calendar',mePage:'main',month:new Date(),selDate:todayIso(),daySel:todayIso(),captureText:'',captureResults:null,manualOpen:false,manualTab:0,roomOpen:false,room:null,roomMode:'',roomAddr:'',mascotOpen:false,tutStep:0,wordMode:'cards',wordUnit:1,wordDeck:[],wordIdx:0,wordReveal:false,dictInput:'',weather:null,weatherLoading:false,lastDue:0,toolsOpen:false,waterCoolUntil:0,waterTimer:null,work:null,ring:null,diaryPreview:false,introStep:0};
+let UI={chat:null,updating:false,townOpen:false,fish:null,tab:'today',calSub:'calendar',mePage:'main',month:new Date(),selDate:todayIso(),daySel:todayIso(),captureText:'',captureResults:null,manualOpen:false,manualTab:0,roomOpen:false,room:null,roomMode:'',roomAddr:'',mascotOpen:false,tutStep:0,wordMode:'cards',wordUnit:1,wordDeck:[],wordIdx:0,wordReveal:false,dictInput:'',weather:null,weatherLoading:false,lastDue:0,toolsOpen:false,waterCoolUntil:0,waterTimer:null,work:null,ring:null,diaryPreview:false,introStep:0,tourStep:0,news:null};
 let gateStage=0; // 0 onboarding,1 profile,2 app
 let town=null; let landTown=null;
 let focusTick=null, roomTimer=null, weatherTimer=null, townHudTimer=null;
@@ -237,21 +237,34 @@ function timeLabel(task){
   return task.isDeadline ? (S.lang==='en'?`${task.time} due`:`${task.time} 截止`) : task.time;
 }
 function fmtMoney(v){return '¥'+Number(v||0).toFixed(2);}
-let _ac=null;
+let _ac=null, _master=null;
 function sfxOn(){ return S.sfx!==false; }
+// v2.7.2：首次触摸/按键时创建并解锁 AudioContext（手机浏览器要求用户手势后才能出声），并挂一个总音量
+function unlockAudio(){
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+    if(!_ac){ _ac=new AC(); _master=_ac.createGain(); _master.gain.value=1; _master.connect(_ac.destination); }
+    if(_ac.state==='suspended') _ac.resume();
+  }catch(e){}
+}
+try{ ['pointerdown','touchstart','keydown'].forEach(ev=>window.addEventListener(ev, unlockAudio, {passive:true})); }catch(e){}
 function playSfx(kind){
   if(!sfxOn()) return;
   try{
-    const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
-    if(!_ac) _ac=new AC(); if(_ac.state==='suspended') _ac.resume();
-    const seq={click:[[520,.05]],ok:[[660,.07],[880,.09]],coin:[[880,.06],[1180,.10]],eat:[[330,.07],[300,.07],[360,.09]],water:[[420,.08],[540,.08]],fish:[[440,.06],[660,.07],[880,.12]],fail:[[260,.12],[200,.14]],work:[[360,.05],[420,.05],[500,.07]]}[kind]||[[600,.06]];
-    let t0=_ac.currentTime;
-    for(const [f,d] of seq){
-      const o=_ac.createOscillator(), g=_ac.createGain();
-      o.type='triangle'; o.frequency.value=f;
-      g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(0.085,t0+0.012); g.gain.exponentialRampToValueAtTime(0.0001,t0+d);
-      o.connect(g); g.connect(_ac.destination); o.start(t0); o.stop(t0+d+0.03); t0+=d*0.88;
-    }
+    unlockAudio(); if(!_ac) return;
+    const seq={click:[[520,.06]],ok:[[660,.08],[880,.11]],coin:[[880,.07],[1180,.12]],eat:[[330,.08],[300,.08],[360,.10]],water:[[420,.09],[540,.10]],fish:[[440,.07],[660,.08],[880,.13]],fail:[[260,.12],[200,.15]],work:[[360,.06],[420,.06],[500,.08]],tap:[[600,.05]]}[kind]||[[600,.07]];
+    const go=()=>{
+      let t0=_ac.currentTime+0.005;
+      for(const [f,d] of seq){
+        const o=_ac.createOscillator(), o2=_ac.createOscillator(), g=_ac.createGain(), g2=_ac.createGain();
+        o.type='sine'; o.frequency.value=f;
+        o2.type='triangle'; o2.frequency.value=f*2; g2.gain.value=0.22;
+        g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(0.26,t0+0.012); g.gain.exponentialRampToValueAtTime(0.0001,t0+d);
+        o.connect(g); o2.connect(g2); g2.connect(g); g.connect(_master||_ac.destination);
+        o.start(t0); o2.start(t0); o.stop(t0+d+0.04); o2.stop(t0+d+0.04); t0+=d*0.86;
+      }
+    };
+    if(_ac.state==='suspended'){ _ac.resume().then(go).catch(()=>{}); } else go();
   }catch(e){}
 }
 function toast(msg){const el=$('#toast'); if(!el)return; el.textContent=msg; el.classList.add('show'); clearTimeout(el._tm); el._tm=setTimeout(()=>el.classList.remove('show'),2600);}
@@ -312,7 +325,7 @@ function taskCard(task){
   return `<div class="task ${task.done?'done':''}" data-act="openTask" data-arg="${esc(task.id)}">
     <div class="t-ico" style="background:${m.soft};color:${m.color}">${m.icon}</div>
     <div class="t-main"><div class="t-title">${esc(task.title)}</div>
-      <div class="t-meta" style="color:${task.needsTime?'#FF6B4A':(task.isDeadline?'#FF6B4A':m.color)}">
+      <div class="t-meta ${task.needsTime||task.isDeadline?'t-urgent':''} tm-${esc(task.type)}">
         <span>${task.time?'🕒':'📅'}</span><span>${esc(timeLabel(task))}</span>
         <span class="sub">· ${esc(task.objectName||typeLabel(task.type))}</span>
       </div>${task.note?`<div class="info-line" style="margin-top:4px">${esc(noteText(task.note))}</div>`:''}
@@ -581,6 +594,7 @@ function waterTick(){
 
 /* ---------- 设置：更新日志与功能说明 / AI 智能体联动自检 ---------- */
 const WHATSNEW=[
+  ['v2.7.2','2026-12-25','每日英语新闻改为内置短文（不再依赖外链）：滑到文末并点生词看翻译，自动打卡 +5 工分，不需要点按钮；复习单词完成一轮自动 +2（每日 3 次）。深色模式全部卡片改跟随主题，修掉完成事项/新闻卡的硬编码浅色；全站文字对比度复检；提示音加大音量并可在设置试听；功能导览改为小朝带路的圈选式引导，逐步指到真实控件。'],
   ['v2.7.1','2026-12-25','首次使用新增「功能导览」：用普通学生能看懂的话讲清朝夕能做什么、各个功能藏在哪，并专门解释「手机 AI 助手 + MCP」是什么、怎么 3 步开启；看完可以直接选择「去设置开启」并自动定位到 MCP 那一栏，也可以选「以后再说」，设置里随时能再看。'],
   ['v2.7.0','2026-12-25','小镇可玩性大升级：食堂吃饭「咬—嚼—咽—消化」动画、食堂后厨帮工洗盘子赚工分、广场套圈小游戏；钓鱼改为区间随时间收窄的连点稳线。日记本改成翻开的书页外观（可预览成纸上日记、打印/导出 HTML）。任务详情去掉原始表达、可拍照/上传作业附件并交给 AI 助手解答或做计划；专注时长可从今日任务一键推算。学习工具移到「我的」、每日英语新闻放进「专注」，读新闻/复习单词可领工分；设置新增音效开关；MCP 改为自动增量同步；天气加入纽约/伦敦等常用国外城市；周概览跟手滑动重做。'],
   ['v2.6.0','2026-12-25','小镇生活 2.0：所有摆件都能互动——树下捡香菇/花坛摘野花、木工坊边角料/陶窑陶土/织造坊线团/巧工阁齿轮；集市菜摊粮肉铺买食材；9 道菜谱（番茄炒蛋、红烧鸡腿饭、红烧肉盖饭、阳春面、蛋炒饭、紫菜蛋花汤、香菇豆腐汤、清炒时蔬、鲫鱼汤）自己下锅；食堂 6 道菜、咖啡馆 5 种饮品点单；背包里吃东西（饱腹度、会掉、低于 25% 专注工分 ×0.8）；新增「日记本」：每天一页 + 心情 + 自动统计。'],
@@ -626,7 +640,7 @@ function weatherInner(){
   const d=w.data; const lv=d.cushion.level;
   const cCol=lv==='DRY'?'var(--teal)':(lv==='SLIGHT'?'var(--amber)':'var(--coral)');
   const uOk=d.adv.umbrellaNeeded!==undefined?d.adv.umbrellaNeeded:/带伞|umbrella/i.test(d.adv.umbrellaShort||'')&&!/不用|not/i.test(d.adv.umbrellaShort||'');
-  return `<div class="top"><div class="temp" style="color:var(--teal)">${d.now.temp}°</div>
+  return `<div class="top"><div class="temp" style="color:var(--teal-text)">${d.now.temp}°</div>
       <div><b style="font-size:13px">${weatherText(d.now.code)}</b><div class="city">${esc(cityLabel(S.city))} · ${d.today.min}° / ${d.today.max}° · ${t('体感','feels')} ${d.now.feels}°</div></div>
       <div class="pill" style="background:var(--coral-soft);color:var(--coral);cursor:pointer" data-act="chooseCity">${t('换城市','Change city')}</div></div>
     <div class="wx-verdicts">
@@ -957,7 +971,7 @@ function renderLedger(){
   </section>
   <div class="sec-title">${t(`${L.date} 的流水`,`Entries on ${L.date}`)} <small>${t(`当天 ${dayList.length} 笔 · 合计 ${money(dayTotal)}`,`${dayList.length} entries · total ${money(dayTotal)}`)}</small></div>
   ${rows||`<div class="empty">${t('这一天还没有流水','No expenses on this day yet')}</div>`}
-  <section class="card" style="margin-top:12px"><div style="display:flex;align-items:center;cursor:pointer" data-act="toggleMonthLedger"><div style="flex:1"><b style="font-size:13px">${t('本月全部流水','All entries this month')}</b><div class="info-line" style="margin:0">${t(`${monthList.length} 笔 · 合计 ${money(monthTotal)}`,`${monthList.length} entries · total ${money(monthTotal)}`)}</div></div><b style="color:var(--teal);font-size:11px">${L.showMonth?t('收起','Fold'):t('展开','Open')}</b></div>${monthRows}</section>`;
+  <section class="card" style="margin-top:12px"><div style="display:flex;align-items:center;cursor:pointer" data-act="toggleMonthLedger"><div style="flex:1"><b style="font-size:13px">${t('本月全部流水','All entries this month')}</b><div class="info-line" style="margin:0">${t(`${monthList.length} 笔 · 合计 ${money(monthTotal)}`,`${monthList.length} entries · total ${money(monthTotal)}`)}</div></div><b style="color:var(--teal-text);font-size:11px">${L.showMonth?t('收起','Fold'):t('展开','Open')}</b></div>${monthRows}</section>`;
 }
 function syncLedgerInputs(){const L=ledgerState(); const a=$('#ledgerAmount'),n=$('#ledgerNote'); if(a)L.amount=a.value; if(n)L.note=n.value;}
 
@@ -1147,7 +1161,7 @@ function renderFocus(){
   const preview=rewardCoins(dur,enforced); const owned=new Set(S.focus.owned||[]);
   const todayMin=todayMinutes(); const td=todayIso(); const claimable=QUESTS.filter(q=>todayMin>=q[1]&&!(S.focus.quests||[]).includes(td+'|'+q[0])).length;
   let html=`<div class="page-head"><div><h1>${t('专注 · 像素小镇','Focus · Pixel Town')}</h1><p>${t('走进作坊开工，专注换工分；镇上 8 位居民各有日程，会记住你说过的话；电脑与手机还能在同一 WiFi 一起专注。','Walk into the workshop to focus for coins; 8 residents live by their own schedules and remember what you say — and phone and desktop can focus together on the same Wi-Fi.')}</p></div>
-    <div class="right" style="text-align:right"><small style="font-size:9.5px;color:var(--ink3)">${t('工分','Coins')}</small><div class="num" style="font-size:24px;font-weight:800;color:var(--teal)">${S.focus.coins||0}</div></div></div>
+    <div class="right" style="text-align:right"><small style="font-size:9.5px;color:var(--ink3)">${t('工分','Coins')}</small><div class="num" style="font-size:24px;font-weight:800;color:var(--teal-text)">${S.focus.coins||0}</div></div></div>
   <section class="card" style="padding:8px">
     <div class="town-wrap"><canvas id="townCanvas"></canvas>
       <div class="town-hud"><span class="pill-dark" id="townHudScene"></span></div>
@@ -1170,7 +1184,7 @@ function renderFocus(){
         <button class="mode ${enforced?'on':''}" data-act="setMode" data-arg="1"><b>${t('强制模式','Enforced')}</b><small>${t('离开会提醒/记录 · 工分 ×1.2','Leaving is logged & reminded · coins ×1.2')}</small></button>
       </div>
       <div class="info-line">${t('网页版受浏览器沙箱限制，不能像 Android 那样全屏拦截别的 App；离开标签页会记录中断，回到页面时会提醒并保持倒计时。','Browsers cannot block other OS apps like Android; leaving the tab is logged as an interruption, you are reminded on return, and the timer keeps running.')}</div>
-      <div style="display:flex;align-items:center;margin-top:12px"><span style="font-size:11px;color:var(--ink2);flex:1">${t('本次完成可得','Earn on completion')}</span><b class="num" style="font-size:15px;color:var(--teal)">${preview} ${t('工分','coins')}</b></div>
+      <div style="display:flex;align-items:center;margin-top:12px"><span style="font-size:11px;color:var(--ink2);flex:1">${t('本次完成可得','Earn on completion')}</span><b class="num" style="font-size:15px;color:var(--teal-text)">${preview} ${t('工分','coins')}</b></div>
       <button class="btn block" style="margin-top:10px;background:linear-gradient(160deg,#22332D,#14231D);color:#fff;height:54px" data-act="focusCta">▶ ${t(`开始专注 · ${dur} 分钟`,`Start focus · ${dur} min`)}</button>
       <div class="info-line">${t('选好时长点「开始专注」→ 确认 → 3 秒预备 → 倒计时；不再自动跑图。想去作坊里亲手开工，可在「横屏游玩」里走到刨床前按「互动」。','Pick a length, tap Start focus → confirm → 3-second countdown. No auto-walking; to start at the bench yourself, use Landscape and press Act there.')}</div>
     </section>`;
@@ -1185,14 +1199,15 @@ function renderFocus(){
       <div style="display:flex;gap:8px;margin-top:12px"><button class="btn soft" style="flex:1;height:48px" data-act="${paused?'resumeFocus':'pauseFocus'}">${paused?t('继续专注','Resume'):t('暂停一下','Pause')}</button><button class="btn" style="width:120px;height:48px;background:var(--coral-soft);color:var(--coral)" data-act="askAbandon">${t('放弃本次','Give up')}</button></div>
     </section>`;
   }
-  // v2.7 每日英语新闻 + 复习奖励（放在专注 section）
+  // v2.7.2 每日英语新闻（内置短文：读完并点词查翻译自动打卡）+ 复习自动打卡
   const rd=readingToday(); const newsDone=rd.news>0, revDone=rd.reviews||0;
-  html+=`<section class="card news-card">
-    <div class="nc-main"><b>📰 ${t('每日英语新闻','Daily English News')}</b><small>${t('每天一篇，读完打卡 +5 工分；在「英语背诵」里每答对 1 个词 +1 工分（每日上限 20），复习打卡每次 +2 工分（每日 3 次）。',`One article a day: +5 coins on check-in; each correct word in Word Studio +1 coin (max 20/day); review check-in +2 coins (3/day).`)}</small></div>
-    <a class="btn soft sm" href="https://banana-english.app.workbuddy.host/?sharecode=4O4PVS756W" target="_blank" rel="noopener" data-act="readNews" type="button">${t('阅读今日新闻','Read')}</a>
-    <button class="btn sm ${newsDone?'soft':'lime'}" data-act="readNewsDone" type="button">${newsDone?t('已读 +5 ✓','Read +5 ✓'):t('读完打卡 +5','Mark read +5')}</button>
-    <button class="btn sm soft" data-act="openWords" type="button">${t('复习单词','Review words')}</button>
-    <button class="btn sm ${revDone>=3?'soft':'lime'}" data-act="reviewWordsDone" type="button">${revDone>=3?t('复习已满 3 次','Review 3/3'):t(`复习打卡 +2（${revDone}/3）`,`Review +2 (${revDone}/3)`)}</button>
+  const art=newsTodayArticle();
+  html+=`<section class="card news-card" id="newsCard">
+    <div class="nc-head"><span class="nc-ico">📰</span><div class="nc-title"><b>${t('每日英语新闻','Daily English News')}</b><small>${t(`今日短文 · ${art.level} · 约 ${art.minutes} 分钟`, `Today · ${art.level} · ${art.minutes} min`)}</small></div><span class="nc-pill ${newsDone?'ok':''}" id="newsCardPill">${newsDone?t('已打卡 +5 ✓','Checked in +5 ✓'):t('自动打卡 +5','Auto +5')}</span></div>
+    <div class="nc-art"><b>${esc(art.title)}</b><span>${esc(art.titleZh)}</span></div>
+    <div class="info-line">${t('点开读完整篇：滑到文末，再点一下生词看中文翻译，系统自动打卡 +5 工分——不需要点任何按钮。','Open and read: scroll to the end and tap any word for its meaning — +5 coins are credited automatically, no button needed.')}</div>
+    <div class="nc-actions"><button class="btn sm lime" data-act="openNews" type="button">${newsDone?t('再看看这篇','Read again'):t('开始阅读','Read now')}</button><button class="btn sm soft" data-act="openWords" type="button">${t('复习单词','Review words')}</button></div>
+    <div class="nc-rev">${t(`复习自动打卡：完成一轮背词自动 +2 工分（今日 ${Math.min(revDone,3)}/3）`, `Review auto check-in: +2 coins per finished round (today ${Math.min(revDone,3)}/3)`)}</div>
   </section>`;
   // 小镇生活：今日委托 · 背包 · 好感
   const lifeOpen=!!UI.townOpen;
@@ -1441,7 +1456,7 @@ function requestStart(){ if(focusRunning())return; const enforced=!!S.focus.enfo
   openModal(`<h3>${t('准备开工','Ready to start')}</h3><div class="msub">${t('先看一眼，再让小家伙开工；倒计时期间可以随时暂停或放弃。','Take a look first — you can pause or give up during the countdown.')}</div>
     <div class="kv"><span>${t('要做的事','Task')}</span><b>${esc(task)}</b></div><div class="kv"><span>${t('专注时长','Length')}</span><b>${t(dur+' 分钟',dur+' min')}</b></div>
     <div class="kv"><span>${t('模式','Mode')}</span><b>${enforced?t('强制模式 · 离开会提醒记录','Enforced · leaving logged & reminded'):t('普通模式 · 到点结算','Normal · settles at end')}</b></div>
-    <div class="kv"><span>${t('完成可得','Reward')}</span><b class="num" style="color:var(--teal)">${preview} ${t('工分','coins')}</b></div>
+    <div class="kv"><span>${t('完成可得','Reward')}</span><b class="num" style="color:var(--teal-text)">${preview} ${t('工分','coins')}</b></div>
     <div class="foot"><button class="btn soft" data-act="closeModal">${t('再想想','Not yet')}</button><button class="btn lime" data-act="beginCountdown">${t('让小家伙开工',"Let's start")}</button></div>`,{noClose:false});
 }
 function beginCountdown(){
@@ -1509,7 +1524,7 @@ function roomInner(){
   }
   if(r){
     const hostLine=r.name?`${r.name} · ${r.focusing?t('专注中','Focusing'):t('在线','Online')}${r.focusing?` · ${t('剩','')} ${Math.floor((r.remainSec||0)/60)}:${pad((r.remainSec||0)%60)}`:''}${r.enforced?t(' · 强制模式',' · Enforced'):''}`:t('等待房主开始专注…','Waiting for the host to focus…');
-    h+=`<div class="kv" style="margin-top:8px;border-bottom:0;padding-bottom:2px"><span style="color:var(--teal);font-weight:800;font-size:11px">${esc(hostLine)}</span><small style="color:var(--ink3)">${UI.roomMode==='host'?t('我的房间','My room'):t('已加入','Joined')}</small></div>`;
+    h+=`<div class="kv" style="margin-top:8px;border-bottom:0;padding-bottom:2px"><span style="color:var(--teal-text);font-weight:800;font-size:11px">${esc(hostLine)}</span><small style="color:var(--ink3)">${UI.roomMode==='host'?t('我的房间','My room'):t('已加入','Joined')}</small></div>`;
     const list=(r.participants||[]).map(p=>`<div class="room-peer"><div class="av">${esc(String(p.name||'?').slice(0,1))}</div><div style="flex:1;min-width:0"><b>${esc(p.name)}${p.source==='web'?t(' · 网页',' · web'):''}</b><small>${t(`Lv.${p.level||1} · 累计 ${p.minutes||0} 分钟`,`Lv.${p.level||1} · ${p.minutes||0} min`)}${p.focusing&&p.task?' · '+esc(p.task):''}</small></div><span class="tag ${p.focusing?'on':''}">${p.focusing?t('专注中','Focusing'):t('在线','Online')}</span></div>`).join('');
     h+=`<div class="room-list" id="roomList">${list||''}</div>`;
   }
@@ -1633,75 +1648,85 @@ function renderCoach(){
 function coachNext(){ UI.coachStep=(UI.coachStep||0)+1; if((UI.coachStep||0)>=COACH.length){ S.seenTutorial=true; save(); UI.coachStep=0; } render(); }
 function coachSkip(){ S.seenTutorial=true; save(); UI.coachStep=0; render(); }
 
-/* ---------- v2.7.1 首次使用 · 功能导览（讲给普通学生听，重点解释 AI 助手 / MCP） ---------- */
-const INTRO=[
-  {tag:'WELCOME · 先认识一下', title:['30 秒看懂朝夕','Zhaoxi in 30 seconds'],
-   lead:['朝夕就是一个「帮学生把一天排明白」的小工具，不用学，知道下面三件事就够用了。','Zhaoxi helps students get their day straight. Three things are all you need to know.'],
-   rows:[
-     ['🗣️',['说一句，自动排好','Say it once, scheduled'],['「明天上午 8 点英语考试，记得带耳机」→ 自动拆成两条，日期、时间、类型都排好，口水词会被去掉。','“English exam 8 am tomorrow, remember headphones” becomes two scheduled tasks — filler words stripped.']],
-     ['🏘️',['专注还能逛小镇','Focus, then wander the town'],['专心学习赚工分；去小镇食堂吃饭、买菜做饭、钓鱼、帮厨、撸猫，还能和居民聊天。','Focus to earn coins: eat in the canteen, buy groceries, cook, fish, help in the kitchen, pet the cat.']],
-     ['📔',['日历 · 课表 · 日记','Calendar · Timetable · Diary'],['粘贴课表会避开上课时间排任务；每天一页日记，还能预览成「纸上日记」导出打印。','Paste your timetable to avoid classes; one diary page a day, previewable as paper to print.']]
-   ]},
-  {tag:'WHERE · 东西都在哪', title:['好东西都藏在哪','Where everything lives'],
-   lead:['第一次用最容易找不到功能，照着这张单子找就行。','First time? Here is the map.'],
-   rows:[
-     ['➕',['底部橙色「拆解」','Capture tab'],['把一句话拆成作业、考试、会议、任务；也是「加一件事」的唯一入口。','Turns one sentence into homework / exams / meetings / tasks — the one way to add things.']],
-     ['🎯',['「专注」页','Focus tab'],['每日英语新闻（读一篇 +5 工分）、复习打卡（每次 +2 工分）、专注计时、一起专注、像素小镇。','Daily English news (+5 coins), review check-ins (+2), focus timer, shared focus, pixel town.']],
-     ['👤',['「我的」页','Me tab'],['学习工具、日记本、桌面组件都在这里（学习工具和日记从今天页挪过来了）。','Study tools, Diary and home-screen widgets live here now.']],
-     ['⚙️',['我的 → 设置','Me → Settings'],['音效开关、深浅色、备份导出 / 导入、AI 配置，以及下面要讲的 AI 助手联动。','Sound, theme, backup / import, AI config — and the AI-assistant link below.']]
-   ]},
-  {tag:'AI AGENT · 手机 AI 助手是什么', title:['手机里的 AI 助手，其实能帮你记事','Your phone’s AI assistant can log things for you'],
-   lead:['小爱同学、小布、Bixby 这类手机自带的 AI 助手，平时帮你定闹钟、查天气。它们还能替你在朝夕里记事——但中间要先接一根「线」，这根线叫 MCP。','Built-in assistants like Xiao Ai set alarms and check weather. They can also log things into Zhaoxi — once linked through a small bridge called MCP.'],
-   ai:true},
-  {tag:'START · 现在开启吗', title:['要现在开启 AI 助手联动吗？','Turn on the AI-assistant link now?'],
-   lead:['开启只要填一次（复制地址 → 贴进手机 AI 助手的「MCP 服务」）。不开启也完全不影响朝夕的其他功能，以后随时能在「我的 → 设置」里开。','Setup is one paste (copy the address into your phone assistant’s MCP settings). Everything else works without it, and you can turn it on anytime in Me → Settings.'],
-   ask:true}
+/* ---------- v2.7.2 首次使用 · 小朝带路的功能导览（圈出真实控件，逐步指给你看） ---------- */
+const TOUR=[
+  {tab:'today', sel:['#side [data-act="openCapture"]','#bottom .capture'],
+   title:['点这里说一句话','Say it here'],
+   body:['橙色「＋」就是「拆解」：把口语原样打进去，例如「明天上午 8 点英语考试，记得带耳机」，朝夕会自动拆成两条并把日期、时间排好，口水词会被去掉。','The orange + is Capture: type a sentence like “English exam at 8 tomorrow, bring earphones” — it splits into two scheduled items and drops filler words.']},
+  {tab:'today', sel:['#weekCard'], pad:8,
+   title:['周概览：左右滑着看','Week strip'],
+   body:['左右滑动换周、点某一天，下面就直接看那天的安排；过去的日期用浅灰显示，深色模式也不刺眼。','Swipe to change weeks; tap a day to see its plan below. Past days stay in soft grey, readable in dark mode too.']},
+  {tab:'today', sel:['#view .health-card'], pad:8,
+   title:['健康与饮水','Health & water'],
+   body:['每喝一杯点「+250」：有 4 秒冷却和上浮动画，连着猛点也不会一次记成一两升；设置里还能开喝水提醒、填手表/手环体征。','Tap +250 per glass: a 4-second cooldown and floating feedback stop accidental double logs; water reminders and watch vitals live in Settings.']},
+  {tab:'focus', sel:['#newsCard'], pad:8,
+   title:['专注页 · 每日英语新闻','Focus · Daily English'],
+   body:['点「开始阅读」读今天这篇内置短文：滑到文末、再点一下生词看中文翻译，就会自动打卡 +5 工分——不用点任何按钮。复习单词做完一轮也自动 +2。','Tap Read now: scroll to the end and tap a word for its meaning — +5 coins are credited automatically. Finishing a review round auto-adds +2.']},
+  {tab:'focus', sel:['.town-wrap'], pad:8,
+   title:['像素小镇','Pixel town'],
+   body:['专注页下半部分就是小镇：点「横屏游玩」进去，木工坊开工、食堂吃饭/后厨帮工、咖啡馆点单、广场套圈、钓鱼、喂猫，都能真的动手。','The lower half is the town: tap Landscape to work at the bench, eat or wash dishes in the canteen, order coffee, toss rings, fish, feed the cat.']},
+  {tab:'me', sel:['#view [data-act="openSettings"]'], ask:true,
+   title:['设置里的手机 AI 助手','Your phone AI assistant'],
+   body:['「我的 → 设置」里能调音效、深浅色、备份与导入；最重要的是「AI 智能体 · MCP 日程同步」——手机里的 AI 助手（小爱同学 / 小布 / Bixby 等）连上后，对它说一句话就能记进朝夕。现在开启吗？','Settings holds sound, theme, backup and more; key is AI agent · MCP sync — once your phone assistant (Xiao Ai etc.) is linked, one sentence logs a schedule. Turn it on now?']}
 ];
-function closeIntro(){ const el=document.getElementById('introRoot'); if(el) el.remove(); }
-function renderIntro(){
-  let el=document.getElementById('introRoot');
-  if(S.introDone || gateStage<2 || $('.modal-mask') || UI.landscape){ if(el) el.remove(); return; }
-  if(!el){ el=document.createElement('div'); el.id='introRoot'; document.body.appendChild(el); }
-  const N=INTRO.length, step=Math.max(0,Math.min(N-1,UI.introStep||0)), c=INTRO[step];
-  if(el && el.dataset.step===String(step) && el.childElementCount>0) return;
-  const rows=(c.rows||[]).map(r=>`<div class="intro-row"><span class="ir-ico">${r[0]}</span><div><b>${esc(t(r[1][0],r[1][1]))}</b><p>${esc(t(r[2][0],r[2][1]))}</p></div></div>`).join('');
-  const ai=c.ai?`<div class="intro-ai">
-    <div class="ia-expl"><b>${t('MCP 是什么？','What is MCP?')}</b><p>${t('不用记这个词。把它想成给手机 AI 助手开的一张「通行证」：接上之后，你对小爱同学说一句话，它就能直接写进朝夕；你在朝夕里加的事项，它那边也能看到。','No need to remember the term. Think of it as a pass for your phone assistant: once linked, one sentence to Xiao Ai lands in Zhaoxi — and what you add here is visible to it too.')}</p></div>
-    <div class="ia-chat">
-      <div class="ia-line you"><span>${t('你 → 小爱','You → assistant')}</span><b>${t('「小爱，后天上午 10 点英语考试，记得带耳机」','“Remind me: English exam at 10 am the day after tomorrow — bring earphones.”')}</b></div>
-      <div class="ia-line bot"><span>${t('小爱 → 朝夕','Assistant → Zhaoxi')}</span><b>${t('好的，已记到朝夕：英语考试 10:00 · 带耳机','Done — logged to Zhaoxi: English exam 10:00 · earphones')}</b></div>
-      <div class="ia-line app"><span>${t('朝夕','Zhaoxi')}</span><b>${t('✅ 新增 2 条，日历已排好','✅ 2 items added and scheduled')}</b></div>
-    </div>
-    <div class="ia-steps"><b>${t('开启只要 3 步（只填一次）','Three steps, once')}</b><ol>
-      <li>${t('复制下面的服务地址（Token 不用填）','Copy the server URL below (token is optional)')}</li>
-      <li>${t('打开手机 AI 助手的设置，找到「MCP 服务」→ 添加','Open your AI assistant’s settings → MCP services → Add')}</li>
-      <li>${t('名称填「朝夕日程」，地址粘贴到「服务器 URL」，保存','Name it 朝夕日程, paste the URL into Server URL, save')}</li></ol></div>
-    <div class="ia-note">${t('只在你自己的手机和这个地址之间同步；数据保存在本机，随时可以在设置里关掉或改地址。下一次点「去设置开启」就会把地址复制好。','Synced only between your phone and this endpoint; data stays on device and can be switched off anytime. Choosing “open settings” copies the address for you.')}</div>
-  </div>`:'';
-  const ask=c.ask?`<div class="intro-choices">
-      <button class="intro-choice primary" data-act="introGoMcp" type="button"><b>✅ ${t('好，去设置开启','Sure — open settings')}</b><span>${t('跳到「我的 → 设置」，直接定位到「AI 智能体 · MCP 日程同步」，并把地址复制好','Jumps to Me → Settings, highlights AI agent · MCP sync and copies the URL')}</span></button>
-      <button class="intro-choice" data-act="introLater" type="button"><b>${t('以后再说','Maybe later')}</b><span>${t('随时可以在「我的 → 设置」里开启，不影响其他功能','Turn it on anytime in Me → Settings — everything else works as usual')}</span></button>
-      <div class="ia-note">${t('不知道怎么填？卡片里也有同样的 3 步说明，照着复制粘贴就行。','Not sure how? The card repeats the same 3 steps — just copy and paste.')}</div>
-    </div>`:'';
-  const nav=c.ask?'':`<div class="intro-nav">${step>0?`<button class="btn sm soft" data-act="introPrev" type="button">${t('上一步','Back')}</button>`:''}<button class="btn sm lime" data-act="introNext" type="button">${step===N-2?t('下一步 · 要不要开启？','Next — turn it on?'):t('下一步','Next')}</button></div>`;
-  el.innerHTML=`<div class="intro-mask"><div class="intro-card" role="dialog" aria-modal="true" aria-label="${t('功能导览','Feature tour')}">
-    <button class="intro-x" data-act="introLater" aria-label="close" type="button">✕</button>
-    <div class="intro-head"><span class="intro-tag">${esc(c.tag)}</span><span class="intro-stepno">${step+1} / ${N}</span></div>
-    <div class="intro-body">
-      <h2>${esc(t(c.title[0],c.title[1]))}</h2>
-      <p class="intro-lead">${esc(t(c.lead[0],c.lead[1]))}</p>
-      ${rows}${ai}${ask}
-    </div>
-    <div class="intro-foot"><span class="step-dots">${INTRO.map((_,i)=>`<i class="${i===step?'on':''}"></i>`).join('')}</span>${nav}</div>
-  </div></div>`;
-  el.dataset.step=String(step);
+UI.tourStep=UI.tourStep||0;
+function closeIntro(){ ['introRoot','tourRoot'].forEach(id=>{ const el=document.getElementById(id); if(el) el.remove(); }); }
+function tourStep(){ return Math.max(0,Math.min(TOUR.length-1, UI.tourStep||0)); }
+function tourTarget(st){
+  for(const sel of st.sel){ let els=[]; try{ els=Array.from(document.querySelectorAll(sel)); }catch(e){} for(const x of els){ const r=x.getBoundingClientRect(); if(r.width>2 && r.height>2) return x; } }
+  return null;
 }
-
-function mascotPickOnce(f){
-  if(S.petChosen){ toast(t('小朝的形象已经选过啦','Xiaochao’s form is already chosen')); return; }
-  const fm=PET_FORMS.find(v=>v[0]===f); if(!fm) return;
-  S.pet.form=fm[0]; S.petChosen=true; S.petLocked=true; worldPet({form:fm[0]}); save(); renderMascot();
-  toast(t(`小朝是「${fm[1]}」啦 · 只选这一次`,'Xiaochao is a '+fm[2]+' — chosen once.'));
+function renderTour(){
+  let el=document.getElementById('tourRoot');
+  if(S.introDone || gateStage<2 || $('.modal-mask') || UI.landscape){ if(el) el.remove(); return; }
+  const step=tourStep(), st=TOUR[step];
+  if(UI.tab!==st.tab){ UI.tab=st.tab; if(st.tab==='me') UI.mePage=(st.ask?'main':UI.mePage); }
+  const tgt=tourTarget(st);
+  if(!tgt){ if(el) el.remove(); if(!UI._tourRetry){ UI._tourRetry=setTimeout(()=>{ UI._tourRetry=null; try{ renderTour(); }catch(e){} }, 160); } return; }
+  if(!el){ el=document.createElement('div'); el.id='tourRoot'; document.body.appendChild(el); }
+  const changed=el.dataset.step!==String(step);
+  if(changed){
+    el.dataset.step=String(step);
+    try{ tgt.scrollIntoView({block:'center', inline:'nearest'}); }catch(e){}
+  }
+  const r=tgt.getBoundingClientRect(); if(!r.width) return;
+  const vw=window.innerWidth, vh=window.innerHeight;
+  const pad=st.pad!==undefined?st.pad:6;
+  const box={l:Math.max(2,r.left-pad), t:Math.max(2,r.top-pad), w:r.width+pad*2, h:r.height+pad*2};
+  box.w=Math.min(box.w, vw-box.l-2); box.h=Math.min(box.h, vh-box.t-2);
+  const bw=Math.min(350, vw-20);
+  const dots=TOUR.map((_,i)=>`<i class="${i===step?'on':''}"></i>`).join('');
+  const ask=st.ask?`<div class="tour-ask"><button class="btn sm lime" data-act="introGoMcp" type="button">✅ ${t('好，去设置开启','Open settings')}</button><button class="btn sm soft" data-act="introLater" type="button">${t('以后再说','Later')}</button></div>`:'';
+  const nav=st.ask?'':`<div class="tour-nav">${step>0?`<button class="btn sm soft" data-act="tourPrev" type="button">${t('上一步','Back')}</button>`:''}<button class="btn sm lime" data-act="tourNext" type="button">${step===TOUR.length-2?t('下一步 · 设置','Next — Settings'):t('下一步','Next')}</button></div>`;
+  el.innerHTML=`<div class="tour-scrim"></div>
+    <div class="tour-hole" style="left:${box.l}px;top:${box.t}px;width:${box.w}px;height:${box.h}px;border-radius:${Math.min(24,box.h/2)}px"></div>
+    <div class="tour-card">
+      <div class="tour-tail"></div>
+      <div class="tour-head"><span class="tour-av">${petSvg(S.pet.form)}</span><div class="tour-tt"><b>${esc(t(st.title[0],st.title[1]))}</b><small>${t('小朝带你逛','Xiaochao shows you around')} · ${step+1}/${TOUR.length}</small></div><button class="tour-x" data-act="introLater" aria-label="skip" type="button">✕</button></div>
+      <p class="tour-body">${esc(t(st.body[0],st.body[1]))}</p>
+      ${ask}
+      <div class="tour-foot"><span class="step-dots">${dots}</span>${nav}</div>
+    </div>`;
+  const card=el.querySelector('.tour-card'); const ch=card.offsetHeight, cw=card.offsetWidth;
+  const below=(box.t+box.h+14+ch <= vh-10);
+  const top=below ? (box.t+box.h+14) : Math.max(10, box.t-ch-14);
+  const left=Math.max(10, Math.min(vw-cw-10, box.l+box.w/2-cw/2));
+  card.style.left=left+'px'; card.style.top=top+'px'; card.style.width=bw+'px';
+  const tail=el.querySelector('.tour-tail');
+  if(tail){ tail.style.left=Math.max(26, Math.min(cw-26, box.l+box.w/2-left-8))+'px'; tail.className='tour-tail '+(top>box.t?'up':'down'); }
+  // 点击遮罩不关闭；仅引导卡内按钮可点
+}
+function tourPlay(){ try{ playSfx('click'); }catch(e){} }
+function tourGoto(i){
+  const N=TOUR.length; UI.tourStep=Math.max(0,Math.min(N-1,i));
+  const st=TOUR[UI.tourStep];
+  if(UI.tab!==st.tab){ UI.tab=st.tab; if(st.tab==='me') UI.mePage='main'; window.scrollTo({top:0}); }
+  const el=document.getElementById('tourRoot'); if(el) el.dataset.step='';
+  render(); tourPlay();
+}
+function tourFinish(){
+  S.introDone=true; S.seenTutorial=true; UI.tourStep=0; save(); closeIntro();
+  UI.tab='today'; UI.mePage='main'; render();
 }
 /* ---------- 日历导出 ICS（手机系统日历可直接导入） ---------- */
 function icsEsc(x){ return String(x||'').replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n'); }
@@ -1833,9 +1858,127 @@ function ringThrow(){
   const st=$('#ringStats'); if(st) st.textContent=t(`第 ${f.round+1} / 3 次 · 命中 ${f.hits}`,`Try ${f.round+1} / 3 · hits ${f.hits}`);
 }
 function readingToday(){ S.reading=S.reading||{date:'',news:0,words:0,reviews:0}; if(S.reading.date!==todayIso()){ S.reading={date:todayIso(),news:0,words:0,reviews:0}; } return S.reading; }
-function readNewsDone(){ const r=readingToday(); if(r.news>0){ toast(t('今天已经打过卡啦','Already checked in today')); return; } r.news=1; S.focus.coins=(S.focus.coins||0)+5; save(); playSfx('coin'); render(); toast(t('读完今日英语新闻，工分 +5','Read today’s news — +5 coins')); }
-function reviewWordsDone(){ const r=readingToday(); if((r.reviews||0)>=3){ toast(t('今天复习打卡已满 3 次','Review check-ins maxed for today')); return; } r.reviews=(r.reviews||0)+1; S.focus.coins=(S.focus.coins||0)+2; save(); playSfx('ok'); render(); toast(t(`复习打卡 +2 工分（今日 ${r.reviews}/3）`,`Review check-in +2 coins (${r.reviews}/3 today)`)); }
 function awardWordCoin(){ const r=readingToday(); if((r.words||0)>=20) return; r.words=(r.words||0)+1; S.focus.coins=(S.focus.coins||0)+1; }
+/* ---------- v2.7.2 内置英语短文：读完 + 查词 → 自动打卡（无需按钮） ---------- */
+let _newsDict=null;
+function newsArticles(){ try{ return (window.NEWS_SEED&&window.NEWS_SEED.articles)||[]; }catch(e){ return []; } }
+function newsTodayIndex(){ const arts=newsArticles(); if(!arts.length) return 0; const d=new Date(); const start=new Date(d.getFullYear(),0,0); const day=Math.floor((d-start)/86400000); return ((day%arts.length)+arts.length)%arts.length; }
+function newsTodayArticle(){ const arts=newsArticles(); const a=arts[newsTodayIndex()]; return a||{id:'x',level:'CET-4',minutes:3,title:'Daily English',titleZh:'每日英语',paras:[['Loading…','加载中…']],vocab:[]}; }
+function normWord(w){ return String(w||'').toLowerCase().replace(/[^a-z]/g,''); }
+function newsDictMap(){ if(_newsDict) return _newsDict; _newsDict=new Map(); try{ (VOCAB||[]).forEach(v=>{ if(v&&v.w) _newsDict.set(String(v.w).toLowerCase(), v); }); }catch(e){} return _newsDict; }
+function lookupNewsWord(raw, art){
+  const key=normWord(raw); if(!key) return null;
+  if(art&&art.vocab){ for(const v of art.vocab){ if(normWord(v[0])===key) return {w:v[0], ipa:v[1]||'', pos:v[2]||'', cn:v[3]||''}; } }
+  const map=newsDictMap(); if(!map.size) return {w:raw, ipa:'', pos:'', cn:'', miss:true};
+  const tries=[key];
+  if(key.endsWith("'s")) tries.push(key.slice(0,-2));
+  if(key.endsWith('ies')) tries.push(key.slice(0,-3)+'y');
+  if(key.endsWith('es')) tries.push(key.slice(0,-2));
+  if(key.endsWith('s')) tries.push(key.slice(0,-1));
+  if(key.endsWith('ed')){ tries.push(key.slice(0,-2)); tries.push(key.slice(0,-1)); }
+  if(key.endsWith('ing')){ tries.push(key.slice(0,-3)); tries.push(key.slice(0,-3)+'e'); }
+  if(key.endsWith('ly')) tries.push(key.slice(0,-2));
+  if(key.endsWith('er')) tries.push(key.slice(0,-2));
+  if(key.endsWith('est')) tries.push(key.slice(0,-3));
+  for(const t of tries){ if(t&&map.has(t)){ const v=map.get(t); return {w:v.w, ipa:v.ipa||'', pos:v.pos||'', cn:v.cn||'', base:t!==key?t:''}; } }
+  return {w:raw, ipa:'', pos:'', cn:'', miss:true};
+}
+function newsWordSpans(en){
+  return esc(en).replace(/[A-Za-z]+(?:['\u2019\-][A-Za-z]+)*/g, m=>`<span class="nw" data-act="newsWord" data-arg="${m}">${m}</span>`);
+}
+function stopNews(){ const n=UI.news; if(n&&n.dwellTimer){ clearTimeout(n.dwellTimer); n.dwellTimer=null; } UI.news=null; }
+function currentNewsArticle(){ const n=UI.news; if(!n) return null; return newsArticles().find(a=>a.id===n.id)||null; }
+function newsModalHtml(art, idx, total){
+  const rd=readingToday(); const done=(rd.news||0)>0;
+  return `<div class="news-page">
+    <div class="news-top"><button class="icon-btn light" data-act="closeNews" aria-label="close" type="button">‹</button>
+      <div class="news-heading"><b>${t('每日英语新闻','Daily English News')}</b><small>${esc(art.level||'CET-4')} · ${t(`约 ${art.minutes||3} 分钟`, `${art.minutes||3} min`)}</small></div>
+      <span class="news-pill ${done?'ok':''}" id="newsPill">${done?t('今日已打卡 ✓','Checked in ✓'):t('读完+查词自动打卡','Auto check-in')}</span>
+    </div>
+    <div class="news-scroll" id="newsScroll">
+      <div class="news-article-head"><span class="chip on">${esc(art.level||'CET-4')}</span><h2>${esc(art.title)}</h2><p>${esc(art.titleZh||'')}</p></div>
+      ${(art.paras||[]).map(pr=>`<div class="news-para"><p class="np-en">${newsWordSpans(pr[0])}</p><p class="np-zh">${esc(pr[1]||'')}</p></div>`).join('')}
+      ${(art.vocab&&art.vocab.length)?`<div class="news-vocab"><b>${t('本文生词（点一下看释义）','Key words — tap for meaning')}</b><div class="chips">${art.vocab.map(v=>`<button class="chip" data-act="newsWord" data-arg="${esc(v[0])}" type="button">${esc(v[0])}</button>`).join('')}</div></div>`:''}
+      <div class="news-end">${t('—— 已经读到最后啦 ——','— End of article —')}</div>
+      <div class="news-src">${esc(window.NEWS_SEED&&window.NEWS_SEED.source||'')}</div>
+    </div>
+    <div class="news-dic" id="newsDic"></div>
+    <div class="news-status" id="newsStatus"></div>
+    <div class="news-foot"><button class="btn sm soft" data-act="newsSwap" data-arg="-1" type="button">‹ ${t('上一篇','Prev')}</button><small>${t('读到文末 + 查过生词，自动 +5 工分','Reach the end + look up a word → +5 coins auto')}</small><button class="btn sm soft" data-act="newsSwap" data-arg="1" type="button">${t('下一篇','Next')} ›</button></div>
+  </div>`;
+}
+function refreshNewsStatus(){
+  const n=UI.news; if(!n) return;
+  const rd=readingToday(); const done=(rd.news||0)>0; const looked=Object.keys(n.looked||{}).length;
+  const box=$('#newsStatus');
+  if(box){
+    box.innerHTML = done
+      ? `<span class="ns-ok">✅ ${t('今日已自动打卡 +5 工分','Checked in automatically · +5 coins')}</span><span class="ns-note">${t('每天一篇，明天再来','One a day — come back tomorrow')}</span>`
+      : `<span class="ns-chip ${n.scrolledEnd?'on':''}">${n.scrolledEnd?'✓':'○'} ${t('滑到文末','Reached the end')}</span><span class="ns-chip ${looked?'on':''}">${looked?'✓':'○'} ${t('点词查翻译','Looked up a word')}${looked?' · '+looked:''}</span><span class="ns-note">${t('两项完成后自动 +5 工分','Both done → +5 coins automatically')}</span>`;
+  }
+  const pill=$('#newsPill'); if(pill){ pill.textContent=done?t('今日已打卡 ✓','Checked in ✓'):t('读完+查词自动打卡','Auto check-in'); pill.classList.toggle('ok',done); }
+}
+function checkNewsComplete(){
+  const n=UI.news; if(!n) return false;
+  const rd=readingToday(); if((rd.news||0)>0){ refreshNewsStatus(); return true; }
+  const looked=Object.keys(n.looked||{}).length;
+  const elapsed=Date.now()-(n.startAt||Date.now());
+  if(n.scrolledEnd && looked>0 && elapsed<8000){
+    if(!n.dwellTimer){ n.dwellTimer=setTimeout(()=>{ n.dwellTimer=null; if(UI.news) checkNewsComplete(); }, 8000-elapsed+80); }
+    refreshNewsStatus(); return false;
+  }
+  if(!(n.scrolledEnd && looked>0)){ refreshNewsStatus(); return false; }
+  rd.news=1; S.focus.coins=(S.focus.coins||0)+5; save(); refreshNewsStatus();
+  const box=$('#newsStatus'); if(box){ box.classList.add('celebrate'); setTimeout(()=>{ box.classList.remove('celebrate'); }, 1300); }
+  playSfx('coin');
+  toast(t('读完并查了生词 · 自动打卡 +5 工分','Finished & looked up a word — auto +5 coins'));
+  return true;
+}
+function onNewsScroll(){
+  const sc=$('#newsScroll'), n=UI.news; if(!sc||!n) return;
+  if(sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 24 && !n.scrolledEnd){ n.scrolledEnd=true; refreshNewsStatus(); checkNewsComplete(); }
+}
+function openNews(id){
+  const arts=newsArticles(); if(!arts.length){ toast(t('短文数据加载失败：请刷新或更新到最新版','Article data missing — refresh or update')); return; }
+  let idx = id ? arts.findIndex(a=>a.id===id) : newsTodayIndex(); if(idx<0) idx=0;
+  const art=arts[idx];
+  stopNews();
+  UI.news={ id:art.id, idx, looked:{}, startAt:Date.now(), scrolledEnd:false, dwellTimer:null };
+  openModal(newsModalHtml(art, idx, arts.length), {wide:true, cls:'news-modal'});
+  refreshNewsStatus();
+  setTimeout(()=>{
+    const sc=$('#newsScroll'); if(sc){ sc.addEventListener('scroll', onNewsScroll, {passive:true}); onNewsScroll(); }
+    loadVocab(()=>{});
+    checkNewsComplete();
+  }, 40);
+  playSfx('click');
+}
+function newsWordTap(raw, art, el){
+  const n=UI.news; if(!n) return;
+  const info=lookupNewsWord(raw, art||currentNewsArticle());
+  document.querySelectorAll('.nw.sel').forEach(x=>x.classList.remove('sel'));
+  if(el && el.classList && el.classList.add) el.classList.add('sel');
+  const box=$('#newsDic');
+  if(info && !info.miss){
+    n.looked= n.looked||{}; n.looked[normWord(raw)]=1;
+    if(box){
+      box.innerHTML=`<div class="nd-w"><b>${esc(info.w)}</b><span>${esc(info.ipa||'')} ${esc(info.pos||'')}</span><button class="nd-x" data-act="newsDicClose" aria-label="close" type="button">✕</button></div><div class="nd-cn">${esc(info.cn)}</div>${info.base?`<small>${t('原形：','Base form: ')}${esc(info.base)}</small>`:''}`;
+      box.classList.add('show');
+    }
+    try{ playSfx('click'); }catch(e){}
+  } else if(box){
+    box.innerHTML=`<div class="nd-w"><b>${esc(raw)}</b><span>${t('词库暂未收录','not in dictionary')}</span><button class="nd-x" data-act="newsDicClose" aria-label="close" type="button">✕</button></div><div class="nd-cn">${t('换一个词试试；本文末尾「生词」里的词都有释义。','Try another word — key words at the end all have meanings.')}</div>`;
+    box.classList.add('show');
+  }
+  refreshNewsStatus(); checkNewsComplete();
+}
+/* ---------- 复习自动打卡：完成一轮背词自动 +2（每日 3 次） ---------- */
+function autoReviewCheckin(){
+  const r=readingToday(); if((r.reviews||0)>=3){ toast(t('今日复习自动打卡已满 3 次','Today’s review auto check-ins reached 3')); return false; }
+  r.reviews=(r.reviews||0)+1; S.focus.coins=(S.focus.coins||0)+2; save(); playSfx('ok');
+  toast(t(`完成一轮复习 · 自动打卡 +2 工分（今日 ${r.reviews}/3）`, `Finished a review round — auto +2 coins (today ${r.reviews}/3)`));
+  return true;
+}
 
 function foodPicker(where){
   const ag=ensureAgents(); if(!ag) return '';
@@ -2047,7 +2190,7 @@ function renderMe(){
   const p=S.profile; const total=S.tasks.length, done=S.tasks.filter(x=>x.done).length; const habitTotal=S.habits.length;
   return `<div class="page-head"><div><h1>${t('我的','Me')}</h1><p>${t('徽章、权限与数据，都在这里','Badges, permissions and data — all here')}</p></div></div>
   <section class="card">
-    <div style="display:flex;align-items:center;gap:12px"><div style="width:46px;height:46px;border-radius:50%;background:var(--teal-soft);color:var(--teal);display:grid;place-items:center;font-weight:800;font-size:18px">${esc((S.name||'B').slice(0,1).toUpperCase())}</div>
+    <div style="display:flex;align-items:center;gap:12px"><div style="width:46px;height:46px;border-radius:50%;background:var(--teal-soft);color:var(--teal-text);display:grid;place-items:center;font-weight:800;font-size:18px">${esc((S.name||'B').slice(0,1).toUpperCase())}</div>
       <div style="flex:1"><b style="font-size:17px">${esc(S.name||t('未设置昵称','No name yet'))}</b><div class="info-line" style="margin:0">${p.stage?esc(stageLabel(p.stage))+(p.major?' · '+esc(p.major):''):t('还没有填写档案','Profile not filled')}</div></div>
       <button class="btn sm soft" data-act="editName">${t('修改昵称','Change name')}</button></div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:14px;text-align:center">
@@ -2077,7 +2220,7 @@ function renderSettings(){
   <div class="sec-title">${t('偏好与账号','Preferences & account')}</div>
   <section class="card">
     <div class="kv"><div><b>${t('外观','Appearance')}</b><small>${t('浅色 / 深色 / 跟随系统，切换立即生效','Light / Dark / Follow system — applies instantly')}</small></div><div class="chips">${[['system',t('跟随系统','System')],['light',t('浅色','Light')],['dark',t('深色','Dark')]].map(x=>`<button class="chip ${(S.theme||'system')===x[0]?'on':''}" data-act="setTheme" data-arg="${x[0]}">${x[1]}</button>`).join('')}</div></div>
-    <div class="kv"><div><b>${t('音效','Sound effects')}</b><small>${t('签到、完成、喝水、吃饭、钓鱼、工分到账的轻提示音；关闭后完全静音','Light tones for check-in, done, water, eating, fishing and coins; off = silent')}</small></div><div class="chips"><button class="chip ${S.sfx!==false?'on':''}" data-act="toggleSfx" type="button">${S.sfx!==false?t('已开启','On'):t('已关闭','Off')}</button></div></div>
+    <div class="kv"><div><b>${t('音效','Sound effects')}</b><small>${t('签到、完成、喝水、吃饭、钓鱼、工分到账的轻提示音；关闭后完全静音','Light tones for check-in, done, water, eating, fishing and coins; off = silent')}</small></div><div class="chips"><button class="chip ${S.sfx!==false?'on':''}" data-act="toggleSfx" type="button">${S.sfx!==false?t('已开启','On'):t('已关闭','Off')}</button><button class="chip" data-act="testSfx" type="button">🔔 ${t('试听','Test')}</button></div></div>
     <div class="kv"><div><b>${t('语言 / Language','Language / 语言')}</b><small>${t('界面语言：中文（可切 English）','Interface language: English (switch to 中文 anytime)')}</small></div><div class="chips"><button class="chip ${S.lang==='zh'?'on':''}" data-act="lang" data-arg="zh">中文</button><button class="chip ${S.lang==='en'?'on':''}" data-act="lang" data-arg="en">English</button></div></div>
     <div class="kv"><div><b>${t('昵称','Nickname')}</b><small>${esc(S.name||t('未设置','Not set'))}</small></div><button class="btn sm soft" data-act="editName">${t('修改','Edit')}</button></div>
     <div class="kv"><div><b>${t('我的档案','My profile')}</b><small>${S.profile.stage?esc(stageLabel(S.profile.stage))+(S.profile.major?' · '+esc(S.profile.major):''):t('未填写','Not filled')}</small></div><button class="btn sm soft" data-act="openProfileEdit">${t('编辑','Edit')}</button></div>
@@ -2088,7 +2231,7 @@ function renderSettings(){
   <section class="card">
     <div class="kv"><div><b>${t('导出备份','Export backup')}</b><small>${t('下载 JSON；手机、电脑、Linux 之间可直接导入恢复','Download JSON; import on phone, desktop or Linux')}</small></div><button class="btn sm soft" data-act="exportData">${t('导出','Export')}</button></div>
     <div class="kv"><div><b>${t('从备份导入','Import backup')}</b><small>${t('按 id 合并：同一条覆盖，新的追加','Merge by id: overwrite matching, append new')}</small></div><button class="btn sm soft" data-act="importData">${t('导入','Import')}</button></div>
-    <div class="kv"><div><b>${t('清空全部数据','Clear all data')}</b><small>${t('事项、打卡、记账、习惯、工分与设置全部回到初始','Tasks, check-ins, ledger, habits, coins and settings reset')}</small></div><button class="btn sm" style="background:var(--coral-soft);color:var(--coral)" data-act="clearData">${t('清空','Clear')}</button></div>
+    <div class="kv"><div><b>${t('清空全部数据','Clear all data')}</b><small>${t('事项、打卡、记账、习惯、工分与设置全部回到初始','Tasks, check-ins, ledger, habits, coins and settings reset')}</small></div><button class="btn sm" style="background:var(--coral-soft);color:var(--coral-text)" data-act="clearData">${t('清空','Clear')}</button></div>
     <div class="kv"><div><b>${t('同步到手机日历','Sync to phone calendar')}</b><small>${t('订阅朝夕日历地址，手机系统日历自动跟着更新（不用导出 .ics 文件）；也可以复制地址到日历应用里「通过网址添加」','Subscribe to the Zhaoxi calendar feed so the phone calendar stays in sync (no .ics file); or copy the URL into your calendar app by URL')}</small></div><div class="chips"><button class="chip" data-act="subCalendar" type="button">${t('订阅','Subscribe')}</button><button class="chip" data-act="copyFeed" type="button">${t('复制地址','Copy URL')}</button><button class="chip" data-act="exportICS" type="button">.ics</button></div></div>
     <div class="kv"><div><b>${t('健康与设备','Health & devices')}</b><small>${t('检测手表/手环、记录步数/睡眠/心率、喝水提醒','Watch/band detection, steps/sleep/HR, water reminder')}</small></div><button class="btn sm soft" data-act="openHealth">${t('设置','Open')}</button></div>
     <div class="kv"><div><b>${t('更新日志与功能说明','What’s new & feature guide')}</b><small>${t('所有版本的更新点 + 每个功能怎么用（拆解 / 小镇 / 专注 / 小朝 / 天气 / 健康 / AI 联动）','All release notes + how each feature works')}</small></div><button class="btn sm soft" data-act="openWhatsNew">${t('查看','Open')}</button></div>
@@ -2131,7 +2274,7 @@ function onboardingHtml(){
     <p style="font-size:13.5px;line-height:1.75;color:var(--ink2);margin:0">${t('给重要的事一个位置，给坚持的事一个日历。支持 iPhone、Android、Windows、macOS、Linux，中文 / English 随时切换。','A place for what matters, a calendar for what you keep doing. Works on iPhone, Android, Windows, macOS and Linux, with Chinese / English anytime.')}</p>
     <div class="card" style="margin-top:18px"><div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:var(--ink2)">${t('一句话的样子','How one sentence breaks down')}<span class="chip on" style="background:var(--lime);color:var(--ink);padding:3px 8px;font-size:9.5px">${t('示例','Example')}</span></div>
       <div style="font-size:13px;line-height:1.7;margin-top:8px">${t('“今天晚上需要把物理作业完成；周天下午7点~9点有一场考试；大后天开一个物理组会。”','"Finish physics homework tonight; an exam Sunday 7–9 pm; a physics group meeting in three days."')}</div>
-      <div class="chips" style="margin-top:10px"><span class="chip" style="background:#F4FAD2">${t('时间','Time')}</span><span class="chip" style="background:var(--violet-soft);color:var(--violet)">${t('类型','Type')}</span><span class="chip" style="background:var(--teal-soft);color:var(--teal)">${t('对象','Object')}</span></div></div>
+      <div class="chips" style="margin-top:10px"><span class="chip" style="background:#F4FAD2">${t('时间','Time')}</span><span class="chip" style="background:var(--violet-soft);color:var(--violet)">${t('类型','Type')}</span><span class="chip" style="background:var(--teal-soft);color:var(--teal-text)">${t('对象','Object')}</span></div></div>
     <div class="card" style="margin-top:12px"><b style="font-size:13px">${t('你会得到','What you get')}</b><div class="info-line" style="color:var(--ink2);font-size:11.5px">${t('· 本地解析，不联网、不上传原文\n· 数据只存在这台设备，可随时导出备份\n· 电脑与手机同一 WiFi 可一起专注','· Parsed locally — offline, nothing uploaded\n· Data stays on this device; export a backup anytime\n· Desktop and phone can focus together on the same Wi-Fi')}</div></div>
     <div style="flex:1"></div>
     <button class="btn lime" style="height:54px;border-radius:20px;font-size:15px;margin-top:22px" data-act="finishOnboarding">${t('进入朝夕','Enter Zhaoxi')} →</button>
@@ -2361,8 +2504,8 @@ function checkUpdate(){
 }
 
 /* ============================== 模态框 / 通用 ============================== */
-function openModal(html,opts){ const root=$('#modalRoot'); root.innerHTML=`<div class="modal-mask" data-act="maskClose"><div class="modal ${opts&&opts.wide?'wide':''}">${html}</div></div>`; $('#mascotRoot').innerHTML=''; document.body.style.overflow='hidden'; }
-function closeModal(){ $('#modalRoot').innerHTML=''; document.body.style.overflow=''; UI.chat=null; stopFishTimers(); fishState=null; stopRingTimer(); UI.ring=null; renderMascot(); }
+function openModal(html,opts){ const root=$('#modalRoot'); root.innerHTML=`<div class="modal-mask" data-act="maskClose"><div class="modal ${opts&&opts.wide?'wide':''} ${opts&&opts.cls?opts.cls:''}">${html}</div></div>`; $('#mascotRoot').innerHTML=''; document.body.style.overflow='hidden'; }
+function closeModal(){ $('#modalRoot').innerHTML=''; document.body.style.overflow=''; try{ stopNews(); }catch(e){} UI.chat=null; stopFishTimers(); fishState=null; stopRingTimer(); UI.ring=null; renderMascot(); }
 function confirmModal(title,desc,okLabel,cb){ UI._confirmCb=cb; openModal(`<h3>${esc(title)}</h3><div class="msub">${esc(desc)}</div><div class="foot"><button class="btn soft" data-act="closeModal">${t('取消','Cancel')}</button><button class="btn coral" data-act="confirmOk">${esc(okLabel)}</button></div>`); }
 function askAbandonConfirm(){closeModal(); UI._confirmCb=()=>finishFocus(true); openModal(`<h3>${t('要放弃这次专注吗？','Give up this focus session?')}</h3><div class="msub">${t('已专注的时间不结算工分，本次记为一次中断并按规则扣工分。','Focused time earns no coins; this counts as an interruption and deducts coins.')}</div><div class="foot"><button class="btn soft" data-act="closeModal">${t('继续专注','Keep focusing')}</button><button class="btn coral" data-act="confirmOk">${t('仍然放弃','Give up anyway')}</button></div>`); }
 
@@ -2410,20 +2553,20 @@ const ACTIONS={
   openSettings(){ UI.tab='me'; UI.mePage='settings'; render(); window.scrollTo({top:0}); },
   meMain(){ UI.mePage='main'; render(); },
   skipGate(){ S.onboardDone=true; S.gateSkipped=true; save(); UI.draft=null; render(); toast(t('已跳过建档，随时可在「我的 → 设置 → 我的档案」补上','Skipped — fill it in anytime via Me → Settings → Profile')); },
-  introNext(){ UI.introStep=Math.min(INTRO.length-1,(UI.introStep||0)+1); renderIntro(); try{playSfx('tap');}catch(e){} },
-  introPrev(){ UI.introStep=Math.max(0,(UI.introStep||0)-1); renderIntro(); try{playSfx('tap');}catch(e){} },
-  introLater(){ S.introDone=true; save(); closeIntro(); render(); toast(t('以后可在「我的 → 设置 → 功能导览」重看，或开启 AI 助手联动','Replay it in Me → Settings, or turn on the AI link anytime')); },
+  tourNext(){ const i=tourStep()+1; if(i>=TOUR.length){ tourFinish(); toast(t('导览结束，开始用吧','Tour done — start using it')); return; } tourGoto(i); },
+  tourPrev(){ tourGoto(tourStep()-1); },
+  introLater(){ const replay = S.introDone; tourFinish(); toast(replay ? t('随时可在「我的 → 设置 → 功能导览」重看','Replay anytime in Me → Settings') : t('导览先跳过 · 随时在「我的 → 设置 → 功能导览」重看','Skipped — replay anytime in Me → Settings’ feature tour')); },
   introGoMcp(){
-    S.introDone=true; save(); closeIntro();
+    S.introDone=true; S.seenTutorial=true; UI.tourStep=0; save(); closeIntro();
     UI.tab='me'; UI.mePage='settings'; render(); window.scrollTo({top:0});
     copyText(syncCfg().url||MCP_URL);
     setTimeout(()=>{
       const card=document.getElementById('mcpCard');
       if(card){ try{ card.scrollIntoView({block:'center',behavior:'smooth'}); }catch(e){} card.classList.add('mcp-hl'); setTimeout(()=>card.classList.remove('mcp-hl'), 4200); }
       toast(t('地址已复制 · 照卡片里 1-2-3 步填进手机 AI 助手即可','URL copied — follow steps 1-2-3 in the card'));
-    }, 200);
+    }, 220);
   },
-  introReplay(){ S.introDone=false; delete S.mcpInterested; UI.introStep=0; save(); closeModal(); render(); },
+  introReplay(){ S.introDone=false; delete S.mcpInterested; UI.tourStep=0; save(); closeModal(); UI.tab='today'; UI.mePage='main'; render(); },
   syncNow(){ pullSync(true).then(()=>pushSync(false)); },
   syncPull(){ pullSync(false); },
   syncPush(){ pushSync(false); },
@@ -2445,9 +2588,12 @@ const ACTIONS={
   workReset(){ UI.work={clean:0}; openWork(); },
   openRing(){ openRing(); },
   ringThrow(){ ringThrow(); },
-  readNews(){ /* link handles navigation; record nothing until check-in */ },
-  readNewsDone(){ readNewsDone(); },
-  reviewWordsDone(){ reviewWordsDone(); },
+  openNews(){ openNews(); },
+  closeNews(){ closeModal(); render(); },
+  newsSwap(a){ const n=UI.news; if(!n) return; const arts=newsArticles(); const next=((n.idx + (parseInt(a,10)||0))%arts.length + arts.length)%arts.length; openNews(arts[next].id); },
+  newsWord(a, el){ newsWordTap(a, currentNewsArticle(), el); },
+  newsDicClose(){ const b=$('#newsDic'); if(b) b.classList.remove('show'); },
+  testSfx(){ if(S.sfx===false){ S.sfx=true; save(); render(); } unlockAudio(); playSfx('ok'); setTimeout(()=>playSfx('coin'), 280); toast(t('试听：签到「叮咚」+ 完成提示音 · 没听到请调大手机媒体音量（并关掉静音/勿扰）','Test tones played — raise media volume if silent (and turn off silent / DND)')); },
   diaryPreview(){ diaryPreview(); },
   diaryPrint(){ diaryPrint(); },
   diaryExportHtml(){ diaryExportHtml(); },
@@ -2572,9 +2718,9 @@ const ACTIONS={
   wordMode(a){ UI.wordMode=a; refreshWords(); },
   wordUnit(a){ UI.wordUnit=parseInt(a,10); UI.wordDeck=null; refreshWords(); },
   wordReveal(){ UI.wordDeck.reveal=!UI.wordDeck.reveal; refreshWords(); },
-  wordMark(a){ const ok=a==='1'; const deck=unitWords(UI.wordDeck.unit); const w=deck[UI.wordDeck.idx]; const k=w.w.toLowerCase(); if(ok){S.words.known=Array.from(new Set(S.words.known.concat(k))); S.words.wrong=S.words.wrong.filter(x=>x!==k); S.wordDeck.right++; awardWordCoin();} else {S.words.wrong=Array.from(new Set(S.words.wrong.concat(k))); S.words.known=S.words.known.filter(x=>x!==k);} S.words.history.unshift(`${todayIso()}|Unit ${UI.wordDeck.unit}|cards|${S.wordDeck.idx+1}/${deck.length}`); S.words.history=S.words.history.slice(0,30); save(); UI.wordDeck.idx++; UI.wordDeck.reveal=false; if(UI.wordDeck.idx>=deck.length){ UI.wordDeck.idx=0; UI.wordDeck.right=0; toast(t('这一组闪卡过完了，再来一轮？','Deck finished — go again?')); } refreshWords(); },
+  wordMark(a){ const ok=a==='1'; const deck=unitWords(UI.wordDeck.unit); const w=deck[UI.wordDeck.idx]; const k=w.w.toLowerCase(); if(ok){S.words.known=Array.from(new Set(S.words.known.concat(k))); S.words.wrong=S.words.wrong.filter(x=>x!==k); UI.wordDeck.right++; awardWordCoin();} else {S.words.wrong=Array.from(new Set(S.words.wrong.concat(k))); S.words.known=S.words.known.filter(x=>x!==k);} S.words.history.unshift(`${todayIso()}|Unit ${UI.wordDeck.unit}|cards|${UI.wordDeck.idx+1}/${deck.length}`); S.words.history=S.words.history.slice(0,30); save(); UI.wordDeck.idx++; UI.wordDeck.reveal=false; if(UI.wordDeck.idx>=deck.length){ UI.wordDeck.idx=0; UI.wordDeck.right=0; autoReviewCheckin(); } refreshWords(); },
   wordRestart(){ UI.wordDeck={unit:UI.wordDeck.unit,idx:0,reveal:false,right:0,done:0,last:null}; refreshWords(); },
-  dictCheck(){ const deck=unitWords(UI.wordDeck.unit); const w=deck[UI.wordDeck.done]; const inp=$('#dictInput'); const val=(((inp&&inp.value)||UI.wordDeck.input||'')).trim().toLowerCase(); if(!val)return; const ok=val===w.w.toLowerCase(); UI.wordDeck.last={ok,answer:w.w}; if(ok){UI.wordDeck.right++; awardWordCoin(); S.words.known=Array.from(new Set(S.words.known.concat(w.w.toLowerCase())));} else {S.words.wrong=Array.from(new Set(S.words.wrong.concat(w.w.toLowerCase())));} S.words.history.unshift(`${todayIso()}|Unit ${UI.wordDeck.unit}|dict|${UI.wordDeck.right}/${UI.wordDeck.done+1}`); S.words.history=S.words.history.slice(0,30); save(); UI.wordDeck.done++; UI.wordDeck.input=''; if(UI.wordDeck.done>=deck.length){ toast(t(`默写完成 · ${UI.wordDeck.right}/${deck.length}`,'Dictation complete · '+UI.wordDeck.right+'/'+deck.length)); } refreshWords(); },
+  dictCheck(){ const deck=unitWords(UI.wordDeck.unit); const w=deck[UI.wordDeck.done]; const inp=$('#dictInput'); const val=(((inp&&inp.value)||UI.wordDeck.input||'')).trim().toLowerCase(); if(!val)return; const ok=val===w.w.toLowerCase(); UI.wordDeck.last={ok,answer:w.w}; if(ok){UI.wordDeck.right++; awardWordCoin(); S.words.known=Array.from(new Set(S.words.known.concat(w.w.toLowerCase())));} else {S.words.wrong=Array.from(new Set(S.words.wrong.concat(w.w.toLowerCase())));} S.words.history.unshift(`${todayIso()}|Unit ${UI.wordDeck.unit}|dict|${UI.wordDeck.right}/${UI.wordDeck.done+1}`); S.words.history=S.words.history.slice(0,30); save(); UI.wordDeck.done++; UI.wordDeck.input=''; if(UI.wordDeck.done>=deck.length){ toast(t(`默写完成 · ${UI.wordDeck.right}/${deck.length}`,'Dictation complete · '+UI.wordDeck.right+'/'+deck.length)); autoReviewCheckin(); } refreshWords(); },
   wordSpeak(){ wordSpeak(); },
   exportData(){ const blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`zhaoxi-backup-${todayIso()}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); toast(t('已导出备份 JSON','Backup exported')); },
   importData(){ const inp=document.createElement('input'); inp.type='file'; inp.accept='.json,application/json'; inp.style.display='none'; document.body.appendChild(inp); inp.onchange=()=>{ const f=inp.files&&inp.files[0]; if(!f){inp.remove();return;} const rd=new FileReader(); rd.onload=()=>{ try{ const o=JSON.parse(String(rd.result)); importBackup(o); }catch(e){ toast(t('备份文件无法解析','Could not parse the backup')); } inp.remove(); }; rd.readAsText(f); }; inp.click(); },
@@ -2799,7 +2945,7 @@ function render(){
   view.innerHTML=`<div class="${sameTab?'view-enter':'fade-in view-enter'}">${html}</div>`;
   view.dataset.tab=UI.tab;
   renderBottom(); renderMascot();
-  try{ renderIntro(); }catch(e){}
+  try{ renderTour(); }catch(e){}
   try{ renderCoach(); }catch(e){}
   try{ syncRoomPeers(); }catch(e){}
   if(UI.tab==='today'){ loadWeatherIfNeeded(); bindWeekSwipe(); }

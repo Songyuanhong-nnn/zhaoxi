@@ -51,6 +51,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import com.zhaoxi.app.ui.components.Text
+import com.zhaoxi.app.ui.components.blockTouches
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -141,7 +142,7 @@ fun HabitScreen(
         selectedIso = next.iso()
     }
 
-    Box(modifier.fillMaxSize().background(Paper)) {
+    Box(modifier.fillMaxSize().background(Paper).blockTouches()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             // 顶部栏
             Row(

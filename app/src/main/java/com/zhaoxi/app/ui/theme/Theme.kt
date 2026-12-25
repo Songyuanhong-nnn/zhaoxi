@@ -57,6 +57,8 @@ private fun pick(light: Color, dark: Color): Color = if (AppTheme.dark) dark els
 val Paper: Color get() = pick(Color(0xFFF7F4EC), Color(0xFF0F1613))
 val PaperDeep: Color get() = pick(Color(0xFFEFEADC), Color(0xFF1B2622))
 val CardWhite: Color get() = pick(Color(0xFFFFFFFF), Color(0xFF1A2420))
+/** v2.7.2 已完成事项卡片底：浅色近白、深色比 CardWhite 更沉，不再是写死白块。 */
+val DoneCard: Color get() = pick(Color(0xFFFBFAF5), Color(0xFF141E1A))
 val Ink: Color get() = pick(Color(0xFF14231D), Color(0xFFF1EFE5))
 val InkSolid: Color get() = pick(Color(0xFF14231D), Color(0xFF283630))
 val InkSoft: Color get() = pick(Color(0xFF5A6660), Color(0xFFB6C2BC))

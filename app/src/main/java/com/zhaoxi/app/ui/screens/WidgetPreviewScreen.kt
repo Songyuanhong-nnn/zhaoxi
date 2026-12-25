@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import com.zhaoxi.app.ui.components.Text
+import com.zhaoxi.app.ui.components.blockTouches
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,6 +119,7 @@ fun WidgetPreviewScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Paper)
+            .blockTouches()
             .statusBarsPadding()
     ) {
         Row(
@@ -134,7 +136,7 @@ fun WidgetPreviewScreen(
                 modifier = Modifier.weight(1f),
                 textAlign = TextAlign.Center
             )
-            PillTag("4 × 4", Lime, Ink)
+            PillTag("4 × 4", Lime, OnLime)
         }
 
         Column(
@@ -546,7 +548,7 @@ private fun WidgetCalendarCard(
                 }
                 Spacer(Modifier.width(8.dp))
                 val btnBg by animateColorAsState(if (selectedChecked) Color(0xFF254C3F) else Lime, tween(220), label = "wActionBg")
-                val btnFg by animateColorAsState(if (selectedChecked) Lime else Ink, tween(220), label = "wActionFg")
+                val btnFg by animateColorAsState(if (selectedChecked) Lime else OnLime, tween(220), label = "wActionFg")
                 Box(
                     modifier = Modifier
                         .width(86.dp)

@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import com.zhaoxi.app.ui.components.Text
+import com.zhaoxi.app.ui.components.tourAnchor
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,6 +64,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.zhaoxi.app.data.TaskType
+import com.zhaoxi.app.data.NewsStore
+import com.zhaoxi.app.data.ReadingStore
 import com.zhaoxi.app.data.Workshop
 import com.zhaoxi.app.focus.FocusEngine
 import com.zhaoxi.app.focus.FocusOverlay
@@ -313,43 +316,61 @@ fun RhythmScreen(
             }
         }
 
-        // ------------------------------------------------ v2.7 每日英语新闻 / 复习奖励（从今天页移入专注）
+        // ------------------------------------------------ v2.7.2 每日英语新闻（内置短文：读完并查词自动打卡）+ 自动复习打卡
         item(key = "news") {
-            val ctxN = androidx.compose.ui.platform.LocalContext.current
-            val prefsN = remember { ctxN.getSharedPreferences("zhaoxi_reading", Context.MODE_PRIVATE) }
-            val todayN = LocalDate.now().toString()
-            val sameDay = prefsN.getString("date", "") == todayN
-            val newsDone = sameDay && prefsN.getInt("news", 0) > 0
-            val reviews = if (sameDay) prefsN.getInt("reviews", 0) else 0
+            val ctxN = LocalContext.current
+            val rdVer = ReadingStore.version
+            val rd = ReadingStore.day(ctxN)
+            val art = remember { NewsStore.today(ctxN) }
             val shapeN = RoundedCornerShape(24.dp)
-            Column(Modifier.fillMaxWidth().clip(shapeN).background(Color(0xFFFFF6E4)).border(1.dp, Color(0xFFF0E2C4), shapeN).padding(14.dp)) {
-                Text(AppLang.t("每日英语新闻", "Daily English News"), fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text(AppLang.t("每天一篇，读完打卡 +5 工分；复习单词每次打卡 +2 工分（每日 3 次）。", "One article a day: +5 coins on check-in; word review +2 coins (3/day)."), fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft)
-                Spacer(Modifier.height(9.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenNews() }.padding(horizontal = 11.dp, vertical = 7.dp)) {
-                        Text(AppLang.t("阅读今日新闻", "Read"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Column(
+                Modifier.fillMaxWidth().tourAnchor("news").clip(shapeN).background(CardWhite)
+                    .border(1.dp, Line.copy(alpha = 0.8f), shapeN).padding(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(PaperDeep), contentAlignment = Alignment.Center) {
+                        Text("📰", fontFamily = Sans, fontSize = 17.sp)
                     }
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(if (newsDone) PaperDeep else Lime).clickable(enabled = !newsDone) {
-                        if (!newsDone) {
-                            prefsN.edit().putString("date", todayN).putInt("news", 1).apply()
-                            state.addTownCoins(5); onBanner(AppLang.t("读完今日英语新闻，工分 +5", "Read today’s news — +5 coins"))
-                        }
-                    }.padding(horizontal = 11.dp, vertical = 7.dp)) {
-                        Text(if (newsDone) AppLang.t("已读 +5 ✓", "Read +5 ✓") else AppLang.t("读完打卡 +5", "Mark read +5"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (newsDone) InkSoft else OnLime)
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(AppLang.t("每日英语新闻", "Daily English News"), fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text(
+                            AppLang.t("今日短文 · ${art?.level ?: "CET-4"} · 约 ${art?.minutes ?: 3} 分钟", "Today · ${art?.level ?: "CET-4"} · about ${art?.minutes ?: 3} min"),
+                            fontFamily = Sans, fontSize = 9.8.sp, color = InkSoft
+                        )
                     }
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenWord() }.padding(horizontal = 11.dp, vertical = 7.dp)) {
-                        Text(AppLang.t("复习单词", "Review"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    }
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(if (reviews >= 3) PaperDeep else Lime).clickable(enabled = reviews < 3) {
-                        if (reviews < 3) {
-                            prefsN.edit().putString("date", todayN).putInt("reviews", reviews + 1).apply()
-                            state.addTownCoins(2); onBanner(AppLang.t("复习打卡 +2 工分（今日 ${reviews + 1}/3）", "Review +2 coins (${reviews + 1}/3 today)"))
-                        }
-                    }.padding(horizontal = 11.dp, vertical = 7.dp)) {
-                        Text(if (reviews >= 3) AppLang.t("复习 3/3", "Review 3/3") else AppLang.t("复习打卡 +2", "Review +2"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (reviews >= 3) InkSoft else OnLime)
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(if (rd.news) TealSoft else PaperDeep).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        Text(
+                            if (rd.news) AppLang.t("已打卡 +5 ✓", "Checked in +5 ✓") else AppLang.t("自动打卡 +5", "Auto +5"),
+                            fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (rd.news) Teal else InkSoft
+                        )
                     }
                 }
+                Spacer(Modifier.height(9.dp))
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paper).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Text(art?.title ?: AppLang.t("加载中…", "Loading…"), fontFamily = Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink, lineHeight = 21.sp)
+                    Spacer(Modifier.height(2.dp))
+                    Text(art?.titleZh ?: "", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    AppLang.t("点开读完整篇：滑到文末，再点一下生词看中文翻译，系统自动打卡 +5 工分——不用点任何按钮。", "Open and read: scroll to the end and tap a word for its meaning — +5 coins are credited automatically, no button needed."),
+                    fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft
+                )
+                Spacer(Modifier.height(9.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PressBox(onClick = onOpenNews, modifier = Modifier.clip(RoundedCornerShape(50)).background(Lime).padding(horizontal = 12.dp, vertical = 7.dp)) {
+                        Text(if (rd.news) AppLang.t("再看看这篇", "Read again") else AppLang.t("开始阅读", "Read now"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = OnLime)
+                    }
+                    PressBox(onClick = onOpenWord, modifier = Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).padding(horizontal = 12.dp, vertical = 7.dp)) {
+                        Text(AppLang.t("复习单词", "Review words"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    }
+                }
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    AppLang.t("复习自动打卡：完成一轮背词自动 +2 工分（今日 ${minOf(rd.reviews, 3)}/3）", "Review auto check-in: +2 coins per finished round (today ${minOf(rd.reviews, 3)}/3)"),
+                    fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint
+                )
             }
         }
 
