@@ -1,7 +1,7 @@
 {
-  "version": "2.5.4",
+  "version": "2.6.0",
   "released": "2026-12-24",
-  "notes": "今天页合并（删掉单独近一星期，点周概览某天即看当天安排；周概览跟手拖动 + 切周动画；新增智能排期入口）；去掉 AI 连接自检；手机日历改为订阅地址自动同步；MCP 服务泛化 + add_events / get_calendar_feed",
+  "notes": "小镇生活 2.0（拾取/买菜/9 道菜谱做菜/食堂咖啡馆点单/背包吃东西 + 饱腹）；新增日记本（每天一页 + 心情 + 自动统计）",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }

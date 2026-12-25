@@ -16,7 +16,7 @@ const todayIso=()=>iso(new Date());
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const KEY='zhaoxi_web_v1';
-const APP_VERSION='2.5.4';
+const APP_VERSION='2.6.0';
 // 朝夕 MCP 服务（小爱同学等 AI Agent 用；App/网页版通过同一份状态做双向同步）
 const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp?sharecode=KCZR2MKEJA';
 
@@ -31,7 +31,7 @@ const DEFAULT=()=>({
   deviceId:'', courses:[],
   pet:{form:'bun',name:'小朝',exp:0,lastFeed:'',meals:0,lastPetDate:''},
   petLocked:false, petChosen:false,
-  life:{bond:0,dates:0,calls:0,cooks:0},
+  life:{bond:0,dates:0,calls:0,cooks:0}, diary:[],
   townSkin:'meadow',
   hideIosInstall:false,
   gateSkipped:false, deleted:{},
@@ -267,10 +267,10 @@ function finishFocus(abandoned){
     const pen=Math.min(S.focus.coins,abandonPenalty(a.enforced)); delta=-pen; S.focus.coins=Math.max(0,S.focus.coins-pen); S.focus.abandoned=(S.focus.abandoned||0)+1;
     toast(t(`已放弃本次专注 · 扣除 ${pen} 工分（记一次中断）`,`Gave up · -${pen} coins (interruption logged)`));
   }else{
-    delta=rewardCoins(a.duration,a.enforced); S.focus.coins+=delta; S.focus.minutes=(S.focus.minutes||0)+a.duration; S.focus.sessions=(S.focus.sessions||0)+1; S.focus.exp=(S.focus.exp||0)+a.duration*2+(a.duration>=25?10:0);
+    delta=rewardCoins(a.duration,a.enforced); const hungry=fullnessNow()<25; if(hungry) delta=Math.round(delta*0.8); S.focus.coins+=delta; S.focus.minutes=(S.focus.minutes||0)+a.duration; S.focus.sessions=(S.focus.sessions||0)+1; S.focus.exp=(S.focus.exp||0)+a.duration*2+(a.duration>=25?10:0);
     if(town&&town.agents) town.agents.observeFocus(a.duration,Date.now());
     S.focus.dayMinutes[td]=(S.focus.dayMinutes[td]||0)+a.duration; petGain(a.duration,'focus');
-    toast(t(`专注完成 ${a.duration} 分钟 · 获得 ${delta} 工分`,`Focused ${a.duration} min · +${delta} coins`));
+    toast(t(`专注完成 ${a.duration} 分钟 · 获得 ${delta} 工分${hungry?'（肚子空了，先去吃点东西：工分 ×0.8）':''}`,`Focused ${a.duration} min · +${delta} coins${hungry?' (empty stomach — eat something: ×0.8)':''}`));
   }
   S.active=null; save(); if(focusTick){clearInterval(focusTick);focusTick=null;} closeLandscape(); render();
 }
@@ -557,6 +557,7 @@ function waterTick(){
 
 /* ---------- 设置：更新日志与功能说明 / AI 智能体联动自检 ---------- */
 const WHATSNEW=[
+  ['v2.6.0','2026-12-25','小镇生活 2.0：所有摆件都能互动——树下捡香菇/花坛摘野花、木工坊边角料/陶窑陶土/织造坊线团/巧工阁齿轮；集市菜摊粮肉铺买食材；9 道菜谱（番茄炒蛋、红烧鸡腿饭、红烧肉盖饭、阳春面、蛋炒饭、紫菜蛋花汤、香菇豆腐汤、清炒时蔬、鲫鱼汤）自己下锅；食堂 6 道菜、咖啡馆 5 种饮品点单；背包里吃东西（饱腹度、会掉、低于 25% 专注工分 ×0.8）；新增「日记本」：每天一页 + 心情 + 自动统计。'],
   ['v2.5.4','2026-12-25','今天页做减法：删掉单独的「近一星期安排」，点周概览任意一天就在下方看当天安排；周概览改为跟手拖动 + 切周滑入动画，卡顿感去掉；新增「智能排期」入口。设置去掉「AI 智能体联动 · 连接自检」；手机日历改为订阅地址自动同步（.ics 下载只作备用）。'],
   ['v2.5.3','2026-12-24','网页版对齐手机端：欢迎/建档阶段不再显示点了没反应的侧栏导航，建档可一键跳过直接进入；默认城市改为北京。新增「AI 智能体 · MCP 日程同步」：小爱等 AI Agent 通过 MCP 服务读写日程，网页版一键拉取/推送/自动同步，双向一致。'],
   ['v2.5.2','2026-12-24','小朝引导改为真动效（聚光孔平滑移动 + 呼吸光环 + 手指点按指示）；喝水加 4 秒冷却与 +250 上浮反馈，进度条平滑增长；学习工具改为可折叠；解析器按「时间节点 + 事件」重构：同一时间段可挂多个任务、口水词/量词进词库、「要开实验室组会→实验室组会」。'],
@@ -936,7 +937,15 @@ function focusOpts(){
     onChat:(id)=>openChat(id),
     onFish:()=>openFish(),
     onBuyCoffee:()=>buyCoffee(),
-    onRest:()=>{ toast(t('你在床上眯了一会儿，被窗外的风声叫醒，精神多了。','You doze on the bed for a bit, woken by the wind — refreshed.')); },
+    onRest:()=>restOnBed(),
+    onMarket:(k)=>openMarket(k),
+    onCafe:()=>openCafe(),
+    onCanteen:()=>openCanteen(),
+    onTable:(w)=>openEat(w),
+    onPick:(id)=>pickGround(id),
+    onTake:(id)=>takeCraftMat(id),
+    onCat:()=>feedCat(),
+    onBag:()=>openBag(),
     onCook:()=>openCook(),
     onEat:()=>openEat(),
     onCallParents:()=>callParents(),
@@ -963,6 +972,7 @@ function townHudText(){
   const sc=TD.SCENES[town.scene];
   let s=`<b>${t('小镇','Town')} Lv.${tierOf()}</b> · ${esc(t(sc.zh,sc.en))}`;
   if(town.scene==='town'){ const d=new Date(); s+=` · ${pad(d.getHours())}:${pad(d.getMinutes())} ${townPeriod(d.getHours()*60+d.getMinutes())}`; const wk=town.weather==='rain'?' · 🌧 '+t('雨','Rain'):town.weather==='snow'?' · ❄ '+t('雪','Snow'):''; s+=wk; }
+  const f=Math.round(fullnessNow()); s+=` · ${fullEmoji(f)} ${t('饱腹','full')} ${f}% · 🎒 ${bagCount()}`;
   return s;
 }
 function mountTown(){
@@ -1000,7 +1010,7 @@ function renderFocus(){
       <div class="town-prompt" id="townPrompt"></div>
       <div class="town-tip">${t('点地面只走路；进店、聊天、开工都在「横屏游玩」里按互动','Tap ground to walk only — enter, chat and start via Act in Landscape')}</div>
       <div class="town-toast" id="townToast" style="display:none"></div></div>
-    <div style="display:flex;align-items:center;gap:8px;padding:8px 4px 2px"><span class="info-line" style="margin:0;flex:1">${t(`已摆上 ${owned.size} 件 · 小镇 8 位居民 · 小窗里点地面只走路，互动统一在横屏里（摇杆 + 互动键）`,`${owned.size} items on display · 8 residents · tapping the ground only walks; all interaction happens in Landscape (joystick + Act)`)}</span><button class="btn sm" data-act="openLandscape">⤢ ${t('横屏游玩 · 互动','Landscape · Interact')}</button></div>
+    <div style="display:flex;align-items:center;gap:8px;padding:8px 4px 2px"><span class="info-line" style="margin:0;flex:1">${t(`已摆上 ${owned.size} 件 · 小镇 8 位居民 · 小窗里点地面只走路，互动统一在横屏里（摇杆 + 互动键）`,`${owned.size} items on display · 8 residents · tapping the ground only walks; all interaction happens in Landscape (joystick + Act)`)}</span><button class="btn sm soft" data-act="openBag" type="button">🎒 ${t('背包','Bag')}</button><button class="btn sm" data-act="openLandscape">⤢ ${t('横屏游玩 · 互动','Landscape · Interact')}</button></div>
   </section>`;
   if(!running){
     const scene=town?town.scene:'town'; const inside=scene==='workshop';
@@ -1049,7 +1059,7 @@ function townLifeHtml(qs,bag){
   h+=qs.map(q=>`<div class="q-row"><div style="flex:1;min-width:0"><b>${esc(t(q.zh,q.en))}</b><div class="q-bar"><i style="width:${Math.round(Math.min(1,q.progress/q.target)*100)}%;background:${q.ready||q.claimed?'var(--teal)':'var(--coral)'}"></i></div><small>${q.progress}/${q.target} · ${t('奖励 '+q.reward+' 工分','Reward '+q.reward+' coins')}</small></div>${q.claimed?`<span class="chip" style="font-size:10px">${t('已领','Claimed')}</span>`:q.ready?`<button class="btn sm" data-act="claimTownQuest" data-arg="${q.id}">${t('领奖','Claim')}</button>`:`<span class="info-line" style="margin:0">${t('进行中','In progress')}</span>`}</div>`).join('');
   h+=`<div class="chat-sec">${t('背包','Bag')} · ${t('可送居民、可卖工分；鲫鱼能回家下锅，做好的菜可以吃（小朝成长）或送人','Gift to residents, sell for coins; carp can be cooked at home, dishes can be eaten (pet growth) or gifted')}</div>`;
   if(!bag.length) h+=`<div class="info-line">${t('背包空空的：去花圃采花、到池塘钓鱼、在图书馆读书，或在咖啡馆买杯外带咖啡。',"Bag's empty — pick flowers, fish at the pond, read at the Library, or grab a takeaway coffee.")}</div>`;
-  else h+=bag.map(x=>{ const id=x.item.id; const price=TD_AG.priceOf(id); const dish=(id==='fish_soup'||id==='home_cooked'); return `<div class="bag-row"><span class="bag-name">${x.item.glyph} ${esc(t(x.item.zh,x.item.en))} ×${x.count}</span><span class="bag-acts">${id==='fish_carp'?`<button class="btn sm soft" data-act="cookDish" data-arg="fish_soup">🍲 ${t('煮汤','Cook')}</button>`:''}${dish?`<button class="btn sm soft" data-act="eatDish" data-arg="${id}">🍽 ${t('吃掉','Eat')}</button>`:''}${price>0?`<button class="btn sm soft" data-act="sellItem" data-arg="${id}">💰 ${t('卖','Sell')} ${price}</button>`:''}</span></div>`; }).join('');
+  else h+=bag.map(x=>{ const id=x.item.id; const price=TD_AG.priceOf(id); const dish=!!((TD_AG.FOOD&&TD_AG.FOOD[id])||(TD_AG.DRINK&&TD_AG.DRINK[id])); return `<div class="bag-row"><span class="bag-name">${x.item.glyph} ${esc(t(x.item.zh,x.item.en))} ×${x.count}</span><span class="bag-acts">${id==='fish_carp'?`<button class="btn sm soft" data-act="cookDish" data-arg="fish_soup">🍲 ${t('煮汤','Cook')}</button>`:''}${dish?`<button class="btn sm soft" data-act="eatItem" data-arg="${id}">🍽 ${t('吃掉','Eat')}</button>`:''}${price>0?`<button class="btn sm soft" data-act="sellItem" data-arg="${id}">💰 ${t('卖','Sell')} ${price}</button>`:''}</span></div>`; }).join('');
   h+=`<div class="chat-sec">${t('家与牵挂','Home & ties')}</div>
     <div class="life-grid">
       <div class="life-cell"><small>${t('亲情值','Family bond')}</small><b>${S.life.bond||0}</b></div>
@@ -1066,31 +1076,9 @@ function townLifeHtml(qs,bag){
 /* ---------- 回家：做菜 / 吃饭 / 给爸妈打电话 / 卖东西 ---------- */
 function ensureAgents(){ ensureTown(); return town&&town.agents?town.agents:null; }
 function sellItem(id){ const ag=ensureAgents(); if(!ag) return; const r=ag.sell(id,Date.now()); if(r.ok){ S.focus.coins=(S.focus.coins||0)+r.coins; save(); } toast(t(r.zh,r.en)); render(); }
-function cookDish(recId){ const ag=ensureAgents(); if(!ag) return; const r=ag.cook(recId,Date.now()); if(r.ok){ S.life.cooks=(S.life.cooks||0)+1; save(); } toast(t(r.zh,r.en)); const m=$('.modal-mask'); if(m){ closeModal(); openCook(); } else render(); }
-function eatDish(id){ const ag=ensureAgents(); if(!ag) return; if(ag.bagCount(id)<=0){ toast(t('背包里没有这道菜','No such dish in your bag')); return; } ag.addItem(id,-1); petGain(20,'dish'); save(); toast(t('你把这碗热菜吃干净了，小朝也跟着长了 20 点成长。','You finish the hot dish — Xiaochao gains 20 growth.')); render(); }
+function cookDish(recId){ const ag=ensureAgents(); if(!ag) return; const r=ag.cook(recId,Date.now()); if(r.ok){ S.life.cooks=(S.life.cooks||0)+1; save(); } toast(t(r.zh,r.en)); const m=$('.modal-mask'); if(m){ closeModal(); openCook(); } else render(); updateTownHud(); }
 function callParents(){ const ag=ensureAgents(); if(!ag) return; const r=ag.callParents(Date.now()); if(r.ok){ S.life.calls=(S.life.calls||0)+1; S.life.bond=(S.life.bond||0)+1; save(); } toast(t(r.zh,r.en)); render(); }
-function openCook(){
-  ensureTown(); const recs=TD_AG.RECIPES; const bag=town.agents.bagList();
-  openModal(`<h3>${t('灶台 · 做点吃的','Stove · cook something')}</h3><div class="msub">${t('用背包里的食材做菜：做好的菜可以吃（小朝 +20 成长），也可以送给居民加好感。','Cook with what is in your bag: eat the dish (Xiaochao +20 growth) or gift it to a resident for affinity.')}</div>
-    ${recs.map(r=>{ const ok=r.need.every(([id,n])=>town.agents.bagCount(id)>=n); const needTxt=r.need.map(([id,n])=>TD_AG.itemOf(id).glyph+TD_AG.itemOf(id).zh+' ×'+n).join(' + '); return `<div class="bag-row"><span class="bag-name">${r.glyph} <b>${esc(t(r.zh,r.en))}</b><small style="display:block;color:var(--ink3);font-size:10px">${esc(t(r.zhDesc,r.enDesc))}<br>${t('需要','Needs')}：${needTxt}</small></span><button class="btn sm ${ok?'':'soft'}" ${ok?'':'disabled'} data-act="cookDish" data-arg="${r.id}">${t('下锅','Cook')}</button></div>`; }).join('')}
-    <div class="info-line">${t('背包现有：','In your bag: ')}${bag.length?bag.map(x=>x.item.zh+'×'+x.count).join('、'):t('空','empty')} · ${t('鲫鱼在池塘钓；花圃的小野花可以直接送人。','Carp come from the pond; wildflowers from the flower bed make easy gifts.')}</div>
-    <div class="foot"><button class="btn soft" data-act="closeModal">${t('关上灶火','Close')}</button></div>`);
-}
-function openEat(){
-  ensureTown(); const dishes=town.agents.bagList().filter(x=>x.item.id==='fish_soup'||x.item.id==='home_cooked');
-  if(!dishes.length){ toast(t('饭桌上还空着：先去灶台做一道菜，或给爸妈打个电话。','Nothing on the table yet — cook something or call your parents.')); return; }
-  openModal(`<h3>${t('饭桌 · 吃点什么','Table · eat something')}</h3><div class="msub">${t('吃自己做的菜：小朝 +20 成长，也算好好吃了一顿饭。','Eat a home-made dish: Xiaochao +20 growth, and it counts as a proper meal.')}</div>
-    ${dishes.map(x=>`<div class="bag-row"><span class="bag-name">${x.item.glyph} ${esc(t(x.item.zh,x.item.en))} ×${x.count}</span><button class="btn sm" data-act="eatDish" data-arg="${x.item.id}">🍽 ${t('吃掉','Eat')}</button></div>`).join('')}
-    <div class="foot"><button class="btn soft" data-act="closeModal">${t('还不饿','Not hungry')}</button></div>`);
-}
-function buyCoffee(){
-  if(!town) return;
-  if((S.focus.coins||0)<6){ town.say(t('工分不够，先去专注赚一点吧（一杯 6 工分）。','Not enough coins — earn a few by focusing (6 coins a cup).')); return; }
-  S.focus.coins-=6; save();
-  if(town.agents) town.agents.addItem('coffee_cup',1);
-  town.say(t('你买了一杯外带咖啡，捧在手里暖暖的。（外带咖啡 +1）','You buy a takeaway coffee — warm in your hands. (Takeaway coffee +1)'));
-  render();
-}
+function buyCoffee(){ if(!town) return; if((S.focus.coins||0)<6){ toast(t('工分不够，一杯外带 6 工分','Not enough coins — 6 per cup')); return; } S.focus.coins-=6; save(); if(town.agents) town.agents.addItem('coffee_cup',1); toast(t('买了一杯外带咖啡，揣进背包了。（外带咖啡 +1）','Bought a takeaway coffee — in your bag. (+1)')); updateTownHud(); render(); }
 /* ---------- 公告栏 / 场所面板（可交互，带反馈） ---------- */
 function spotName(id,en){ const sp=(TD_AG&&TD_AG.SPOTS||[]).find(x=>x.id===id); return sp?(en?sp.en:sp.zh):id; }
 function townWeatherLine(){
@@ -1143,9 +1131,9 @@ function noticeJump(id){
 function openPlace(id){
   ensureTown(); const ag=town&&town.agents; if(!ag) return;
   const cfg={
-    cafe:{zh:'咖啡馆',en:'Café',loc:'cafe',sub:t('飘着咖啡香，窗边能看见广场的喷泉。','Smells of coffee; the window overlooks the plaza fountain.'),acts:[['coffee','☕ '+t('买一杯外带咖啡 · 6 工分','Takeaway coffee · 6 coins')]]},
-    canteen:{zh:'食堂',en:'Canteen',loc:'canteen',sub:t('窗口冒着热气，阿姨手不抖。','Steam rises from the counter.'),acts:[['meal','🍚 '+t('打一份今日套餐 · 4 工分','Today’s set meal · 4 coins')]]},
-    library:{zh:'图书馆',en:'Library',loc:'library',sub:t('很安静，靠窗的位置晒得到太阳。','Quiet, with a sunny window seat.'),acts:[['book','📖 '+t('读一会儿书（每日 2 次，得读书笔记）','Read for a while (twice a day, earns notes)')]]},
+    cafe:{zh:'咖啡馆',en:'Café',loc:'cafe',sub:t('飘着咖啡香，窗边能看见广场的喷泉。','Smells of coffee; the window overlooks the plaza fountain.'),acts:[['coffee','☕ '+t('看菜单点一杯（美式 / 拿铁 / 摩卡 / 热可可）','Open the menu (americano / latte / mocha / cocoa)')]]},
+    canteen:{zh:'食堂',en:'Canteen',loc:'canteen',sub:t('窗口冒着热气，阿姨手不抖。','Steam rises from the counter.'),acts:[['meal','🍚 '+t('看今日菜单打饭（番茄炒蛋盖饭 / 红烧鸡腿饭 / 阳春面…）','Open today’s menu (tomato-egg rice / braised chicken rice / noodle soup…)')]]},
+    library:{zh:'图书馆',en:'Library',loc:'library',sub:t('很安静，靠窗的位置晒得到太阳。','Quiet, with a sunny window seat.'),acts:[['book','📖 '+t('在窗边翻一本书（每日 2 次，得读书笔记）','Pick a book by the window (twice a day, earns notes)')]]},
     bench:{zh:'广场长椅',en:'Plaza bench',loc:'plaza',sub:t('坐下来，风从广场那头吹过来。','Sit down; the breeze crosses the plaza.'),acts:[['listen','👂 '+t('听听大家聊些什么','Listen to the plaza')]]}
   }[id];
   if(!cfg) return;
@@ -1156,17 +1144,12 @@ function openPlace(id){
     <div class="place-body"><div class="bc-title">${t('这里的人','Here now')}</div>${rows}</div>
     <div class="place-acts">${cfg.acts.map(a=>`<button class="btn block" data-act="placeAct" data-arg="${a[0]}" type="button" style="height:48px;margin-top:8px">${a[1]}</button>`).join('')}</div>
   </div>`);
-  if(id==='library'){ const r=ag.readBook(Date.now()); if(r) toast(t(r.zh,r.en)); }
 }
 function placeAct(a){
   ensureTown(); const ag=town&&town.agents;
-  if(a==='coffee'){ closeModal(); buyCoffee(); return; }
-  if(a==='meal'){
-    if((S.focus.coins||0)<4){ toast(t('工分不够，先专注赚一点（一份 4 工分）','Not enough coins — 4 needed')); return; }
-    S.focus.coins-=4; petGain(10,'meal'); save(); closeModal(); render();
-    toast(t('你打了一份热腾腾的套餐，吃得很饱；小朝也跟着 +10 成长。','You finish a hot set meal — Xiaochao +10 growth.')); return;
-  }
-  if(a==='book'){ const r=ag?ag.readBook(Date.now()):null; toast(r?t(r.zh,r.en):t('今天已经读够了','Plenty of reading today')); closeModal(); render(); return; }
+  if(a==='coffee'){ closeModal(); openCafe(); return; }
+  if(a==='meal'){ closeModal(); openCanteen(); return; }
+  if(a==='book'){ openBookPick(); return; }
   if(a==='listen'){ const there=ag?ag.people.filter(p=>p.locId==='plaza'&&p.locId!=='dorm'):[]; toast(there.length?t('你听广场上的人聊着：','You listen to the plaza: ')+there.map(p=>t(p.def.zh+'：'+p.actZh,p.def.en+': '+p.actEn)).join(t('；','; ')):t('长椅空着。你坐下来歇了一会儿，风从广场那头吹过来。','The bench is free. You sit for a moment as the breeze crosses the plaza.')); return; }
 }
 function placeChat(id){ closeModal(); setTimeout(()=>{ openChat(id); },80); }
@@ -1300,7 +1283,7 @@ function openLandscape(){
   const root=$('#landRoot');
   root.innerHTML=`<div class="landscape" id="landOverlay">
     <canvas id="landCanvas"></canvas>
-    <div class="land-top"><div class="pill-dark" id="landHud"></div><span style="flex:1"></span><button class="land-close" data-act="closeLandscape" aria-label="exit">✕</button></div>
+    <div class="land-top"><div class="pill-dark" id="landHud"></div><button class="pill-dark" data-act="openBag" style="margin-left:6px;pointer-events:auto">🎒 <span id="landBagN">${bagCount()}</span></button><span style="flex:1"></span><button class="land-close" data-act="closeLandscape" aria-label="exit">✕</button></div>
     <div class="land-hud" id="landClockWrap"></div>
     <div class="joy" id="joy"><div class="knob" id="joyKnob"></div></div>
     <div class="land-act"><div class="prompt" id="landPrompt"></div><button class="big-act" id="landAct" data-act="townAct">${t('互动','Act')}</button></div>
@@ -1322,6 +1305,7 @@ function updateLandHud(){
   if(!UI.landscape||!town)return; const near=town.near();
   const hud=$('#landHud'); if(hud) hud.innerHTML=townHudText();
   const lp=$('#landPrompt'), lb=$('#landAct'); if(lp) lp.textContent=near?t(near.zh,near.en):t('走近居民或门口可互动','Walk near a resident or a door'); if(lb) lb.style.background=near?'var(--lime)':'#6E7F79';
+  const lbn=$('#landBagN'); if(lbn) lbn.textContent=String(bagCount());
   const cw=$('#landClockWrap'); if(cw){ if(focusRunning()){ const sec=remainSec(); cw.innerHTML=`<div class="pill-dark"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${focusPaused()?'#E89A1C':'var(--lime)'};margin-right:6px"></span><b>${focusPaused()?t('已暂停','Paused'):t('专注中','Focusing')}</b> · ${pad(Math.floor(sec/60))}:${pad(sec%60)} · ${t('已完成 '+Math.round(focusProgress()*100)+'%',Math.round(focusProgress()*100)+'% done')}</div>`; } else cw.innerHTML=''; }
 }
 function closeLandscape(){
@@ -1517,9 +1501,194 @@ function renderMascot(){
   root.innerHTML=`<div class="mascot">${bub}<button class="pet ${UI.petMood||''}" data-act="mascotToggle" aria-label="Xiaochao">${petSvg(S.pet.form,UI.petMood)}${!UI.mascotOpen?'<span class="dot"></span>':''}</button></div>`;
 }
 
+/* ============================== v2.6 小镇生活 2.0 ============================== */
+function fullnessNow(){
+  const L=S.life||(S.life={}); const now=Date.now();
+  if(L.fullnessAt==null){ L.fullness=100; L.fullnessAt=now; return 100; }
+  const hrs=(now-L.fullnessAt)/3600000;
+  return Math.max(0,Math.min(100,(L.fullness==null?100:L.fullness)-hrs*5)); // 每小时掉 5%
+}
+function setFullness(v){ const L=S.life||(S.life={}); L.fullness=Math.max(0,Math.min(100,v)); L.fullnessAt=Date.now(); }
+function addFullness(n){ setFullness(fullnessNow()+n); }
+function fullEmoji(f){ return f<25?'🟥':f<50?'🟧':f<80?'🟨':'🟩'; }
+function bagCount(){ const ag=ensureAgents(); if(!ag) return 0; return (ag.bagList()||[]).reduce((s,x)=>s+x.count,0); }
+function spendCoins(n){ if((S.focus.coins||0)<n){ toast(t(`工分不够（需要 ${n}，现有 ${S.focus.coins||0}）——先去专注赚一点`,`Not enough coins (need ${n}, have ${S.focus.coins||0}) — earn some by focusing`)); return false; } S.focus.coins-=n; save(); return true; }
+function eatItem(id){
+  const ag=ensureAgents(); if(!ag) return false;
+  const r=ag.eatItem(id,Date.now());
+  if(!r.ok){ toast(t(r.zh,r.en)); return false; }
+  addFullness(r.full); S.life.meals=(S.life.meals||0)+1; S.focus.exp=(S.focus.exp||0)+(r.exp||0);
+  const pg=Math.round((r.exp||8)*0.8); petGain(pg,'dish'); save();
+  toast(`${r.item.glyph} ${t(r.lineZh,r.lineEn)} ${t(`（饱腹 +${r.full} · 小朝 +${pg}）`,`(fullness +${r.full} · Xiaochao +${pg})`)}`);
+  return true;
+}
+function foodPicker(where){
+  const ag=ensureAgents(); if(!ag) return '';
+  const F=(TD_AG&&TD_AG.FOOD)||{}, D=(TD_AG&&TD_AG.DRINK)||{};
+  const ids=Object.keys(F).concat(Object.keys(D));
+  const have=ids.map(id=>({id,c:ag.bagCount(id)})).filter(x=>x.c>0);
+  const f=Math.round(fullnessNow());
+  const head=`<div class="full-bar"><i style="width:${f}%"></i></div><div class="info-line" style="margin:0 0 8px">${fullEmoji(f)} ${t('饱腹','Fullness')} ${f}%${where?' · '+esc(where):''}</div>`;
+  if(!have.length) return head+`<div class="empty"><b>${t('背包里没有做好的饭菜或饮品','No dishes or drinks in your bag')}</b>${t('去食堂打饭、咖啡馆点一杯，或回家用灶台做一道菜。','Order at the canteen or café, or cook at home.')}</div>`;
+  return head + have.map(x=>{ const it=TD_AG.itemOf(x.id); const m=(F[x.id]||D[x.id]||{}); return `<div class="bag-row"><span class="bag-name">${it.glyph} <b>${esc(t(it.zh,it.en))}</b> ×${x.c}<small style="display:block;color:var(--ink3);font-size:10px">${esc(t(m.lineZh||'',m.lineEn||''))} · ${t('饱腹 +','full +')}${m.full||0}</small></span><button class="btn sm lime" data-act="eatItem" data-arg="${x.id}" type="button">🍽 ${t('吃掉','Eat')}</button></div>`; }).join('');
+}
+function openEat(where){
+  ensureTown();
+  openModal(`<h3>🍽 ${t('吃点东西','Eat something')}</h3><div class="msub">${t('从背包里选一样吃：饱腹度回升，小朝也跟着长大。饱腹低于 25% 时专注工分会打八折。','Pick something from your bag: fullness rises and Xiaochao grows. Below 25% fullness, focus coins drop by 20%.')}</div>
+    ${foodPicker(where==='cafe'?t('咖啡馆 · 窗边','Café · window'):where==='canteen'?t('食堂 · 餐桌','Canteen · table'):t('家里的饭桌','Home table'))}
+    <div class="foot"><button class="btn soft" data-act="closeModal">${t('还不饿','Not yet')}</button></div>`);
+}
+function openBag(){
+  ensureTown(); const ag=ensureAgents(); const list=ag?ag.bagList():[];
+  const f=Math.round(fullnessNow());
+  const F=(TD_AG&&TD_AG.FOOD)||{}, D=(TD_AG&&TD_AG.DRINK)||{};
+  const isDish=id=>!!(F[id]||D[id]);
+  const row=x=>{ const it=x.item; const price=TD_AG.priceOf(it.id); return `<div class="bag-row"><span class="bag-name">${it.glyph} <b>${esc(t(it.zh,it.en))}</b> ×${x.count}${price?`<small style="color:var(--ink3)"> · ${t('回收价','sell')} ${price} ${t('工分','coins')}</small>`:''}</span><span style="display:flex;gap:6px">${isDish(it.id)?`<button class="btn sm lime" data-act="eatItem" data-arg="${it.id}" type="button">🍽 ${t('吃','Eat')}</button>`:''}${price?`<button class="btn sm soft" data-act="sellBagItem" data-arg="${it.id}" type="button">💰 ${t('卖','Sell')}</button>`:''}</span></div>`; };
+  const dishes=list.filter(x=>isDish(x.item.id)).map(row).join('');
+  const rest=list.filter(x=>!isDish(x.item.id)).map(row).join('');
+  openModal(`<h3>🎒 ${t('背包','Bag')}</h3><div class="msub">${t('捡到的、买到的、做好的都在这里。能吃的直接吃，能卖的换工分。','Everything you picked, bought or cooked. Eat what you can, sell the rest.')}</div>
+    <div class="full-bar"><i style="width:${f}%"></i></div><div class="info-line" style="margin:0 0 8px">${fullEmoji(f)} ${t('饱腹','Fullness')} ${f}% · 💰 ${S.focus.coins||0} ${t('工分','coins')}</div>
+    ${dishes?`<div class="bag-sec">${t('吃的与喝的','Food & drink')}</div>${dishes}`:''}
+    ${rest?`<div class="bag-sec">${t('食材与材料','Ingredients & materials')}</div>${rest}`:''}
+    ${list.length?'':`<div class="empty"><b>${t('背包空空的','Your bag is empty')}</b>${t('去树下捡香菇、菜畦摘菜、池塘钓鱼，或去摊位买食材。','Pick mushrooms under the trees, vegetables from the patch, fish in the pond, or buy ingredients at the stalls.')}</div>`}
+    <div class="foot"><button class="btn soft" data-act="closeModal">${t('合上背包','Close bag')}</button></div>`);
+}
+function openCook(){
+  ensureTown(); const recs=TD_AG.RECIPES; const bag=town.agents.bagList();
+  openModal(`<h3>🍳 ${t('灶台 · 做点吃的','Stove · cook something')}</h3><div class="msub">${t('用背包里的食材做菜：做好的进背包，可以吃（饱腹 + 成长）、卖工分或送人。食材可在菜摊 / 粮肉铺买，或去菜畦、树下、池塘找。','Cook with ingredients in your bag: finished dishes go into your bag — eat, sell or gift. Buy ingredients at the stalls, or gather them at the patch, under trees and by the pond.')}</div>
+    ${recs.map(r=>{ const ok=r.need.every(([id,n])=>town.agents.bagCount(id)>=n); const needTxt=r.need.map(([id,n])=>{const it=TD_AG.itemOf(id); const have=town.agents.bagCount(id); return `${it.glyph}${esc(t(it.zh,it.en))} ${have}/${n}`;}).join(' + '); return `<div class="bag-row"><span class="bag-name">${r.glyph} <b>${esc(t(r.zh,r.en))}</b><small style="display:block;color:var(--ink3);font-size:10px">${esc(t(r.zhDesc,r.enDesc))}<br>${t('需要','Needs')}：${needTxt}</small></span><button class="btn sm ${ok?'lime':'soft'}" ${ok?'':'disabled'} data-act="cookDish" data-arg="${r.id}">${t('下锅','Cook')}</button></div>`; }).join('')}
+    <div class="info-line">${t('背包现有：','In your bag: ')}${bag.length?bag.map(x=>TD_AG.itemOf(x.item.id).glyph+x.item.zh+'×'+x.count).join('、'):t('空','empty')}</div>
+    <div class="foot"><button class="btn soft" data-act="closeModal">${t('关上灶火','Close')}</button><button class="btn soft" data-act="openBag" type="button">🎒 ${t('看背包','Bag')}</button></div>`);
+}
+function openMarket(kind){
+  ensureTown(); const cfg=TD_AG.MARKET[kind]; if(!cfg) return;
+  openModal(`<h3>${kind==='veg'?'🥬':'🍚'} ${t(cfg.zh,cfg.en)}</h3><div class="msub">${t('用专注换来的工分买食材，买完直接进背包。','Buy ingredients with coins from focusing — they go straight into your bag.')}</div>
+    <div class="info-line" style="margin:0 0 8px">💰 ${S.focus.coins||0} ${t('工分','coins')} · ${t('背包','bag')} ${bagCount()} ${t('件','items')}</div>
+    ${cfg.items.map(([id,price])=>{ const it=TD_AG.itemOf(id); const have=town.agents.bagCount(id); const afford=(S.focus.coins||0)>=price; return `<div class="bag-row"><span class="bag-name">${it.glyph} <b>${esc(t(it.zh,it.en))}</b> <small style="color:var(--ink3)">${t('已有','have')} ×${have}</small></span><button class="btn sm ${afford?'lime':'soft'}" data-act="buyIng" data-arg="${kind}:${id}:${price}" type="button">${price} ${t('工分','coins')}</button></div>`; }).join('')}
+    <div class="foot"><button class="btn soft" data-act="closeModal">${t('逛完了','Done')}</button></div>`);
+}
+function openCafe(){
+  ensureTown();
+  openModal(`<h3>☕ ${t('咖啡馆 · 点单','Café · order')}</h3><div class="msub">${t('糖糖问你要喝点什么：点完拿在手里，到窗边座位坐下慢慢喝完。','Tang asks what you fancy: grab a cup, then sit by the window to drink it slowly.')}</div>
+    <div class="info-line" style="margin:0 0 8px">💰 ${S.focus.coins||0} ${t('工分','coins')} · ${fullEmoji(Math.round(fullnessNow()))} ${t('饱腹','fullness')} ${Math.round(fullnessNow())}%</div>
+    ${TD_AG.CAFE_MENU.map(m=>{ const it=TD_AG.itemOf(m.id); const have=town.agents.bagCount(m.id); const afford=(S.focus.coins||0)>=m.price; return `<div class="bag-row"><span class="bag-name">${it.glyph} <b>${esc(t(m.zh,m.en))}</b>${have?` <small style="color:var(--ink3)">${t('已有','have')} ×${have}</small>`:''}</span><button class="btn sm ${afford?'lime':'soft'}" data-act="buyCafe" data-arg="${m.id}:${m.price}" type="button">${m.price} ${t('工分','coins')}</button></div>`; }).join('')}
+    <div class="foot"><button class="btn soft" data-act="closeModal">${t('先不喝','Not now')}</button><button class="btn soft" data-act="openEat" data-arg="cafe" type="button">🍽 ${t('喝手里的','Drink what I have')}</button></div>`);
+}
+function openCanteen(){
+  ensureTown();
+  openModal(`<h3>🍚 ${t('食堂 · 今日菜单','Canteen · today’s menu')}</h3><div class="msub">${t('阿姨手不抖：点一份打进餐盘（进背包），找张桌子坐下就能吃。','The cook is generous: order a dish (it goes in your bag), then sit at a table to eat.')}</div>
+    <div class="info-line" style="margin:0 0 8px">💰 ${S.focus.coins||0} ${t('工分','coins')} · ${fullEmoji(Math.round(fullnessNow()))} ${t('饱腹','fullness')} ${Math.round(fullnessNow())}%</div>
+    ${TD_AG.CANTEEN_MENU.map(m=>{ const it=TD_AG.itemOf(m.id); const have=town.agents.bagCount(m.id); const afford=(S.focus.coins||0)>=m.price; return `<div class="bag-row"><span class="bag-name">${it.glyph} <b>${esc(t(m.zh,m.en))}</b>${have?` <small style="color:var(--ink3)">${t('已有','have')} ×${have}</small>`:''}</span><button class="btn sm ${afford?'lime':'soft'}" data-act="buyMeal2" data-arg="${m.id}:${m.price}" type="button">${m.price} ${t('工分','coins')}</button></div>`; }).join('')}
+    <div class="foot"><button class="btn soft" data-act="closeModal">${t('不吃了','Done')}</button><button class="btn soft" data-act="openEat" data-arg="canteen" type="button">🍽 ${t('去桌上吃','Eat at a table')}</button></div>`);
+}
+function pickGround(itemId){
+  const ag=ensureAgents(); if(!ag) return;
+  ag.addItem(itemId,1); save();
+  const it=TD_AG.itemOf(itemId);
+  toast(t(`把${it.zh}放进了背包（背包现有 ${bagCount()} 件）`,`Picked up ${it.en} — ${bagCount()} item(s) in your bag`));
+  updateTownHud();
+}
+function takeCraftMat(itemId){
+  const ag=ensureAgents(); if(!ag) return;
+  ag.addItem(itemId,1); save();
+  const it=TD_AG.itemOf(itemId);
+  const lines={wood_scrap:['你从木料堆里挑了一块边角料，闻着有松木味。','You pick a pine-smelling offcut from the lumber pile.'],
+    clay_lump:['你从水桶里抠了一团湿润的陶土，凉丝丝的。','You scoop a cool, damp lump of clay from the bucket.'],
+    yarn:['你从竹篮里拿了一团染好的线，颜色很正。','You take a richly dyed ball of yarn from the basket.'],
+    gear:['你拉开抽屉，挑了一个打磨得很亮的小齿轮。','You open the drawer and pick a brightly polished little gear.']};
+  const l=lines[itemId]||['你拿了点东西。','You take something.'];
+  toast(t(`${l[0]}（${it.zh} +1）`,`${l[1]} (${it.en} +1)`));
+  updateTownHud();
+}
+function feedCat(){
+  const ag=ensureAgents(); if(!ag) return;
+  const which=ag.bagCount('fish_carp')>0?'fish_carp':(ag.bagCount('fish_koi')>0?'fish_koi':null);
+  if(!which){ toast(t('小猫蹭了蹭你的手，呼噜呼噜——要是有条鱼就更好了（池塘能钓到）。','The cat headbutts your hand and purrs — a fish would make its day. (Catch one at the pond)')); return; }
+  const it=TD_AG.itemOf(which);
+  openModal(`<h3>🐱 ${t('喂小猫','Feed the cat')}</h3><div class="msub">${t('小猫盯着你背包里的鱼，尾巴翘得老高。','The cat is staring at the fish in your bag, tail high.')}</div>
+    <div class="bag-row"><span class="bag-name">${it.glyph} <b>${t('喂一条'+it.zh,'Feed a '+it.en)}</b></span><button class="btn sm lime" data-act="doFeedCat" data-arg="${which}" type="button">${t('喂它','Feed')}</button></div>
+    <div class="foot"><button class="btn soft" data-act="closeModal">${t('算了','Never mind')}</button></div>`);
+}
+function doFeedCat(itemId){
+  const ag=ensureAgents(); if(!ag){ closeModal(); return; }
+  if(ag.bagCount(itemId)<=0){ closeModal(); return; }
+  ag.addItem(itemId,-1); save(); petGain(12,'dish'); addFullness(0);
+  closeModal(); updateTownHud(); render();
+  toast(t('小猫叼过鱼，三两口就吃完了，蹭着你的裤脚不肯走。（小朝 +12 成长）','The cat takes the fish and finishes it in three bites, then rubs against your ankle. (Xiaochao +12 growth)'));
+}
+function openBookPick(){
+  const books=['《概率论》','《陶艺入门》','《星图册》','《小王子》'];
+  openModal(`<h3>📖 ${t('图书馆 · 窗边书架','Library · window shelf')}</h3><div class="msub">${t('挑一本在窗边翻一会儿（每日 2 次会记下读书笔记）。','Pick a book and read by the window (twice a day it earns a reading note).')}</div>
+    ${books.map((b,i)=>`<div class="bag-row"><span class="bag-name">${b} <small style="color:var(--ink3)">${t('靠窗第三个书架','3rd shelf by the window')}</small></span><button class="btn sm lime" data-act="readBook" data-arg="${i}" type="button">${t('翻一翻','Read')}</button></div>`).join('')}
+    <div class="foot"><button class="btn soft" data-act="closeModal">${t('不看了','Done')}</button></div>`);
+}
+function readShelfBook(idx){
+  const ag=ensureAgents(); if(!ag) return;
+  const books=[['《概率论》','第 74 页写着大数定律的证明，你在页边划了一条线。','Page 74 proves the law of large numbers; you underline it.'],['《陶艺入门》','拉坯那一章说：手要稳、心要慢，坯子才不歪。','The wheel chapter says: steady hands, slow mind, true pot.'],['《星图册》','冬季大三角标得清清楚楚，猎户座三颗腰带星连成一线。','The Winter Triangle is marked clear; Orion’s belt in a line.'],['《小王子》','“真正重要的东西，用眼睛是看不见的。”','"What is essential is invisible to the eye."']][idx]||['《随笔》','翻了几页，记下一句：慢就是快。','A few pages in: slow is smooth.'];
+  const r=ag.readBook(Date.now());
+  toast(t(`你翻开${books[0]}：${books[1]}${r?'（读书笔记 +1）':''}`,`You open ${books[0]}: ${books[2]}${r?' (Reading note +1)':''}`));
+  closeModal(); render();
+}
+function restOnBed(){
+  const now=Date.now(); const last=S.life.lastRestAt||0;
+  if(now-last>2*3600*1000){ S.life.lastRestAt=now; S.focus.exp=(S.focus.exp||0)+6; save(); toast(t('你在床上眯了一会儿，被窗外的风声叫醒，精神多了。（经验 +6）','You doze on the bed for a bit, woken by the wind — refreshed. (+6 XP)')); }
+  else toast(t('刚躺过，被子还有点温。真困的话不如晚上早点睡。','Just rested — the blanket is still warm. Save the sleep for tonight.'));
+  render();
+}
+
+/* ============================== v2.6 日记本 ============================== */
+const MOODS=[['😊','开心','Happy'],['🙂','平静','Calm'],['😐','一般','Meh'],['😔','低落','Down'],['😤','焦虑','Anxious'],['😴','疲惫','Tired'],['🤩','兴奋','Excited']];
+function diaryEntry(date){ return (S.diary||[]).find(e=>e.date===date)||null; }
+function diarySummary(){
+  const today=todayIso(); const e=diaryEntry(today); const n=(S.diary||[]).length;
+  if(e){ const mm=MOODS.find(m=>m[0]===e.mood); return t(`今天已写${mm?' · 心情 '+mm[0]+' '+mm[1]:''} · 共 ${n} 篇`,`Written today${mm?' · '+mm[1]:''} · ${n} in total`); }
+  return n?t(`今天还没写 · 已写 ${n} 篇`,`Not written today · ${n} entries in total`):t('还没有写过，从今天这一页开始','Nothing yet — start with today’s page');
+}
+function diaryStatsLine(date){
+  const list=S.tasks.filter(tk=>tk.date===date); const done=list.filter(tk=>tk.done).length;
+  const mins=(S.focus.dayMinutes||{})[date]||0; const ck=S.checkins.includes(date);
+  return t(`完成 ${done}/${list.length} 项 · 专注 ${mins} 分钟 · ${ck?'已签到':'未签到'}`,`${done}/${list.length} done · ${mins} min focus · ${ck?'checked in':'not checked in'}`);
+}
+function loadDiaryDraft(){ const e=diaryEntry(UI.diaryDate||todayIso()); UI.diaryText=e?e.text:''; UI.diaryMood=e?(e.mood||''):''; }
+function openDiary(){ UI.diaryDate=todayIso(); loadDiaryDraft(); UI.mePage='diary'; render(); window.scrollTo({top:0}); }
+function syncDiaryDraft(){ const ta=$('#diaryText'); if(ta) UI.diaryText=ta.value; }
+function diarySave(){
+  syncDiaryDraft(); const date=UI.diaryDate||todayIso(); const txt=(UI.diaryText||'').trim();
+  if(!txt && !UI.diaryMood){ toast(t('写点什么，或选一个心情吧','Write something or pick a mood')); return; }
+  S.diary=S.diary||[]; const e={date,text:txt,mood:UI.diaryMood||'',updatedAt:Date.now()};
+  const i=S.diary.findIndex(x=>x.date===date); if(i>=0) S.diary[i]=e; else S.diary.unshift(e);
+  S.diary.sort((a,b)=>b.date.localeCompare(a.date)); save(); render(); toast(t('日记已保存','Diary saved'));
+}
+function diaryDelete(){
+  const date=UI.diaryDate||todayIso(); S.diary=(S.diary||[]).filter(e=>e.date!==date); UI.diaryText=''; UI.diaryMood=''; save(); render(); toast(t('已删除这篇日记','Entry deleted'));
+}
+function diaryMove(step){
+  const base=UI.diaryDate||todayIso(); const d=new Date(base+'T00:00:00'); d.setDate(d.getDate()+step);
+  const nd=iso(d); if(nd>todayIso()) return; UI.diaryDate=nd; loadDiaryDraft(); render();
+}
+function diaryMoodPick(m){ UI.diaryMood=UI.diaryMood===m?'':m; render(); }
+function diaryOpenDate(ds){ UI.diaryDate=ds; loadDiaryDraft(); render(); window.scrollTo({top:0}); }
+function renderDiary(){
+  const date=UI.diaryDate||todayIso(); const isToday=date===todayIso();
+  const d=new Date(date+'T00:00:00'); const e=diaryEntry(date);
+  const list=(S.diary||[]).slice().sort((a,b)=>b.date.localeCompare(a.date));
+  return `<div class="page-head"><div class="right" style="margin:0 12px 0 0"><button class="btn soft sm" data-act="diaryBack" type="button">‹ ${t('返回','Back')}</button></div><div><h1>${t('日记本','Diary')}</h1><p>${t('每天一页：写下今天，也算把自己安顿好一次','One page a day — write today down')}</p></div></div>
+  <section class="card diary-card">
+    <div class="diary-nav"><button class="icon-btn" data-act="diaryMove" data-arg="-1" aria-label="prev" type="button">‹</button><b>${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 · ${weekShort(d)}${isToday?' · '+t('今天','Today'):''}</b><button class="icon-btn" data-act="diaryMove" data-arg="1" ${isToday?'disabled':''} aria-label="next" type="button">›</button>${isToday?'':`<button class="chip" data-act="diaryToday" type="button">${t('回今天','Today')}</button>`}</div>
+    <div class="diary-stats">📊 ${esc(diaryStatsLine(date))}</div>
+    <div class="diary-moods">${MOODS.map(m=>`<button class="mood-chip ${UI.diaryMood===m[0]?'on':''}" data-act="diaryMood" data-arg="${m[0]}" type="button">${m[0]} ${t(m[1],m[2])}</button>`).join('')}</div>
+    <textarea id="diaryText" class="diary-text" placeholder="${t('今天发生了什么？记一句也算。','What happened today? One line is enough.')}">${esc(UI.diaryText||'')}</textarea>
+    <div class="diary-foot"><small class="info-line" style="margin:0">${(UI.diaryText||'').trim().length} ${t('字','chars')}${e?` · ${t('上次保存 '+new Date(e.updatedAt).toLocaleTimeString().slice(0,5),'saved '+new Date(e.updatedAt).toLocaleTimeString().slice(0,5))}`:''}</small><div class="chips">${e?`<button class="chip" data-act="diaryDelete" type="button">${t('删除','Delete')}</button>`:''}<button class="btn sm lime" data-act="diarySave" type="button">${t('保存日记','Save')}</button></div></div>
+  </section>
+  <div class="sec-title">${t('写过的日记','Past entries')} <small>${list.length?t(`共 ${list.length} 篇`,`${list.length} in total`):''}</small><span class="bar"></span></div>
+  ${list.length?list.map(x=>{ const mm=MOODS.find(m=>m[0]===x.mood); return `<button class="card diary-row" data-act="diaryOpenDate" data-arg="${x.date}" type="button"><b>${x.date}${x.date===todayIso()?' · '+t('今天','Today'):''}</b>${mm?` <span class="chip">${mm[0]} ${t(mm[1],mm[2])}</span>`:''}<p>${esc((x.text||'').slice(0,90))}${(x.text||'').length>90?'…':''}</p></button>`; }).join(''):`<div class="empty"><b>${t('还没有写过日记','No entries yet')}</b>${t('从今天这一页开始吧。','Start with today’s page.')}</div>`}
+  `;
+}
+
 /* ============================== 我的 + 设置 ============================== */
 function renderMe(){
   if(UI.mePage==='settings') return renderSettings();
+  if(UI.mePage==='diary') return renderDiary();
   const p=S.profile; const total=S.tasks.length, done=S.tasks.filter(x=>x.done).length; const habitTotal=S.habits.length;
   return `<div class="page-head"><div><h1>${t('我的','Me')}</h1><p>${t('徽章、权限与数据，都在这里','Badges, permissions and data — all here')}</p></div></div>
   <section class="card">
@@ -1534,6 +1703,7 @@ function renderMe(){
     </div>
   </section>
   <div class="sec-title">${t('学习','Study')}</div>
+  <button class="card" style="display:flex;align-items:center;gap:11px;width:100%;text-align:left" data-act="openDiary"><div class="t-ico" style="width:40px;height:40px;border-radius:13px;background:#FFF1D6;display:grid;place-items:center">📔</div><div style="flex:1"><b>${t('日记本','Diary')}</b><div class="info-line" style="margin:0">${esc(diarySummary())}</div></div><span>›</span></button>
   <button class="card" style="display:flex;align-items:center;gap:11px;width:100%;text-align:left" data-act="openHabits"><div class="t-ico" style="width:40px;height:40px;border-radius:13px;background:var(--lime-soft,#F4FAD2);display:grid;place-items:center">🗓</div><div style="flex:1"><b>${t('习惯日历','Habit calendar')}</b><div class="info-line" style="margin:0">${t('管理习惯标签：学习、锻炼、戒瘾，或新建你自己的项目','Manage habit tags: study, workout, quit a habit — or create your own')}</div></div><span>›</span></button>
   <button class="card" style="display:flex;align-items:center;gap:11px;width:100%;text-align:left" data-act="openWords"><div class="t-ico" style="width:40px;height:40px;border-radius:13px;background:var(--coral-soft);display:grid;place-items:center">📖</div><div style="flex:1"><b>${t('英语背诵','Word Studio')}</b><div class="info-line" style="margin:0">${t('7,400+ 词内置词库（含词光雅思核心词）· 逐字母默写 · 闪卡','7,400+ built-in words (incl. Word Atlas IELTS core) · letter-box dictation · flashcards')}</div></div><span>›</span></button>
   <div class="sec-title">${t('设置','Settings')}</div>
@@ -1945,7 +2115,6 @@ const ACTIONS={
   fishCook(){ if(!fishState||fishState.itemId!=='fish_carp'||!town)return; const r=town.agents.cook('fish_soup',Date.now()); if(r.ok){ S.life.cooks=(S.life.cooks||0)+1; save(); fishState.line={zh:r.zh,en:r.en}; fishState.itemId=null; refreshFish(); render(); } },
   sellItem(a){ sellItem(a); },
   cookDish(a){ cookDish(a); },
-  eatDish(a){ eatDish(a); },
   openCook(){ openCook(); },
   callParents(){ callParents(); },
   fishDone(){ closeFish(); },
@@ -2042,6 +2211,29 @@ const ACTIONS={
   coachSkip(){ coachSkip(); },
   mascotPickOnce(a){ mascotPickOnce(a); },
   exportICS(){ exportICS(); },
+  // v2.6 小镇生活
+  openBag(){ openBag(); },
+  openEat(a){ UI._eatWhere=a||''; openEat(a); },
+  openCook(){ openCook(); },
+  openMarket(a){ openMarket(a); },
+  openCafe(){ openCafe(); },
+  openCanteen(){ openCanteen(); },
+  eatItem(a){ eatItem(a); if($('.modal-mask')){ const wh=UI._eatWhere||''; closeModal(); openEat(wh); } else render(); updateTownHud(); },
+  buyIng(a){ const [kind,id,price]=String(a).split(':'); if(!spendCoins(parseInt(price,10)||0)) return; ensureAgents().addItem(id,1); save(); openMarket(kind); updateTownHud(); },
+  buyCafe(a){ const [id,price]=String(a).split(':'); if(!spendCoins(parseInt(price,10)||0)) return; ensureAgents().addItem(id,1); save(); openCafe(); updateTownHud(); },
+  buyMeal2(a){ const [id,price]=String(a).split(':'); if(!spendCoins(parseInt(price,10)||0)) return; ensureAgents().addItem(id,1); save(); openCanteen(); updateTownHud(); },
+  sellBagItem(a){ const ag=ensureAgents(); if(!ag) return; const r=ag.sell(a,Date.now()); if(r.ok){ S.focus.coins=(S.focus.coins||0)+r.coins; save(); } toast(t(r.zh,r.en)); openBag(); updateTownHud(); },
+  readBook(a){ readShelfBook(parseInt(a,10)||0); },
+  doFeedCat(a){ doFeedCat(a); },
+  // v2.6 日记
+  openDiary(){ openDiary(); },
+  diaryBack(){ UI.mePage='main'; render(); },
+  diaryMove(a){ diaryMove(parseInt(a,10)||0); },
+  diaryToday(){ UI.diaryDate=todayIso(); loadDiaryDraft(); render(); },
+  diaryMood(a){ diaryMoodPick(a); },
+  diarySave(){ diarySave(); },
+  diaryDelete(){ diaryDelete(); },
+  diaryOpenDate(a){ diaryOpenDate(a); },
   openTutorial(){ UI.tutStep=0; openModal(`<h3>${t('小朝向导教程','Xiaochao tutorial')}</h3><div class="msub">${t('页面右下角的电子宠物小朝，会在第一次进入今日页时自动走一遍；也可以随时点它看建议。','Xiaochao, your corner pet, walks you through this on first entering Today; tap it anytime for tips.')}</div>${TUT.map((s,i)=>`<div class="kv" style="align-items:flex-start"><span class="chip on" style="background:var(--lime);color:var(--ink);padding:3px 8px">${i+1}</span><span style="flex:1;font-size:12px;line-height:1.65">${esc(t(s[0],s[1]))}</span></div>`).join('')}<div class="foot"><button class="btn soft" data-act="replayTutorial">${t('重新看一次引导','Replay the guide')}</button><button class="btn" data-act="closeModal">${t('知道了','Got it')}</button></div>`); },
   replayTutorial(){ S.seenTutorial=false; S.onboardDone=true; UI.coachStep=0; save(); UI.tab='today'; closeModal(); render(); },
   installPwa(){ initDeviceIfNeeded(); if(DEV&&DEV.ios){ iosInstallModal(); return; } if(window._installPrompt){ window._installPrompt.prompt(); window._installPrompt.userChoice.finally(()=>{window._installPrompt=null;}); return; } if(DEV&&DEV.android){ toast(t('Android：浏览器菜单 →「安装应用 / 添加到主屏幕」；或直接下载 APK','Android: browser menu → Install app / Add to Home screen; or download the APK')); return; } toast(t('Chrome / Edge：点地址栏右侧的安装图标，或菜单 →「安装朝夕」','Chrome / Edge: click the install icon in the address bar, or menu → Install Zhaoxi')); },
@@ -2211,6 +2403,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{
   const id=e.target.id;
   if(id==='captureInput') UI.captureText=e.target.value;
+  if(id==='diaryText'){ UI.diaryText=e.target.value; const c=document.querySelector('#diaryText'); const cnt=document.querySelector('.diary-foot small'); if(cnt) cnt.textContent=`${(e.target.value||'').trim().length} ${t('字','chars')}`; }
   if(id==='ledgerAmount'){ const L=ledgerState(); L.amount=e.target.value.replace(/[^0-9.]/g,'').slice(0,8); const btn=$('#ledgerAddBtn'); if(btn){ const v=parseFloat(L.amount); const ok=v>0; btn.disabled=!ok; btn.className='btn block '+(ok?'':'soft'); btn.style.marginTop='10px'; btn.textContent=ok?t(`记一笔 · ${t(catMeta(L.cat)[0],catMeta(L.cat)[1])} ¥${v.toFixed(2)}`,`Add · ${t(catMeta(L.cat)[0],catMeta(L.cat)[1])} ¥${v.toFixed(2)}`):t('先点选或输入金额','Pick or enter an amount'); } }
   if(id==='ledgerNote') ledgerState().note=e.target.value.slice(0,20);
   if(id==='customDur'){ }

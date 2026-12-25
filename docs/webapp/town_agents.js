@@ -20,23 +20,112 @@ const SPOTS=[
 const spotOf=id=>SPOTS.find(s=>s.id===id)||SPOTS[SPOTS.length-1];
 const locName=(id,en)=>{const s=spotOf(id);return en?s.en:s.zh;};
 const ITEMS=[
+  // 采集 / 钓获 / 礼物
   {id:'flower',zh:'小野花',en:'Wildflower',glyph:'🌼'},
   {id:'fish_carp',zh:'鲫鱼',en:'Crucian carp',glyph:'🐟'},
   {id:'fish_koi',zh:'锦鲤',en:'Koi',glyph:'🎏'},
   {id:'old_boot',zh:'旧靴子',en:'Old boot',glyph:'🥾'},
   {id:'star_sand',zh:'星砂',en:'Star sand',glyph:'✨'},
-  {id:'coffee_cup',zh:'外带咖啡',en:'Takeaway coffee',glyph:'☕'},
   {id:'book_note',zh:'读书笔记',en:'Reading notes',glyph:'📖'},
+  {id:'veggie',zh:'时蔬',en:'Fresh vegetables',glyph:'🥬'},
+  // 工坊材料（可拿取，可卖工分）
+  {id:'wood_scrap',zh:'边角木料',en:'Wood offcut',glyph:'🪵'},
+  {id:'clay_lump',zh:'陶土',en:'Clay lump',glyph:'🧱'},
+  {id:'yarn',zh:'线团',en:'Ball of yarn',glyph:'🧶'},
+  {id:'gear',zh:'小齿轮',en:'Small gear',glyph:'⚙️'},
+  // 食材（菜摊 / 粮肉铺 / 菜畦 / 树下）
+  {id:'tomato',zh:'番茄',en:'Tomato',glyph:'🍅'},
+  {id:'egg',zh:'鸡蛋',en:'Egg',glyph:'🥚'},
+  {id:'greens',zh:'青菜',en:'Greens',glyph:'🥬'},
+  {id:'rice',zh:'米饭',en:'Bowl of rice',glyph:'🍚'},
+  {id:'noodle',zh:'面条',en:'Noodles',glyph:'🍜'},
+  {id:'chicken',zh:'鸡腿',en:'Chicken leg',glyph:'🍗'},
+  {id:'pork',zh:'五花肉',en:'Pork belly',glyph:'🥓'},
+  {id:'potato',zh:'土豆',en:'Potato',glyph:'🥔'},
+  {id:'carrot',zh:'胡萝卜',en:'Carrot',glyph:'🥕'},
+  {id:'mushroom',zh:'香菇',en:'Shiitake',glyph:'🍄'},
+  {id:'tofu',zh:'豆腐',en:'Tofu',glyph:'🧊'},
+  {id:'seaweed',zh:'紫菜',en:'Seaweed',glyph:'🌿'},
+  // 饮品
+  {id:'coffee_cup',zh:'外带咖啡',en:'Takeaway coffee',glyph:'☕'},
+  {id:'americano',zh:'美式咖啡',en:'Americano',glyph:'☕'},
+  {id:'latte',zh:'拿铁',en:'Latte',glyph:'🥛'},
+  {id:'mocha',zh:'摩卡',en:'Mocha',glyph:'🍫'},
+  {id:'cocoa',zh:'热可可',en:'Hot cocoa',glyph:'🍫'},
+  // 成品菜
+  {id:'tomato_egg',zh:'番茄炒蛋',en:'Tomato & egg',glyph:'🍳'},
+  {id:'tomato_egg_rice',zh:'番茄炒蛋盖饭',en:'Tomato-egg rice bowl',glyph:'🍛'},
+  {id:'chicken_rice',zh:'红烧鸡腿饭',en:'Braised chicken rice',glyph:'🍗'},
+  {id:'noodle_soup',zh:'阳春面',en:'Plain noodle soup',glyph:'🍜'},
+  {id:'seaweed_soup',zh:'紫菜蛋花汤',en:'Seaweed egg-drop soup',glyph:'🥣'},
+  {id:'egg_fried_rice',zh:'蛋炒饭',en:'Egg fried rice',glyph:'🍚'},
+  {id:'pork_rice',zh:'红烧肉盖饭',en:'Braised pork rice',glyph:'🍱'},
+  {id:'mushroom_tofu',zh:'香菇豆腐汤',en:'Mushroom tofu soup',glyph:'🍲'},
+  {id:'veggie_stir',zh:'清炒时蔬',en:'Stir-fried greens',glyph:'🥬'},
   {id:'fish_soup',zh:'鲫鱼汤',en:'Crucian carp soup',glyph:'🍲'},
-  {id:'home_cooked',zh:'家常菜',en:'Home-style dish',glyph:'🥘'},
-  {id:'veggie',zh:'时蔬',en:'Fresh vegetables',glyph:'🥬'}
+  {id:'home_cooked',zh:'家常菜',en:'Home-style dish',glyph:'🥘'}
 ];
-// 可直接卖掉的物品与回收价（工分）
-const PRICES={fish_carp:8,fish_koi:18,old_boot:2,star_sand:6,flower:3,book_note:4,coffee_cup:5,fish_soup:14,home_cooked:12,veggie:5};
-// 灶台菜谱：需要背包里的材料
+// 回收价（工分）：成品菜最值钱，材料次之，食材最低
+const PRICES={fish_carp:8,fish_koi:18,old_boot:2,star_sand:6,flower:3,book_note:4,coffee_cup:5,veggie:4,
+  wood_scrap:2,clay_lump:2,yarn:2,gear:3,
+  tomato:2,egg:1,greens:2,rice:2,noodle:3,chicken:4,pork:5,potato:2,carrot:2,mushroom:3,tofu:2,seaweed:2,
+  americano:6,latte:7,mocha:7,cocoa:6,
+  tomato_egg:10,tomato_egg_rice:13,chicken_rice:16,noodle_soup:10,seaweed_soup:8,egg_fried_rice:11,pork_rice:18,mushroom_tofu:10,veggie_stir:8,fish_soup:14,home_cooked:12};
+// 灶台菜谱：需要背包里的食材（做好的菜进背包，可以吃、卖或送人）
 const RECIPES=[
-  {id:'fish_soup',need:[['fish_carp',1]],cost:2,zh:'鲫鱼汤',en:'Crucian carp soup',glyph:'🍲',zhDesc:'鲫鱼下锅，小火煨成奶白的汤；可以吃，也可以送人',enDesc:'Simmer carp into a milky soup — eat it or gift it'}
+  {id:'tomato_egg',need:[['tomato',1],['egg',2]],cost:0,zh:'番茄炒蛋',en:'Tomato & egg',glyph:'🍳',zhDesc:'番茄炒出沙，鸡蛋滑嫩，拌饭最香',enDesc:'Tomato cooked down, eggs still soft'},
+  {id:'noodle_soup',need:[['noodle',1],['greens',1]],cost:0,zh:'阳春面',en:'Plain noodle soup',glyph:'🍜',zhDesc:'一勺猪油一撮葱花，汤清面弹',enDesc:'Clear broth, springy noodles'},
+  {id:'seaweed_soup',need:[['seaweed',1],['egg',1]],cost:0,zh:'紫菜蛋花汤',en:'Seaweed egg-drop soup',glyph:'🥣',zhDesc:'紫菜一撕，蛋液一淋，汤花就开了',enDesc:'Seaweed torn, egg drizzled — ribbons bloom'},
+  {id:'egg_fried_rice',need:[['rice',1],['egg',1],['carrot',1]],cost:0,zh:'蛋炒饭',en:'Egg fried rice',glyph:'🍚',zhDesc:'隔夜饭粒粒分明，锅气十足',enDesc:'Day-old rice, one smoky wok'},
+  {id:'chicken_rice',need:[['chicken',1],['rice',1]],cost:0,zh:'红烧鸡腿饭',en:'Braised chicken rice',glyph:'🍗',zhDesc:'鸡腿收汁浇在饭上，油亮亮的一份',enDesc:'Glossy chicken leg over rice'},
+  {id:'pork_rice',need:[['pork',1],['rice',1],['potato',1]],cost:0,zh:'红烧肉盖饭',en:'Braised pork rice',glyph:'🍱',zhDesc:'五花肉炖到入口即化，土豆吸满汤汁',enDesc:'Melt-in-mouth pork belly with soaked potato'},
+  {id:'mushroom_tofu',need:[['mushroom',1],['tofu',1]],cost:0,zh:'香菇豆腐汤',en:'Mushroom tofu soup',glyph:'🍲',zhDesc:'蘑菇的鲜和豆腐的嫩都化在汤里',enDesc:'Mushroom umami and soft tofu in broth'},
+  {id:'veggie_stir',need:[['greens',1],['tomato',1]],cost:0,zh:'清炒时蔬',en:'Stir-fried greens',glyph:'🥬',zhDesc:'旺火快炒，颜色刚变得透亮就起锅',enDesc:'Flash-fried — greens still bright'},
+  {id:'fish_soup',need:[['fish_carp',1]],cost:0,zh:'鲫鱼汤',en:'Crucian carp soup',glyph:'🍲',zhDesc:'鲫鱼下锅，小火煨成奶白的汤；可以吃，也可以送人',enDesc:'Simmer carp into a milky soup — eat it or gift it'}
 ];
+// 食堂今日菜单（工分购买，买到的菜装进背包，到座位上吃）
+const CANTEEN_MENU=[
+  {id:'tomato_egg_rice',price:8,zh:'番茄炒蛋盖饭',en:'Tomato-egg rice bowl',glyph:'🍛'},
+  {id:'chicken_rice',price:12,zh:'红烧鸡腿饭',en:'Braised chicken rice',glyph:'🍗'},
+  {id:'noodle_soup',price:6,zh:'阳春面',en:'Plain noodle soup',glyph:'🍜'},
+  {id:'seaweed_soup',price:4,zh:'紫菜蛋花汤',en:'Seaweed egg-drop soup',glyph:'🥣'},
+  {id:'egg_fried_rice',price:7,zh:'蛋炒饭',en:'Egg fried rice',glyph:'🍚'},
+  {id:'veggie_stir',price:5,zh:'清炒时蔬',en:'Stir-fried greens',glyph:'🥬'}
+];
+// 咖啡馆菜单（工分购买）
+const CAFE_MENU=[
+  {id:'americano',price:6,zh:'美式咖啡',en:'Americano',glyph:'☕'},
+  {id:'latte',price:8,zh:'拿铁',en:'Latte',glyph:'🥛'},
+  {id:'mocha',price:8,zh:'摩卡',en:'Mocha',glyph:'🍫'},
+  {id:'cocoa',price:6,zh:'热可可',en:'Hot cocoa',glyph:'🍫'},
+  {id:'coffee_cup',price:6,zh:'外带咖啡',en:'Takeaway coffee',glyph:'☕'}
+];
+// 集市摊位：菜摊（veg）/ 粮肉铺（store）
+const MARKET={
+  veg:{zh:'菜摊',en:'Veg stall',items:[['tomato',2],['greens',2],['potato',2],['carrot',2],['mushroom',3],['tofu',2]]},
+  store:{zh:'粮肉铺',en:'Grain & meat shop',items:[['egg',1],['rice',2],['noodle',3],['chicken',5],['pork',6],['seaweed',2]]}
+};
+// 吃：饱腹度与经验；饮品另列
+const FOOD={
+  tomato_egg:{full:28,exp:14,lineZh:'酸甜的茄汁裹着嫩蛋，就着米饭能吃下两碗。',lineEn:'Sweet-tangy tomato coats soft eggs — easily two bowls of rice.'},
+  tomato_egg_rice:{full:38,exp:16,lineZh:'一大勺番茄炒蛋浇在米饭上，汤汁把米粒都浸透了。',lineEn:'A big spoonful of tomato-egg over rice, sauce soaking every grain.'},
+  chicken_rice:{full:42,exp:18,lineZh:'鸡腿炖得脱骨，酱汁拌饭咸香正好。',lineEn:'The chicken falls off the bone; the sauce is just right on rice.'},
+  noodle_soup:{full:32,exp:14,lineZh:'面汤清亮，一口下去从嗓子暖到胃里。',lineEn:'Clear broth — warmth runs from throat to stomach.'},
+  seaweed_soup:{full:20,exp:10,lineZh:'紫菜滑，蛋花嫩，汤是咸鲜的。',lineEn:'Slippery seaweed, silky egg ribbons, savoury broth.'},
+  egg_fried_rice:{full:38,exp:16,lineZh:'米粒裹着蛋液，一口下去有锅气。',lineEn:'Each grain coated in egg — a proper wok breath.'},
+  pork_rice:{full:46,exp:20,lineZh:'红烧肉入口即化，土豆吸满了肉汁。',lineEn:'Pork belly melts in the mouth; the potato drinks up the gravy.'},
+  mushroom_tofu:{full:28,exp:13,lineZh:'香菇的鲜和豆腐的嫩都在汤里了。',lineEn:'Mushroom savour and soft tofu in one bowl.'},
+  veggie_stir:{full:24,exp:12,lineZh:'旺火快炒，青菜还带着脆。',lineEn:'Flash-fried — the greens still have a crunch.'},
+  fish_soup:{full:34,exp:18,lineZh:'汤已经熬成奶白色，鲜得舌头都打颤。',lineEn:'Simmered milky white — the flavour makes your tongue tingle.'},
+  home_cooked:{full:36,exp:16,lineZh:'家里的味道，吃着吃着就想起妈妈的手艺。',lineEn:"The taste of home — with every bite you think of Mum's cooking."}
+};
+const DRINK={
+  americano:{full:4,exp:8,lineZh:'苦味干净，脑子一下子醒了。',lineEn:'Clean bitterness — your mind snaps awake.'},
+  latte:{full:8,exp:10,lineZh:'奶泡绵密，咖啡的苦被温柔地包住。',lineEn:'Velvety foam softens the coffee bite.'},
+  mocha:{full:10,exp:10,lineZh:'可可和咖啡混在一起，甜得很踏实。',lineEn:'Cocoa meets coffee — grounding sweetness.'},
+  cocoa:{full:10,exp:8,lineZh:'热可可捧在手里，整个人都暖了。',lineEn:'A cup of hot cocoa warms you through.'},
+  coffee_cup:{full:3,exp:6,lineZh:'纸杯外带，边走边喝，脚步都快了些。',lineEn:'A takeaway cup — you walk a little faster.'}
+};
 const itemOf=id=>ITEMS.find(x=>x.id===id)||{id,zh:id,en:id,glyph:'•'};
 const EXTRAS={
   mo:{fav:'coffee_cup',liked:['book_note','fish_carp'],back:'book_note',lessonZh:'刨木头讲究顺着纹理走，急着逆纹推，木头会崩口。',lessonEn:'Plane with the grain — force it against the grain and the wood tears.'},
@@ -631,7 +720,16 @@ class TownAgents{
   observeFocus(minutes,nowMs){ if(minutes>0) this.bump(nowMs,'focus_min',minutes); }
   // ---------------------------------------------------------- v2.1：回家 · 做菜 · 卖鱼 · 恋爱 · 亲情
   outdoors(){ return this.people.filter(p=>p.locId!=='dorm'); }
-  priceOf(id){ return PRICES[id]||0; }
+  /** 吃掉/喝掉背包里的一样东西：返回 {ok, full, exp, lineZh, lineEn}。 */
+  eatItem(itemId,nowMs){
+    const f=FOOD[itemId]||DRINK[itemId];
+    if(!f) return {ok:false,zh:'这个现在吃不了。',en:"You can't eat that right now."};
+    if(this.bagCount(itemId)<=0) return {ok:false,zh:'背包里没有这一份。',en:"There's none of that in your bag."};
+    this.addItem(itemId,-1); this.bump(nowMs||Date.now(),'eat');
+    return {ok:true,full:f.full||0,exp:f.exp||0,item:itemOf(itemId),lineZh:f.lineZh||'',lineEn:f.lineEn||''};
+  }
+  /** 吃东西给饱腹度；读一下凉着/热着？暂统一按照菜谱固定值。 */
+    priceOf(id){ return PRICES[id]||0; }
   sell(itemId,nowMs){
     const it=itemOf(itemId); const price=this.priceOf(itemId);
     if(price<=0) return {ok:false,coins:0,zh:'这个不值钱，留着吧。',en:'Not worth selling — keep it.'};
@@ -703,5 +801,5 @@ class TownAgents{
 }
 
 root.ZhaoxiTownAgents=TownAgents;
-root.ZhaoxiTownAgentsData={SPOTS,AGENT_DEFS,ITEMS,EXTRAS,PRICES,RECIPES,spotOf,locName,itemOf,priceOf:id=>PRICES[id]||0,affinityLevel,affinityLevelName};
+root.ZhaoxiTownAgentsData={SPOTS,AGENT_DEFS,ITEMS,EXTRAS,PRICES,RECIPES,CANTEEN_MENU,CAFE_MENU,MARKET,FOOD,DRINK,spotOf,locName,itemOf,priceOf:id=>PRICES[id]||0,affinityLevel,affinityLevelName};
 })(typeof window!=='undefined'?window:globalThis);

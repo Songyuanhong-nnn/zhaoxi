@@ -98,16 +98,106 @@ data class TownItem(val id: String, val zh: String, val en: String, val glyph: S
 
 /** 背包 / 钓获 / 委托 / 好感系统用到的物品目录。 */
 val TOWN_ITEMS: List<TownItem> = listOf(
+    // 采集 / 钓获 / 材料
     TownItem("flower", "小野花", "Wildflower", "🌼"),
     TownItem("fish_carp", "鲫鱼", "Crucian carp", "🐟"),
     TownItem("fish_koi", "锦鲤", "Koi", "🎏"),
     TownItem("old_boot", "旧靴子", "Old boot", "🥾"),
     TownItem("star_sand", "星砂", "Star sand", "✨"),
+    TownItem("book_note", "读书笔记", "Reading notes", "📖"),
+    TownItem("veggie", "时蔬", "Fresh vegetables", "🥬"),
+    TownItem("wood_scrap", "边角木料", "Wood offcut", "🪵"),
+    TownItem("clay_lump", "陶土", "Clay lump", "🧱"),
+    TownItem("yarn", "线团", "Ball of yarn", "🧶"),
+    TownItem("gear", "小齿轮", "Small gear", "⚙️"),
+    // 食材
+    TownItem("tomato", "番茄", "Tomato", "🍅"),
+    TownItem("egg", "鸡蛋", "Egg", "🥚"),
+    TownItem("greens", "青菜", "Greens", "🥬"),
+    TownItem("rice", "米饭", "Bowl of rice", "🍚"),
+    TownItem("noodle", "面条", "Noodles", "🍜"),
+    TownItem("chicken", "鸡腿", "Chicken leg", "🍗"),
+    TownItem("pork", "五花肉", "Pork belly", "🥓"),
+    TownItem("potato", "土豆", "Potato", "🥔"),
+    TownItem("carrot", "胡萝卜", "Carrot", "🥕"),
+    TownItem("mushroom", "香菇", "Shiitake", "🍄"),
+    TownItem("tofu", "豆腐", "Tofu", "🧊"),
+    TownItem("seaweed", "紫菜", "Seaweed", "🌿"),
+    // 饮品
     TownItem("coffee_cup", "外带咖啡", "Takeaway coffee", "☕"),
-    TownItem("book_note", "读书笔记", "Reading notes", "📖")
+    TownItem("americano", "美式咖啡", "Americano", "☕"),
+    TownItem("latte", "拿铁", "Latte", "🥛"),
+    TownItem("mocha", "摩卡", "Mocha", "🍫"),
+    TownItem("cocoa", "热可可", "Hot cocoa", "🍫"),
+    // 成品菜
+    TownItem("tomato_egg", "番茄炒蛋", "Tomato & egg", "🍳"),
+    TownItem("tomato_egg_rice", "番茄炒蛋盖饭", "Tomato-egg rice bowl", "🍛"),
+    TownItem("chicken_rice", "红烧鸡腿饭", "Braised chicken rice", "🍗"),
+    TownItem("noodle_soup", "阳春面", "Plain noodle soup", "🍜"),
+    TownItem("seaweed_soup", "紫菜蛋花汤", "Seaweed egg-drop soup", "🥣"),
+    TownItem("egg_fried_rice", "蛋炒饭", "Egg fried rice", "🍚"),
+    TownItem("pork_rice", "红烧肉盖饭", "Braised pork rice", "🍱"),
+    TownItem("mushroom_tofu", "香菇豆腐汤", "Mushroom tofu soup", "🍲"),
+    TownItem("veggie_stir", "清炒时蔬", "Stir-fried greens", "🥬"),
+    TownItem("fish_soup", "鲫鱼汤", "Crucian carp soup", "🍲"),
+    TownItem("home_cooked", "家常菜", "Home-style dish", "🥘")
 )
 
 fun itemOf(id: String): TownItem = TOWN_ITEMS.firstOrNull { it.id == id } ?: TownItem(id, id, id, "•")
+
+/** v2.6：小镇生活 2.0 —— 菜谱 / 吃喝 / 菜单 / 摊位（与网页端 town_agents.js 同一套 id 与数值）。 */
+data class TownRecipe(val id: String, val need: List<Pair<String, Int>>, val zh: String, val en: String, val glyph: String, val descZh: String, val descEn: String)
+data class TownMenuEntry(val id: String, val price: Int, val zh: String, val en: String)
+data class TownEatMeta(val full: Int, val exp: Int, val lineZh: String, val lineEn: String)
+
+val TOWN_RECIPES: List<TownRecipe> = listOf(
+    TownRecipe("tomato_egg", listOf("tomato" to 1, "egg" to 2), "番茄炒蛋", "Tomato & egg", "🍳", "番茄炒出沙，鸡蛋滑嫩，拌饭最香", "Tomato cooked down, eggs still soft"),
+    TownRecipe("noodle_soup", listOf("noodle" to 1, "greens" to 1), "阳春面", "Plain noodle soup", "🍜", "一勺猪油一撮葱花，汤清面弹", "Clear broth, springy noodles"),
+    TownRecipe("seaweed_soup", listOf("seaweed" to 1, "egg" to 1), "紫菜蛋花汤", "Seaweed egg-drop soup", "🥣", "紫菜一撕，蛋液一淋，汤花就开了", "Seaweed torn, egg drizzled"),
+    TownRecipe("egg_fried_rice", listOf("rice" to 1, "egg" to 1, "carrot" to 1), "蛋炒饭", "Egg fried rice", "🍚", "隔夜饭粒粒分明，锅气十足", "Day-old rice, one smoky wok"),
+    TownRecipe("chicken_rice", listOf("chicken" to 1, "rice" to 1), "红烧鸡腿饭", "Braised chicken rice", "🍗", "鸡腿收汁浇在饭上，油亮亮的一份", "Glossy chicken leg over rice"),
+    TownRecipe("pork_rice", listOf("pork" to 1, "rice" to 1, "potato" to 1), "红烧肉盖饭", "Braised pork rice", "🍱", "五花肉炖到入口即化，土豆吸满汤汁", "Melt-in-mouth pork belly"),
+    TownRecipe("mushroom_tofu", listOf("mushroom" to 1, "tofu" to 1), "香菇豆腐汤", "Mushroom tofu soup", "🍲", "蘑菇的鲜和豆腐的嫩都化在汤里", "Mushroom umami and soft tofu"),
+    TownRecipe("veggie_stir", listOf("greens" to 1, "tomato" to 1), "清炒时蔬", "Stir-fried greens", "🥬", "旺火快炒，颜色刚变得透亮就起锅", "Flash-fried greens"),
+    TownRecipe("fish_soup", listOf("fish_carp" to 1), "鲫鱼汤", "Crucian carp soup", "🍲", "鲫鱼下锅，小火煨成奶白的汤", "Simmer carp into a milky soup")
+)
+val TOWN_CANTEEN_MENU: List<TownMenuEntry> = listOf(
+    TownMenuEntry("tomato_egg_rice", 8, "番茄炒蛋盖饭", "Tomato-egg rice bowl"),
+    TownMenuEntry("chicken_rice", 12, "红烧鸡腿饭", "Braised chicken rice"),
+    TownMenuEntry("noodle_soup", 6, "阳春面", "Plain noodle soup"),
+    TownMenuEntry("seaweed_soup", 4, "紫菜蛋花汤", "Seaweed egg-drop soup"),
+    TownMenuEntry("egg_fried_rice", 7, "蛋炒饭", "Egg fried rice"),
+    TownMenuEntry("veggie_stir", 5, "清炒时蔬", "Stir-fried greens")
+)
+val TOWN_CAFE_MENU: List<TownMenuEntry> = listOf(
+    TownMenuEntry("americano", 6, "美式咖啡", "Americano"),
+    TownMenuEntry("latte", 8, "拿铁", "Latte"),
+    TownMenuEntry("mocha", 8, "摩卡", "Mocha"),
+    TownMenuEntry("cocoa", 6, "热可可", "Hot cocoa"),
+    TownMenuEntry("coffee_cup", 6, "外带咖啡", "Takeaway coffee")
+)
+val TOWN_MARKET: Map<String, List<Pair<String, Int>>> = mapOf(
+    "veg" to listOf("tomato" to 2, "greens" to 2, "potato" to 2, "carrot" to 2, "mushroom" to 3, "tofu" to 2),
+    "store" to listOf("egg" to 1, "rice" to 2, "noodle" to 3, "chicken" to 5, "pork" to 6, "seaweed" to 2)
+)
+val TOWN_EAT: Map<String, TownEatMeta> = mapOf(
+    "tomato_egg" to TownEatMeta(28, 14, "酸甜的茄汁裹着嫩蛋，就着米饭能吃下两碗。", "Sweet-tangy tomato coats soft eggs — easily two bowls of rice."),
+    "tomato_egg_rice" to TownEatMeta(38, 16, "一大勺番茄炒蛋浇在米饭上，汤汁把米粒都浸透了。", "A big spoonful of tomato-egg over rice, sauce soaking every grain."),
+    "chicken_rice" to TownEatMeta(42, 18, "鸡腿炖得脱骨，酱汁拌饭咸香正好。", "The chicken falls off the bone; the sauce is just right on rice."),
+    "noodle_soup" to TownEatMeta(32, 14, "面汤清亮，一口下去从嗓子暖到胃里。", "Clear broth — warmth runs from throat to stomach."),
+    "seaweed_soup" to TownEatMeta(20, 10, "紫菜滑，蛋花嫩，汤是咸鲜的。", "Slippery seaweed, silky egg ribbons, savoury broth."),
+    "egg_fried_rice" to TownEatMeta(38, 16, "米粒裹着蛋液，一口下去有锅气。", "Each grain coated in egg — a proper wok breath."),
+    "pork_rice" to TownEatMeta(46, 20, "红烧肉入口即化，土豆吸满了肉汁。", "Pork belly melts in the mouth; the potato drinks up the gravy."),
+    "mushroom_tofu" to TownEatMeta(28, 13, "香菇的鲜和豆腐的嫩都在汤里了。", "Mushroom savour and soft tofu in one bowl."),
+    "veggie_stir" to TownEatMeta(24, 12, "旺火快炒，青菜还带着脆。", "Flash-fried — the greens still have a crunch."),
+    "fish_soup" to TownEatMeta(34, 18, "汤已经熬成奶白色，鲜得舌头都打颤。", "Simmered milky white — the flavour makes your tongue tingle."),
+    "home_cooked" to TownEatMeta(36, 16, "家里的味道，吃着吃着就想起妈妈的手艺。", "The taste of home — with every bite you think of Mum's cooking."),
+    "americano" to TownEatMeta(4, 8, "苦味干净，脑子一下子醒了。", "Clean bitterness — your mind snaps awake."),
+    "latte" to TownEatMeta(8, 10, "奶泡绵密，咖啡的苦被温柔地包住。", "Velvety foam softens the coffee bite."),
+    "mocha" to TownEatMeta(10, 10, "可可和咖啡混在一起，甜得很踏实。", "Cocoa meets coffee — grounding sweetness."),
+    "cocoa" to TownEatMeta(10, 8, "热可可捧在手里，整个人都暖了。", "A cup of hot cocoa warms you through."),
+    "coffee_cup" to TownEatMeta(3, 6, "纸杯外带，边走边喝，脚步都快了些。", "A takeaway cup — you walk a little faster.")
+)
 
 /** 每位居民的礼物偏好、回礼与「手艺小课」。 */
 data class AgentExtra(
@@ -1043,6 +1133,27 @@ class TownAgents(
     fun affinityLevelOf(id: String): Int = affinityLevel(person(id)?.affinity ?: 0)
 
     /** 送礼：偏好礼物 +12（每日首次）/ 喜欢 +6 / 其他 +3；好感升级时居民回礼。 */
+    // ---- v2.6：做菜 / 吃饭 ----
+    fun canCook(rec: TownRecipe): Boolean = rec.need.all { (id, n) -> bagCount(id) >= n }
+
+    fun cook(recId: String, nowMs: Long): AgentLine {
+        val rec = TOWN_RECIPES.firstOrNull { it.id == recId } ?: return AgentLine("没有这道菜。", "No such recipe.")
+        if (!canCook(rec)) return AgentLine("材料不够，做不了${rec.zh}。", "Not enough ingredients for ${rec.en}.")
+        rec.need.forEach { (id, n) -> addItem(id, -n) }
+        addItem(rec.id, 1)
+        bump(nowMs, "cook"); bump(nowMs, "cook_${rec.id}")
+        return AgentLine("灶上的水咕嘟咕嘟响，一碗热腾腾的${rec.zh}出锅了。（${rec.zh} +1）", "The pot bubbles away — a hot bowl of ${rec.en} is ready. (+1)")
+    }
+
+    /** 吃掉背包里的一份饭菜 / 饮品；返回 null 表示没有或不认识。 */
+    fun eatItem(itemId: String): TownEatMeta? {
+        val meta = TOWN_EAT[itemId] ?: return null
+        if (bagCount(itemId) <= 0) return null
+        addItem(itemId, -1)
+        bump(System.currentTimeMillis(), "eat")
+        return meta
+    }
+
     fun give(id: String, itemId: String, nowMs: Long): AgentLine {
         val p = person(id) ?: return AgentLine("……", "…")
         val item = itemOf(itemId)

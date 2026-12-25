@@ -150,6 +150,32 @@ fun RhythmScreen(
     var chatAgent by remember { mutableStateOf<String?>(null) }
     var fishing by remember { mutableStateOf(false) }
     var townVersion by remember { mutableIntStateOf(0) }
+    var townLifeMode by remember { mutableStateOf<String?>(null) }
+    val townLifeCtx = androidx.compose.ui.platform.LocalContext.current
+    // v2.6：拾取 / 拿取材料当场生效，其余菜单打开生活面板
+    val handleTownLife: (String) -> Unit = { mode ->
+        when {
+            mode.startsWith("pick_") -> {
+                val key = mode.removePrefix("pick_")
+                val itemId = if (key == "flower") "flower" else "mushroom"
+                val left = com.zhaoxi.app.town.TownLife.pickCooldownLeft(townLifeCtx, key)
+                if (left > 0) onBanner(AppLang.t("这里刚捡过，约 ${((left + 59999) / 60000)} 分钟后再来", "Just picked here — come back in about ${((left + 59999) / 60000)} min"))
+                else {
+                    com.zhaoxi.app.town.TownLife.markPicked(townLifeCtx, key)
+                    agents.addItem(itemId, 1); townVersion++
+                    val nm = com.zhaoxi.app.town.itemOf(itemId)
+                    onBanner(AppLang.t("捡到了${nm.zh}，放进背包了（背包 ${agents.bagList().sumOf { it.second }} 件）", "Picked up ${nm.en} — ${agents.bagList().sumOf { it.second }} item(s) in bag"))
+                }
+            }
+            mode.startsWith("take_") -> {
+                val itemId = mode.removePrefix("take_")
+                agents.addItem(itemId, 1); townVersion++
+                val nm = com.zhaoxi.app.town.itemOf(itemId)
+                onBanner(AppLang.t("拿了${nm.zh}放进背包（${nm.zh} +1）", "Took a ${nm.en}. +1"))
+            }
+            else -> townLifeMode = mode
+        }
+    }
     var townOpen by rememberSaveable { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { agents.saveIfDirty() } }
     // 专注完成 → 计入今日委托「专注满 25 分钟」的进度
@@ -308,6 +334,7 @@ fun RhythmScreen(
                         onBuyCoffee = { buyCoffee() },
                         onBuyMeal = { buyMeal() },
                         onAffinityChanged = { townVersion++ },
+                        onLife = { handleTownLife(it) },
                         peers = peers,
                         modifier = Modifier.fillMaxWidth().aspectRatio(1.5f),
                         skin = "meadow"
@@ -687,6 +714,7 @@ fun RhythmScreen(
                         onBuyCoffee = { buyCoffee() },
                         onBuyMeal = { buyMeal() },
                         onAffinityChanged = { townVersion++ },
+                        onLife = { handleTownLife(it) },
                         peers = peers,
                         modifier = Modifier.fillMaxSize(),
                         landscape = true,
@@ -702,6 +730,10 @@ fun RhythmScreen(
         TownChatSheet(agents = agents, agentId = id, onDismiss = { chatAgent = null })
     }
     // ------------------------------------------------ 池塘钓鱼
+    townLifeMode?.let { mode ->
+        TownLifeDialog(mode = mode, state = state, agents = agents, onDismiss = { townLifeMode = null }, onAction = { townVersion++ }, onBanner = onBanner)
+    }
+
     if (fishing) {
         TownFishPanel(agents = agents, onDismiss = { fishing = false; townVersion++ }, onCaught = { townVersion++ })
     }
@@ -1357,4 +1389,119 @@ private fun workshopItemDescEn(id: String): String = when (id) {
 private fun isScheduledEvent(t: com.zhaoxi.app.data.TaskItem): Boolean {
     if (t.type == TaskType.MEETING || t.type == TaskType.EXAM) return true
     return t.time != null && !t.isDeadline
+}
+
+
+private data class TownLifeRow(val icon: String, val title: String, val sub: String, val btn: String, val enabled: Boolean, val action: (() -> Unit)?)
+
+/** v2.6：小镇生活面板 —— 食堂/咖啡馆点单、菜摊粮铺买食材、灶台做菜、吃饭、背包。 */
+@Composable
+private fun TownLifeDialog(mode: String, state: ZhaoxiState, agents: TownAgents, onDismiss: () -> Unit, onAction: () -> Unit, onBanner: (String) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var ver by remember { mutableStateOf(0) }
+    val tick = ver
+    val coins = state.data.focus.coins
+    val full = com.zhaoxi.app.town.TownLife.fullnessNow(ctx)
+    val bagN = agents.bagList().sumOf { it.second }
+    val title = when (mode) {
+        "cafe" -> AppLang.t("咖啡馆 · 点单", "Café · order")
+        "canteen" -> AppLang.t("食堂 · 今日菜单", "Canteen · today’s menu")
+        "cook" -> AppLang.t("灶台 · 做点吃的", "Stove · cook")
+        "eat" -> AppLang.t("吃点东西", "Eat something")
+        "bag" -> AppLang.t("背包", "Bag")
+        "market_veg" -> AppLang.t("菜摊 · 买点时令菜", "Veg stall")
+        "market_store" -> AppLang.t("粮肉铺 · 买米面蛋肉", "Grain & meat stall")
+        else -> AppLang.t("小镇生活", "Town life")
+    }
+    fun buyAction(itemId: String, price: Int): () -> Unit = {
+        if (state.spendTownCoins(price)) {
+            agents.addItem(itemId, 1); ver++; onAction()
+            val nm = com.zhaoxi.app.town.itemOf(itemId)
+            onBanner(AppLang.t("买了${nm.zh}放进背包（${nm.zh} +1）", "Bought ${nm.en}. +1"))
+        } else onBanner(AppLang.t("工分不够（需要 $price 工分）——先去专注赚一点吧", "Not enough coins (need $price) — earn some by focusing"))
+    }
+    fun menuRow(e: com.zhaoxi.app.town.TownMenuEntry): TownLifeRow {
+        val it = com.zhaoxi.app.town.itemOf(e.id)
+        val have = agents.bagCount(e.id)
+        val meta = com.zhaoxi.app.town.TOWN_EAT[e.id]
+        return TownLifeRow(it.glyph, it.zh + if (have > 0) " ×$have" else "",
+            "${e.price} 工分" + if (meta != null) " · 饱腹 +${meta.full}" else "", "${e.price} 工分", coins >= e.price, buyAction(e.id, e.price))
+    }
+    val rows: List<TownLifeRow> = when (mode) {
+        "cafe" -> com.zhaoxi.app.town.TOWN_CAFE_MENU.map { menuRow(it) }
+        "canteen" -> com.zhaoxi.app.town.TOWN_CANTEEN_MENU.map { menuRow(it) }
+        "market_veg", "market_store" -> {
+            val key = if (mode == "market_veg") "veg" else "store"
+            (com.zhaoxi.app.town.TOWN_MARKET[key] ?: emptyList()).map { pair ->
+                val id = pair.first; val price = pair.second
+                val it = com.zhaoxi.app.town.itemOf(id)
+                TownLifeRow(it.glyph, it.zh + " · 已有 ×${agents.bagCount(id)}", "$price 工分", "$price 工分", coins >= price, buyAction(id, price))
+            }
+        }
+        "cook" -> com.zhaoxi.app.town.TOWN_RECIPES.map { r ->
+            val ok = agents.canCook(r)
+            val need = r.need.joinToString(" + ") { "${com.zhaoxi.app.town.itemOf(it.first).zh} ${agents.bagCount(it.first)}/${it.second}" }
+            TownLifeRow(r.glyph, r.zh, need, AppLang.t("下锅", "Cook"), ok) {
+                val line = agents.cook(r.id, System.currentTimeMillis())
+                ver++; onAction(); onBanner(AppLang.t(line.zh, line.en))
+            }
+        }
+        "eat", "bag" -> agents.bagList()
+            .filter { mode == "bag" || com.zhaoxi.app.town.TOWN_EAT.containsKey(it.first.id) }
+            .map { pair ->
+                val it = pair.first; val cnt = pair.second
+                val meta = com.zhaoxi.app.town.TOWN_EAT[it.id]
+                if (meta != null) {
+                    TownLifeRow(it.glyph, "${it.zh} ×$cnt", "饱腹 +${meta.full} · 经验 +${meta.exp}", AppLang.t("吃掉", "Eat"), true) {
+                        if (agents.eatItem(it.id) != null) {
+                            com.zhaoxi.app.town.TownLife.addFullness(ctx, meta.full)
+                            state.addPetExp((meta.exp * 0.8f).toInt())
+                            ver++; onAction()
+                            onBanner(AppLang.t("吃掉了${it.zh}：${meta.lineZh}（饱腹 +${meta.full}）", "Ate ${it.en}: ${meta.lineEn} (fullness +${meta.full})"))
+                        }
+                    }
+                } else {
+                    TownLifeRow(it.glyph, "${it.zh} ×$cnt", AppLang.t("食材 / 材料", "Ingredient / material"), "", false, null)
+                }
+            }
+        else -> emptyList()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardWhite, shape = RoundedCornerShape(28.dp),
+        title = { Text(title, fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("💰 $coins 工分 · 饱腹 $full% · 🎒 $bagN 件", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                if (rows.isEmpty()) {
+                    if (tick < 0) Text("", fontSize = 1.sp)
+                    Text(AppLang.t("这里暂时没有可操作的东西：去集市买菜、食堂打饭，或回家在灶台做菜。", "Nothing here yet — buy ingredients at the stalls, order at the canteen, or cook at home."), fontFamily = Sans, fontSize = 11.5.sp, color = InkFaint)
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(rows.size) { i ->
+                            val r = rows[i]
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Paper).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(r.icon, fontFamily = Sans, fontSize = 16.sp)
+                                Spacer(Modifier.width(8.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(r.title, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                    if (r.sub.isNotBlank()) Text(r.sub, fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint, maxLines = 2)
+                                }
+                                if (r.action != null) {
+                                    Box(Modifier.clip(RoundedCornerShape(50)).background(if (r.enabled) Lime else PaperDeep).clickable(enabled = r.enabled) { r.action.invoke() }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                        Text(r.btn, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (r.enabled) OnLime else InkFaint)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { onDismiss() }.padding(horizontal = 16.dp, vertical = 9.dp)) {
+                Text(AppLang.t("关闭", "Close"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
+            }
+        }
+    )
 }

@@ -213,6 +213,14 @@ data class HealthData(
     }
 }
 
+/** v2.6：日记一页（一天一条）。 */
+data class DiaryEntry(
+    val date: String,
+    val text: String = "",
+    val mood: String = "",
+    val updatedAt: Long = 0L
+)
+
 data class AppData(
     val tasks: List<TaskItem> = emptyList(),
     val checkins: Set<String> = emptySet(),
@@ -247,7 +255,9 @@ data class AppData(
     /** v2.4：健康与饮水。 */
     val health: HealthData = HealthData(),
     /** 跳端世界状态：小镇皮肤 / 小朝资料与成长 / 互动记录（与网页 world.js 同格式）。 */
-    val worldJson: String = ""
+    val worldJson: String = "",
+    /** v2.6：日记本，一天一条。 */
+    val diary: List<DiaryEntry> = emptyList()
 ) {
     fun periodStart(period: Int): String? = periodTimes.getOrNull(period - 1)
 

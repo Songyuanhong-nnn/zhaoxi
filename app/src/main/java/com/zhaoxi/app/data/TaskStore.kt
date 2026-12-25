@@ -234,6 +234,14 @@ object TaskStore {
                 })
             }
         })
+        // v2.6 日记
+        root.put("diary", JSONArray().apply {
+            data.diary.forEach { d ->
+                put(JSONObject().apply {
+                    put("date", d.date); put("text", d.text); put("mood", d.mood); put("updatedAt", d.updatedAt)
+                })
+            }
+        })
         return root.toString()
     }
 
@@ -436,6 +444,18 @@ object TaskStore {
             lastSync = healthObj?.optString("lastSync", "") ?: ""
         )
 
+        val diary = mutableListOf<DiaryEntry>()
+        root.optJSONArray("diary")?.let { dArr ->
+            for (i in 0 until dArr.length()) {
+                val o = dArr.optJSONObject(i) ?: continue
+                diary.add(DiaryEntry(
+                    date = o.optString("date", ""),
+                    text = o.optString("text", ""),
+                    mood = o.optString("mood", ""),
+                    updatedAt = o.optLong("updatedAt", 0L)
+                ))
+            }
+        }
         return AppData(
             tasks = tasks,
             checkins = checkins,
@@ -463,7 +483,8 @@ object TaskStore {
                 root.optJSONArray("wordHistory")?.let { arr -> for (i in 0 until arr.length()) out.add(arr.getString(i)) }
                 out
             },
-            worldJson = root.optJSONObject("world")?.toString() ?: ""
+            worldJson = root.optJSONObject("world")?.toString() ?: "",
+            diary = diary
         )
     }
 

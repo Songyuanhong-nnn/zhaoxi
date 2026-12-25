@@ -202,27 +202,36 @@ private fun agentSpots(agents: TownAgents): List<Hotspot> =
 
 /** 场景内可互动点（与绘制坐标一一对应）。 */
 private fun spotsOf(scene: TownScene, tier: Int, owned: Set<String>, running: Boolean, agents: TownAgents, peers: List<com.zhaoxi.app.world.WorldPeer> = emptyList()): List<Hotspot> = when (scene) {
-    TownScene.TOWN -> townSpots() + agentSpots(agents) + peers.take(4).mapIndexed { i, pr ->
+    TownScene.TOWN -> townSpots() + listOf(
+        Hotspot("market_veg", 224f, 196f, 26f, "菜摊 · 买点时令菜", "Veg stall · buy produce"),
+        Hotspot("market_store", 240f, 212f, 26f, "粮肉铺 · 买米面蛋肉", "Grain & meat stall"),
+        Hotspot("pick_mush", 182f, 152f, 18f, "树下捡香菇", "Pick a shiitake"),
+        Hotspot("pick_flower", 300f, 166f, 18f, "花坛边摘野花", "Pick a wildflower")
+    ) + agentSpots(agents) + peers.take(4).mapIndexed { i, pr ->
         Hotspot("peer:$i", 214f + i * 32f, 216f + (i % 2) * 10f, 24f, "和${pr.name}打招呼", "Greet ${pr.name}")
     }
     TownScene.WORKSHOP -> listOf(
         Hotspot("workbench", 180f, 124f, 44f, if (running) "看看刨床" else "开工 · 开始专注", if (running) "Watch the bench" else "Start focus"),
         Hotspot("toolwall", 86f, 88f, 30f, "看看工具墙", "Inspect tool wall"),
+        Hotspot("lumber", 262f, 92f, 30f, "拿一块边角木料", "Take a wood offcut"),
         Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town")
     )
     TownScene.KILN -> listOf(
         Hotspot("kiln", 112f, 116f, 40f, "看看窑火", "Watch the kiln"),
         Hotspot("pottery", 258f, 112f, 34f, "清点陶器", "Count the pottery"),
+        Hotspot("clay_pile", 76f, 170f, 26f, "取一团陶土", "Take a lump of clay"),
         Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town")
     )
     TownScene.WEAVING -> listOf(
         Hotspot("loom", 118f, 116f, 40f, "看织机", "Watch the loom"),
         Hotspot("dye", 260f, 114f, 34f, "调一调染料", "Mix the dyes"),
+        Hotspot("yarn_basket", 86f, 182f, 26f, "拿一团线", "Take a ball of yarn"),
         Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town")
     )
     TownScene.SHOP -> listOf(
         Hotspot("shopkeeper", 112f, 116f, 40f, "和老板聊聊", "Talk to the shopkeeper"),
         Hotspot("shelf", 260f, 114f, 34f, "看看器物", "Browse the shelves"),
+        Hotspot("drawer", 268f, 96f, 22f, "拉开抽屉拿个小齿轮", "Open the drawer for a gear"),
         Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town")
     )
     TownScene.STAR -> listOf(
@@ -231,14 +240,14 @@ private fun spotsOf(scene: TownScene, tier: Int, owned: Set<String>, running: Bo
         Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town")
     )
     TownScene.CAFE_IN -> listOf(
-        Hotspot("cafe_bar", 118f, 120f, 40f, "在吧台点一杯", "Order at the bar"),
+        Hotspot("cafe_bar", 118f, 120f, 40f, "看菜单点一杯", "Open the menu"),
         Hotspot("cafe_buy_in", 118f, 140f, 22f, "买外带咖啡 · 6 工分", "Buy coffee · 6 coins"),
-        Hotspot("cafe_table", 258f, 132f, 34f, "在窗边坐一会儿", "Sit by the window"),
+        Hotspot("cafe_table", 258f, 132f, 34f, "在窗边坐下吃点东西", "Sit and eat something"),
         Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town")
     )
     TownScene.CANTEEN_IN -> listOf(
-        Hotspot("canteen_window", 118f, 118f, 40f, "看看今日窗口", "Check today's counter"),
-        Hotspot("canteen_meal", 258f, 126f, 34f, "打一份套餐 · 4 工分", "Get a meal · 4 coins"),
+        Hotspot("canteen_window", 118f, 118f, 40f, "看今日菜单打饭", "Open today's menu"),
+        Hotspot("canteen_meal", 258f, 126f, 34f, "坐下吃饭", "Sit and eat"),
         Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town")
     )
 }
@@ -257,6 +266,14 @@ private fun approachPoint(h: Hotspot): Offset = when {
     h.id == "cat" -> Offset(112f, 246f)
     h.id == "veggie" -> Offset(452f, 280f)
     h.id == "fountain" -> Offset(256f, 204f)
+    h.id == "market_veg" -> Offset(224f, 206f)
+    h.id == "market_store" -> Offset(240f, 222f)
+    h.id == "pick_mush" -> Offset(182f, 162f)
+    h.id == "pick_flower" -> Offset(300f, 176f)
+    h.id == "lumber" -> Offset(262f, 112f)
+    h.id == "clay_pile" -> Offset(88f, 166f)
+    h.id == "yarn_basket" -> Offset(92f, 172f)
+    h.id == "drawer" -> Offset(268f, 118f)
     h.id == "cafe_bar" -> Offset(118f, 160f)
     h.id == "cafe_buy_in" -> Offset(140f, 160f)
     h.id == "cafe_table" -> Offset(258f, 152f)
@@ -361,6 +378,7 @@ fun TownGame(
     onBuyCoffee: () -> Unit = {},
     onBuyMeal: () -> Unit = {},
     onAffinityChanged: () -> Unit = {},
+    onLife: (String) -> Unit = {},
     peers: List<com.zhaoxi.app.world.WorldPeer> = emptyList(),
     modifier: Modifier = Modifier,
     landscape: Boolean = false,
@@ -490,22 +508,18 @@ fun TownGame(
             "cafe_buy", "cafe_buy_in" -> onBuyCoffee()
             "cafe" -> state.enter(TownScene.CAFE_IN)
             "canteen" -> state.enter(TownScene.CANTEEN_IN)
-            "cafe_bar" -> state.say(listOf(
-                AppLang.t("咖啡师：今日推荐燕麦拿铁，少糖，暖手", "Barista: today's pick is an oat latte, less sugar, warms your hands"),
-                AppLang.t("咖啡师：挂耳刚冲好，先闻一下果香", "Barista: the drip just brewed — smell the fruity notes first")
-            ).random())
-            "cafe_table" -> {
-                val there = thereAt("cafe")
-                state.say(
-                    AppLang.t("你在窗边坐下，咖啡香慢慢散开。", "You sit by the window as the coffee aroma spreads.") +
-                        if (there.isEmpty()) "" else AppLang.t(" 旁边：", " Nearby: ") + listAt("cafe")
-                )
-            }
-            "canteen_window" -> state.say(listOf(
-                AppLang.t("窗口：番茄炒蛋、清炒时蔬、紫菜蛋汤，还有刚出锅的米饭", "Counter: tomato & egg, stir-fried greens, seaweed soup, and fresh rice"),
-                AppLang.t("窗口：今天有红烧鸡块和冬瓜排骨汤，四工分一份", "Counter: braised chicken and winter-melon ribs soup — 4 coins a set")
-            ).random())
-            "canteen_meal" -> onBuyMeal()
+            "cafe_bar" -> onLife("cafe")
+            "cafe_table" -> onLife("eat")
+            "canteen_window" -> onLife("canteen")
+            "canteen_meal" -> onLife("eat")
+            "market_veg" -> onLife("market_veg")
+            "market_store" -> onLife("market_store")
+            "pick_mush" -> onLife("pick_mush")
+            "pick_flower" -> onLife("pick_flower")
+            "lumber" -> onLife("take_wood_scrap")
+            "clay_pile" -> onLife("take_clay_lump")
+            "yarn_basket" -> onLife("take_yarn")
+            "drawer" -> onLife("take_gear")
             "veggie" -> state.say(listOf(
                 AppLang.t("你摘了一把小青菜和两颗圣女果，菜畦里还沾着露水。", "You pick a handful of greens and two cherry tomatoes, still beaded with dew."),
                 AppLang.t("菜畦的萝卜冒出了半截，你拔了一根，带一身泥土香。", "A radish pokes out of the soil — you pull one, earthy and fresh.")

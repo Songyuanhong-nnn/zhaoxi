@@ -173,6 +173,7 @@ fun ProfileScreen(
     var pendingImport by remember { mutableStateOf<com.zhaoxi.app.data.AppData?>(null) }
     var showWhatsNew by remember { mutableStateOf(false) }
     var showMcpSync by remember { mutableStateOf(false) }
+    var showDiary by remember { mutableStateOf(false) }
 
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
@@ -462,6 +463,15 @@ fun ProfileScreen(
                 Column(
                     modifier = Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shape).padding(horizontal = 14.dp, vertical = 4.dp)
                 ) {
+                    SettingRow(
+                        icon = Icons.Rounded.Edit,
+                        iconTint = Amber,
+                        iconBg = AmberSoft,
+                        title = AppLang.t("日记本", "Diary"),
+                        subtitle = AppLang.t("每天一页：记下今天与心情，自动带上完成 / 专注 / 签到", "One page a day: mood plus auto stats (done / focus / check-in)"),
+                        onClick = { showDiary = true },
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
                     SettingRow(
                         icon = Icons.Rounded.CalendarMonth,
                         iconTint = Violet,
@@ -872,6 +882,7 @@ fun ProfileScreen(
 
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.6.0" to "小镇生活 2.0：树下捡香菇、花坛摘野花、工坊拿材料（边角木料/陶土/线团/齿轮）；菜摊粮肉铺买食材、9 道菜谱在灶台做菜、食堂 6 道菜与咖啡馆 5 种饮品点单；背包里吃东西（饱腹度 + 小朝成长）；新增「日记本」（我的 → 日记本：每天一页 + 心情 + 自动统计完成/专注/签到）。",
             "v2.5.4" to "今天页合并「近一星期安排」：点周概览任意一天，下面直接看那天的安排；周概览跟手拖动 + 切周动画；设置去掉「AI 智能体联动 · 连接自检」；手机日历改为直接写入系统日历（不再导出 .ics 文件）；MCP 服务泛化 + add_events / 手机日历订阅地址。",
             "v2.5.3" to "新增「AI 智能体 · MCP 日程同步」：小爱同学等 AI Agent 通过 MCP 服务读写日程，App 内一键拉取 / 同步 / 自动同步（每次打开 App 时推拉一次）；网页版对齐手机端（建档可跳过、引导阶段不再显示点了没反应的侧栏导航）。",
             "v2.5.2" to "新手引导真动效（聚光孔平滑移动 + 呼吸光环 + 手指指示）；喝水 4 秒冷却 + 上浮反馈；学习工具可折叠；拆解器按「时间节点 + 事件」重构（一个时间点可挂多个任务、口水词词库）。",
@@ -1015,6 +1026,10 @@ fun ProfileScreen(
                 }
             }
         )
+    }
+
+    if (showDiary) {
+        DiaryDialog(state = state, onClose = { showDiary = false })
     }
 
     if (showNameDialog) {
@@ -1278,4 +1293,90 @@ private fun SettingRow(
         Spacer(Modifier.width(8.dp))
         trailing()
     }
+}
+
+
+/** v2.6：日记本 —— 日期翻页、心情、正文、自动统计，以及最近几篇。 */
+@Composable
+private fun DiaryDialog(state: ZhaoxiState, onClose: () -> Unit) {
+    val today = remember { LocalDate.now().toString() }
+    var date by remember { mutableStateOf(today) }
+    val existing = state.data.diary.firstOrNull { it.date == date }
+    var text by remember(date) { mutableStateOf(existing?.text ?: "") }
+    var mood by remember(date) { mutableStateOf(existing?.mood ?: "") }
+    val moods = listOf("😊" to "开心", "🙂" to "平静", "😐" to "一般", "😔" to "低落", "😤" to "焦虑", "😴" to "疲惫", "🤩" to "兴奋")
+    val dayTasks = state.data.tasks.filter { it.date == date }
+    val doneN = dayTasks.count { it.done }
+    val mins = state.data.focus.dayMinutes[date] ?: 0
+    val checked = date in state.data.checkins
+    val stats = "完成 $doneN/${dayTasks.size} 项 · 专注 $mins 分钟 · ${if (checked) "已签到" else "未签到"}"
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = CardWhite, shape = RoundedCornerShape(28.dp),
+        title = { Text(AppLang.t("日记本", "Diary"), fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable {
+                        runCatching { date = LocalDate.parse(date).minusDays(1).toString() }
+                    }.padding(horizontal = 10.dp, vertical = 5.dp)) { Text("‹", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                    Text(date + (if (date == today) " · 今天" else ""), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink,
+                        modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(if (date < today) PaperDeep else Paper).clickable(enabled = date < today) {
+                        if (date < today) runCatching { date = LocalDate.parse(date).plusDays(1).toString() }
+                    }.padding(horizontal = 10.dp, vertical = 5.dp)) { Text("›", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (date < today) Ink else InkFaint) }
+                }
+                Text("📊 $stats", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    moods.forEach { (emo, _) ->
+                        Box(Modifier.clip(RoundedCornerShape(50)).background(if (mood == emo) Lime else PaperDeep).clickable {
+                            mood = if (mood == emo) "" else emo
+                        }.padding(horizontal = 8.dp, vertical = 5.dp)) { Text(emo, fontFamily = Sans, fontSize = 13.sp) }
+                    }
+                }
+                val moodZh = moods.firstOrNull { it.first == mood }?.second ?: ""
+                if (moodZh.isNotEmpty()) Text("今天的心情：$moodZh", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                OutlinedTextField(
+                    value = text, onValueChange = { if (it.length <= 600) text = it },
+                    placeholder = { Text(AppLang.t("今天发生了什么？记一句也算。", "What happened today? One line is enough."), fontFamily = Sans, fontSize = 12.sp, color = InkFaint) },
+                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 12.5.sp, color = Ink),
+                    shape = RoundedCornerShape(14.dp), minLines = 4, maxLines = 8,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Ink, unfocusedBorderColor = Line,
+                        focusedContainerColor = Paper, unfocusedContainerColor = Paper,
+                        cursorColor = Coral, focusedTextColor = Ink, unfocusedTextColor = Ink
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("${text.trim().length} 字 · 已记录 ${state.data.diary.size} 篇", fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
+                val recent = state.data.diary.sortedByDescending { it.date }.take(4)
+                if (recent.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        recent.forEach { e ->
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(if (e.date == date) LimeSoft else PaperDeep).clickable { date = e.date }.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                                Text(e.date.substring(5) + (if (e.mood.isNotEmpty()) " " + e.mood else ""), fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (existing != null) {
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable {
+                        state.deleteDiary(date); onClose()
+                    }.padding(horizontal = 12.dp, vertical = 8.dp)) { Text(AppLang.t("删除", "Delete"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Coral) }
+                }
+                Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable {
+                    if (text.trim().isNotEmpty() || mood.isNotEmpty()) { state.saveDiary(date, text, mood); onClose() }
+                }.padding(horizontal = 14.dp, vertical = 8.dp)) { Text(AppLang.t("保存日记", "Save"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = OnLime) }
+            }
+        },
+        dismissButton = {
+            Box(Modifier.clip(RoundedCornerShape(50)).clickable { onClose() }.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text(AppLang.t("关闭", "Close"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+            }
+        }
+    )
 }

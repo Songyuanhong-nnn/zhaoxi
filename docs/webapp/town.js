@@ -68,6 +68,8 @@ const TOWN_SPOTS=[
   {id:'fountain',x:322,y:205,r:22,zh:'在喷泉边许愿',en:'Make a wish at the fountain'}
 ];
 const LAMPS=[[172,164],[430,164],[28,264],[178,264],[330,264],[482,266],[566,290],[398,262]];
+// v2.6：地上可捡的东西（树下香菇 / 花坛边野花），捡完 8 分钟后再长出来
+const PICK_SPOTS=[[178,176,'mushroom'],[446,184,'mushroom'],[574,184,'mushroom'],[404,258,'flower']];
 // 月份 → 日出/日落（小时，粗略）：6 月 5:00 / 19:15，12 月 7:00 / 17:10
 function sunTimes(date){
   const d=new Date(date||Date.now()); const y=d.getFullYear(); const doy=Math.floor((Date.UTC(y,d.getMonth(),d.getDate())-Date.UTC(y,0,1))/86400000);
@@ -106,6 +108,7 @@ class Town{
     this.opts=null; this.paused=false; this.dpr=1; this.hoverNear=null;
     this.weather='clear'; // clear | rain | snow
     this.peers=[];        // 一起专注同房间的其他玩家（网页 / App）
+    this.pickedUntil={};  // 可捡点 i → 再次出现的时间戳
     this.skin='meadow';   // meadow | sakura | dusk | snow
     let ls=null; try{ ls=root.localStorage; }catch(e){ ls=null; }
     const AG=root.ZhaoxiTownAgents;
@@ -139,6 +142,9 @@ class Town{
     const s=this.scene, tier=this.tier(), running=this.st.running;
     if(s==='town'){
       const list=TOWN_SPOTS.slice();
+      list.push({id:'market_veg',x:366,y:242,r:26,zh:'菜摊 · 买点时令菜',en:'Veg stall · buy produce'});
+      list.push({id:'market_store',x:392,y:244,r:26,zh:'粮肉铺 · 买米面蛋肉',en:'Grain & meat stall'});
+      for(const pk of this.pickables()) list.push({id:'pick:'+pk.i,x:pk.x,y:pk.y,r:18,zh:'捡起：'+pk.item.zh,en:'Pick up: '+pk.item.en});
       if(this.agents) for(const p of this.agents.people){
         if(p.locId==='dorm'||p.followUntil>Date.now()) continue; // 睡着/在屋里的人不堵门口
         list.push({id:'agent:'+p.def.id,x:p.x,y:p.y,r:20,zh:'和'+p.def.zh+'聊天',en:'Talk to '+p.def.en});
@@ -150,6 +156,7 @@ class Town{
     if(s==='workshop') return [
       {id:'workbench',x:180,y:124,r:44,zh:running?'看看刨床':'开工 · 开始专注',en:running?'Watch the bench':'Start focus'},
       {id:'toolwall',x:86,y:88,r:30,zh:'看看工具墙',en:'Inspect tool wall'},
+      {id:'lumber',x:262,y:94,r:30,zh:'拿一块边角木料',en:'Take a wood offcut'},
       {id:'back',x:180,y:226,r:34,zh:'回到小镇',en:'Back to town'}
     ];
     if(s==='home') return [
@@ -170,10 +177,15 @@ class Town{
       {id:'canteen_table',x:252,y:150,r:32,zh:'找张桌子坐下',en:'Sit at a table'},
       {id:'back',x:180,y:226,r:34,zh:'出门回小镇',en:'Step out to town'}
     ];
-    if(s==='kiln') return [{id:'kiln',x:112,y:116,r:40,zh:'看看窑火',en:'Watch the kiln'},{id:'pottery',x:258,y:112,r:34,zh:'清点陶器',en:'Count the pottery'},{id:'back',x:180,y:226,r:34,zh:'回到小镇',en:'Back to town'}];
-    if(s==='weaving') return [{id:'loom',x:118,y:116,r:40,zh:'看织机',en:'Watch the loom'},{id:'dye',x:260,y:114,r:34,zh:'调一调染料',en:'Mix the dyes'},{id:'back',x:180,y:226,r:34,zh:'回到小镇',en:'Back to town'}];
-    if(s==='shop') return [{id:'shopkeeper',x:112,y:116,r:40,zh:'和老板聊聊',en:'Talk to the shopkeeper'},{id:'shelf',x:260,y:114,r:34,zh:'看看器物',en:'Browse the shelves'},{id:'back',x:180,y:226,r:34,zh:'回到小镇',en:'Back to town'}];
+    if(s==='kiln') return [{id:'kiln',x:112,y:116,r:40,zh:'看看窑火',en:'Watch the kiln'},{id:'pottery',x:258,y:112,r:34,zh:'清点陶器',en:'Count the pottery'},{id:'clay_pile',x:80,y:170,r:28,zh:'取一团陶土',en:'Take a lump of clay'},{id:'back',x:180,y:226,r:34,zh:'回到小镇',en:'Back to town'}];
+    if(s==='weaving') return [{id:'loom',x:118,y:116,r:40,zh:'看织机',en:'Watch the loom'},{id:'dye',x:260,y:114,r:34,zh:'调一调染料',en:'Mix the dyes'},{id:'yarn_basket',x:88,y:182,r:26,zh:'拿一团线',en:'Take a ball of yarn'},{id:'back',x:180,y:226,r:34,zh:'回到小镇',en:'Back to town'}];
+    if(s==='shop') return [{id:'shopkeeper',x:112,y:116,r:40,zh:'和老板聊聊',en:'Talk to the shopkeeper'},{id:'shelf',x:260,y:114,r:34,zh:'看看器物',en:'Browse the shelves'},{id:'drawer',x:268,y:96,r:24,zh:'拉开抽屉拿个小齿轮',en:'Open the drawer for a gear'},{id:'back',x:180,y:226,r:34,zh:'回到小镇',en:'Back to town'}];
     return [{id:'telescope',x:116,y:116,r:40,zh:'看星星',en:'Look through the telescope'},{id:'chart',x:260,y:114,r:34,zh:'翻星图',en:'Read the star chart'},{id:'back',x:180,y:226,r:34,zh:'回到小镇',en:'Back to town'}];
+  }
+  pickables(now){
+    now=now||Date.now(); const out=[]; const A=root.ZhaoxiTownAgentsData;
+    PICK_SPOTS.forEach((p,i)=>{ if((this.pickedUntil[i]||0)>now) return; out.push({i,x:p[0],y:p[1],item:(A&&A.itemOf)?A.itemOf(p[2]):{id:p[2],zh:p[2],en:p[2]}}); });
+    return out;
   }
   near(){
     // 固定互动点（门、公告栏、设施）永远优先：路人走过门口时不会挡住「进宿舍 / 进展坊」
@@ -225,8 +237,8 @@ class Town{
   }
   breakAuto(){ this.autoTarget=null; this.autoHotspot=null; this.joyX=0; this.joyY=0; }
   approach(h){
-    const m={pond:[164,244],garden:[478,314],veggie:[531,314],fountain:[322,186],cafe_buy:[122,284],bench:[438,206],notice:[224,192],library:[488,138],cafe:[96,284],canteen:[244,284],door_dorm:[540,284],cat:[126,284],
-      workbench:[180,146],kiln:[112,164],loom:[118,164],shopkeeper:[112,164],telescope:[116,164],pottery:[258,148],dye:[260,148],shelf:[260,148],chart:[260,148],toolwall:[104,108],back:[180,220],
+    const m={pond:[164,244],garden:[478,314],veggie:[531,314],fountain:[322,186],cafe_buy:[122,284],bench:[438,206],notice:[224,192],library:[488,138],cafe:[96,284],canteen:[244,284],door_dorm:[540,284],cat:[126,284],market_veg:[366,250],market_store:[392,252],
+      workbench:[180,146],kiln:[112,164],loom:[118,164],shopkeeper:[112,164],telescope:[116,164],pottery:[258,148],dye:[260,148],shelf:[260,148],chart:[260,148],toolwall:[104,108],lumber:[262,114],clay_pile:[92,166],yarn_basket:[96,174],drawer:[268,118],back:[180,220],
       bed:[110,136],kitchen:[220,142],dining:[214,176],phone:[298,148],window:[150,102]};
     if(m[h.id]) return {x:m[h.id][0],y:m[h.id][1]};
     if(h.id.indexOf('door_')===0) return {x:h.x,y:142};
@@ -255,6 +267,14 @@ class Town{
     const openScene=(need,key)=>{ if(tier>=need){ this.enter(key); return true; } return false; };
     if(h.id.indexOf('agent:')===0){ if(this.opts&&this.opts.onChat) this.opts.onChat(h.id.slice(6)); return; }
     if(h.id.indexOf('peer:')===0){ const i=parseInt(h.id.slice(5),10)||0; const p=(this.peers||[])[i]; if(p&&this.opts&&this.opts.onPeer) this.opts.onPeer(p.name||'同学'); return; }
+    if(h.id.indexOf('pick:')===0){
+      const i=parseInt(h.id.slice(5),10)||0; const sp=PICK_SPOTS[i]; if(!sp) return;
+      const A=root.ZhaoxiTownAgentsData; const item=(A&&A.itemOf)?A.itemOf(sp[2]):{zh:sp[2],en:sp[2]};
+      this.pickedUntil[i]=Date.now()+8*60*1000;
+      if(this.opts&&this.opts.onPick) this.opts.onPick(sp[2]);
+      this.say(this.t(`你捡起了${item.zh}，放进背包。（过一会儿这里还会再长出来）`,`You pick up the ${item.en} and tuck it into your bag. (It grows back later.)`));
+      return;
+    }
     switch(h.id){
       case 'back': this.enter('town'); return;
       case 'door_workshop': this.enter('workshop'); return;
@@ -275,7 +295,7 @@ class Town{
       case 'dining': if(this.opts&&this.opts.onEat) this.opts.onEat(); return;
       case 'phone': if(this.opts&&this.opts.onCallParents) this.opts.onCallParents(); return;
       case 'window': { const w=this.weather; this.say(w==='rain'?this.t('窗外在下雨，雨点顺着玻璃往下淌。','Rain runs down the window pane.'):w==='snow'?this.t('窗外飘着雪，路灯下亮晶晶的。','Snow drifts past, glittering under the street lamp.'):this.t('窗外是朝夕镇：广场上的喷泉、来往的居民，还有远处亮着灯的作坊。','Outside is Zhaoxi Town: the plaza fountain, neighbours passing, the workshops glowing in the distance.')); return; }
-      case 'cat': this.say(rand([this.t('小猫蹭了蹭你的手，呼噜呼噜','The cat headbutts your hand and purrs'),this.t('小猫翻了个身，露出肚皮','The cat rolls over, showing its belly'),this.t('小猫盯着池塘里的锦鲤，尾巴一甩一甩','The cat eyes the koi, tail flicking')])); return;
+      case 'cat': if(this.opts&&this.opts.onCat){ this.opts.onCat(); return; } this.say(rand([this.t('小猫蹭了蹭你的手，呼噜呼噜','The cat headbutts your hand and purrs'),this.t('小猫翻了个身，露出肚皮','The cat rolls over, showing its belly'),this.t('小猫盯着池塘里的锦鲤，尾巴一甩一甩','The cat eyes the koi, tail flicking')])); return;
       case 'pond': if(this.opts&&this.opts.onFish) this.opts.onFish(); return;
       case 'garden': { const r=this.agents?this.agents.collectFlower(Date.now()):null; if(r) this.say(this.t(r.zh,r.en)); return; }
       case 'veggie': { const r=this.agents?this.agents.collectVeggie(Date.now()):null; if(r) this.say(this.t(r.zh,r.en)); return; }
@@ -306,15 +326,28 @@ class Town{
       case 'cafe': this.enter('cafe_in'); return;
       case 'canteen': this.enter('canteen_in'); return;
       case 'cafe_bar':
+        if(this.opts&&this.opts.onCafe){ this.opts.onCafe(); return; }
         if(this.st.running) this.say(this.t('咖啡师双手压粉、打奶泡，动作很稳；你看着杯里拉出一朵叶子。','The barista tamps and steams — a leaf appears in the crema.'));
         else if(this.opts&&this.opts.onBuyCoffee) this.opts.onBuyCoffee();
         return;
-      case 'cafe_table': this.say(this.t('你在窗边坐下，外面广场的喷泉声隔着玻璃传进来，杯壁上的水珠慢慢滑下去。','You sit by the window; the plaza fountain murmurs through the glass as droplets slide down your cup.'));
+      case 'cafe_table':
+        if(this.opts&&this.opts.onTable){ this.opts.onTable('cafe'); return; }
+        this.say(this.t('你在窗边坐下，外面广场的喷泉声隔着玻璃传进来，杯壁上的水珠慢慢滑下去。','You sit by the window; the plaza fountain murmurs through the glass as droplets slide down your cup.'));
         return;
-      case 'canteen_window': this.say(this.t('窗口阿姨问：今天有番茄炒蛋、红烧鸡腿和紫菜蛋花汤，要哪几样？','The cook asks: tomato eggs, braised chicken or seaweed soup today?'));
+      case 'canteen_window':
+        if(this.opts&&this.opts.onCanteen){ this.opts.onCanteen(); return; }
+        this.say(this.t('窗口阿姨问：今天有番茄炒蛋、红烧鸡腿和紫菜蛋花汤，要哪几样？','The cook asks: tomato eggs, braised chicken or seaweed soup today?'));
         return;
-      case 'canteen_table': this.say(this.t('你端着餐盘找了一张靠窗的桌子，热气把窗外的一小片玻璃熏得白白的。','You carry your tray to a window table; the steam fogs a patch of glass.'));
+      case 'canteen_table':
+        if(this.opts&&this.opts.onTable){ this.opts.onTable('canteen'); return; }
+        this.say(this.t('你端着餐盘找了一张靠窗的桌子，热气把窗外的一小片玻璃熏得白白的。','You carry your tray to a window table; the steam fogs a patch of glass.'));
         return;
+      case 'market_veg': if(this.opts&&this.opts.onMarket){ this.opts.onMarket('veg'); return; } this.say(this.t('菜摊上有番茄、青菜、土豆、胡萝卜、香菇和豆腐。','The stall sells tomatoes, greens, potatoes, carrots, shiitake and tofu.')); return;
+      case 'market_store': if(this.opts&&this.opts.onMarket){ this.opts.onMarket('store'); return; } this.say(this.t('粮肉铺有鸡蛋、米、面条、鸡腿、五花肉和紫菜。','The shop sells eggs, rice, noodles, chicken legs, pork belly and seaweed.')); return;
+      case 'lumber': if(this.opts&&this.opts.onTake){ this.opts.onTake('wood_scrap'); return; } this.say(this.t('木料堆里能捡到几块边角料。','Offcuts are piled beside the timber.')); return;
+      case 'clay_pile': if(this.opts&&this.opts.onTake){ this.opts.onTake('clay_lump'); return; } this.say(this.t('水桶里浸着湿润的陶土。','Wet clay soaks in the bucket.')); return;
+      case 'yarn_basket': if(this.opts&&this.opts.onTake){ this.opts.onTake('yarn'); return; } this.say(this.t('竹篮里码着一团团染好的线。','Baskets of dyed yarn are stacked by the loom.')); return;
+      case 'drawer': if(this.opts&&this.opts.onTake){ this.opts.onTake('gear'); return; } this.say(this.t('抽屉里散着大大小小的齿轮。','The drawer is full of gears in every size.')); return;
       case 'kiln': this.say(this.t('窑火正旺，陶土在慢慢变硬','The kiln glows as clay hardens')); return;
       case 'pottery': this.say(this.t('粗陶杯、小陶壶都摆在架上，窑变釉色每一只都不同','Cups and teapots line the shelf, each glaze a different shade')); return;
       case 'loom': this.say(this.t('梭子来回穿，经纬线慢慢织成一块布','The shuttle flies back and forth as threads become cloth')); return;
@@ -390,6 +423,8 @@ class Town{
       // 树（多棵，含树影）
       const tree=(bx,by,sc=1)=>{ O(bx+2,by+1,10*sc,3*sc,'rgba(32,48,32,.22)'); R(bx-2*sc,by-10*sc,4*sc,10*sc,sk.trunk); C(bx,by-16*sc,9.4*sc,sk.leaf); C(bx-6.4*sc,by-12*sc,6.4*sc,sk.leaf); C(bx+6.4*sc,by-12*sc,6.4*sc,sk.leaf); C(bx-2*sc,by-20*sc,6.2*sc,sk.leaf2); C(bx+2.4*sc,by-16*sc,3*sc,sk.leaf3); };
       tree(22,176,.95); tree(164,172,.9); tree(436,176,.85); tree(582,168,.95); tree(14,324,.85); tree(588,326,.9); tree(150,322,.75); tree(354,334,.8);
+      // 可捡的东西（树下的香菇 / 花坛边的小野花）：光点提示它在那儿等着被捡
+      for(const pk of this.pickables(this.wall||Date.now())){ const mb=Math.sin(time*2.2+pk.i)*0.6; R(pk.x-1.2,pk.y-4+mb,2.4,4,'#F2EFE0'); C(pk.x,pk.y-5+mb,3.2,pk.item.id==='flower'?'#FF8A6E':'#C4693E'); C(pk.x-1,pk.y-6+mb,0.8,'rgba(255,255,255,.75)'); const gl=.5+.5*Math.sin(time*3+pk.i); ctx.fillStyle=`rgba(255,240,170,${.25*gl})`; ctx.beginPath(); ctx.arc(sx(pk.x),sy(pk.y-4),6*s,0,Math.PI*2); ctx.fill(); }
       // 花坛
       [[118,164,'#FF8A6E'],[352,166,'#FFE27A'],[520,168,'#FF8A6E'],[404,252,'#FFE27A'],[186,258,'#FFE27A']].forEach(([fx,fy,col])=>{
         R(fx-9,fy,18,5,'#6B4A2E'); R(fx-7,fy-2,14,2.6,'#3F8F4A');

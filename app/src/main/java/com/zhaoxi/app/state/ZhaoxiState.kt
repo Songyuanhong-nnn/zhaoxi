@@ -8,6 +8,7 @@ import com.zhaoxi.app.ai.AiConfigStore
 import com.zhaoxi.app.data.AppData
 import com.zhaoxi.app.data.Course
 import com.zhaoxi.app.data.DataExporter
+import com.zhaoxi.app.data.DiaryEntry
 import com.zhaoxi.app.data.ExamTicket
 import com.zhaoxi.app.data.ExportResult
 import com.zhaoxi.app.data.HealthData
@@ -50,6 +51,17 @@ class ZhaoxiState(private val appContext: Context) {
 
     fun reload() {
         data = TaskStore.load(appContext)
+    }
+
+    // ------------------------------------------------------------ v2.6 日记本
+    fun saveDiary(date: String, text: String, mood: String) {
+        val entry = DiaryEntry(date = date, text = text.trim(), mood = mood.trim(), updatedAt = System.currentTimeMillis())
+        val rest = data.diary.filterNot { it.date == date }
+        commit(data.copy(diary = (rest + entry).sortedByDescending { it.date }))
+    }
+
+    fun deleteDiary(date: String) {
+        commit(data.copy(diary = data.diary.filterNot { it.date == date }))
     }
 
     private fun commit(newData: AppData) {
