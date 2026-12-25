@@ -222,6 +222,22 @@ object NotificationHelper {
         NotificationManagerCompat.from(context).notify(("habit-" + name).hashCode(), notification)
     }
 
+    fun showUsageGuard(context: Context, content: String) {
+        ensureChannels(context)
+        if (!canNotify(context)) return
+        val notification = NotificationCompat.Builder(context, CHANNEL_DAILY)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFFFF6B4A.toInt())
+            .setContentTitle("休息一下眼睛吧")
+            .setContentText(content)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(content))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent(context))
+            .build()
+        NotificationManagerCompat.from(context).notify(9102, notification)
+    }
+
     fun showDailyCheckin(context: Context) {
         ensureChannels(context)
         if (!canNotify(context)) return
@@ -294,5 +310,7 @@ class BootReceiver : BroadcastReceiver() {
         val data = TaskStore.load(context)
         ReminderScheduler.rescheduleAll(context, data)
         TodayWidgetProvider.refreshAll(context)
+        com.zhaoxi.app.widget.PetWidgetProvider.refreshAll(context)
+        UsageGuard.schedule(context)
     }
 }

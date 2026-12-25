@@ -16,7 +16,7 @@ const todayIso=()=>iso(new Date());
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const KEY='zhaoxi_web_v1';
-const APP_VERSION='2.6.0';
+const APP_VERSION='2.7.0';
 // 朝夕 MCP 服务（小爱同学等 AI Agent 用；App/网页版通过同一份状态做双向同步）
 const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp?sharecode=KCZR2MKEJA';
 
@@ -35,13 +35,17 @@ const DEFAULT=()=>({
   townSkin:'meadow',
   hideIosInstall:false,
   gateSkipped:false, deleted:{},
-  sync:{url:MCP_URL,token:'',auto:false,lastAt:0}
+  sync:{url:MCP_URL,token:'',auto:true,lastAt:0},
+  sfx:true,
+  reading:{date:'',news:0,words:0,reviews:0},
+  ai:{base:'https://api.openai.com/v1',key:'',model:'gpt-4o-mini'}
 });
 let S=DEFAULT();
-let UI={chat:null,updating:false,townOpen:false,fish:null,tab:'today',calSub:'calendar',mePage:'main',month:new Date(),selDate:todayIso(),daySel:todayIso(),captureText:'',captureResults:null,manualOpen:false,manualTab:0,roomOpen:false,room:null,roomMode:'',roomAddr:'',mascotOpen:false,tutStep:0,wordMode:'cards',wordUnit:1,wordDeck:[],wordIdx:0,wordReveal:false,dictInput:'',weather:null,weatherLoading:false,lastDue:0,toolsOpen:false,waterCoolUntil:0,waterTimer:null};
+let UI={chat:null,updating:false,townOpen:false,fish:null,tab:'today',calSub:'calendar',mePage:'main',month:new Date(),selDate:todayIso(),daySel:todayIso(),captureText:'',captureResults:null,manualOpen:false,manualTab:0,roomOpen:false,room:null,roomMode:'',roomAddr:'',mascotOpen:false,tutStep:0,wordMode:'cards',wordUnit:1,wordDeck:[],wordIdx:0,wordReveal:false,dictInput:'',weather:null,weatherLoading:false,lastDue:0,toolsOpen:false,waterCoolUntil:0,waterTimer:null,work:null,ring:null,diaryPreview:false};
 let gateStage=0; // 0 onboarding,1 profile,2 app
 let town=null; let landTown=null;
 let focusTick=null, roomTimer=null, weatherTimer=null, townHudTimer=null;
+let dirtyIds=new Set(), dirtyDel=new Set(), _lastSig='', _autoPullTimer=null;
 
 function load(){try{const raw=localStorage.getItem(KEY); if(raw){const o=JSON.parse(raw); S=Object.assign(DEFAULT(),o); S.focus=Object.assign(DEFAULT().focus,o.focus||{}); S.profile=Object.assign(DEFAULT().profile,o.profile||{}); S.words=Object.assign(DEFAULT().words,o.words||{}); S.city=Object.assign(DEFAULT().city,o.city||{}); S.pet=Object.assign(DEFAULT().pet,o.pet||{}); S.life=Object.assign(DEFAULT().life,o.life||{}); S.courses=Array.isArray(o.courses)?o.courses:[]; S.city=Object.assign(DEFAULT().city,o.city||{}); S.health=Object.assign(DEFAULT().health,o.health||{});}}catch(e){}
   if(typeof S.petChosen!=='boolean') S.petChosen=false; // 只有用户亲自选过一次才算认定
@@ -232,6 +236,23 @@ function timeLabel(task){
   return task.isDeadline ? (S.lang==='en'?`${task.time} due`:`${task.time} 截止`) : task.time;
 }
 function fmtMoney(v){return '¥'+Number(v||0).toFixed(2);}
+let _ac=null;
+function sfxOn(){ return S.sfx!==false; }
+function playSfx(kind){
+  if(!sfxOn()) return;
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+    if(!_ac) _ac=new AC(); if(_ac.state==='suspended') _ac.resume();
+    const seq={click:[[520,.05]],ok:[[660,.07],[880,.09]],coin:[[880,.06],[1180,.10]],eat:[[330,.07],[300,.07],[360,.09]],water:[[420,.08],[540,.08]],fish:[[440,.06],[660,.07],[880,.12]],fail:[[260,.12],[200,.14]],work:[[360,.05],[420,.05],[500,.07]]}[kind]||[[600,.06]];
+    let t0=_ac.currentTime;
+    for(const [f,d] of seq){
+      const o=_ac.createOscillator(), g=_ac.createGain();
+      o.type='triangle'; o.frequency.value=f;
+      g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(0.085,t0+0.012); g.gain.exponentialRampToValueAtTime(0.0001,t0+d);
+      o.connect(g); g.connect(_ac.destination); o.start(t0); o.stop(t0+d+0.03); t0+=d*0.88;
+    }
+  }catch(e){}
+}
 function toast(msg){const el=$('#toast'); if(!el)return; el.textContent=msg; el.classList.add('show'); clearTimeout(el._tm); el._tm=setTimeout(()=>el.classList.remove('show'),2600);}
 let toastQueue=[];
 
@@ -239,11 +260,11 @@ let toastQueue=[];
 function todayMinutes(){return S.focus.dayMinutes[todayIso()]||0;}
 function level(){return Math.floor((S.focus.exp||0)/100)+1;}
 function streak(){let n=0,d=new Date(); if(iso(d)===todayIso() && !S.checkins.includes(todayIso())){} while(S.checkins.includes(iso(d))){n++;d=addDays(d,-1);} return n;}
-function addTask(task){S.tasks.push(task); save(); scheduleReminder(task);}
-function toggleTask(id){const x=S.tasks.find(t=>t.id===id); if(!x)return; x.done=!x.done; save(); render();}
-function updateTask(id,fields){const x=S.tasks.find(t=>t.id===id); if(!x)return; Object.assign(x,fields); save(); render();}
-function deleteTask(id){S.tasks=S.tasks.filter(t=>t.id!==id); S.deleted=S.deleted||{}; S.deleted[id]=Date.now(); save(); render();}
-function checkIn(){const td=todayIso(); if(S.checkins.includes(td)){toast(t('今天已经签过到啦','Already checked in today'));return;} S.checkins.push(td); petGain(15,'checkin'); save(); render(); toast(t(`签到成功 · 已连续 ${streak()} 天 · 小朝 +15 成长`,`Checked in · ${streak()}-day streak · Xiaochao +15 growth`));}
+function addTask(task){task.updatedAt=task.updatedAt||Date.now(); S.tasks.push(task); dirtyIds.add(task.id); save(); scheduleReminder(task);}
+function toggleTask(id){const x=S.tasks.find(t=>t.id===id); if(!x)return; x.done=!x.done; x.updatedAt=Date.now(); dirtyIds.add(id); save(); render(); playSfx(x.done?'ok':'click');}
+function updateTask(id,fields){const x=S.tasks.find(t=>t.id===id); if(!x)return; Object.assign(x,fields); x.updatedAt=Date.now(); dirtyIds.add(id); save(); render();}
+function deleteTask(id){S.tasks=S.tasks.filter(t=>t.id!==id); S.deleted=S.deleted||{}; S.deleted[id]=Date.now(); dirtyIds.delete(id); dirtyDel.add(id); save(); render();}
+function checkIn(){const td=todayIso(); if(S.checkins.includes(td)){toast(t('今天已经签过到啦','Already checked in today'));return;} S.checkins.push(td); petGain(15,'checkin'); save(); render(); playSfx('ok'); toast(t(`签到成功 · 已连续 ${streak()} 天 · 小朝 +15 成长`,`Checked in · ${streak()}-day streak · Xiaochao +15 growth`));}
 function rewardCoins(min,enforced){if(min<=0)return 0; let base=min; if(min>=25)base+=10; if(min>=50)base+=10; return enforced?Math.round(base*1.2):base;}
 function abandonPenalty(enforced){return enforced?15:8;}
 function startFocus(duration,enforced,task){
@@ -369,13 +390,6 @@ function renderToday(){
     <div class="strip"><span class="dot">🔥</span><span>${st>0?t(`连续签到 ${st} 天`,`${st}-day check-in streak`):t('今天还没签到','Not checked in yet')}</span>
       <button class="${checked?'done':''}" data-act="checkin">${checked?'✓ '+t('已签到','Checked in'):t('立即签到','Check in')}</button>${(!S.checkins.includes(iso(addDays(new Date(),-1))))?`<button data-act="makeupCheckin" title="${t('补签昨天：今日专注≥10 分钟且消耗 8 工分','Make up yesterday: 10 min focus today + 8 coins')}">${t('补签昨天 -8','Make up -8')}</button>`:''}</div>
   </section>
-  <div class="sec-title tools-head" data-act="toggleTools"><span>${t('学习工具','Study tools')}</span> <small>${UI.toolsOpen?t('点标题收起','tap to hide'):t('点标题展开','tap to show')}</small><span class="bar"></span><span class="tools-arrow ${UI.toolsOpen?'on':''}">▾</span></div>
-  <div class="tools-wrap ${UI.toolsOpen?'open':''}"><div class="tools">
-    <button class="tool" data-act="openWords"><span class="ticon" style="background:#FFE7DF;color:#E0556F">英</span><b>${t('英语背诵','Word Studio')}</b><span>${t('默写 · 闪卡','Spell · Cards')}</span></button>
-    <a class="tool" href="https://banana-english.app.workbuddy.host/?sharecode=4O4PVS756W" target="_blank" rel="noopener"><span class="ticon" style="background:#FFF1D6;color:#E89A1C">每</span><b>${t('每日英语新闻','Daily News')}</b><span>${t('每天一篇','One a day')}</span></a>
-    <a class="tool" href="assets/matrix.html" target="_blank" rel="noopener"><span class="ticon" style="background:#EFEDFF;color:#6C63FF">矩</span><b>${t('矩阵化简器','Matrix Tool')}</b><span>${t('离线行变换','Offline RREF')}</span></a>
-    <a class="tool" href="https://github.com/Songyuanhong-nnn/zhaoxi" target="_blank" rel="noopener"><span class="ticon" style="background:#E3F4EF;color:#0E9B82">悬</span><b>${t('悬浮译','Float Trans')}</b><span>${t('屏幕取词','Screen reading')}</span></a>
-  </div></div>
   <div class="sec-title">${t('天气与穿搭','Weather & outfit')} <small>${t('体感、带伞与坐垫返潮','Feels-like, umbrella & cushion damp')}</small></div>
   <section class="card weather" id="weatherBox">${weatherInner()}</section>
   ${weekCardHtml()}
@@ -393,7 +407,7 @@ function renderToday(){
 function cityLabel(c){
   c=c||S.city||{};
   const foreign=c.countryCode&&c.countryCode!=='CN';
-  if(S.lang==='en'){ const nm=c.en||c.name||''; return foreign&&c.country?`${nm} · ${c.country}`:nm; }
+  if(S.lang==='en'){ const nm=c.en||c.name||''; return foreign&&(c.countryEn||c.country)?`${nm} · ${c.countryEn||c.country}`:nm; }
   const nm=c.name||'';
   if(foreign&&c.country) return `${nm} · ${c.country}`;
   if(c.admin1&&c.countryCode==='CN') return `${nm} · ${c.admin1}`;
@@ -425,29 +439,38 @@ function weekCardHtml(){
 }
 function bindWeekSwipe(){
   const el=$('#weekStrip'); if(!el||el._sw) return; el._sw=true;
-  let x0=null,y0=null,lock=null;
-  const settle=()=>{ el.style.transition='transform .26s cubic-bezier(.22,.9,.3,1.04), opacity .26s ease'; el.style.transform='translate3d(0,0,0)'; el.style.opacity='1'; };
-  el.addEventListener('pointerdown',e=>{ if(e.pointerType==='mouse'&&e.button!==0) return; x0=e.clientX; y0=e.clientY; lock=null; el.style.transition='none'; });
-  el.addEventListener('pointermove',e=>{
-    if(x0===null) return;
-    const mx=e.clientX-x0, my=e.clientY-y0;
-    if(lock===null){ if(Math.abs(mx)>7||Math.abs(my)>7) lock=Math.abs(mx)>Math.abs(my)*1.25?'x':'y'; }
-    if(lock!=='x') return;
-    const damp=Math.max(-110,Math.min(110,mx));
-    el.style.transform=`translate3d(${damp}px,0,0)`; el.style.opacity=String(1-Math.min(.28,Math.abs(damp)/480));
+  let x0=0,y0=0,dx=0,lock=null,pid=null;
+  const reset=()=>{ x0=0;y0=0;dx=0;lock=null;pid=null; el.classList.remove('drag'); };
+  const snap=()=>{ el.classList.remove('drag'); el.classList.add('snap'); el.style.transform='translate3d(0,0,0)'; clearTimeout(el._snapTm); el._snapTm=setTimeout(()=>{ el.classList.remove('snap'); el.style.transform=''; },260); };
+  el.addEventListener('pointerdown', e=>{
+    if(e.pointerType==='mouse'&&e.button!==0) return;
+    if(el._animLock) return;
+    x0=e.clientX; y0=e.clientY; dx=0; lock=null; pid=e.pointerId;
+    try{ el.setPointerCapture(pid); }catch(_){}
   });
-  const end=e=>{
-    if(x0===null) return;
-    const mx=e.clientX-x0, my=e.clientY-y0; x0=null;
-    if(lock==='x' && Math.abs(mx)>46 && Math.abs(mx)>Math.abs(my)){
-      const dir=mx<0?1:-1;
-      el.style.transition='transform .15s ease, opacity .15s ease';
-      el.style.transform=`translate3d(${dir>0?-48:48}px,0,0)`; el.style.opacity='.12';
-      setTimeout(()=>{ if(dir>0) weekNext(); else weekPrev(); },115);
-    } else settle();
+  el.addEventListener('pointermove', e=>{
+    if(pid===null||e.pointerId!==pid) return;
+    const mx=e.clientX-x0, my=e.clientY-y0;
+    if(lock===null){ if(Math.abs(mx)>8||Math.abs(my)>8) lock=Math.abs(mx)>Math.abs(my)*1.15?'x':'y'; }
+    if(lock!=='x') return;
+    if(e.cancelable) e.preventDefault();
+    dx=Math.max(-96,Math.min(96,mx));
+    el.classList.remove('snap'); el.classList.add('drag');
+    el.style.transform=`translate3d(${dx}px,0,0)`;
+  }, {passive:false});
+  const finish=e=>{
+    if(pid===null||(e&&e.pointerId!==undefined&&e.pointerId!==pid)) return;
+    try{ el.releasePointerCapture(pid); }catch(_){}
+    const moved=dx, dirLock=lock; reset();
+    if(dirLock==='x' && Math.abs(moved)>42){
+      el._animLock=true; setTimeout(()=>{ el._animLock=false; },340);
+      el.style.transform='';
+      if(moved<0) weekNext(); else weekPrev();
+    } else snap();
   };
-  el.addEventListener('pointerup',end);
-  el.addEventListener('pointercancel',()=>{ x0=null; settle(); });
+  el.addEventListener('pointerup', finish);
+  el.addEventListener('pointercancel', ()=>{ reset(); snap(); });
+  el.addEventListener('lostpointercapture', ()=>{ if(pid!==null){ reset(); snap(); } });
 }
 function weekPrev(){ UI._weekDir=-1; UI.weekOffset=Math.max(-8,(UI.weekOffset||0)-1); render(); }
 function weekNext(){ UI._weekDir=1; UI.weekOffset=Math.min(8,(UI.weekOffset||0)+1); render(); }
@@ -500,7 +523,7 @@ function drinkWater(){
   const left=Math.ceil(((UI.waterCoolUntil||0)-now)/1000);
   if(left>0){ toast(t('刚记过一杯，'+left+' 秒后再点','Just logged — '+left+'s to go')); return; }
   if(S.health.waterDate!==todayIso()){ S.health.water=0; S.health.waterDate=todayIso(); }
-  S.health.water=(S.health.water||0)+250; S.health.lastWaterAt=now; save();
+  S.health.water=(S.health.water||0)+250; S.health.lastWaterAt=now; save(); playSfx('water');
   UI.waterCoolUntil=now+4000;
   const num=document.getElementById('waterNum'), bar=document.getElementById('waterBar');
   if(num) num.textContent='💧 '+S.health.water+' / 2000 ml';
@@ -557,6 +580,7 @@ function waterTick(){
 
 /* ---------- 设置：更新日志与功能说明 / AI 智能体联动自检 ---------- */
 const WHATSNEW=[
+  ['v2.7.0','2026-12-25','小镇可玩性大升级：食堂吃饭「咬—嚼—咽—消化」动画、食堂后厨帮工洗盘子赚工分、广场套圈小游戏；钓鱼改为区间随时间收窄的连点稳线。日记本改成翻开的书页外观（可预览成纸上日记、打印/导出 HTML）。任务详情去掉原始表达、可拍照/上传作业附件并交给 AI 助手解答或做计划；专注时长可从今日任务一键推算。学习工具移到「我的」、每日英语新闻放进「专注」，读新闻/复习单词可领工分；设置新增音效开关；MCP 改为自动增量同步；天气加入纽约/伦敦等常用国外城市；周概览跟手滑动重做。'],
   ['v2.6.0','2026-12-25','小镇生活 2.0：所有摆件都能互动——树下捡香菇/花坛摘野花、木工坊边角料/陶窑陶土/织造坊线团/巧工阁齿轮；集市菜摊粮肉铺买食材；9 道菜谱（番茄炒蛋、红烧鸡腿饭、红烧肉盖饭、阳春面、蛋炒饭、紫菜蛋花汤、香菇豆腐汤、清炒时蔬、鲫鱼汤）自己下锅；食堂 6 道菜、咖啡馆 5 种饮品点单；背包里吃东西（饱腹度、会掉、低于 25% 专注工分 ×0.8）；新增「日记本」：每天一页 + 心情 + 自动统计。'],
   ['v2.5.4','2026-12-25','今天页做减法：删掉单独的「近一星期安排」，点周概览任意一天就在下方看当天安排；周概览改为跟手拖动 + 切周滑入动画，卡顿感去掉；新增「智能排期」入口。设置去掉「AI 智能体联动 · 连接自检」；手机日历改为订阅地址自动同步（.ics 下载只作备用）。'],
   ['v2.5.3','2026-12-24','网页版对齐手机端：欢迎/建档阶段不再显示点了没反应的侧栏导航，建档可一键跳过直接进入；默认城市改为北京。新增「AI 智能体 · MCP 日程同步」：小爱等 AI Agent 通过 MCP 服务读写日程，网页版一键拉取/推送/自动同步，双向一致。'],
@@ -675,10 +699,38 @@ async function fetchWeather(){
 function dewPointOf(tempC,rh){const a=17.62,b=243.12; const g=Math.log(clamp(rh,1,100)/100)+(a*tempC)/(b+tempC); return Math.round((b*g)/(a-g));}
 function renderWeatherBox(){const el=$('#weatherBox'); if(el) el.innerHTML=weatherInner();}
 function loadWeatherIfNeeded(){ const w=UI.weather; if(w&&Date.now()-w.ts<30*60*1000){renderWeatherBox();return;} if(!UI.weatherLoading) fetchWeather(); }
+const CITY_PRESETS=[
+  {name:'纽约',en:'New York',country:'美国',countryEn:'United States',countryCode:'US',admin1:'纽约州',timezone:'America/New_York',lat:40.7128,lon:-74.0060},
+  {name:'伦敦',en:'London',country:'英国',countryEn:'United Kingdom',countryCode:'GB',admin1:'英格兰',timezone:'Europe/London',lat:51.5074,lon:-0.1278},
+  {name:'东京',en:'Tokyo',country:'日本',countryEn:'Japan',countryCode:'JP',admin1:'东京都',timezone:'Asia/Tokyo',lat:35.6762,lon:139.6503},
+  {name:'巴黎',en:'Paris',country:'法国',countryEn:'France',countryCode:'FR',admin1:'法兰西岛',timezone:'Europe/Paris',lat:48.8566,lon:2.3522},
+  {name:'新加坡',en:'Singapore',country:'新加坡',countryEn:'Singapore',countryCode:'SG',admin1:'',timezone:'Asia/Singapore',lat:1.3521,lon:103.8198},
+  {name:'悉尼',en:'Sydney',country:'澳大利亚',countryEn:'Australia',countryCode:'AU',admin1:'新南威尔士',timezone:'Australia/Sydney',lat:-33.8688,lon:151.2093},
+  {name:'洛杉矶',en:'Los Angeles',country:'美国',countryEn:'United States',countryCode:'US',admin1:'加利福尼亚',timezone:'America/Los_Angeles',lat:34.0522,lon:-118.2437},
+  {name:'柏林',en:'Berlin',country:'德国',countryEn:'Germany',countryCode:'DE',admin1:'柏林',timezone:'Europe/Berlin',lat:52.52,lon:13.4050},
+  {name:'莫斯科',en:'Moscow',country:'俄罗斯',countryEn:'Russia',countryCode:'RU',admin1:'莫斯科',timezone:'Europe/Moscow',lat:55.7558,lon:37.6173},
+  {name:'首尔',en:'Seoul',country:'韩国',countryEn:'South Korea',countryCode:'KR',admin1:'首尔',timezone:'Asia/Seoul',lat:37.5665,lon:126.9780},
+  {name:'多伦多',en:'Toronto',country:'加拿大',countryEn:'Canada',countryCode:'CA',admin1:'安大略',timezone:'America/Toronto',lat:43.6532,lon:-79.3832},
+  {name:'迪拜',en:'Dubai',country:'阿联酋',countryEn:'UAE',countryCode:'AE',admin1:'迪拜',timezone:'Asia/Dubai',lat:25.2048,lon:55.2708},
+  {name:'北京',en:'Beijing',country:'中国',countryEn:'China',countryCode:'CN',admin1:'北京',timezone:'Asia/Shanghai',lat:39.9042,lon:116.4074},
+  {name:'上海',en:'Shanghai',country:'中国',countryEn:'China',countryCode:'CN',admin1:'上海',timezone:'Asia/Shanghai',lat:31.2304,lon:121.4737},
+  {name:'广州',en:'Guangzhou',country:'中国',countryEn:'China',countryCode:'CN',admin1:'广东',timezone:'Asia/Shanghai',lat:23.1291,lon:113.2644},
+  {name:'南京',en:'Nanjing',country:'中国',countryEn:'China',countryCode:'CN',admin1:'江苏',timezone:'Asia/Shanghai',lat:32.0603,lon:118.7969},
+  {name:'杭州',en:'Hangzhou',country:'中国',countryEn:'China',countryCode:'CN',admin1:'浙江',timezone:'Asia/Shanghai',lat:30.2741,lon:120.1551},
+  {name:'成都',en:'Chengdu',country:'中国',countryEn:'China',countryCode:'CN',admin1:'四川',timezone:'Asia/Shanghai',lat:30.5728,lon:104.0668},
+  {name:'武汉',en:'Wuhan',country:'中国',countryEn:'China',countryCode:'CN',admin1:'湖北',timezone:'Asia/Shanghai',lat:30.5928,lon:114.3055},
+  {name:'西安',en:'Xi\'an',country:'中国',countryEn:'China',countryCode:'CN',admin1:'陕西',timezone:'Asia/Shanghai',lat:34.3416,lon:108.9398}
+];
+function pickCityPreset(i){
+  const c=CITY_PRESETS[parseInt(i,10)]; if(!c) return;
+  S.city=Object.assign({},c); save(); UI.weather=null; closeModal(); fetchWeather();
+  toast(t('已切换到 '+c.name+' · '+c.country,'Switched to '+c.en+' · '+(c.countryEn||c.country)));
+}
 async function chooseCity(){
   UI.cityResults=null;
   openModal(`<h3>${t('选择城市（支持国内外）','Choose city (worldwide)')}</h3><div class="msub">${t('输入中文、拼音或英文城市名（如 淮安 / Paris / Tokyo / New York），用 Open-Meteo 地理编码定位；国外城市按当地时区取天气。','Type a Chinese, pinyin or English city name (Huai\'an / Paris / Tokyo / New York); foreign cities use their own local time zone.')}</div>
-    <div class="search-row"><input id="cityInput" placeholder="${t('例如 淮安、南京、Paris、Tokyo','e.g. Huai\'an, Nanjing, Paris, Tokyo')}" value="${esc(S.city.name)}"><button class="btn sm" data-act="searchCity" type="button">${t('搜索','Search')}</button></div>
+    <div class="search-row"><input id="cityInput" placeholder="${t('例如 北京、南京、New York、London','e.g. Beijing, Nanjing, New York, London')}" value="${esc(S.city.name)}"><button class="btn sm" data-act="searchCity" type="button">${t('搜索','Search')}</button></div>
+    <div class="chips" style="margin-top:8px">${CITY_PRESETS.map((c,i)=>`<button class="chip" data-act="pickCityPreset" data-arg="${i}" type="button">${esc(S.lang==='en'?c.en:c.name)}${c.countryCode!=='CN'?' · '+esc(S.lang==='en'?c.countryEn:c.country):''}</button>`).join('')}</div>
     <div id="cityResults"></div>
     <div class="info-line">${t('当前：','Now: ')}<b>${esc(cityLabel(S.city))}</b> · ${Number(S.city.lat).toFixed(2)}, ${Number(S.city.lon).toFixed(2)}${S.city.timezone?' · '+esc(S.city.timezone):''}</div>
     <div class="foot"><button class="btn soft" data-act="closeModal" type="button">${t('取消','Cancel')}</button></div>`);
@@ -907,18 +959,28 @@ function renderLedger(){
 }
 function syncLedgerInputs(){const L=ledgerState(); const a=$('#ledgerAmount'),n=$('#ledgerNote'); if(a)L.amount=a.value; if(n)L.note=n.value;}
 
-/* ---------- 事项详情 / 编辑 ---------- */
+/* ---------- 事项详情 / 编辑（v2.7：去掉原始表达；可上传作业附件并交给 AI 解答 / 做计划） ---------- */
 function openTask(id){
   const x=S.tasks.find(t=>t.id===id); if(!x)return;
   const types=TYPE_ORDER.map(ty=>`<option value="${ty}" ${x.type===ty?'selected':''}>${TYPE_META[ty].icon} ${typeLabel(ty)}</option>`).join('');
-  openModal(`<h3>${t('事项详情','Task details')}</h3><div class="msub">${t('修改后保存；会同步到日历、首页和专注抽签池。','Edit and save — updates calendar, Today and the focus picker.')}</div>
+  const atts=x.attachments||[];
+  const attHtml=atts.length?atts.map(a=>`<div class="att-card">${/^image\//.test(a.mime||'')?`<img src="${a.data}" alt="${esc(a.name)}">`:`<div class="att-ico">${/pdf/i.test(a.mime||a.name)?'📕':/doc|word/i.test(a.mime||a.name)?'📘':'📄'}</div>`}<small>${esc(a.name)}</small><button class="att-x" data-act="removeTaskAtt" data-arg="${esc(x.id)}|${esc(a.id)}" type="button" aria-label="remove">✕</button></div>`).join(''):'';
+  const attBlock=`<label class="label">${t('作业附件（拍照 / 上传，只存在本机）','Attachments (photo / upload, stored on this device)')}</label>
+    <div class="att-grid" id="taskAttGrid">${attHtml}<button class="att-add" data-act="pickTaskFiles" data-arg="${esc(x.id)}" type="button"><span><b>＋</b>${t('拍照/上传','Add file')}</span></button></div>
+    <input type="file" id="taskFiles" accept="image/*,.pdf,.txt" multiple style="display:none">
+    ${atts.length?`<div class="info-line" style="margin-top:2px">${t(`已附 ${atts.length} 个文件 · 点右上角 ✕ 可移除`,`${atts.length} attached · tap ✕ to remove`)}</div>`:''}`;
+  openModal(`<h3>${t('事项详情','Task details')}</h3><div class="msub">${t('点开即可修改；保存后同步到日历、首页和专注目标。','Edit and save — updates calendar, Today and focus targets.')}</div>
     <label class="label">${t('标题','Title')}</label><input class="field" id="taskTitle" value="${esc(x.title)}" maxlength="40">
     <label class="label">${t('类型（决定显示的 section）','Type (decides the section)')}</label><select class="field" id="taskType">${types}</select>
     <div style="display:flex;gap:8px;margin-top:10px"><div style="flex:1"><label class="label" style="margin-top:0">${t('日期','Date')}</label><input class="field" type="date" id="taskDate" value="${x.date}"></div><div style="flex:1"><label class="label" style="margin-top:0">${t('时间（可空）','Time (optional)')}</label><input class="field" type="time" id="taskTime" value="${x.time||''}"></div></div>
     <label style="display:flex;align-items:center;gap:7px;font-size:12px;margin-top:10px"><input type="checkbox" id="taskDeadline" ${x.isDeadline?'checked':''}> ${t('这是截止时间（显示「截止」）','This is a deadline (shows "due")')}</label>
     <label class="label">${t('备注','Note')}</label><input class="field" id="taskNote" value="${esc(x.note||'')}" maxlength="60">
-    <div class="info-line">${t('原始表达：','Original: ')}${esc(x.rawSegment||x.raw||'—')}</div>
+    ${attBlock}
+    <button class="btn soft block" style="height:42px;margin-top:10px" data-act="askAiTask" data-arg="${esc(x.id)}" type="button">🤖 ${t('让 AI 助手解答 / 做计划','Ask AI to solve / plan')}</button>
+    <div id="aiBox"></div>
     <div class="foot" style="justify-content:space-between"><button class="btn ghost" style="color:var(--coral)" data-act="deleteTask" data-arg="${esc(x.id)}">${t('删除','Delete')}</button><div style="display:flex;gap:8px"><button class="btn soft" data-act="closeModal">${t('取消','Cancel')}</button><button class="btn" data-act="saveTask" data-arg="${esc(x.id)}">${t('保存修改','Save')}</button></div></div>`);
+  const fi=$('#taskFiles');
+  if(fi) fi.onchange=()=>handleTaskFiles(x.id, fi.files);
 }
 function saveTask(id){
   const title=($('#taskTitle')?.value||'').trim(); if(!title){toast(t('标题不能为空','Title cannot be empty'));return;}
@@ -926,10 +988,88 @@ function saveTask(id){
   updateTask(id,{title,date,time,type,isDeadline,note,needsTime:!time&&!isDeadline&&(type==='meeting'||type==='exam')});
   closeModal(); toast(t('已保存','Saved'));
 }
+function readFileAsDataURL(file){ return new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result||'')); fr.onerror=()=>rej(new Error('read failed')); fr.readAsDataURL(file); }); }
+function compressImage(dataUrl,maxW=960,q=.72){
+  return new Promise(res=>{ const img=new Image(); img.onload=()=>{ const sc=Math.min(1,maxW/(img.width||maxW)); const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(img.width*sc)); c.height=Math.max(1,Math.round(img.height*sc)); const g=c.getContext('2d'); g.drawImage(img,0,0,c.width,c.height); try{ res(c.toDataURL('image/jpeg',q)); }catch(e){ res(dataUrl); } }; img.onerror=()=>res(dataUrl); img.src=dataUrl; });
+}
+async function handleTaskFiles(taskId, files){
+  const x=S.tasks.find(t=>t.id===taskId); if(!x||!files||!files.length) return;
+  x.attachments=x.attachments||[];
+  const remain=3-x.attachments.length;
+  if(remain<=0){ toast(t('最多附 3 个文件，先删掉一个再传','Up to 3 files — remove one first')); return; }
+  let added=0, skipped=0;
+  for(const f of Array.from(files).slice(0,remain)){
+    if(f.size>8*1024*1024){ skipped++; continue; }
+    try{
+      let data=await readFileAsDataURL(f); let mime=f.type||'application/octet-stream'; let name=f.name||'file';
+      if(/^image\//.test(mime)){ data=await compressImage(data); mime='image/jpeg'; }
+      else { if(f.size>400*1024){ skipped++; continue; } }
+      x.attachments.push({id:'att-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6),name,mime,data,size:f.size,addedAt:Date.now()});
+      added++;
+    }catch(e){ skipped++; }
+  }
+  save();
+  if(added) toast(t(`已添加 ${added} 个附件${skipped?'（'+skipped+' 个过大被跳过）':''}`,'Added '+added+' file(s)'+(skipped?' — '+skipped+' too large skipped':'')));
+  else toast(t('附件没有添加成功（文件过大或读取失败）','Could not add attachment (too large or unreadable)'));
+  if($('.modal-mask')) openTask(taskId);
+}
+function removeTaskAtt(taskId, attId){
+  const x=S.tasks.find(t=>t.id===taskId); if(!x) return;
+  x.attachments=(x.attachments||[]).filter(a=>a.id!==attId); save(); openTask(taskId); toast(t('已移除附件','Attachment removed'));
+}
+function aiCfg(){ S.ai=S.ai||{}; return Object.assign({base:'https://api.openai.com/v1',key:'',model:'gpt-4o-mini'},S.ai); }
+function editAiCfg(){
+  const c=aiCfg();
+  const base=prompt(t('AI 接口地址（OpenAI 兼容，如 https://api.openai.com/v1）','AI API base URL (OpenAI-compatible)'), c.base||''); if(base===null) return;
+  const key=prompt(t('API Key（只存在本机，留空则只生成提示词）','API key (stored on this device; blank = prompt only)'), c.key||''); if(key===null) return;
+  const model=prompt(t('模型名（如 gpt-4o-mini / deepseek-chat）','Model name'), c.model||'gpt-4o-mini'); if(model===null) return;
+  S.ai={base:(base||'https://api.openai.com/v1').trim().replace(/\/+$/,''),key:(key||'').trim(),model:(model||'gpt-4o-mini').trim()}; save(); render(); toast(t('AI 助手配置已保存','AI settings saved'));
+}
+function taskPromptText(x){
+  const atts=x.attachments||[];
+  const names=atts.map((a,i)=>`${i+1}. ${a.name}${/^image\//.test(a.mime)?'（图片）':''}`).join('、');
+  const typeZh=(TYPE_META[x.type]||TYPE_META.task).zh;
+  return t(`请帮我处理这件事：${x.title}\n类型：${typeZh}\n日期：${x.date}${x.time?' '+x.time:''}${x.isDeadline?'（截止）':''}${x.note?'\n备注：'+x.note:''}${names?'\n附件：'+names:''}\n\n要求：\n1. 先用 2-3 句说清楚题目/任务在问什么；\n2. 给出可直接照着做的步骤或解题过程（公式写清楚）；\n3. 再给一个 25 分钟内能开始的小计划（第一步做什么、预计多久）。`,
+    `Please help me with this task: ${x.title}\nType: ${(TYPE_META[x.type]||TYPE_META.task).en}\nDate: ${x.date}${x.time?' '+x.time:''}${x.isDeadline?' (deadline)':''}${x.note?'\nNote: '+x.note:''}${names?'\nAttachments: '+names:''}\n\nPlease: 1) restate the problem in 2-3 sentences; 2) give a step-by-step solution/approach; 3) give a 25-minute starter plan.`);
+}
+async function askAiTask(taskId){
+  const x=S.tasks.find(t=>t.id===taskId); if(!x) return;
+  const box=$('#aiBox'); if(!box) return;
+  const promptText=taskPromptText(x);
+  const c=aiCfg();
+  if(!c.key){
+    S.ai=S.ai||{};
+    box.innerHTML=`<div class="info-line" style="margin-top:8px">${t('还没有配置 AI 助手 API：已生成提示词，可复制后粘到任意 AI 助手；配置后可在这里直接得到答案。','No AI API configured yet — here is the prompt to paste anywhere; add an API in Settings to get answers right here.')}</div>
+      <div class="ai-answer" id="aiAnswer">${esc(promptText)}</div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn sm soft" data-act="copyAiPrompt" data-arg="${esc(taskId)}" type="button">${t('复制提示词','Copy prompt')}</button><button class="btn sm soft" data-act="editAiCfg" type="button">${t('配置 AI API','Set AI API')}</button></div>`;
+    return;
+  }
+  box.innerHTML=`<div class="info-line" style="margin-top:8px"><span class="ai-loading"></span>${t('AI 助手正在看题并整理思路…','AI is reading and thinking…')}</div>`;
+  try{
+    const content=[{type:'text',text:promptText}];
+    (x.attachments||[]).forEach(a=>{ if(/^image\//.test(a.mime||'')) content.push({type:'image_url',image_url:{url:a.data}}); });
+    const r=await fetch(c.base.replace(/\/+$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+c.key},body:JSON.stringify({model:c.model||'gpt-4o-mini',temperature:0.4,messages:[{role:'system',content:t('你是耐心的学习助教：先讲清题意，再分步解答，最后给出能立刻开始的小计划。','You are a patient study tutor: clarify the question, solve step by step, then give a starter plan.')},{role:'user',content}]})});
+    if(!r.ok){ const errTxt=await r.text().catch(()=>''); throw new Error('HTTP '+r.status+(errTxt?' '+errTxt.slice(0,160):'')); }
+    const j=await r.json(); const ans=(((j.choices||[])[0]||{}).message||{}).content||'';
+    if(!$('#aiBox')) return;
+    box.innerHTML=`<div class="ai-answer">${esc(String(ans||t('AI 没有返回内容','AI returned nothing')))}</div><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn sm soft" data-act="copyAiPrompt" data-arg="${esc(taskId)}" type="button">${t('复制提示词','Copy prompt')}</button><button class="btn sm lime" data-act="askAiTask" data-arg="${esc(taskId)}" type="button">${t('再问一次','Ask again')}</button></div>`;
+  }catch(e){
+    if(!$('#aiBox')) return;
+    box.innerHTML=`<div class="info-line" style="margin-top:8px;color:var(--coral)">${t('AI 请求失败：','AI request failed: ')}${esc(e.message)}</div><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn sm soft" data-act="copyAiPrompt" data-arg="${esc(taskId)}" type="button">${t('复制提示词，手动粘贴','Copy prompt manually')}</button><button class="btn sm soft" data-act="editAiCfg" type="button">${t('检查 API 配置','Check API settings')}</button></div>`;
+  }
+}
 
 /* ============================== 专注 · 像素小镇 ============================== */
 const QUESTS=[['q1',25,15,'专注满 25 分钟','Focus for 25 minutes'],['q2',50,25,'专注满 50 分钟','Focus for 50 minutes'],['q3',75,35,'专注满 75 分钟','Focus for 75 minutes']];
 function tierOf(){const n=(S.focus.owned||[]).length; let k=1; for(let i=0;i<TD.TIER_MIN.length;i++) if(n>=TD.TIER_MIN[i]) k=i+1; return k;}
+function todayFocusEstimate(){
+  const td=todayIso(); const list=S.tasks.filter(x=>x.date===td&&!x.done);
+  let mins=0;
+  list.forEach(x=>{ if(x.time&&x.timeEnd){ const a=x.time.split(':').map(Number), b=x.timeEnd.split(':').map(Number); const d=(b[0]*60+b[1])-(a[0]*60+a[1]); if(d>=10&&d<=300) mins+=d; else mins+=25; } else mins+=25; });
+  const raw=list.length?mins:(S.focus.goal||25);
+  const min=Math.max(5,Math.min(180,Math.round(raw/5)*5));
+  return {n:list.length,min};
+}
 function focusOpts(){
   return {
     getState:()=>({running:focusRunning(),paused:focusPaused(),progress:focusProgress(),enforced:!!(S.active?S.active.enforced:S.focus.enforced),owned:new Set(S.focus.owned||[])}),
@@ -942,6 +1082,8 @@ function focusOpts(){
     onCafe:()=>openCafe(),
     onCanteen:()=>openCanteen(),
     onTable:(w)=>openEat(w),
+    onWork:()=>openWork(),
+    onRing:()=>openRing(),
     onPick:(id)=>pickGround(id),
     onTake:(id)=>takeCraftMat(id),
     onCat:()=>feedCat(),
@@ -1019,6 +1161,7 @@ function renderFocus(){
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b style="font-size:12px;color:var(--ink2);margin-right:2px">${t('专注时长','Focus length')}</b>
         ${[25,45,60,120].map(m=>`<button class="chip ${dur===m?'on':''}" data-act="setDuration" data-arg="${m}">${m}</button>`).join('')}
         <button class="chip ${![25,45,60,120].includes(dur)?'on':''}" data-act="customDuration">${![25,45,60,120].includes(dur)?t(dur+' 分',dur+'m'):t('自定义','Custom')}</button></div>
+      ${(()=>{ const est=todayFocusEstimate(); return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px"><span class="info-line" style="margin:0">${t(`今日还有 ${est.n} 件未完成，按任务估算约 ${est.min} 分钟`,`${est.n} undone today — estimated ${est.min} min`)}</span><button class="chip" data-act="focusFromTasks" type="button">${t('按今日任务取目标','Use task-based goal')}</button></div>`; })()}
       <div class="search-row" style="margin-top:12px;cursor:pointer" data-act="pickFocusTask"><span>🚩</span><span style="flex:1;font-size:12.5px;${taskName?'color:var(--ink)':'color:var(--ink3)'}">${taskName?esc(taskName):t('抽一件要完成的作业/任务，或自选','Pick a homework/task to finish, or choose')}</span><span>›</span></div>
       <div class="mode-grid" style="margin-top:12px">
         <button class="mode ${!enforced?'on':''}" data-act="setMode" data-arg="0"><b>${t('普通模式','Normal')}</b><small>${t('到点结算，随时可离开','Settles at the end; leave anytime')}</small></button>
@@ -1040,6 +1183,15 @@ function renderFocus(){
       <div style="display:flex;gap:8px;margin-top:12px"><button class="btn soft" style="flex:1;height:48px" data-act="${paused?'resumeFocus':'pauseFocus'}">${paused?t('继续专注','Resume'):t('暂停一下','Pause')}</button><button class="btn" style="width:120px;height:48px;background:var(--coral-soft);color:var(--coral)" data-act="askAbandon">${t('放弃本次','Give up')}</button></div>
     </section>`;
   }
+  // v2.7 每日英语新闻 + 复习奖励（放在专注 section）
+  const rd=readingToday(); const newsDone=rd.news>0, revDone=rd.reviews||0;
+  html+=`<section class="card news-card">
+    <div class="nc-main"><b>📰 ${t('每日英语新闻','Daily English News')}</b><small>${t('每天一篇，读完打卡 +5 工分；在「英语背诵」里每答对 1 个词 +1 工分（每日上限 20），复习打卡每次 +2 工分（每日 3 次）。',`One article a day: +5 coins on check-in; each correct word in Word Studio +1 coin (max 20/day); review check-in +2 coins (3/day).`)}</small></div>
+    <a class="btn soft sm" href="https://banana-english.app.workbuddy.host/?sharecode=4O4PVS756W" target="_blank" rel="noopener" data-act="readNews" type="button">${t('阅读今日新闻','Read')}</a>
+    <button class="btn sm ${newsDone?'soft':'lime'}" data-act="readNewsDone" type="button">${newsDone?t('已读 +5 ✓','Read +5 ✓'):t('读完打卡 +5','Mark read +5')}</button>
+    <button class="btn sm soft" data-act="openWords" type="button">${t('复习单词','Review words')}</button>
+    <button class="btn sm ${revDone>=3?'soft':'lime'}" data-act="reviewWordsDone" type="button">${revDone>=3?t('复习已满 3 次','Review 3/3'):t(`复习打卡 +2（${revDone}/3）`,`Review +2 (${revDone}/3)`)}</button>
+  </section>`;
   // 小镇生活：今日委托 · 背包 · 好感
   const lifeOpen=!!UI.townOpen;
   const qs=town&&town.agents?town.agents.quests(Date.now()):[];
@@ -1154,32 +1306,40 @@ function placeAct(a){
 }
 function placeChat(id){ closeModal(); setTimeout(()=>{ openChat(id); },80); }
 
-/* ---------- 钓鱼小游戏（看漂速提 / 连点稳线 两种玩法） ---------- */
+/* ---------- 钓鱼小游戏（看漂速提 / 连点稳线：区间随时间收窄，必须狂点把浮标维持在区间内） ---------- */
 let fishTimer=null, fishTick2=null, fishState=null;
-const FISH_ZONE=[26,82], FISH_NEED=5.0;
+const FISH_NEED=5.0, FISH_ZONE_W0=30, FISH_ZONE_WMIN=7;
+function fishZoneOf(f){
+  const dur=f&&f.dur||0;
+  const w=Math.max(FISH_ZONE_WMIN, FISH_ZONE_W0-dur*0.95); // 每秒收窄约 0.95%，越拖越窄
+  const c=54+Math.sin(dur*1.15)*7; // 区间缓慢左右摆动
+  const a=Math.max(2,Math.min(98-w,c-w/2));
+  return [a,a+w];
+}
 function fishHtml(){
   const f=fishState||{phase:0,mode:null,line:null,itemId:null};
   const item=f.itemId&&TD_AG?TD_AG.itemOf(f.itemId):null;
+  const zone=fishZoneOf(f); const zw=zone[1]-zone[0];
   const emoji=f.phase===0?'🎣':f.phase===1?'…':f.phase===2?'❗':f.phase===3?(item?item.glyph:'🐟'):f.phase===5?'🎣':'💦';
   const cap=f.phase===0?t('水面很平静，锦鲤在水下游来游去','The water is calm; koi drift underneath')
     :f.phase===1?t('浮漂立在水面上，耐心等一等…','The float bobs on the surface — wait for it…')
     :f.phase===2?t('有东西咬钩了！快提竿！',"Something's biting! Reel it in!")
     :f.phase===3?t('收获啦！','Got it!')
-    :f.phase===5?t('稳住！连点让浮标停在中间亮色区，别让它滑到最左边','Steady! Tap to keep the marker in the bright zone — don\'t let it slide to zero')
+    :f.phase===5?t(`稳住！狂点把浮标顶在亮色区里（区间正缩到 ${zw.toFixed(0)}%），慢半拍就滑走`,'Steady! Tap fast to keep the marker in the bright zone (now '+zw.toFixed(0)+'%) — let go and it slips')
     :t('慢了半拍，鱼跑掉了。','Too slow — it got away.');
   let footer='';
   if(f.phase===0){
     footer=`<div class="fish-modes">
       <button class="fish-mode" data-act="fishCast"><b>🎣 ${t('看漂 · 时机','Watch & reel')}</b><small>${t('浮漂下沉的一瞬间点「提竿」，手快就行','Tap Reel the instant the float dips — quick reflexes')}</small></button>
-      <button class="fish-mode" data-act="fishStartClick"><b>👆 ${t('连点 · 稳线','Tap & hold the zone')}</b><small>${t('连续点击把浮标顶住，浮标持续左滑；停在亮色区累计 5 秒即上钩','Tap to push the marker up while it slips left; keep it in the zone for 5 s to land the fish')}</small></button>
+      <button class="fish-mode" data-act="fishStartClick"><b>👆 ${t('连点 · 稳线','Tap & hold the zone')}</b><small>${t('狂点把浮标顶住，亮色区间会随时间越来越窄；累计稳在区内 5 秒即上钩','Tap fast to hold the marker inside a zone that shrinks over time; stay in it for 5 s to land the fish')}</small></button>
     </div>`;
   }
   else if(f.phase===1) footer=`<div class="info-line" style="text-align:center">${t('等鱼咬钩……握稳鱼竿','Waiting for a bite… hold steady')}</div>`;
   else if(f.phase===2) footer=`<button class="btn block" style="background:var(--coral);color:#fff;height:46px" data-act="fishReel">${t('提竿！','Reel in!')}</button>`;
-  else if(f.phase===5) footer=`<div class="fish-zonebar"><div class="fish-safe" style="left:${FISH_ZONE[0]}%;width:${FISH_ZONE[1]-FISH_ZONE[0]}%"></div><div class="fish-mark" id="fishMark" style="left:${clamp(f.marker,0,100)}%"></div></div>
+  else if(f.phase===5) footer=`<div class="fish-zonebar" id="fishZoneBar"><div class="fish-safe" id="fishSafe" style="left:${zone[0]}%;width:${zw}%"></div><div class="fish-mark" id="fishMark" style="left:${clamp(f.marker,0,100)}%"></div></div>
     <div class="progress" style="margin:8px 0 4px"><i id="fishHold" style="width:${Math.min(100,f.hold/FISH_NEED*100)}%;background:linear-gradient(90deg,var(--coral),var(--lime))"></i></div>
     <div class="info-line" id="fishHoldTxt" style="text-align:center;margin:0 0 8px">${t('稳线时间','Steady')} ${f.hold.toFixed(1)} / ${FISH_NEED.toFixed(1)} s</div>
-    <button class="btn block" style="background:var(--lime);color:#14231D;height:54px;font-size:15px" data-act="fishTap">👆 ${t('连点！把浮标顶住','Tap! Keep it up')}</button>`;
+    <button class="btn block fish-tap-btn" id="fishTapBtn" style="background:var(--lime);color:#14231D;height:58px;font-size:16px;touch-action:manipulation" data-act="fishTap">👆 ${t('狂点！把浮标顶在区间里','Tap fast! Keep it in the zone')}</button>`;
   else footer=`<div style="display:flex;gap:8px;flex-wrap:wrap">${(f.itemId&&f.itemId!=='old_boot')?`<button class="btn soft" style="flex:1;height:46px" data-act="fishSell">💰 ${t('卖掉 ','Sell ')}${TD_AG.priceOf(f.itemId)} ${t('工分','coins')}</button>`:''}${f.itemId==='fish_carp'?`<button class="btn soft" style="flex:1;height:46px" data-act="fishCook">🍲 ${t('下锅煮汤','Cook soup')}</button>`:''}<button class="btn" style="flex:1;height:46px;background:var(--ink-solid);color:#fff" data-act="fishAgain">${t('再钓一次','Cast again')}</button><button class="btn soft" style="flex:1;height:46px" data-act="fishDone">${t('收竿','Done')}</button></div>`;
   return `<div class="chat-head"><div style="flex:1"><b>${t('池塘边 · 钓鱼','By the pond · Fishing')}</b><small>${t('鲫鱼、锦鲤、星砂……钓上来能卖工分，鲫鱼还能回家下锅煮汤','Crucian carp, koi, star sand… sell your catch for coins, or take carp home and cook soup')}</small></div><button class="btn soft sm" data-act="fishDone" aria-label="close">✕</button></div>
     <div class="fish-pond" style="border-radius:20px;background:linear-gradient(180deg,#5FB6D8,#3E8FB0);height:104px;position:relative;display:grid;place-items:center;margin-bottom:12px;overflow:hidden"><div style="font-size:36px">${emoji}</div><div style="position:absolute;bottom:8px;left:8px;right:8px;text-align:center;color:#fff;font-size:11px;text-shadow:0 1px 2px rgba(0,0,0,.35)">${esc(cap)}</div></div>
@@ -1194,28 +1354,41 @@ function fishSet(phase){
 }
 function openFish(){ ensureTown(); stopFishTimers(); fishState={phase:0,mode:null,line:null,itemId:null}; refreshFish(); }
 function closeFish(){ stopFishTimers(); fishState=null; closeModal(); }
+function fishInZone(f){ const z=fishZoneOf(f); return f.marker>=z[0]&&f.marker<=z[1]; }
 function startFishClick(){
   if(!fishState) return; stopFishTimers();
-  fishState={phase:5,mode:'click',line:null,itemId:null,marker:55,hold:0,dur:0};
+  fishState={phase:5,mode:'click',line:null,itemId:null,marker:54,hold:0,dur:0,lastTap:0,taps:0};
   refreshFish();
   fishTick2=setInterval(()=>{
     const f=fishState; if(!f||f.phase!==5){ clearInterval(fishTick2); fishTick2=null; return; }
-    const dt=0.05; f.dur+=dt; f.marker=Math.max(0,f.marker-(13+(f.dur>4?2:0))*dt);
-    const inZone=f.marker>=FISH_ZONE[0]&&f.marker<=FISH_ZONE[1];
-    f.hold=inZone?Math.min(FISH_NEED,f.hold+dt):Math.max(0,f.hold-dt*1.2);
+    const dt=0.04; f.dur+=dt;
+    const gravity=15+f.dur*1.5; // 越拖越沉，必须越点越快
+    f.marker=Math.max(0,f.marker-gravity*dt);
+    const inZone=fishInZone(f);
+    f.hold=inZone?Math.min(FISH_NEED,f.hold+dt):Math.max(0,f.hold-dt*1.5);
     updateFishDom(inZone);
-    if(f.hold>=FISH_NEED){ landedFish(); }
-    else if(f.marker<=0.01){ clearInterval(fishTick2); fishTick2=null; f.phase=4; f.line={zh:'浮标一路滑到最左边，鱼线松了，鱼跑了。',en:'The marker slid all the way left and the line went slack — it got away.'}; refreshFish(); }
-  },50);
+    if(f.hold>=FISH_NEED){ playSfx('fish'); landedFish(); }
+    else if(f.marker<=0.01){ clearInterval(fishTick2); fishTick2=null; playSfx('fail'); f.phase=4; f.line={zh:'浮标一路滑到最左边，鱼线松了，鱼跑了。下次点快一点！',en:'The marker slid all the way left and the line went slack — it got away. Tap faster next time!'}; refreshFish(); }
+  },40);
 }
 function updateFishDom(inZone){
   const f=fishState; if(!f) return;
-  const m=$('#fishMark'), h=$('#fishHold'), ht=$('#fishHoldTxt');
+  const z=fishZoneOf(f);
+  const m=$('#fishMark'), h=$('#fishHold'), ht=$('#fishHoldTxt'), sf=$('#fishSafe'), bar=$('#fishZoneBar');
+  if(sf){ sf.style.left=z[0]+'%'; sf.style.width=(z[1]-z[0])+'%'; }
+  if(bar) bar.classList.toggle('warn',(z[1]-z[0])<11);
   if(m){ m.style.left=clamp(f.marker,0,100)+'%'; m.classList.toggle('in',!!inZone); }
   if(h) h.style.width=Math.min(100,f.hold/FISH_NEED*100)+'%';
-  if(ht) ht.textContent=t('稳线时间','Steady')+' '+f.hold.toFixed(1)+' / '+FISH_NEED.toFixed(1)+' s'+(inZone?'':'  ' + t('（快滑出去了！）','(Slipping out!)'));
+  if(ht) ht.textContent=t('稳线时间','Steady')+' '+f.hold.toFixed(1)+' / '+FISH_NEED.toFixed(1)+' s · '+t('区间','zone')+' '+(z[1]-z[0]).toFixed(0)+'%'+(inZone?'':' · '+t('快滑出去了！','Slipping out!'));
 }
-function fishTap(){ const f=fishState; if(!f||f.phase!==5) return; f.marker=Math.min(100,f.marker+5.2); updateFishDom(f.marker>=FISH_ZONE[0]&&f.marker<=FISH_ZONE[1]); }
+function fishTap(){
+  const f=fishState; if(!f||f.phase!==5) return;
+  const now=Date.now(); f.taps=(f.taps||0)+1; f.lastTap=now;
+  f.marker=Math.min(100,f.marker+7.2);
+  updateFishDom(fishInZone(f));
+  const btn=$('#fishTapBtn'); if(btn){ btn.classList.remove('tap'); void btn.offsetWidth; btn.classList.add('tap'); }
+  if(f.taps%4===0) playSfx('click');
+}
 function landedFish(){
   if(fishTick2){clearInterval(fishTick2);fishTick2=null;}
   if(!fishState||!town||!town.agents) return;
@@ -1352,7 +1525,7 @@ function startHostRoom(){
     UI.roomMode='host'; UI.roomAddr=''; stopRoomTimers();
     const push=async()=>{
       if(UI.roomMode!=='host')return;
-      const a=S.active; const q=new URLSearchParams({name:S.name||t('同学','Classmate'),level:String(level()),minutes:String(S.focus.minutes||0),focusing:a&&!focusPaused()?'1':'0',paused:focusPaused()?'1':'0',remainSec:String(a?remainSec():0),totalSec:String(a?totalSec():0),enforced:a&&a.enforced?'1':'0',taskTitle:a?(a.task||''):''});
+      const a=S.active; const q=new URLSearchParams({name:S.name||t('同学','Classmate'),level:String(level()),minutes:String(S.focus.minutes||0),focusing:a&&!focusPaused()?'1':'0',paused:focusPaused()?'1':'0',remainSec:String(a?remainSec():0),totalSec:String(a?totalSec():0),enforced:a&&a.enforced?'1':'0',taskTitle:a?(a.task||''):'',hx:String(town?Math.round(town.px):300),hy:String(town?Math.round(town.py):186)});
       try{ UI.room=await apiFetch(location.origin,'/api/host?'+q.toString()); patchRoomBox(); }catch(e){}
     };
     push(); roomTimer=setInterval(push,2000); if(UI.tab==='focus'){ render(); }
@@ -1365,14 +1538,15 @@ async function joinRoom(){
   const inp=$('#roomAddrInput'); const addr=((inp&&inp.value)||UI.roomAddr||'').trim(); if(!addr){toast(t('先填房主给的地址，如 192.168.1.5:8765','Enter the host address, e.g. 192.168.1.5:8765'));return;}
   UI.roomAddr=addr; const base=roomBase(); stopRoomTimers(); UI.roomMode='join';
   const beat=async()=>{
-    if(UI.roomMode!=='join')return; const a=S.active; const q=new URLSearchParams({name:S.name||t('同学','Classmate'),focus:(a&&!focusPaused())?'1':'0',task:a?(a.task||''):'',level:String(level()),minutes:String(S.focus.minutes||0),source:'web'});
+    if(UI.roomMode!=='join')return; const a=S.active; const q=new URLSearchParams({name:S.name||t('同学','Classmate'),focus:(a&&!focusPaused())?'1':'0',task:a?(a.task||''):'',level:String(level()),minutes:String(S.focus.minutes||0),source:'web',gx:String(town?Math.round(town.px):300),gy:String(town?Math.round(town.py):186)});
     try{ UI.room=await apiFetch(base,'/api/heartbeat?'+q.toString()); patchRoomBox(); }catch(e){ toast(t('连接失败：确认同一 WiFi 且房主还开着房间','Connection failed — check same Wi-Fi and that the host room is still open')); stopRoomTimers(); UI.roomMode=''; }
   };
-  try{ UI.room=await apiFetch(base,'/api/heartbeat?'+new URLSearchParams({name:S.name||t('同学','Classmate'),focus:'0',task:'',level:String(level()),minutes:String(S.focus.minutes||0),source:'web'})); UI.roomMode='join'; patchRoomBox(); roomTimer=setInterval(beat,2500); toast(t('已加入房间','Joined the room')); }catch(e){ UI.roomMode=''; toast(t('连接失败：地址不对或不在同一 WiFi','Connection failed — wrong address or not on the same Wi-Fi')); }
+  try{ UI.room=await apiFetch(base,'/api/heartbeat?'+new URLSearchParams({name:S.name||t('同学','Classmate'),focus:'0',task:'',level:String(level()),minutes:String(S.focus.minutes||0),source:'web',gx:String(town?Math.round(town.px):300),gy:String(town?Math.round(town.py):186)})); UI.roomMode='join'; patchRoomBox(); roomTimer=setInterval(beat,2500); toast(t('已加入房间','Joined the room')); }catch(e){ UI.roomMode=''; toast(t('连接失败：地址不对或不在同一 WiFi','Connection failed — wrong address or not on the same Wi-Fi')); }
   if(UI.tab==='focus') render();
 }
 function leaveRoom(){ stopRoomTimers(); UI.roomMode=''; UI.room=null; UI.roomAddr=''; render(); toast(t('已退出房间','Left the room')); }
-function patchRoomBox(){ const box=$('#roomBox'); if(box) box.innerHTML=roomInner(); }
+function syncRoomPeers(){ try{ if(town&&town.setPeers){ const ps=(UI.room&&UI.room.participants)||[]; town.setPeers(UI.roomMode?ps.filter(p=>p&&p.name&&p.name!==(S.name||'')).slice(0,6):[]); } }catch(e){} }
+function patchRoomBox(){ const box=$('#roomBox'); if(box) box.innerHTML=roomInner(); syncRoomPeers(); }
 
 /* ============================== 小朝电子宠物（v2.1 可养成） ============================== */
 const PET_FORMS=[['bun','团子','Bun'],['cat','小猫','Cat'],['chick','小鸡','Chick'],['puppy','小狗','Puppy'],['fox','小狐','Fox']];
@@ -1513,15 +1687,89 @@ function addFullness(n){ setFullness(fullnessNow()+n); }
 function fullEmoji(f){ return f<25?'🟥':f<50?'🟧':f<80?'🟨':'🟩'; }
 function bagCount(){ const ag=ensureAgents(); if(!ag) return 0; return (ag.bagList()||[]).reduce((s,x)=>s+x.count,0); }
 function spendCoins(n){ if((S.focus.coins||0)<n){ toast(t(`工分不够（需要 ${n}，现有 ${S.focus.coins||0}）——先去专注赚一点`,`Not enough coins (need ${n}, have ${S.focus.coins||0}) — earn some by focusing`)); return false; } S.focus.coins-=n; save(); return true; }
-function eatItem(id){
+function eatItem(id, silent){
   const ag=ensureAgents(); if(!ag) return false;
   const r=ag.eatItem(id,Date.now());
   if(!r.ok){ toast(t(r.zh,r.en)); return false; }
   addFullness(r.full); S.life.meals=(S.life.meals||0)+1; S.focus.exp=(S.focus.exp||0)+(r.exp||0);
   const pg=Math.round((r.exp||8)*0.8); petGain(pg,'dish'); save();
-  toast(`${r.item.glyph} ${t(r.lineZh,r.lineEn)} ${t(`（饱腹 +${r.full} · 小朝 +${pg}）`,`(fullness +${r.full} · Xiaochao +${pg})`)}`);
+  if(!silent) toast(`${r.item.glyph} ${t(r.lineZh,r.lineEn)} ${t(`（饱腹 +${r.full} · 小朝 +${pg}）`,`(fullness +${r.full} · Xiaochao +${pg})`)}`);
   return true;
 }
+function playEatFx(id, done){
+  const it=TD_AG&&TD_AG.itemOf?TD_AG.itemOf(id):{glyph:'🍽',zh:'食物',en:'Food'};
+  const F=(TD_AG&&TD_AG.FOOD)||{}, D=(TD_AG&&TD_AG.DRINK)||{}; const info=F[id]||D[id]||{}; const liquid=!F[id]&&!!D[id];
+  const el=document.createElement('div'); el.className='eat-fx'; el.id='eatFx';
+  el.innerHTML=`<div class="eat-card ${liquid?'eat-liquid':''}"><div class="eat-stage"><span class="eat-bubble">💨</span><span class="eat-bubble b2">✨</span><span class="eat-stick">🥢</span><span class="eat-bowl">${it.glyph||'🍽'}</span><span class="eat-mouth"></span></div><b>${esc(t(it.zh,it.en))}</b><span class="eat-sub" id="eatSub">${t('咬一口…嚼一嚼…','Bite… chew…')}</span><span class="eat-gain" id="eatGain">${t('饱腹 +'+(info.full||0)+' · 小朝成长','full +'+(info.full||0)+' · Xiaochao grows')}</span><div class="eat-digest"><i></i></div><small style="font-size:10px;color:var(--ink3)">${t('正在消化…','Digesting…')}</small></div>`;
+  document.body.appendChild(el); playSfx('eat');
+  const sub=()=>{ const e=document.getElementById('eatSub'); if(e) e.textContent=t('咽下去了，暖暖的。','Swallowed — warm and cozy.'); };
+  setTimeout(sub, 900);
+  setTimeout(()=>{ const e=document.getElementById('eatFx'); if(e) e.remove(); done&&done(); }, liquid?1250:1600);
+}
+function eatWithFx(id, after){
+  const ag=ensureAgents(); if(!ag) return;
+  if(ag.bagCount(id)<=0){ toast(t('背包里已经没有这一份了','None left in your bag')); return; }
+  playEatFx(id, ()=>{ eatItem(id); after&&after(); });
+}
+function serveFx(id, after){
+  const it=TD_AG&&TD_AG.itemOf?TD_AG.itemOf(id):{glyph:'🍽',zh:'餐点',en:'Meal'};
+  const el=document.createElement('div'); el.className='serve-fx';
+  el.innerHTML=`<div class="serve-card"><div class="serve-steam"><i></i><i></i><i></i></div><div class="serve-bowl">${it.glyph||'🍽'}</div><b>${esc(t(it.zh,it.en))}</b><small>${t('正在打饭…','Serving…')}</small></div>`;
+  document.body.appendChild(el); playSfx('click');
+  setTimeout(()=>{ el.remove(); after&&after(); }, 820);
+}
+function openWork(){
+  ensureTown(); const td=todayIso(); S.life=S.life||{};
+  if(S.life.workDate!==td){ S.life.workDate=td; S.life.workDone=0; }
+  const done=S.life.workDone||0, max=5;
+  if(done>=max){ openModal(`<h3>🧽 ${t('食堂后厨 · 帮工','Canteen kitchen · shift')}</h3><div class="msub">${t('今天已经帮了 5 次厨，阿姨让你歇会儿，明天再来。','You have done 5 shifts today — take a rest, come back tomorrow.')}</div><div class="empty"><b>${t('今日帮工完成','All shifts done')}</b>${t(`今天靠洗盘子赚了 ${done*10} 工分`,'Earned '+(done*10)+' coins washing dishes today')}</div><div class="foot"><button class="btn soft" data-act="closeModal">${t('好','OK')}</button></div>`); return; }
+  if(!UI.work) UI.work={clean:0};
+  const clean=UI.work.clean||0; const plates=5;
+  openModal(`<h3>🧽 ${t('食堂后厨 · 帮工洗盘子','Canteen kitchen · wash dishes')}</h3><div class="msub">${t('把 5 个盘子刷干净就能领 10 工分，每天最多帮厨 5 次。点一个盘子刷一下。','Scrub 5 plates for 10 coins — up to 5 shifts a day. Tap a plate to scrub it.')}</div>
+    <div class="work-progress"><i style="width:${Math.round(clean/plates*100)}%"></i></div>
+    <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink3);margin-bottom:6px"><span>${t('已刷干净','Cleaned')} ${clean}/${plates}</span><span>${t('今日已帮工','Shifts today')} ${done}/${max}</span></div>
+    <div class="work-row">${Array.from({length:plates}).map((_,i)=>`<button class="work-plate ${i<clean?'clean':''}" data-act="workScrub" data-arg="${i}" type="button" ${i<clean?'disabled':''} aria-label="plate">🍽</button>`).join('')}</div>
+    <div class="info-line">${t('洗完这 5 个，工分 +10；盘子越洗越亮，食堂的饭也更香。','Finish all 5 for +10 coins.')}</div>
+    <div class="foot"><button class="btn soft" data-act="closeModal">${t('不干了','Stop')}</button>${clean>0?`<button class="btn lime" data-act="workReset" type="button">${t('重新开始这一轮','Restart round')}</button>`:''}</div>`);
+}
+function workScrub(i){
+  if(!UI.work) UI.work={clean:0};
+  if(parseInt(i,10)!==UI.work.clean) return;
+  UI.work.clean++;
+  playSfx('work');
+  if(UI.work.clean>=5){
+    const td=todayIso(); S.life=S.life||{}; if(S.life.workDate!==td){ S.life.workDate=td; S.life.workDone=0; }
+    S.life.workDone=(S.life.workDone||0)+1; S.focus.coins=(S.focus.coins||0)+10; S.life.workShifts=(S.life.workShifts||0)+1; save();
+    UI.work.clean=5; render();
+    setTimeout(()=>{ playSfx('coin'); toast(t('盘子全部刷干净啦，阿姨给了 10 工分！','All plates clean — the cook hands you 10 coins!')); UI.work={clean:0}; openWork(); updateTownHud(); }, 380);
+  } else { render(); openWork(); updateTownHud(); }
+}
+let ringTimer=null;
+function stopRingTimer(){ if(ringTimer){clearInterval(ringTimer);ringTimer=null;} }
+function openRing(){
+  ensureTown(); stopRingTimer();
+  const c=22+Math.random()*56; UI.ring={pos:8,dir:1,hits:0,round:0,target:[c-9,c+9],over:false};
+  openModal(`<h3>🎯 ${t('广场套圈小游戏','Plaza ring toss')}</h3><div class="msub">${t('套圈来回移动，圆圈停在亮色区间时点「套圈」；3 次机会，每套中一次 +5 工分。','The ring sweeps back and forth — tap Throw when it is inside the bright zone. 3 tries, +5 coins per hit.')}</div>
+    <div class="ring-board" id="ringBoard"><div class="ring-prizes"><span>🧸</span><span>☕</span><span>🐣</span></div><div class="ring-line"><div class="ring-target" id="ringTarget" style="left:${UI.ring.target[0]}%;width:${UI.ring.target[1]-UI.ring.target[0]}%"></div><div class="ring-mark" id="ringMark" style="left:${UI.ring.pos}%"></div></div></div>
+    <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ink3);margin-bottom:8px"><span id="ringStats">${t('第 1 / 3 次 · 命中 0','Try 1 / 3 · hits 0')}</span><span>${t('每次命中 +5 工分','+5 coins per hit')}</span></div>
+    <button class="btn block" style="height:50px;background:var(--lime);color:#14231D" data-act="ringThrow" type="button">🎯 ${t('套圈！','Throw!')}</button>
+    <div class="foot"><button class="btn soft" data-act="closeModal" type="button">${t('收摊','Done')}</button></div>`);
+  ringTimer=setInterval(()=>{ const f=UI.ring; if(!f||f.over||!$('#ringMark')) return; f.pos+=f.dir*3.0; if(f.pos>=98){f.pos=98;f.dir=-1;} if(f.pos<=2){f.pos=2;f.dir=1;} const m=$('#ringMark'); if(m) m.style.left=f.pos+'%'; },32);
+}
+function ringThrow(){
+  const f=UI.ring; if(!f||f.over) return;
+  const hit=f.pos>=f.target[0]&&f.pos<=f.target[1];
+  f.round++; if(hit){ f.hits++; S.focus.coins=(S.focus.coins||0)+5; save(); playSfx('coin'); } else playSfx('fail');
+  const board=$('#ringBoard'); if(board){ const h=document.createElement('span'); h.className='ring-hit'; h.textContent=hit?'套中！+5':'差一点'; h.style.color=hit?'#1B8A4C':'#C2552B'; board.appendChild(h); setTimeout(()=>h.remove(),850); }
+  if(f.round>=3){ f.over=true; stopRingTimer(); const st=$('#ringStats'); if(st) st.textContent=t(`3 次套完 · 命中 ${f.hits} 次 · 获得 ${f.hits*5} 工分`,`3 throws · ${f.hits} hit(s) · +${f.hits*5} coins`); const btn=$('[data-act="ringThrow"]'); if(btn){ btn.textContent='🔄 '+t('再玩一局','Play again'); btn.dataset.act='openRing'; } return; }
+  const c=22+Math.random()*56; f.target=[c-9,c+9]; const tg=$('#ringTarget'); if(tg){ tg.style.left=f.target[0]+'%'; tg.style.width='18%'; }
+  const st=$('#ringStats'); if(st) st.textContent=t(`第 ${f.round+1} / 3 次 · 命中 ${f.hits}`,`Try ${f.round+1} / 3 · hits ${f.hits}`);
+}
+function readingToday(){ S.reading=S.reading||{date:'',news:0,words:0,reviews:0}; if(S.reading.date!==todayIso()){ S.reading={date:todayIso(),news:0,words:0,reviews:0}; } return S.reading; }
+function readNewsDone(){ const r=readingToday(); if(r.news>0){ toast(t('今天已经打过卡啦','Already checked in today')); return; } r.news=1; S.focus.coins=(S.focus.coins||0)+5; save(); playSfx('coin'); render(); toast(t('读完今日英语新闻，工分 +5','Read today’s news — +5 coins')); }
+function reviewWordsDone(){ const r=readingToday(); if((r.reviews||0)>=3){ toast(t('今天复习打卡已满 3 次','Review check-ins maxed for today')); return; } r.reviews=(r.reviews||0)+1; S.focus.coins=(S.focus.coins||0)+2; save(); playSfx('ok'); render(); toast(t(`复习打卡 +2 工分（今日 ${r.reviews}/3）`,`Review check-in +2 coins (${r.reviews}/3 today)`)); }
+function awardWordCoin(){ const r=readingToday(); if((r.words||0)>=20) return; r.words=(r.words||0)+1; S.focus.coins=(S.focus.coins||0)+1; }
+
 function foodPicker(where){
   const ag=ensureAgents(); if(!ag) return '';
   const F=(TD_AG&&TD_AG.FOOD)||{}, D=(TD_AG&&TD_AG.DRINK)||{};
@@ -1668,20 +1916,60 @@ function diaryMove(step){
 }
 function diaryMoodPick(m){ UI.diaryMood=UI.diaryMood===m?'':m; render(); }
 function diaryOpenDate(ds){ UI.diaryDate=ds; loadDiaryDraft(); render(); window.scrollTo({top:0}); }
+function diaryBookPage(x){
+  const mm=MOODS.find(m=>m[0]===x.mood);
+  return `<div class="diary-preview-sheet"><span class="dp-ribbon"></span><div class="dp-head"><b>${x.date.replace(/-/g,' / ')}</b><span class="dp-mood">${mm?mm[0]+' '+t(mm[1],mm[2]):t('未选心情','No mood')}</span></div><div class="dp-body">${esc(x.text||t('（这一天没有写正文）','(No text this day)'))}</div><div class="dp-foot">朝夕日记本 · ZHAOXI DIARY · ${esc(diaryStatsLine(x.date))}</div><span class="dp-stamp">朝夕</span></div>`;
+}
+function diaryPreview(){
+  syncDiaryDraft(); const date=UI.diaryDate||todayIso(); const e=diaryEntry(date)||{date,text:(UI.diaryText||'').trim(),mood:UI.diaryMood||''};
+  UI.diaryPreview=true;
+  openModal(`<div class="no-print" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px"><b>${t('日记预览 · 纸上效果','Diary preview · paper look')}</b><button class="btn soft sm" data-act="closeModal" type="button">✕</button></div>
+    ${diaryBookPage(e)}
+    <div class="foot no-print" style="justify-content:center;gap:8px"><button class="btn soft" data-act="diaryPrint" type="button">🖨 ${t('打印 / 另存 PDF','Print / Save PDF')}</button><button class="btn lime" data-act="diaryExportHtml" type="button">⬇ ${t('导出日记纸 HTML','Export HTML')}</button></div>`);
+}
+function diaryPrint(){ setTimeout(()=>{ try{ window.print(); }catch(e){} },80); }
+function diaryExportHtml(){
+  syncDiaryDraft(); const date=UI.diaryDate||todayIso(); const e=diaryEntry(date)||{date,text:(UI.diaryText||'').trim(),mood:UI.diaryMood||''};
+  const mm=MOODS.find(m=>m[0]===e.mood);
+  const body=String(e.text||'（这一天没有写正文）').split('\n').map(x=>x||'&nbsp;').join('<br>');
+  const html=`<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>朝夕日记 · ${date}</title><style>
+  *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#EFEADF;padding:24px;font-family:"Kaiti SC","STKaiti","KaiTi","Songti SC","Times New Roman",serif;color:#2B2A24}
+  .paper{width:min(680px,100%);background:linear-gradient(180deg,#FFFDF4,#FBF6E6);border:1px solid #E6DCC4;border-radius:10px;padding:46px 46px 38px;position:relative;box-shadow:0 18px 44px rgba(60,45,20,.18);background-image:repeating-linear-gradient(180deg,transparent 0,transparent 31px,rgba(160,140,95,.16) 31px,rgba(160,140,95,.16) 32px)}
+  .ribbon{position:absolute;right:42px;top:-2px;width:16px;height:44px;background:linear-gradient(180deg,#E0556F,#C9455E);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)}
+  .head{display:flex;align-items:baseline;justify-content:space-between;border-bottom:1px solid #D9CDB2;padding-bottom:10px;margin-bottom:14px}.head b{font-size:24px;letter-spacing:.04em}.mood{font-size:14px;color:#7A6A52}
+  .body{font-size:17px;line-height:32px;white-space:pre-wrap;min-height:220px}
+  .foot{margin-top:24px;padding-top:10px;border-top:1px dashed #D9CDB2;font-size:12px;color:#9A8C6E;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .stamp{width:52px;height:52px;border:2px solid rgba(214,110,110,.55);border-radius:50%;display:grid;place-items:center;color:rgba(214,110,110,.75);font-size:13px;font-weight:700;transform:rotate(-12deg);font-family:"Huawen","Microsoft YaHei",sans-serif}
+  @media print{body{background:#fff;padding:0}.paper{box-shadow:none;border:0;border-radius:0;width:100%}}
+  </style></head><body><div class="paper"><span class="ribbon"></span><div class="head"><b>${date.replace(/-/g,' / ')} · ${['周日','周一','周二','周三','周四','周五','周六'][new Date(date+'T00:00:00').getDay()]}</b><span class="mood">${mm?mm[0]+' '+mm[1]:'未选心情'}</span></div><div class="body">${body}</div><div class="foot"><span>朝夕日记本 · ZHAOXI DIARY</span><span>${diaryStatsLine(date)}</span><span class="stamp">朝夕</span></div></div></body></html>`;
+  const blob=new Blob([html],{type:'text/html;charset=utf-8'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`朝夕日记-${date}.html`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),3000);
+  toast(t('已导出日记纸 HTML，双击即可打开/打印','Diary paper exported — open or print anytime'));
+}
 function renderDiary(){
   const date=UI.diaryDate||todayIso(); const isToday=date===todayIso();
   const d=new Date(date+'T00:00:00'); const e=diaryEntry(date);
   const list=(S.diary||[]).slice().sort((a,b)=>b.date.localeCompare(a.date));
-  return `<div class="page-head"><div class="right" style="margin:0 12px 0 0"><button class="btn soft sm" data-act="diaryBack" type="button">‹ ${t('返回','Back')}</button></div><div><h1>${t('日记本','Diary')}</h1><p>${t('每天一页：写下今天，也算把自己安顿好一次','One page a day — write today down')}</p></div></div>
-  <section class="card diary-card">
-    <div class="diary-nav"><button class="icon-btn" data-act="diaryMove" data-arg="-1" aria-label="prev" type="button">‹</button><b>${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 · ${weekShort(d)}${isToday?' · '+t('今天','Today'):''}</b><button class="icon-btn" data-act="diaryMove" data-arg="1" ${isToday?'disabled':''} aria-label="next" type="button">›</button>${isToday?'':`<button class="chip" data-act="diaryToday" type="button">${t('回今天','Today')}</button>`}</div>
-    <div class="diary-stats">📊 ${esc(diaryStatsLine(date))}</div>
-    <div class="diary-moods">${MOODS.map(m=>`<button class="mood-chip ${UI.diaryMood===m[0]?'on':''}" data-act="diaryMood" data-arg="${m[0]}" type="button">${m[0]} ${t(m[1],m[2])}</button>`).join('')}</div>
-    <textarea id="diaryText" class="diary-text" placeholder="${t('今天发生了什么？记一句也算。','What happened today? One line is enough.')}">${esc(UI.diaryText||'')}</textarea>
-    <div class="diary-foot"><small class="info-line" style="margin:0">${(UI.diaryText||'').trim().length} ${t('字','chars')}${e?` · ${t('上次保存 '+new Date(e.updatedAt).toLocaleTimeString().slice(0,5),'saved '+new Date(e.updatedAt).toLocaleTimeString().slice(0,5))}`:''}</small><div class="chips">${e?`<button class="chip" data-act="diaryDelete" type="button">${t('删除','Delete')}</button>`:''}<button class="btn sm lime" data-act="diarySave" type="button">${t('保存日记','Save')}</button></div></div>
-  </section>
-  <div class="sec-title">${t('写过的日记','Past entries')} <small>${list.length?t(`共 ${list.length} 篇`,`${list.length} in total`):''}</small><span class="bar"></span></div>
-  ${list.length?list.map(x=>{ const mm=MOODS.find(m=>m[0]===x.mood); return `<button class="card diary-row" data-act="diaryOpenDate" data-arg="${x.date}" type="button"><b>${x.date}${x.date===todayIso()?' · '+t('今天','Today'):''}</b>${mm?` <span class="chip">${mm[0]} ${t(mm[1],mm[2])}</span>`:''}<p>${esc((x.text||'').slice(0,90))}${(x.text||'').length>90?'…':''}</p></button>`; }).join(''):`<div class="empty"><b>${t('还没有写过日记','No entries yet')}</b>${t('从今天这一页开始吧。','Start with today’s page.')}</div>`}
+  return `<div class="page-head"><div class="right" style="margin:0 12px 0 0"><button class="btn soft sm" data-act="diaryBack" type="button">‹ ${t('返回','Back')}</button></div><div><h1>${t('日记本','Diary')}</h1><p>${t('每天一页 · 像翻书一样记下今天，也可以预览成纸上日记','One page a day — write it like a book, preview it on paper')}</p></div></div>
+  <div class="diary-book">
+    <div class="diary-page left">
+      <span class="diary-ribbon"></span>
+      <div class="diary-head"><span class="diary-tag">ZHAOXI DIARY</span><span class="diary-tag">${d.getFullYear()}</span></div>
+      <div class="diary-nav"><button class="icon-btn" data-act="diaryMove" data-arg="-1" aria-label="prev" type="button">‹</button><b>${d.getMonth()+1}月${d.getDate()}日 · ${weekShort(d)}${isToday?' · '+t('今天','Today'):''}</b><button class="icon-btn" data-act="diaryMove" data-arg="1" ${isToday?'disabled':''} aria-label="next" type="button">›</button></div>
+      ${isToday?'':`<button class="chip" data-act="diaryToday" type="button" style="margin-bottom:6px">${t('回今天','Today')}</button>`}
+      <div class="diary-stats">📊 ${esc(diaryStatsLine(date))}</div>
+      <div class="diary-moods">${MOODS.map(m=>`<button class="mood-chip ${UI.diaryMood===m[0]?'on':''}" data-act="diaryMood" data-arg="${m[0]}" type="button">${m[0]} ${t(m[1],m[2])}</button>`).join('')}</div>
+      <div class="info-line" style="color:#8A7F63;font-size:10px;line-height:1.6">${t('左边是日期的页眉，右边是正文页；写满一页，也是一天。','Date page on the left, writing page on the right.')}</div>
+    </div>
+    <div class="diary-spine"></div>
+    <div class="diary-page right">
+      <div class="diary-head"><b>${t('今天想记下什么？','What is worth writing today?')}</b><span class="diary-tag">${isToday?t('今天','TODAY'):'DIARY'}</span></div>
+      <textarea id="diaryText" class="diary-text" placeholder="${t('今天发生了什么？记一句也算。','What happened today? One line is enough.')}">${esc(UI.diaryText||'')}</textarea>
+      <div class="diary-foot"><small class="info-line" style="margin:0">${(UI.diaryText||'').trim().length} ${t('字','chars')}${e?` · ${t('上次保存 '+new Date(e.updatedAt).toLocaleTimeString().slice(0,5),'saved '+new Date(e.updatedAt).toLocaleTimeString().slice(0,5))}`:''}</small><div class="chips">${e?`<button class="chip" data-act="diaryDelete" type="button">${t('删除','Delete')}</button>`:''}<button class="btn sm lime" data-act="diarySave" type="button">${t('保存日记','Save')}</button></div></div>
+      <div class="diary-actions"><button class="btn soft" data-act="diaryPreview" type="button">👁 ${t('预览日记纸','Preview')}</button><button class="btn soft" data-act="diaryPrint" type="button">🖨 ${t('打印','Print')}</button><button class="btn soft" data-act="diaryExportHtml" type="button">⬇ ${t('导出 HTML','Export')}</button></div>
+    </div>
+  </div>
+  <div class="sec-title" style="margin-top:18px">${t('写过的日记','Past entries')} <small>${list.length?t(`共 ${list.length} 篇`,`${list.length} in total`):''}</small><span class="bar"></span></div>
+  ${list.length?`<div class="diary-list">${list.map(x=>{ const mm=MOODS.find(m=>m[0]===x.mood); return `<button class="diary-row" data-act="diaryOpenDate" data-arg="${x.date}" type="button"><b>${x.date}${x.date===todayIso()?' · '+t('今天','Today'):''}</b>${mm?` <span class="chip">${mm[0]} ${t(mm[1],mm[2])}</span>`:''}<p>${esc((x.text||'').slice(0,90))}${(x.text||'').length>90?'…':''}</p></button>`; }).join('')}</div>`:`<div class="empty"><b>${t('还没有写过日记','No entries yet')}</b>${t('从今天这一页开始吧。','Start with today’s page.')}</div>`}
   `;
 }
 
@@ -1705,7 +1993,12 @@ function renderMe(){
   <div class="sec-title">${t('学习','Study')}</div>
   <button class="card" style="display:flex;align-items:center;gap:11px;width:100%;text-align:left" data-act="openDiary"><div class="t-ico" style="width:40px;height:40px;border-radius:13px;background:#FFF1D6;display:grid;place-items:center">📔</div><div style="flex:1"><b>${t('日记本','Diary')}</b><div class="info-line" style="margin:0">${esc(diarySummary())}</div></div><span>›</span></button>
   <button class="card" style="display:flex;align-items:center;gap:11px;width:100%;text-align:left" data-act="openHabits"><div class="t-ico" style="width:40px;height:40px;border-radius:13px;background:var(--lime-soft,#F4FAD2);display:grid;place-items:center">🗓</div><div style="flex:1"><b>${t('习惯日历','Habit calendar')}</b><div class="info-line" style="margin:0">${t('管理习惯标签：学习、锻炼、戒瘾，或新建你自己的项目','Manage habit tags: study, workout, quit a habit — or create your own')}</div></div><span>›</span></button>
-  <button class="card" style="display:flex;align-items:center;gap:11px;width:100%;text-align:left" data-act="openWords"><div class="t-ico" style="width:40px;height:40px;border-radius:13px;background:var(--coral-soft);display:grid;place-items:center">📖</div><div style="flex:1"><b>${t('英语背诵','Word Studio')}</b><div class="info-line" style="margin:0">${t('7,400+ 词内置词库（含词光雅思核心词）· 逐字母默写 · 闪卡','7,400+ built-in words (incl. Word Atlas IELTS core) · letter-box dictation · flashcards')}</div></div><span>›</span></button>
+  <div class="sec-title">${t('学习工具','Study tools')} <small>${t('常用小工具集中在这里，点开即用','All in one place — tap to open')}</small><span class="bar"></span></div>
+  <div class="tool-grid">
+    <button class="tool" data-act="openWords" type="button"><span class="ticon" style="background:#FFE7DF;color:#E0556F">英</span><b>${t('英语背诵','Word Studio')}</b><span>${t('默写 · 闪卡 · 答对攒工分','Spell · Cards · earn coins')}</span></button>
+    <a class="tool" href="assets/matrix.html" target="_blank" rel="noopener"><span class="ticon" style="background:#EFEDFF;color:#6C63FF">矩</span><b>${t('矩阵化简器','Matrix Tool')}</b><span>${t('离线行变换','Offline RREF')}</span></a>
+    <a class="tool" href="https://github.com/Songyuanhong-nnn/zhaoxi" target="_blank" rel="noopener"><span class="ticon" style="background:#E3F4EF;color:#0E9B82">悬</span><b>${t('悬浮译','Float Trans')}</b><span>${t('屏幕取词','Screen reading')}</span></a>
+  </div>
   <div class="sec-title">${t('设置','Settings')}</div>
   <button class="card" style="display:flex;align-items:center;gap:11px;width:100%;text-align:left" data-act="openSettings"><div class="t-ico" style="width:40px;height:40px;border-radius:13px;background:var(--deep);display:grid;place-items:center">⚙️</div><div style="flex:1"><b>${t('设置','Settings')}</b><div class="info-line" style="margin:0">${t('偏好与账号 · 数据与更新 · 开源与支持','Preferences & account · Data & updates · Open source')}</div></div><span>›</span></button>
   <div class="empty" style="margin-top:12px"><b>${t('朝夕 · ZHAOXI',"Zhaoxi · ZHAOXI")}</b>${t('把每一天，过成自己的作品。','Make every day your own work.')}<div class="info-line">v${APP_VERSION} · Android / iOS / Windows / macOS / Linux · 中文 / English</div></div>`;
@@ -1717,6 +2010,7 @@ function renderSettings(){
   <div class="sec-title">${t('偏好与账号','Preferences & account')}</div>
   <section class="card">
     <div class="kv"><div><b>${t('外观','Appearance')}</b><small>${t('浅色 / 深色 / 跟随系统，切换立即生效','Light / Dark / Follow system — applies instantly')}</small></div><div class="chips">${[['system',t('跟随系统','System')],['light',t('浅色','Light')],['dark',t('深色','Dark')]].map(x=>`<button class="chip ${(S.theme||'system')===x[0]?'on':''}" data-act="setTheme" data-arg="${x[0]}">${x[1]}</button>`).join('')}</div></div>
+    <div class="kv"><div><b>${t('音效','Sound effects')}</b><small>${t('签到、完成、喝水、吃饭、钓鱼、工分到账的轻提示音；关闭后完全静音','Light tones for check-in, done, water, eating, fishing and coins; off = silent')}</small></div><div class="chips"><button class="chip ${S.sfx!==false?'on':''}" data-act="toggleSfx" type="button">${S.sfx!==false?t('已开启','On'):t('已关闭','Off')}</button></div></div>
     <div class="kv"><div><b>${t('语言 / Language','Language / 语言')}</b><small>${t('界面语言：中文（可切 English）','Interface language: English (switch to 中文 anytime)')}</small></div><div class="chips"><button class="chip ${S.lang==='zh'?'on':''}" data-act="lang" data-arg="zh">中文</button><button class="chip ${S.lang==='en'?'on':''}" data-act="lang" data-arg="en">English</button></div></div>
     <div class="kv"><div><b>${t('昵称','Nickname')}</b><small>${esc(S.name||t('未设置','Not set'))}</small></div><button class="btn sm soft" data-act="editName">${t('修改','Edit')}</button></div>
     <div class="kv"><div><b>${t('我的档案','My profile')}</b><small>${S.profile.stage?esc(stageLabel(S.profile.stage))+(S.profile.major?' · '+esc(S.profile.major):''):t('未填写','Not filled')}</small></div><button class="btn sm soft" data-act="openProfileEdit">${t('编辑','Edit')}</button></div>
@@ -1731,6 +2025,7 @@ function renderSettings(){
     <div class="kv"><div><b>${t('同步到手机日历','Sync to phone calendar')}</b><small>${t('订阅朝夕日历地址，手机系统日历自动跟着更新（不用导出 .ics 文件）；也可以复制地址到日历应用里「通过网址添加」','Subscribe to the Zhaoxi calendar feed so the phone calendar stays in sync (no .ics file); or copy the URL into your calendar app by URL')}</small></div><div class="chips"><button class="chip" data-act="subCalendar" type="button">${t('订阅','Subscribe')}</button><button class="chip" data-act="copyFeed" type="button">${t('复制地址','Copy URL')}</button><button class="chip" data-act="exportICS" type="button">.ics</button></div></div>
     <div class="kv"><div><b>${t('健康与设备','Health & devices')}</b><small>${t('检测手表/手环、记录步数/睡眠/心率、喝水提醒','Watch/band detection, steps/sleep/HR, water reminder')}</small></div><button class="btn sm soft" data-act="openHealth">${t('设置','Open')}</button></div>
     <div class="kv"><div><b>${t('更新日志与功能说明','What’s new & feature guide')}</b><small>${t('所有版本的更新点 + 每个功能怎么用（拆解 / 小镇 / 专注 / 小朝 / 天气 / 健康 / AI 联动）','All release notes + how each feature works')}</small></div><button class="btn sm soft" data-act="openWhatsNew">${t('查看','Open')}</button></div>
+    <div class="kv"><div><b>${t('AI 助手 API','AI assistant API')}</b><small>${(S.ai&&S.ai.key)?t(`已配置 · ${esc(S.ai.model||'')} · 任务详情里可看题解答/做计划`,'$'+esc(S.ai.model||'')+' configured · solve/plan inside task details'):t('未配置（任务详情仍可生成提示词复制；配置 OpenAI 兼容接口后可直接解答）','Not set — task details still generate a prompt; add an OpenAI-compatible API to get answers in place')}</small></div><button class="btn sm soft" data-act="editAiCfg" type="button">${t('配置','Set')}</button></div>
     <div class="kv"><div><b>${t('检查更新','Check for updates')}</b><small>${UI.updating?t('正在联网检查 GitHub Releases…','Checking GitHub Releases…'):t(`当前 v${APP_VERSION} · 联网检查 GitHub Releases 最新版`,'Current v'+APP_VERSION+' · checks the latest GitHub release when online')}</small></div><button class="btn sm soft" data-act="checkUpdate">${UI.updating?t('检查中…','Checking…'):t('检查','Check')}</button></div>
     <div class="kv"><div><b>${t('本机与设备识别','Device')}</b><small>${t('已识别：','Detected: ')}<b>${esc((DEV&&DEV.label)||'…')}</b> · ${t('标识','ID')} <b class="num">${esc(shortDeviceId())}</b><br>${t('数据存于本机 localStorage，重开自动恢复；每次打开自动检查新版，顶部「立即更新」一键切换。','Data lives in localStorage and restores on reopen; every launch checks for updates — “Update now” switches instantly.')}</small></div>${(DEV&&DEV.ios&&!DEV.standalone)?`<button class="btn sm" data-act="installPwa">${t('安装到主屏幕','Install')}</button>`:''}</div>
     <div class="kv"><div><b>${t('版本','Version')}</b><small>${t(`当前 v${APP_VERSION} · 网页 / PWA 跨端版，与 Android 端同功能`,'Web / PWA cross-platform · same features as the Android app')}</small></div><span class="chip">v${APP_VERSION}</span></div>
@@ -1747,7 +2042,7 @@ function renderSettings(){
       <button class="btn sm soft" data-act="syncPush" type="button">${t('只推送','Push')}</button>
       <button class="btn sm soft" data-act="editSyncCfg" type="button">${t('自定义地址 / Token','Custom URL / token')}</button>
     </div>
-    <div class="info-line" style="margin-top:8px">${t('开启后：AI Agent 用 MCP 加的日程会同步到这台设备；这台设备加的日程也会推给 Agent。','When on: tasks added by the AI agent via MCP appear on this device, and tasks added here are pushed back to the agent.')}</div>
+    <div class="info-line" style="margin-top:8px">${t('自动同步默认开启：每次打开 App、切回页面、打开后有新修改都会自动拉取/推送；只推送本次新增或改动的条目与删除记录（不会把历史全部重传一遍）。','Auto sync is on by default: every open, tab return and new edit pulls/pushes automatically; only this session’s new or changed items and deletions are sent — history is never re-uploaded wholesale.')}</div>
   </section>
   <div class="sec-title">${t('开源与支持','Open source & support')}</div>
   <section class="card">
@@ -1999,7 +2294,7 @@ function checkUpdate(){
 
 /* ============================== 模态框 / 通用 ============================== */
 function openModal(html,opts){ const root=$('#modalRoot'); root.innerHTML=`<div class="modal-mask" data-act="maskClose"><div class="modal ${opts&&opts.wide?'wide':''}">${html}</div></div>`; $('#mascotRoot').innerHTML=''; document.body.style.overflow='hidden'; }
-function closeModal(){ $('#modalRoot').innerHTML=''; document.body.style.overflow=''; UI.chat=null; stopFishTimers(); fishState=null; renderMascot(); }
+function closeModal(){ $('#modalRoot').innerHTML=''; document.body.style.overflow=''; UI.chat=null; stopFishTimers(); fishState=null; stopRingTimer(); UI.ring=null; renderMascot(); }
 function confirmModal(title,desc,okLabel,cb){ UI._confirmCb=cb; openModal(`<h3>${esc(title)}</h3><div class="msub">${esc(desc)}</div><div class="foot"><button class="btn soft" data-act="closeModal">${t('取消','Cancel')}</button><button class="btn coral" data-act="confirmOk">${esc(okLabel)}</button></div>`); }
 function askAbandonConfirm(){closeModal(); UI._confirmCb=()=>finishFocus(true); openModal(`<h3>${t('要放弃这次专注吗？','Give up this focus session?')}</h3><div class="msub">${t('已专注的时间不结算工分，本次记为一次中断并按规则扣工分。','Focused time earns no coins; this counts as an interruption and deducts coins.')}</div><div class="foot"><button class="btn soft" data-act="closeModal">${t('继续专注','Keep focusing')}</button><button class="btn coral" data-act="confirmOk">${t('仍然放弃','Give up anyway')}</button></div>`); }
 
@@ -2047,14 +2342,33 @@ const ACTIONS={
   openSettings(){ UI.tab='me'; UI.mePage='settings'; render(); window.scrollTo({top:0}); },
   meMain(){ UI.mePage='main'; render(); },
   skipGate(){ S.onboardDone=true; S.gateSkipped=true; save(); UI.draft=null; render(); toast(t('已跳过建档，随时可在「我的 → 设置 → 我的档案」补上','Skipped — fill it in anytime via Me → Settings → Profile')); },
-  syncNow(){ pushSync(false); },
+  syncNow(){ pullSync(true).then(()=>pushSync(false)); },
   syncPull(){ pullSync(false); },
   syncPush(){ pushSync(false); },
   toggleSyncAuto(){
     S.sync=S.sync||{}; S.sync.auto=!S.sync.auto; save(); render();
-    if(S.sync.auto){ pushSync(true).then(ok=>toast(ok?t('自动同步已开启，并完成了一次同步','Auto sync on — synced once'):t('自动同步已开启，但首次同步失败，检查网络或地址','Auto sync on, first sync failed — check URL / network'))); }
+    if(S.sync.auto){ pullSync(true).then(()=>pushSync(true)).then(ok=>toast(ok?t('自动同步已开启，并完成了一次同步','Auto sync on — synced once'):t('自动同步已开启，但同步失败，检查网络或地址','Auto sync on, sync failed — check URL / network'))); }
     else toast(t('自动同步已关闭','Auto sync off'));
   },
+  toggleSfx(){ S.sfx=S.sfx===false; save(); render(); playSfx('ok'); toast(S.sfx?t('音效已开启','Sounds on'):t('音效已关闭','Sounds off')); },
+  focusFromTasks(){ const est=todayFocusEstimate(); UI.duration=est.min; render(); toast(t(`已按今日 ${est.n} 件任务取目标：${est.min} 分钟`,`Task-based goal: ${est.min} min`)); },
+  editAiCfg(){ editAiCfg(); },
+  pickTaskFiles(){ const f=$('#taskFiles'); if(f) f.click(); },
+  removeTaskAtt(a){ const [tid,aid]=String(a||'').split('|'); removeTaskAtt(tid,aid); },
+  askAiTask(a){ askAiTask(a); },
+  copyAiPrompt(a){ const x=S.tasks.find(t=>t.id===a); if(x){ copyText(taskPromptText(x)); toast(t('提示词已复制','Prompt copied')); } },
+  pickCityPreset(a){ pickCityPreset(a); },
+  openWork(){ openWork(); },
+  workScrub(a){ workScrub(a); },
+  workReset(){ UI.work={clean:0}; openWork(); },
+  openRing(){ openRing(); },
+  ringThrow(){ ringThrow(); },
+  readNews(){ /* link handles navigation; record nothing until check-in */ },
+  readNewsDone(){ readNewsDone(); },
+  reviewWordsDone(){ reviewWordsDone(); },
+  diaryPreview(){ diaryPreview(); },
+  diaryPrint(){ diaryPrint(); },
+  diaryExportHtml(){ diaryExportHtml(); },
   copyMcpUrl(){ copyText(syncCfg().url||MCP_URL); },
   copyMcpToken(){ const tk=syncCfg().token||''; if(!tk){ toast(t('未设置 Token（服务端为可选鉴权，不填也能连）','No token set — optional on this server')); return; } copyText(tk); },
   editSyncCfg(){
@@ -2176,9 +2490,9 @@ const ACTIONS={
   wordMode(a){ UI.wordMode=a; refreshWords(); },
   wordUnit(a){ UI.wordUnit=parseInt(a,10); UI.wordDeck=null; refreshWords(); },
   wordReveal(){ UI.wordDeck.reveal=!UI.wordDeck.reveal; refreshWords(); },
-  wordMark(a){ const ok=a==='1'; const deck=unitWords(UI.wordDeck.unit); const w=deck[UI.wordDeck.idx]; const k=w.w.toLowerCase(); if(ok){S.words.known=Array.from(new Set(S.words.known.concat(k))); S.words.wrong=S.words.wrong.filter(x=>x!==k); S.wordDeck.right++;} else {S.words.wrong=Array.from(new Set(S.words.wrong.concat(k))); S.words.known=S.words.known.filter(x=>x!==k);} S.words.history.unshift(`${todayIso()}|Unit ${UI.wordDeck.unit}|cards|${S.wordDeck.idx+1}/${deck.length}`); S.words.history=S.words.history.slice(0,30); save(); UI.wordDeck.idx++; UI.wordDeck.reveal=false; if(UI.wordDeck.idx>=deck.length){ UI.wordDeck.idx=0; UI.wordDeck.right=0; toast(t('这一组闪卡过完了，再来一轮？','Deck finished — go again?')); } refreshWords(); },
+  wordMark(a){ const ok=a==='1'; const deck=unitWords(UI.wordDeck.unit); const w=deck[UI.wordDeck.idx]; const k=w.w.toLowerCase(); if(ok){S.words.known=Array.from(new Set(S.words.known.concat(k))); S.words.wrong=S.words.wrong.filter(x=>x!==k); S.wordDeck.right++; awardWordCoin();} else {S.words.wrong=Array.from(new Set(S.words.wrong.concat(k))); S.words.known=S.words.known.filter(x=>x!==k);} S.words.history.unshift(`${todayIso()}|Unit ${UI.wordDeck.unit}|cards|${S.wordDeck.idx+1}/${deck.length}`); S.words.history=S.words.history.slice(0,30); save(); UI.wordDeck.idx++; UI.wordDeck.reveal=false; if(UI.wordDeck.idx>=deck.length){ UI.wordDeck.idx=0; UI.wordDeck.right=0; toast(t('这一组闪卡过完了，再来一轮？','Deck finished — go again?')); } refreshWords(); },
   wordRestart(){ UI.wordDeck={unit:UI.wordDeck.unit,idx:0,reveal:false,right:0,done:0,last:null}; refreshWords(); },
-  dictCheck(){ const deck=unitWords(UI.wordDeck.unit); const w=deck[UI.wordDeck.done]; const inp=$('#dictInput'); const val=(((inp&&inp.value)||UI.wordDeck.input||'')).trim().toLowerCase(); if(!val)return; const ok=val===w.w.toLowerCase(); UI.wordDeck.last={ok,answer:w.w}; if(ok){UI.wordDeck.right++; S.words.known=Array.from(new Set(S.words.known.concat(w.w.toLowerCase())));} else {S.words.wrong=Array.from(new Set(S.words.wrong.concat(w.w.toLowerCase())));} S.words.history.unshift(`${todayIso()}|Unit ${UI.wordDeck.unit}|dict|${UI.wordDeck.right}/${UI.wordDeck.done+1}`); S.words.history=S.words.history.slice(0,30); save(); UI.wordDeck.done++; UI.wordDeck.input=''; if(UI.wordDeck.done>=deck.length){ toast(t(`默写完成 · ${UI.wordDeck.right}/${deck.length}`,'Dictation complete · '+UI.wordDeck.right+'/'+deck.length)); } refreshWords(); },
+  dictCheck(){ const deck=unitWords(UI.wordDeck.unit); const w=deck[UI.wordDeck.done]; const inp=$('#dictInput'); const val=(((inp&&inp.value)||UI.wordDeck.input||'')).trim().toLowerCase(); if(!val)return; const ok=val===w.w.toLowerCase(); UI.wordDeck.last={ok,answer:w.w}; if(ok){UI.wordDeck.right++; awardWordCoin(); S.words.known=Array.from(new Set(S.words.known.concat(w.w.toLowerCase())));} else {S.words.wrong=Array.from(new Set(S.words.wrong.concat(w.w.toLowerCase())));} S.words.history.unshift(`${todayIso()}|Unit ${UI.wordDeck.unit}|dict|${UI.wordDeck.right}/${UI.wordDeck.done+1}`); S.words.history=S.words.history.slice(0,30); save(); UI.wordDeck.done++; UI.wordDeck.input=''; if(UI.wordDeck.done>=deck.length){ toast(t(`默写完成 · ${UI.wordDeck.right}/${deck.length}`,'Dictation complete · '+UI.wordDeck.right+'/'+deck.length)); } refreshWords(); },
   wordSpeak(){ wordSpeak(); },
   exportData(){ const blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`zhaoxi-backup-${todayIso()}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); toast(t('已导出备份 JSON','Backup exported')); },
   importData(){ const inp=document.createElement('input'); inp.type='file'; inp.accept='.json,application/json'; inp.style.display='none'; document.body.appendChild(inp); inp.onchange=()=>{ const f=inp.files&&inp.files[0]; if(!f){inp.remove();return;} const rd=new FileReader(); rd.onload=()=>{ try{ const o=JSON.parse(String(rd.result)); importBackup(o); }catch(e){ toast(t('备份文件无法解析','Could not parse the backup')); } inp.remove(); }; rd.readAsText(f); }; inp.click(); },
@@ -2218,10 +2532,10 @@ const ACTIONS={
   openMarket(a){ openMarket(a); },
   openCafe(){ openCafe(); },
   openCanteen(){ openCanteen(); },
-  eatItem(a){ eatItem(a); if($('.modal-mask')){ const wh=UI._eatWhere||''; closeModal(); openEat(wh); } else render(); updateTownHud(); },
+  eatItem(a){ eatWithFx(a, ()=>{ if($('.modal-mask')){ const wh=UI._eatWhere||''; closeModal(); openEat(wh); } else render(); updateTownHud(); }); },
   buyIng(a){ const [kind,id,price]=String(a).split(':'); if(!spendCoins(parseInt(price,10)||0)) return; ensureAgents().addItem(id,1); save(); openMarket(kind); updateTownHud(); },
-  buyCafe(a){ const [id,price]=String(a).split(':'); if(!spendCoins(parseInt(price,10)||0)) return; ensureAgents().addItem(id,1); save(); openCafe(); updateTownHud(); },
-  buyMeal2(a){ const [id,price]=String(a).split(':'); if(!spendCoins(parseInt(price,10)||0)) return; ensureAgents().addItem(id,1); save(); openCanteen(); updateTownHud(); },
+  buyCafe(a){ const [id,price]=String(a).split(':'); if(!spendCoins(parseInt(price,10)||0)) return; serveFx(id, ()=>{ ensureAgents().addItem(id,1); save(); openCafe(); updateTownHud(); }); },
+  buyMeal2(a){ const [id,price]=String(a).split(':'); if(!spendCoins(parseInt(price,10)||0)) return; serveFx(id, ()=>{ ensureAgents().addItem(id,1); save(); openCanteen(); updateTownHud(); }); },
   sellBagItem(a){ const ag=ensureAgents(); if(!ag) return; const r=ag.sell(a,Date.now()); if(r.ok){ S.focus.coins=(S.focus.coins||0)+r.coins; save(); } toast(t(r.zh,r.en)); openBag(); updateTownHud(); },
   readBook(a){ readShelfBook(parseInt(a,10)||0); },
   doFeedCat(a){ doFeedCat(a); },
@@ -2259,10 +2573,11 @@ function profileEditFields(){
 function syncEditDraft(){ if(!UI.draft)return; const a=$('#editAge'),m=$('#editMajor'); if(a)UI.draft.age=a.value.replace(/[^0-9]/g,'').slice(0,3); if(m)UI.draft.major=m.value.slice(0,16); }
 function refreshProfileEdit(){ const b=$('#profileEditBox'); if(b) b.innerHTML=profileEditFields(); }
 
-/* ============================== v2.5.3 · MCP 双向同步 ============================== */
-let _syncTimer=null, _syncing=false;
+/* ============================== v2.7.0 · MCP 双向增量同步（自动拉取 / 只推送本次改动） ============================== */
+let _syncTimer=null, _syncing=false, _syncSig='';
 function syncCfg(){
   S.sync=S.sync||{};
+  if(S.sync.auto===undefined) S.sync.auto=true;
   return {url:String(S.sync.url||MCP_URL||'').trim(), token:String(S.sync.token||'').trim(), auto:!!S.sync.auto};
 }
 function syncBase(raw){
@@ -2277,16 +2592,19 @@ function syncBase(raw){
 function syncStatusText(){
   const c=syncCfg();
   if(!c.url) return t('未设置地址','No URL');
-  const last=c.auto?t('自动同步已开启','Auto sync on'):t('自动同步未开启（点右侧开启）','Auto sync off (turn on →)');
+  const pend=dirtyIds.size+dirtyDel.size;
+  const last=(c.auto?t('自动同步已开启','Auto sync on'):t('自动同步已关闭','Auto sync off'))+(pend?t(` · 待同步 ${pend} 项改动`,` · ${pend} pending`):t(' · 已是最新',' · up to date'));
   const at=S.sync&&S.sync.lastAt?t(' · 上次同步 '+(new Date(S.sync.lastAt).toLocaleTimeString()).slice(0,5),' · last '+ (new Date(S.sync.lastAt).toLocaleTimeString()).slice(0,5)):'';
   return last+at;
 }
+function syncSig(){ try{ return JSON.stringify([(S.tasks||[]).map(x=>[x.id,x.title,x.date,x.time,x.done,x.note,x.type,x.updatedAt]),Object.keys(S.deleted||{})]); }catch(e){ return ''; } }
 function schedulePushSync(){
   if(_syncing) return;
   let c; try{ c=syncCfg(); }catch(e){ return; }
-  if(!c.auto||!c.url) return;
+  if(!c.url) return;
+  if(!dirtyIds.size&&!dirtyDel.size) return;
   clearTimeout(_syncTimer);
-  _syncTimer=setTimeout(()=>{ pushSync(true); }, 1500);
+  _syncTimer=setTimeout(()=>{ pushSync(true).catch(()=>{}); }, 900);
 }
 async function syncFetch(method, body){
   const c=syncCfg(); const base=syncBase(c.url);
@@ -2317,8 +2635,8 @@ function subCalendar(){
 function mergeRemote(remote){
   const del=(remote&&remote.deleted)||{};
   S.deleted=Object.assign({},S.deleted||{});
-  // 1) 服务器上的删除（墓碑）→ 删掉本机对应事项
-  S.tasks=(S.tasks||[]).filter(t=>{ const d=del[t.id]; if(d && Number(d) > Number(t.updatedAt||0)) return false; return true; });
+  // 1) 服务器上的删除（墓碑）→ 删掉本机对应事项（仅当本机没有更新的本地改动）
+  S.tasks=(S.tasks||[]).filter(t=>{ const d=del[t.id]; if(d && Number(d) > Number(t.updatedAt||0) && !dirtyIds.has(t.id)) return false; return true; });
   // 2) 合并事项：同 id 取 updatedAt 更新的一方；本机没有的直接加
   const map=new Map(S.tasks.map(t=>[t.id,t]));
   (remote&&remote.tasks||[]).forEach(rt=>{
@@ -2334,28 +2652,42 @@ function mergeRemote(remote){
 async function pullSync(silent){
   const c=syncCfg();
   if(!c.url){ if(!silent) toast(t('先在设置里填写同步地址','Set the sync URL first')); return false; }
+  if(_syncing) return false;
   try{
     _syncing=true;
     const remote=await syncFetch('GET');
     mergeRemote(remote);
     S.sync.lastAt=Date.now();
     _syncing=false; save(); render();
-    if(!silent) toast(t('已从服务器拉取日程','Pulled from server'));
+    if(!silent) toast(t('已自动拉取最新日程','Pulled latest schedule'));
     return true;
   }catch(e){ _syncing=false; if(!silent) toast(t('拉取失败：','Pull failed: ')+e.message); return false; }
 }
 async function pushSync(silent){
   const c=syncCfg();
   if(!c.url){ if(!silent) toast(t('先在设置里填写同步地址','Set the sync URL first')); return false; }
+  if(_syncing) return false;
+  const changed=(S.tasks||[]).filter(t=>dirtyIds.has(t.id));
+  const del={}; dirtyDel.forEach(id=>{ del[id]=(S.deleted&&S.deleted[id])||Date.now(); });
+  if(!changed.length && !Object.keys(del).length){
+    if(!silent) toast(t('没有新的改动需要推送（只同步本次的新对话 / 新修改）','Nothing new to push — only this session’s changes are synced'));
+    return true;
+  }
   try{
     _syncing=true;
-    const remote=await syncFetch('PUT',{tasks:S.tasks||[], deleted:S.deleted||{}});
+    const remote=await syncFetch('PUT',{tasks:changed, deleted:del});
+    dirtyIds.clear(); dirtyDel.clear();
     mergeRemote(remote);
     S.sync.lastAt=Date.now();
     _syncing=false; save(); render();
-    if(!silent) toast(t('已同步到服务器','Synced to server'));
+    if(!silent) toast(t(`已推送本次 ${changed.length} 项改动和 ${Object.keys(del).length} 项删除`,'Pushed '+changed.length+' change(s), '+Object.keys(del).length+' deletion(s)'));
     return true;
   }catch(e){ _syncing=false; if(!silent) toast(t('同步失败：','Sync failed: ')+e.message); return false; }
+}
+async function autoSyncNow(){
+  const c=syncCfg(); if(!c.auto||!c.url||_syncing||document.hidden) return;
+  try{ await pullSync(true); }catch(e){}
+  if(dirtyIds.size||dirtyDel.size) schedulePushSync();
 }
 function copyText(txt){
   txt=String(txt||'');
@@ -2386,7 +2718,7 @@ function render(){
   view.dataset.tab=UI.tab;
   renderBottom(); renderMascot();
   try{ renderCoach(); }catch(e){}
-  try{ if(town&&town.setPeers){ const ps=(UI.room&&UI.room.participants)||[]; town.setPeers(UI.roomMode?ps.filter(p=>p&&p.name&&p.name!==(S.name||'')).slice(0,6):[]); } }catch(e){}
+  try{ syncRoomPeers(); }catch(e){}
   if(UI.tab==='today'){ loadWeatherIfNeeded(); bindWeekSwipe(); }
   if(UI.tab==='focus'){ mountTown(); }
   else if(town&&town.raf&&!UI.landscape){ /* 离开专注页时保留小游戏挂在已移除 canvas 上，重进会重新 attach */ town.detach(); if(townHudTimer){clearInterval(townHudTimer);townHudTimer=null;} }
@@ -2430,7 +2762,7 @@ document.addEventListener('keyup',e=>{ if(town&&town.keys&&town.keys[e.code]){ t
 window.addEventListener('blur',()=>{ if(town&&town.keys) town.keys={}; });
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden && S.active && S.active.enforced){ S.focus.leftTab=(S.focus.leftTab||0)+1; save(); document.title='⏳ '+t('强制专注中','Enforced focus'); }
-  if(!document.hidden){ document.title='朝夕 Zhaoxi · 学习与专注'; if(S.active&&S.active.enforced){ toast(t('你离开过页面，已记录一次中断；计时没有停，回到刨床前继续吧','You left the page — interruption logged; the timer kept running. Back to it!')); } }
+  if(!document.hidden){ document.title='朝夕 Zhaoxi · 学习与专注'; if(S.active&&S.active.enforced){ toast(t('你离开过页面，已记录一次中断；计时没有停，回到刨床前继续吧','You left the page — interruption logged; the timer kept running. Back to it!')); } try{ autoSyncNow(); }catch(e){} }
 });
 window.addEventListener('beforeunload',()=>{ save(); });
 window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); window._installPrompt=e; });
@@ -2466,6 +2798,10 @@ function init(){
   if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{ r.update&&r.update().catch(()=>{}); setInterval(()=>r.update&&r.update().catch(()=>{}),30*60*1000); }).catch(()=>{}); }catch(e){} }
   // v2.1.1：打开即检查新版（网页/PWA 走 version.json；PC 客户端另查 GitHub Release 的 exe）
   setInterval(waterTick, 60000);
+  // v2.7：打开即自动拉取一次，之后每 45 秒检查；切回页面 / 恢复联网也自动同步
+  setTimeout(()=>{ autoSyncNow(); }, 1600);
+  setInterval(()=>{ autoSyncNow(); }, 45000);
+  window.addEventListener('online', ()=>{ autoSyncNow(); });
   try{
     let ext=''; const qs=new URLSearchParams(location.search||''); ext=qs.get('capture')||qs.get('text')||'';
     if(!ext&&location.hash&&/^#capture=/.test(location.hash)) ext=decodeURIComponent(location.hash.slice(9));

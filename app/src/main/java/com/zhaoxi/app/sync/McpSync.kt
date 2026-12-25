@@ -26,7 +26,7 @@ object McpSync {
 
     fun url(ctx: Context): String = prefs(ctx).getString("url", "")?.trim().orEmpty().ifBlank { DEFAULT_URL }
     fun token(ctx: Context): String = prefs(ctx).getString("token", "").orEmpty()
-    fun auto(ctx: Context): Boolean = prefs(ctx).getBoolean("auto", false)
+    fun auto(ctx: Context): Boolean = prefs(ctx).getBoolean("auto", true)
     fun lastAt(ctx: Context): Long = prefs(ctx).getLong("lastAt", 0L)
 
     fun setConfig(ctx: Context, url: String, token: String) {
@@ -35,6 +35,13 @@ object McpSync {
     }
     fun setAuto(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("auto", on).apply() }
     fun markSynced(ctx: Context) { prefs(ctx).edit().putLong("lastAt", System.currentTimeMillis()).apply() }
+
+    /** v2.7：只把本次新增 / 修改的事项推到服务器，不重传全部历史。 */
+    fun dirtyIds(ctx: Context): Set<String> = prefs(ctx).getStringSet("dirty_ids", emptySet())?.toSet() ?: emptySet()
+    fun addDirty(ctx: Context, id: String) { prefs(ctx).edit().putStringSet("dirty_ids", dirtyIds(ctx) + id).apply() }
+    fun clearDirty(ctx: Context, ids: Set<String>) { prefs(ctx).edit().putStringSet("dirty_ids", dirtyIds(ctx) - ids).apply() }
+    fun clearAllDirty(ctx: Context) { prefs(ctx).edit().remove("dirty_ids").apply() }
+    fun clearDeleted(ctx: Context) { prefs(ctx).edit().remove("deleted").apply() }
 
     /** 已删除但尚未被服务器确认的墓碑：id → 删除时间。 */
     fun deleted(ctx: Context): JSONObject {

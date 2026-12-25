@@ -4,4 +4,5 @@
     <external-cache-path name="update_ext_cache" path="updates/" />
     <cache-path name="exports" path="exports/" />
     <cache-path name="calendar" path="calendar/" />
+    <files-path name="task_files" path="task_attachments/" />
 </paths>

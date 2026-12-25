@@ -50,7 +50,9 @@ data class TaskItem(
     val source: String = "manual",
     val explicitDate: Boolean = true,
     /** v2.5.3：最后修改时间（毫秒），MCP / 跨端同步时按它取新的一方；0 表示旧数据。 */
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    /** v2.7：作业附件本地路径（图片 / 文件复制到应用私有目录）。 */
+    val attachments: List<String> = emptyList()
 ) {
     fun localDate(): LocalDate = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
 
@@ -257,7 +259,9 @@ data class AppData(
     /** 跳端世界状态：小镇皮肤 / 小朝资料与成长 / 互动记录（与网页 world.js 同格式）。 */
     val worldJson: String = "",
     /** v2.6：日记本，一天一条。 */
-    val diary: List<DiaryEntry> = emptyList()
+    val diary: List<DiaryEntry> = emptyList(),
+    /** v2.7：交互提示音开关。 */
+    val sfx: Boolean = true
 ) {
     fun periodStart(period: Int): String? = periodTimes.getOrNull(period - 1)
 

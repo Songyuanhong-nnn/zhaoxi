@@ -1,6 +1,8 @@
 package com.zhaoxi.app.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -147,18 +150,50 @@ fun TownLifeCard(agents: TownAgents, state: ZhaoxiState, version: Int, onBanner:
     }
 }
 
-/** 池塘钓鱼小游戏：抛竿 → 等咬钩 → 1.3 秒内提竿 → 渔获 / 跑鱼。 */
+/** v2.7：池塘钓鱼 —— 看漂时机 + 连点稳线（区间随时间收窄，需快速点击把浮标维持在区间内 5 秒）。 */
 @Composable
 fun TownFishPanel(agents: TownAgents, onDismiss: () -> Unit, onCaught: () -> Unit) {
-    // 0 准备 · 1 等待 · 2 咬钩窗口 · 3 收获 · 4 跑鱼
     var phase by remember { mutableIntStateOf(0) }
+    var mode by remember { mutableStateOf("") }
     var line by remember { mutableStateOf<AgentLine?>(null) }
     var itemId by remember { mutableStateOf<String?>(null) }
+    var marker by remember { androidx.compose.runtime.mutableFloatStateOf(54f) }
+    var hold by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var dur by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
 
-    LaunchedEffect(phase) {
-        when (phase) {
-            1 -> { delay(900L + Random.nextLong(0, 2300)); phase = 2 }
+    fun zone(d: Float): Pair<Float, Float> {
+        val w = (30f - d * 0.95f).coerceAtLeast(7f)
+        val c = 54f + kotlin.math.sin(d * 1.15f) * 7f
+        val a = (c - w / 2f).coerceIn(2f, 98f - w)
+        return a to (a + w)
+    }
+
+    // 看漂模式：等待 → 咬钩窗口 → 跑鱼
+    LaunchedEffect(phase, mode) {
+        if (mode == "watch") when (phase) {
+            1 -> { delay(900L + Random.nextLong(0, 2300)); if (phase == 1) phase = 2 }
             2 -> { delay(1350); if (phase == 2) phase = 4 }
+        }
+    }
+    // 连点模式：每分钟 / 每秒重力增加，区间收窄
+    LaunchedEffect(phase, mode) {
+        if (mode == "tap" && phase == 5) {
+            while (phase == 5) {
+                delay(40)
+                dur += 0.04f
+                val gravity = 15f + dur * 1.5f
+                marker = (marker - gravity * 0.04f).coerceAtLeast(0f)
+                val z = zone(dur)
+                val inZone = marker >= z.first && marker <= z.second
+                hold = if (inZone) (hold + 0.04f).coerceAtMost(5f) else (hold - 0.06f).coerceAtLeast(0f)
+                if (hold >= 5f) {
+                    val g = agents.fish(System.currentTimeMillis())
+                    line = g.line; itemId = g.itemId; phase = 3; onCaught()
+                } else if (marker <= 0.01f) {
+                    line = AgentLine("浮标滑到最左边，鱼线松了，鱼跑了。下次点快一点！", "The marker slid all the way left — it got away. Tap faster next time!")
+                    phase = 4
+                }
+            }
         }
     }
 
@@ -171,56 +206,81 @@ fun TownFishPanel(agents: TownAgents, onDismiss: () -> Unit, onCaught: () -> Uni
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(AppLang.t("池塘边 · 钓鱼", "By the pond · Fishing"), fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Text(AppLang.t("鲫鱼、锦鲤、星砂……还有旧靴子", "Crucian carp, koi, star sand… and the odd old boot"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                        Text(AppLang.t("鲫鱼、锦鲤、星砂……钓上来能卖工分，鲫鱼还能煮汤", "Crucian carp, koi, star sand… sell for coins or cook soup"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
                     }
                     PressBox(onClick = onDismiss, modifier = Modifier.size(32.dp).clip(CircleShape).background(Paper)) {
                         Icon(Icons.Rounded.Close, AppLang.t("收起鱼竿", "Put the rod away"), tint = Ink, modifier = Modifier.size(17.dp))
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-                // 水面示意
+                Spacer(Modifier.height(14.dp))
                 Box(
                     Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF4FA6C9)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        when (phase) {
-                            0 -> "🎣"
-                            1 -> "…"
-                            2 -> "❗"
-                            3 -> itemId?.let { com.zhaoxi.app.town.itemOf(it).glyph } ?: "🐟"
-                            else -> "💦"
-                        },
+                        when { phase == 0 -> "🎣"; phase == 1 -> "…"; phase == 2 -> "❗"; phase == 3 -> itemId?.let { com.zhaoxi.app.town.itemOf(it).glyph } ?: "🐟"; phase == 5 -> "🎣"; else -> "💦" },
                         fontFamily = Sans, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White
                     )
                     Text(
-                        when (phase) {
-                            0 -> AppLang.t("水面很平静，锦鲤在水下游来游去", "The water is calm; koi drift underneath")
-                            1 -> AppLang.t("浮漂立在水面上，耐心等一等…", "The float bobs on the surface — wait for it…")
-                            2 -> AppLang.t("有东西咬钩了！快提竿！", "Something's biting! Reel it in!")
-                            3 -> AppLang.t("收获啦！", "Got it!")
-                            else -> AppLang.t("慢了半拍，鱼跑掉了。", "Too slow — it got away.")
+                        when {
+                            phase == 0 -> AppLang.t("水面很平静，锦鲤在水下游来游去", "The water is calm; koi drift underneath")
+                            phase == 1 -> AppLang.t("浮漂立在水面上，耐心等一等…", "The float bobs on the surface — wait for it…")
+                            phase == 2 -> AppLang.t("有东西咬钩了！快提竿！", "Something's biting! Reel it in!")
+                            phase == 3 -> AppLang.t("收获啦！", "Got it!")
+                            phase == 5 -> AppLang.t("区间会越缩越窄，狂点按钮把浮标顶在亮色区里", "The zone shrinks over time — tap fast to keep the marker inside it")
+                            else -> AppLang.t("鱼跑掉了。", "It got away.")
                         },
                         fontFamily = Sans, fontSize = 11.sp, color = Color.White.copy(alpha = 0.95f),
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
                     )
                 }
-                Spacer(Modifier.height(12.dp))
-                if (line != null) {
-                    Text(AppLang.t(line!!.zh, line!!.en), fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = Ink, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
+                line?.let {
+                    Text(AppLang.t(it.zh, it.en), fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = Ink, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(10.dp))
                 }
-                when (phase) {
-                    0 -> BigBtn(AppLang.t("抛竿", "Cast the line"), Lime, Ink) { phase = 1 }
-                    1 -> Text(AppLang.t("等鱼咬钩……握稳鱼竿", "Waiting for a bite… hold steady"), fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
-                    2 -> BigBtn(AppLang.t("提竿！", "Reel in!"), Coral, Color.White) {
-                        val g = agents.fish(System.currentTimeMillis())
-                        line = g.line; itemId = g.itemId; phase = 3
-                        onCaught()
+                when {
+                    phase == 0 -> {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Paper).border(1.dp, Line, RoundedCornerShape(16.dp)).clickable { mode = "watch"; phase = 1; line = null; itemId = null }.padding(12.dp)) {
+                                Text(AppLang.t("🎣 看漂 · 时机", "🎣 Watch & reel"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Text(AppLang.t("浮漂下沉的瞬间点提竿，手快就行", "Tap Reel the instant it dips"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                            }
+                            Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(LimeSoft).border(1.dp, Lime, RoundedCornerShape(16.dp)).clickable { mode = "tap"; phase = 5; marker = 54f; hold = 0f; dur = 0f; line = null; itemId = null }.padding(12.dp)) {
+                                Text(AppLang.t("👆 连点 · 稳线", "👆 Tap & hold zone"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Text(AppLang.t("狂点把浮标顶在亮色区，区间会越来越窄", "Tap fast; the safe zone keeps shrinking"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                            }
+                        }
+                    }
+                    phase == 1 || phase == 2 -> {
+                        if (phase == 2) BigBtn(AppLang.t("提竿！", "Reel in!"), Coral, Color.White) {
+                            val g = agents.fish(System.currentTimeMillis()); line = g.line; itemId = g.itemId; phase = 3; onCaught()
+                        } else Text(AppLang.t("等鱼咬钩……握稳鱼竿", "Waiting for a bite… hold steady"), fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+                    }
+                    phase == 5 -> {
+                        val z = zone(dur)
+                        Canvas(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(99.dp)).background(Color(0xFF17324A))) {
+                            val w = size.width; val h = size.height
+                            drawRect(color = Color(0x66DDF26B), topLeft = androidx.compose.ui.geometry.Offset(w * z.first / 100f, 0f), size = androidx.compose.ui.geometry.Size(w * (z.second - z.first) / 100f, h))
+                            drawRect(color = Color(0x66FFFFFF), topLeft = androidx.compose.ui.geometry.Offset((w * z.first / 100f - 2f).coerceAtLeast(0f), 0f), size = androidx.compose.ui.geometry.Size(4f, h))
+                            drawRect(color = Color(0xFFDDF26B), topLeft = androidx.compose.ui.geometry.Offset((w * z.second / 100f - 2f).coerceAtMost(w - 4f), 0f), size = androidx.compose.ui.geometry.Size(4f, h))
+                            val mx = (w * marker / 100f).coerceIn(4f, w - 4f)
+                            drawRect(color = if (marker >= z.first && marker <= z.second) Color(0xFFDDF26B) else Color.White, topLeft = androidx.compose.ui.geometry.Offset(mx - 4f, 2f), size = androidx.compose.ui.geometry.Size(8f, h - 4f))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(99.dp)).background(PaperDeep)) {
+                            Box(Modifier.fillMaxWidth((hold / 5f).coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(99.dp)).background(Lime))
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(AppLang.t("稳线 ${"%.1f".format(hold)} / 5.0 s · 区间 ${(z.second - z.first).toInt()}%", "Steady ${"%.1f".format(hold)} / 5.0 s · zone ${(z.second - z.first).toInt()}%"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                        Spacer(Modifier.height(8.dp))
+                        BigBtn(AppLang.t("👆 狂点！把浮标顶在区间里", "👆 Tap fast! Keep it in the zone"), Lime, Ink) {
+                            marker = (marker + 7.2f).coerceAtMost(100f)
+                        }
                     }
                     else -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BigBtn(AppLang.t("再钓一次", "Cast again"), Ink, Lime, Modifier.weight(1f)) { line = null; itemId = null; phase = 1 }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BigBtn(AppLang.t("再钓一次", "Cast again"), Ink, Lime, Modifier.weight(1f)) { mode = ""; phase = 0; line = null; itemId = null; marker = 54f; hold = 0f; dur = 0f }
                             BigBtn(AppLang.t("收竿", "Done"), PaperDeep, Ink, Modifier.weight(1f)) { onDismiss() }
                         }
                     }

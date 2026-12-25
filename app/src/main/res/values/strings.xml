@@ -12,4 +12,6 @@
     <string name="shortcut_habits_long">打开习惯日历</string>
     <string name="shortcut_rhythm_short">节奏</string>
     <string name="shortcut_rhythm_long">查看节奏与徽章</string>
+    <string name="widget_pet_label">朝夕 · 小朝宠物</string>
+    <string name="widget_pet_description">小朝宠物组件：显示名字、成长阶段、工分与今日待办，点一下打开朝夕</string>
 </resources>

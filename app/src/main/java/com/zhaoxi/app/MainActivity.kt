@@ -192,6 +192,8 @@ class MainActivity : ComponentActivity() {
         controller.isAppearanceLightStatusBars = true
         controller.isAppearanceLightNavigationBars = true
         NotificationHelper.ensureChannels(this)
+        com.zhaoxi.app.notify.UsageGuard.schedule(this)
+        com.zhaoxi.app.widget.PetWidgetProvider.refreshAll(this)
         setContent {
             ZhaoxiTheme {
                 ZhaoxiRoot(pendingOpen, pendingText)
@@ -376,6 +378,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     fun handleCheckIn() {
         val outcome = state.checkIn()
         if (outcome.success) {
+            com.zhaoxi.app.audio.Sfx.play(context, "ok")
             celebrate++
             banner = "签到成功 · 已连续 ${outcome.streak} 天"
         } else {
@@ -512,7 +515,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     },
                     onOpenHabits = { showHabits = true }
                 )
-                "rhythm" -> RhythmScreen(state = state, onBanner = { banner = it })
+                "rhythm" -> RhythmScreen(state = state, onBanner = { banner = it }, onOpenNews = { com.zhaoxi.app.data.ProjectCatalog.byId("news")?.let { openTool(it) } }, onOpenWord = { showWordStudy = true })
                 else -> ProfileScreen(
                     state = state,
                     permissionState = permissionState,
@@ -527,6 +530,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onOpenCourses = { showCourses = true },
                     onOpenFocus = { tab = "rhythm" },
                     onOpenWord = { showWordStudy = true },
+                    onOpenTool = { openTool(it) },
                     onOpenProfileEdit = { showProfileEdit = true },
                     onCheckUpdate = { checkForUpdates(true) },
                     onOpenReleases = {

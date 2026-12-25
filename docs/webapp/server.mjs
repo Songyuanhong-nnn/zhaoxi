@@ -31,7 +31,7 @@ const HOST_STALE = 12000;
 const MIME = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.webmanifest':'application/manifest+json; charset=utf-8','.ico':'image/x-icon','.txt':'text/plain; charset=utf-8','.md':'text/markdown; charset=utf-8'};
 
 const peers = new Map(); // name -> {name, level, minutes, task, focusing, source, seen}
-let host = { name:'朝夕主机', level:1, minutes:0, focusing:false, paused:false, remainSec:0, totalSec:0, enforced:false, taskTitle:'', ts:0 };
+let host = { name:'朝夕主机', level:1, minutes:0, focusing:false, paused:false, remainSec:0, totalSec:0, enforced:false, taskTitle:'', ts:0, x:300, y:186 };
 // 共享世界状态（小镇皮肤 / 小朝 / 互动记录）：房主合并所有加入者的快照，再回传
 let world = World.blank();
 
@@ -48,9 +48,9 @@ function roomJson(){
   for(const [k,v] of peers){ if(now-v.seen>PEER_TIMEOUT) peers.delete(k); }
   const live=hostAlive();
   const participants=[];
-  participants.push({name:host.name||'朝夕主机', level:host.level||1, minutes:host.minutes||0, focusing:!!(live&&host.focusing&&!host.paused), task:host.taskTitle||'', source:'web'});
+  participants.push({name:host.name||'朝夕主机', level:host.level||1, minutes:host.minutes||0, focusing:!!(live&&host.focusing&&!host.paused), task:host.taskTitle||'', source:'web', x:Number.isFinite(host.x)?host.x:300, y:Number.isFinite(host.y)?host.y:186});
   for(const p of [...peers.values()].sort((a,b)=>a.name.localeCompare(b.name,'zh'))){
-    participants.push({name:p.name, level:p.level||1, minutes:p.minutes||0, focusing:!!p.focusing, task:p.task||'', source:p.source||'web'});
+    participants.push({name:p.name, level:p.level||1, minutes:p.minutes||0, focusing:!!p.focusing, task:p.task||'', source:p.source||'web', x:p.x, y:p.y});
   }
   return {
     name:host.name||'朝夕主机', level:host.level||1, minutes:host.minutes||0, ts:now,
@@ -81,17 +81,17 @@ const server=http.createServer((req,res)=>{
   if(req.method==='OPTIONS'){ send(res,204,'text/plain',''); return; }
   const u=new URL(req.url,'http://x');
   const route=u.pathname;
-  if(route==='/api/ping'){ json(res,{ok:true,app:'zhaoxi-host',version:'2.6.0',room:hostAlive()}); return; }
+  if(route==='/api/ping'){ json(res,{ok:true,app:'zhaoxi-host',version:'2.7.0',room:hostAlive()}); return; }
   if(route==='/state'){ json(res,roomJson()); return; }
   if(route==='/api/host'){
     const p=q(req.url);
-    host={name:(p.name||host.name||'朝夕主机').slice(0,12), level:num(p.level,1), minutes:num(p.minutes,0), focusing:p.focusing==='1', paused:p.paused==='1', remainSec:num(p.remainSec,0), totalSec:num(p.totalSec,0), enforced:p.enforced==='1', taskTitle:(p.taskTitle||'').slice(0,20), ts:Date.now()};
+    host={name:(p.name||host.name||'朝夕主机').slice(0,12), level:num(p.level,1), minutes:num(p.minutes,0), focusing:p.focusing==='1', paused:p.paused==='1', remainSec:num(p.remainSec,0), totalSec:num(p.totalSec,0), enforced:p.enforced==='1', taskTitle:(p.taskTitle||'').slice(0,20), ts:Date.now(), x:num(p.hx,host.x||300), y:num(p.hy,host.y||186)};
     json(res,roomJson()); return;
   }
   if(route==='/api/join'){
     const p=q(req.url); const name=(p.name||'同学').trim().slice(0,8)||'同学';
     const old=peers.get(name)||{};
-    peers.set(name,{name, level:old.level||1, minutes:old.minutes||0, task:'', focusing:false, source:'web', seen:Date.now()});
+    peers.set(name,{name, level:old.level||1, minutes:old.minutes||0, task:'', focusing:false, source:'web', seen:Date.now(), x:old.x, y:old.y});
     json(res,roomJson()); return;
   }
   if(route==='/api/world'){
@@ -109,7 +109,7 @@ const server=http.createServer((req,res)=>{
   if(route==='/api/heartbeat'){
     const p=q(req.url); const name=(p.name||'同学').trim().slice(0,12)||'同学';
     const old=peers.get(name)||{};
-    peers.set(name,{name, level:num(p.level,old.level||1), minutes:num(p.minutes,old.minutes||0), task:(p.task||'').slice(0,20), focusing:p.focus==='1', source:(p.source==='web'?'web':'app'), seen:Date.now()});
+    peers.set(name,{name, level:num(p.level,old.level||1), minutes:num(p.minutes,old.minutes||0), task:(p.task||'').slice(0,20), focusing:p.focus==='1', source:(p.source==='web'?'web':'app'), seen:Date.now(), x:p.gx!==undefined?num(p.gx,old.x||300):old.x, y:p.gy!==undefined?num(p.gy,old.y||186):old.y});
     json(res,roomJson()); return;
   }
   // ----- static files
@@ -131,7 +131,7 @@ function listen(port,tries=0){
   });
   server.listen(port,'0.0.0.0',()=>{
     const ips=lanIPs();
-    console.log('\n朝夕 Zhaoxi · 跨端主机已启动（v2.6.0）');
+    console.log('\n朝夕 Zhaoxi · 跨端主机已启动（v2.7.0）');
     console.log('  本机浏览器:  http://localhost:'+port+'/');
     for(const ip of ips) console.log('  同一 WiFi 的同学（手机 / 电脑 / Android App）:  http://'+ip+':'+port+'/');
     console.log('  Android App 「一起专注 → 加入」填: '+((ips[0]||'127.0.0.1')+':'+port));

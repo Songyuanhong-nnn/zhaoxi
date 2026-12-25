@@ -34,15 +34,22 @@ class ZhaoxiState(private val appContext: Context) {
 
     var data by mutableStateOf(TaskStore.load(appContext))
         private set
+    @Volatile private var suppressDirty = false
 
     init {
         ReminderScheduler.rescheduleAll(appContext, data)
-        // v2.5.3：开了「自动同步」就在启动时和 MCP 服务器对一次（后台线程，失败不影响使用）
+        // v2.7：打开 App 自动拉取最新日程；本机有新改动时只把改动推上去（双向、增量）
         if (McpSync.auto(appContext)) {
             Thread {
                 runCatching {
-                    val remote = McpSync.request(appContext, "PUT", pushBody())
-                    applyRemote(remote)
+                    applyRemote(McpSync.request(appContext, "GET"))
+                    val dirty = McpSync.dirtyIds(appContext)
+                    if (dirty.isNotEmpty()) {
+                        val remote = McpSync.request(appContext, "PUT", pushBody(true))
+                        applyRemote(remote)
+                        McpSync.clearDirty(appContext, dirty)
+                    }
+                    McpSync.clearDeleted(appContext)
                     McpSync.markSynced(appContext)
                 }
             }.apply { isDaemon = true; start() }
@@ -65,10 +72,18 @@ class ZhaoxiState(private val appContext: Context) {
     }
 
     private fun commit(newData: AppData) {
+        if (!suppressDirty) {
+            val old = data.tasks.associateBy { it.id }
+            newData.tasks.forEach { t ->
+                val p = old[t.id]
+                if (p == null || p.updatedAt != t.updatedAt || p.done != t.done || p.title != t.title) McpSync.addDirty(appContext, t.id)
+            }
+        }
         data = newData
         TaskStore.save(appContext, newData)
         ReminderScheduler.rescheduleAll(appContext, newData)
         TodayWidgetProvider.refreshAll(appContext)
+        com.zhaoxi.app.widget.PetWidgetProvider.refreshAll(appContext)
     }
 
     fun toggleTask(id: String) {
@@ -81,7 +96,8 @@ class ZhaoxiState(private val appContext: Context) {
 
     fun addTasks(items: List<TaskItem>) {
         if (items.isEmpty()) return
-        commit(data.copy(tasks = data.tasks + items))
+        val now = System.currentTimeMillis()
+        commit(data.copy(tasks = data.tasks + items.map { if (it.updatedAt == 0L) it.copy(updatedAt = now) else it }))
     }
 
     fun updateTask(task: TaskItem) {
@@ -95,9 +111,11 @@ class ZhaoxiState(private val appContext: Context) {
 
     // ------------------------------------------------------------ v2.5.3 MCP 日程同步
 
-    private fun pushBody(): String {
+    private fun pushBody(dirtyOnly: Boolean = true): String {
         val root = JSONObject()
-        root.put("tasks", McpSync.tasksToArray(data.tasks))
+        val dirty = McpSync.dirtyIds(appContext)
+        val list = if (dirtyOnly) data.tasks.filter { it.id in dirty } else data.tasks
+        root.put("tasks", McpSync.tasksToArray(list))
         root.put("deleted", McpSync.deleted(appContext))
         return root.toString()
     }
@@ -116,7 +134,8 @@ class ZhaoxiState(private val appContext: Context) {
         val remoteArr = remote.optJSONArray("tasks") ?: org.json.JSONArray()
         val merged = McpSync.mergeById(data.tasks, remoteArr, delMap)
         if (merged.size != data.tasks.size || merged.indices.any { merged[it] != data.tasks[it] }) {
-            commit(data.copy(tasks = merged))
+            suppressDirty = true
+            try { commit(data.copy(tasks = merged)) } finally { suppressDirty = false }
         }
     }
 
@@ -124,6 +143,8 @@ class ZhaoxiState(private val appContext: Context) {
     fun mcpToken(): String = McpSync.token(appContext)
     fun mcpAuto(): Boolean = McpSync.auto(appContext)
     fun mcpLastAt(): Long = McpSync.lastAt(appContext)
+
+    fun setSfx(on: Boolean) { commit(data.copy(sfx = on)) }
 
     fun setMcpSync(url: String, token: String, auto: Boolean) {
         McpSync.setConfig(appContext, url, token)
@@ -134,16 +155,23 @@ class ZhaoxiState(private val appContext: Context) {
     fun mcpPull(): String = runCatching {
         val remote = McpSync.request(appContext, "GET")
         applyRemote(remote)
+        val dirty = McpSync.dirtyIds(appContext)
+        if (dirty.isNotEmpty()) {
+            val r2 = McpSync.request(appContext, "PUT", pushBody(true))
+            applyRemote(r2); McpSync.clearDirty(appContext, dirty); McpSync.clearDeleted(appContext)
+        }
         McpSync.markSynced(appContext)
-        "已从服务器拉取 · 共 ${data.tasks.size} 条事项"
+        "已自动拉取 · 本次推送 ${dirty.size} 项改动 · 共 ${data.tasks.size} 条事项"
     }.getOrElse { "拉取失败：${it.message ?: "网络错误"}" }
 
     /** 推送：PUT /api/state（顺带把服务器的合并结果带回来）。 */
     fun mcpPush(): String = runCatching {
-        val remote = McpSync.request(appContext, "PUT", pushBody())
+        val dirty = McpSync.dirtyIds(appContext)
+        val remote = McpSync.request(appContext, "PUT", pushBody(true))
         applyRemote(remote)
+        McpSync.clearDirty(appContext, dirty); McpSync.clearDeleted(appContext)
         McpSync.markSynced(appContext)
-        "已同步到服务器 · 共 ${data.tasks.size} 条事项"
+        if (dirty.isEmpty()) "没有新的改动需要推送（只同步本次新增 / 修改）" else "已推送本次 ${dirty.size} 项改动 · 共 ${data.tasks.size} 条事项"
     }.getOrElse { "同步失败：${it.message ?: "网络错误"}" }
 
     fun checkIn(): CheckInOutcome {

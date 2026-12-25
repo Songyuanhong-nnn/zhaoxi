@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -133,6 +134,7 @@ fun ProfileScreen(
     onOpenCourses: () -> Unit,
     onOpenFocus: () -> Unit,
     onOpenWord: () -> Unit = {},
+    onOpenTool: (com.zhaoxi.app.data.ProjectItem) -> Unit = {},
     onOpenProfileEdit: () -> Unit,
     onCheckUpdate: () -> Unit,
     onOpenReleases: () -> Unit,
@@ -143,6 +145,10 @@ fun ProfileScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val today = remember { LocalDate.now() }
+    var sfxOn by remember { mutableStateOf(state.data.sfx) }
+    var guardTick by remember { mutableIntStateOf(0) }
+    val guardEnabled = remember(guardTick) { com.zhaoxi.app.notify.UsageGuard.isEnabled(context) }
+    val guardPerm = remember(guardTick) { com.zhaoxi.app.notify.UsageGuard.hasPermission(context) }
     // v2.5.4：同步到手机日历（直接写 CalendarContract，不再导出 .ics 文件）
     val calPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
@@ -487,6 +493,32 @@ fun ProfileScreen(
         }
 
         // 主页不再铺开所有设置，只留一张"设置"卡，点进二级页按三组收纳
+        // v2.7：学习工具移到「我的」，单独一块（每日英语新闻移到专注页）
+        item(key = "studyTools") {
+            Column {
+                Text(AppLang.t("学习工具", "Study tools"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text(AppLang.t("常用小工具集中在这里，点开即用", "Everyday tools in one place — tap to open"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                Spacer(Modifier.height(10.dp))
+                val shapeT = RoundedCornerShape(28.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(shapeT).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shapeT).padding(horizontal = 14.dp, vertical = 4.dp)
+                ) {
+                    com.zhaoxi.app.data.ProjectCatalog.all.filter { it.id != "news" }.forEach { tool ->
+                        val col = runCatching { android.graphics.Color.parseColor(tool.colorHex) }.getOrDefault(0xFF0E9B82.toInt())
+                        SettingRow(
+                            icon = when (tool.id) { "word" -> Icons.Rounded.School; "matrix" -> Icons.Rounded.AutoAwesome; else -> Icons.Rounded.OpenInNew },
+                            iconTint = Color(col),
+                            iconBg = Color(col).copy(alpha = 0.14f),
+                            title = AppLang.t(tool.name, tool.nameEn.ifBlank { tool.name }),
+                            subtitle = AppLang.t(tool.tagline + " · " + tool.detail.take(22) + "…", tool.taglineEn.ifBlank { tool.tagline } + " · " + tool.detail),
+                            onClick = { onOpenTool(tool) },
+                            trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                        )
+                    }
+                }
+            }
+        }
+
         item(key = "settingsEntry") {
             Column {
                 val shapeE = RoundedCornerShape(28.dp)
@@ -522,6 +554,49 @@ fun ProfileScreen(
                 Column(
                     modifier = Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shape).padding(horizontal = 14.dp, vertical = 4.dp)
                 ) {
+                    // 音效开关
+                    SettingRow(
+                        icon = Icons.Rounded.NotificationsActive,
+                        iconTint = Amber,
+                        iconBg = AmberSoft,
+                        title = AppLang.t("音效", "Sound effects"),
+                        subtitle = if (sfxOn) AppLang.t("签到、喝水、完成事项的轻提示音（已开启）", "Light tones for check-in, water and done (on)") else AppLang.t("提示音已关闭", "Sounds off"),
+                        onClick = { },
+                        trailing = {
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(if (sfxOn) InkSolid else PaperDeep).clickable {
+                                val next = !sfxOn; state.setSfx(next); sfxOn = next
+                                if (next) com.zhaoxi.app.audio.Sfx.play(context, "ok")
+                                onBanner(if (next) "音效已开启" else "音效已关闭")
+                            }.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                Text(if (sfxOn) AppLang.t("已开启", "On") else AppLang.t("已关闭", "Off"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (sfxOn) Lime else InkSoft)
+                            }
+                        }
+                    )
+                    // 屏幕使用提醒（UsageStats：需要「使用情况访问」权限）
+                    SettingRow(
+                        icon = Icons.Rounded.Timer,
+                        iconTint = Coral,
+                        iconBg = CoralSoft,
+                        title = AppLang.t("屏幕使用提醒", "Screen-time guard"),
+                        subtitle = when {
+                            !guardPerm -> AppLang.t("先授予「使用情况访问」权限：进入系统页面打开「朝夕」开关后回来", "Grant Usage Access first: turn on Zhaoxi in system settings, then come back")
+                            !guardEnabled -> AppLang.t("已授权，点一下开启：娱乐应用超 30 分钟会弹通知提醒休息", "Permission granted — tap to enable: notify when entertainment apps exceed 30 min/hour")
+                            else -> AppLang.t("已开启：每 15 分钟检查，游戏 / 视频 / 社交类用时超 30 分钟/小时会提醒休息", "On: checked every 15 min; games / video / social over 30 min/hour trigger a break reminder")
+                        },
+                        onClick = {
+                            if (!guardPerm) {
+                                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                                guardTick++
+                            } else {
+                                val next = !guardEnabled
+                                com.zhaoxi.app.notify.UsageGuard.setEnabled(context, next)
+                                com.zhaoxi.app.notify.UsageGuard.schedule(context)
+                                guardTick++
+                                onBanner(if (next) "屏幕使用提醒已开启" else "屏幕使用提醒已关闭")
+                            }
+                        },
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
                     // 语言切换：中文 / English（只存本机，立即生效）
                     SettingRow(
                         icon = Icons.Rounded.Language,
@@ -882,6 +957,7 @@ fun ProfileScreen(
 
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.7.0" to "小镇可玩性升级：食堂吃饭「咬—嚼—咽—消化」动画、后厨帮工洗盘子赚工分、钓鱼改为区间随时间收窄的连点稳线；日记本改为书页外观并支持纸上预览与分享；学习工具移到「我的」、每日英语新闻与复习奖励放到「专注」；任务详情去掉判定依据 / 原始表达，可拍照上传作业附件；新增屏幕使用提醒（娱乐应用超时通知）与小朝宠物桌面组件；音效开关；常用国外城市一键切换；MCP 打开自动拉取、只推送本次改动。",
             "v2.6.0" to "小镇生活 2.0：树下捡香菇、花坛摘野花、工坊拿材料（边角木料/陶土/线团/齿轮）；菜摊粮肉铺买食材、9 道菜谱在灶台做菜、食堂 6 道菜与咖啡馆 5 种饮品点单；背包里吃东西（饱腹度 + 小朝成长）；新增「日记本」（我的 → 日记本：每天一页 + 心情 + 自动统计完成/专注/签到）。",
             "v2.5.4" to "今天页合并「近一星期安排」：点周概览任意一天，下面直接看那天的安排；周概览跟手拖动 + 切周动画；设置去掉「AI 智能体联动 · 连接自检」；手机日历改为直接写入系统日历（不再导出 .ics 文件）；MCP 服务泛化 + add_events / 手机日历订阅地址。",
             "v2.5.3" to "新增「AI 智能体 · MCP 日程同步」：小爱同学等 AI Agent 通过 MCP 服务读写日程，App 内一键拉取 / 同步 / 自动同步（每次打开 App 时推拉一次）；网页版对齐手机端（建档可跳过、引导阶段不再显示点了没反应的侧栏导航）。",
@@ -1296,65 +1372,131 @@ private fun SettingRow(
 }
 
 
-/** v2.6：日记本 —— 日期翻页、心情、正文、自动统计，以及最近几篇。 */
+/** v2.7：日记本 —— 书页外观（左页日期/心情/统计，右页正文），可预览成纸上日记并分享。 */
 @Composable
 private fun DiaryDialog(state: ZhaoxiState, onClose: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val today = remember { LocalDate.now().toString() }
     var date by remember { mutableStateOf(today) }
     val existing = state.data.diary.firstOrNull { it.date == date }
     var text by remember(date) { mutableStateOf(existing?.text ?: "") }
     var mood by remember(date) { mutableStateOf(existing?.mood ?: "") }
+    var preview by remember { mutableStateOf(false) }
     val moods = listOf("😊" to "开心", "🙂" to "平静", "😐" to "一般", "😔" to "低落", "😤" to "焦虑", "😴" to "疲惫", "🤩" to "兴奋")
     val dayTasks = state.data.tasks.filter { it.date == date }
     val doneN = dayTasks.count { it.done }
     val mins = state.data.focus.dayMinutes[date] ?: 0
     val checked = date in state.data.checkins
     val stats = "完成 $doneN/${dayTasks.size} 项 · 专注 $mins 分钟 · ${if (checked) "已签到" else "未签到"}"
+    val paper = Color(0xFFFBF6E6)
+    val paperLine = Color(0xFFD9CDB2)
+    val sepia = Color(0xFF5C5748)
     AlertDialog(
         onDismissRequest = onClose,
-        containerColor = CardWhite, shape = RoundedCornerShape(28.dp),
-        title = { Text(AppLang.t("日记本", "Diary"), fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
+        containerColor = Color(0xFFF2EADA), shape = RoundedCornerShape(28.dp),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(AppLang.t("朝夕日记本", "Zhaoxi Diary"), fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(AppLang.t("每天一页 · 像翻书一样记下今天", "One page a day — like turning a book"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                }
+                Box(Modifier.clip(RoundedCornerShape(50)).background(if (preview) InkSolid else paper).clickable { preview = !preview }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Text(if (preview) AppLang.t("回到书写", "Write") else AppLang.t("纸上预览", "Preview"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (preview) Lime else Ink)
+                }
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable {
-                        runCatching { date = LocalDate.parse(date).minusDays(1).toString() }
-                    }.padding(horizontal = 10.dp, vertical = 5.dp)) { Text("‹", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink) }
-                    Text(date + (if (date == today) " · 今天" else ""), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink,
-                        modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(if (date < today) PaperDeep else Paper).clickable(enabled = date < today) {
-                        if (date < today) runCatching { date = LocalDate.parse(date).plusDays(1).toString() }
-                    }.padding(horizontal = 10.dp, vertical = 5.dp)) { Text("›", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (date < today) Ink else InkFaint) }
-                }
-                Text("📊 $stats", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    moods.forEach { (emo, _) ->
-                        Box(Modifier.clip(RoundedCornerShape(50)).background(if (mood == emo) Lime else PaperDeep).clickable {
-                            mood = if (mood == emo) "" else emo
-                        }.padding(horizontal = 8.dp, vertical = 5.dp)) { Text(emo, fontFamily = Sans, fontSize = 13.sp) }
+                if (preview) {
+                    // 纸上日记：米黄纸张 + 横线 + 书签带 + 印章
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(paper).border(1.dp, paperLine, RoundedCornerShape(10.dp)).padding(18.dp)) {
+                        Box(Modifier.align(Alignment.TopEnd).offset(x = 20.dp, y = (-18).dp).width(9.dp).height(30.dp).background(Coral, RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp)))
+                        Column {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                                Text(date.replace("-", " / "), fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2B2A24))
+                                Spacer(Modifier.weight(1f))
+                                val m = moods.firstOrNull { it.first == mood }
+                                Text((m?.first ?: "") + " " + (m?.second ?: AppLang.t("未选心情", "No mood")), fontFamily = Sans, fontSize = 11.sp, color = Color(0xFF7A6A52))
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(paperLine))
+                            Spacer(Modifier.height(10.dp))
+                            Text(text.ifBlank { AppLang.t("（这一天没有写正文）", "(No text this day)") }, fontFamily = Sans, fontSize = 14.sp, lineHeight = 27.sp, color = Color(0xFF2B2A24))
+                            Spacer(Modifier.height(14.dp))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(paperLine))
+                            Spacer(Modifier.height(8.dp))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(stats, fontFamily = Sans, fontSize = 9.5.sp, color = Color(0xFF8A7F63), modifier = Modifier.weight(1f))
+                                Box(Modifier.size(40.dp).border(2.dp, Coral.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) {
+                                    Text(AppLang.t("朝夕", "ZX"), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Coral.copy(alpha = 0.75f))
+                                }
+                            }
+                        }
                     }
-                }
-                val moodZh = moods.firstOrNull { it.first == mood }?.second ?: ""
-                if (moodZh.isNotEmpty()) Text("今天的心情：$moodZh", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
-                OutlinedTextField(
-                    value = text, onValueChange = { if (it.length <= 600) text = it },
-                    placeholder = { Text(AppLang.t("今天发生了什么？记一句也算。", "What happened today? One line is enough."), fontFamily = Sans, fontSize = 12.sp, color = InkFaint) },
-                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 12.5.sp, color = Ink),
-                    shape = RoundedCornerShape(14.dp), minLines = 4, maxLines = 8,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Ink, unfocusedBorderColor = Line,
-                        focusedContainerColor = Paper, unfocusedContainerColor = Paper,
-                        cursorColor = Coral, focusedTextColor = Ink, unfocusedTextColor = Ink
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text("${text.trim().length} 字 · 已记录 ${state.data.diary.size} 篇", fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
-                val recent = state.data.diary.sortedByDescending { it.date }.take(4)
-                if (recent.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        recent.forEach { e ->
-                            Box(Modifier.clip(RoundedCornerShape(50)).background(if (e.date == date) LimeSoft else PaperDeep).clickable { date = e.date }.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                                Text(e.date.substring(5) + (if (e.mood.isNotEmpty()) " " + e.mood else ""), fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Box(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable {
+                            val body = "朝夕日记 · $date${if (mood.isNotEmpty()) " · " + (moods.firstOrNull { it.first == mood }?.second ?: "") else ""}\n$stats\n\n${text.ifBlank { "（这一天没有写正文）" }}"
+                            runCatching {
+                                val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, body) }
+                                ctx.startActivity(android.content.Intent.createChooser(share, "分享日记"))
+                            }
+                        }, contentAlignment = Alignment.Center) { Text(AppLang.t("分享这篇日记", "Share this entry"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime) }
+                    }
+                } else {
+                    // 书页：左窄右宽；顶部带一条书签带
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(paper).border(1.dp, paperLine, RoundedCornerShape(18.dp))) {
+                        Box(Modifier.align(Alignment.TopEnd).offset(x = (-26).dp, y = (-4).dp).width(10.dp).height(34.dp).background(Coral, RoundedCornerShape(bottomStart = 5.dp, bottomEnd = 5.dp)))
+                        Column(Modifier.padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(28.dp).clip(CircleShape).background(if (date > today) Paper else Ink).clickable(enabled = date > "1000-01-01") {
+                                    if (date > "1970-01-02") runCatching { date = LocalDate.parse(date).minusDays(1).toString() }
+                                }, contentAlignment = Alignment.Center) { Text("‹", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Lime) }
+                                Text(
+                                    date + (if (date == today) " · 今天" else ""),
+                                    fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2B2A24),
+                                    modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                                Box(Modifier.size(28.dp).clip(CircleShape).background(if (date < today) Ink else Paper).clickable(enabled = date < today) {
+                                    if (date < today) runCatching { date = LocalDate.parse(date).plusDays(1).toString() }
+                                }, contentAlignment = Alignment.Center) { Text("›", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (date < today) Lime else InkFaint) }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text("📊 $stats", fontFamily = Sans, fontSize = 10.5.sp, color = sepia, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFFEFE6D0)).padding(horizontal = 9.dp, vertical = 6.dp))
+                            Spacer(Modifier.height(8.dp))
+                            moods.chunked(4).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(bottom = 5.dp)) {
+                                    row.forEach { (emo, label) ->
+                                        val on = mood == emo
+                                        Box(Modifier.clip(RoundedCornerShape(50)).background(if (on) Color(0xFFE9D27A) else Color(0x33EFE6D0)).clickable { mood = if (on) "" else emo }.padding(horizontal = 9.dp, vertical = 5.dp)) {
+                                            Text("$emo ${AppLang.t(label, label)}", fontFamily = Sans, fontSize = 10.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = Color(0xFF5C5748))
+                                        }
+                                    }
+                                }
+                            }
+                            androidx.compose.material3.OutlinedTextField(
+                                value = text, onValueChange = { if (it.length <= 600) text = it },
+                                placeholder = { Text(AppLang.t("今天发生了什么？记一句也算。", "What happened today? One line is enough."), fontFamily = Sans, fontSize = 12.sp, color = Color(0xFFA99F87)) },
+                                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 13.5.sp, color = Color(0xFF2B2A24), lineHeight = 27.sp),
+                                shape = RoundedCornerShape(10.dp), minLines = 5, maxLines = 9,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFFD9CDB2), unfocusedBorderColor = Color(0xFFD9CDB2),
+                                    focusedContainerColor = paper, unfocusedContainerColor = paper,
+                                    cursorColor = Coral, focusedTextColor = Color(0xFF2B2A24), unfocusedTextColor = Color(0xFF2B2A24)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text("${text.trim().length} 字 · 已记录 ${state.data.diary.size} 篇", fontFamily = Sans, fontSize = 10.sp, color = Color(0xFF8A7F63))
+                            Spacer(Modifier.height(6.dp))
+                            val recent = state.data.diary.sortedByDescending { it.date }.take(5)
+                            if (recent.isNotEmpty()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    recent.forEach { e ->
+                                        Box(Modifier.clip(RoundedCornerShape(50)).background(if (e.date == date) Color(0xFFE9D27A) else Color(0x33EFE6D0)).clickable { date = e.date }.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                                            Text(e.date.substring(5) + (if (e.mood.isNotEmpty()) " " + e.mood else ""), fontFamily = Sans, fontSize = 9.5.sp, color = Color(0xFF5C5748))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1368,9 +1510,13 @@ private fun DiaryDialog(state: ZhaoxiState, onClose: () -> Unit) {
                         state.deleteDiary(date); onClose()
                     }.padding(horizontal = 12.dp, vertical = 8.dp)) { Text(AppLang.t("删除", "Delete"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Coral) }
                 }
-                Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable {
-                    if (text.trim().isNotEmpty() || mood.isNotEmpty()) { state.saveDiary(date, text, mood); onClose() }
-                }.padding(horizontal = 14.dp, vertical = 8.dp)) { Text(AppLang.t("保存日记", "Save"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = OnLime) }
+                if (!preview) {
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFE9D27A)).clickable {
+                        if (text.trim().isNotEmpty() || mood.isNotEmpty()) {
+                            state.saveDiary(date, text, mood); com.zhaoxi.app.audio.Sfx.play(ctx, "ok"); preview = true
+                        }
+                    }.padding(horizontal = 14.dp, vertical = 8.dp)) { Text(AppLang.t("保存并预览", "Save & preview"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3E3520)) }
+                }
             }
         },
         dismissButton = {

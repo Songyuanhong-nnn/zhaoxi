@@ -248,6 +248,7 @@ private fun spotsOf(scene: TownScene, tier: Int, owned: Set<String>, running: Bo
     TownScene.CANTEEN_IN -> listOf(
         Hotspot("canteen_window", 118f, 118f, 40f, "看今日菜单打饭", "Open today's menu"),
         Hotspot("canteen_meal", 258f, 126f, 34f, "坐下吃饭", "Sit and eat"),
+        Hotspot("canteen_work", 296f, 106f, 26f, "后厨帮工 · 洗盘子赚工分", "Kitchen shift · wash dishes for coins"),
         Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town")
     )
 }
@@ -512,6 +513,7 @@ fun TownGame(
             "cafe_table" -> onLife("eat")
             "canteen_window" -> onLife("canteen")
             "canteen_meal" -> onLife("eat")
+            "canteen_work" -> onLife("work")
             "market_veg" -> onLife("market_veg")
             "market_store" -> onLife("market_store")
             "pick_mush" -> onLife("pick_mush")

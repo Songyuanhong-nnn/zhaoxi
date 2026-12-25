@@ -19,6 +19,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -249,60 +251,6 @@ fun TodayScreen(
                         fontWeight = FontWeight.Bold,
                         color = Lime
                     )
-                }
-            }
-        }
-
-        // 学习工具：默认收起成一行标题，点开才展开（不再常驻占首屏），带高度动画
-        item(key = "tools") {
-            val tools = remember(state.data.profile) {
-                com.zhaoxi.app.data.ProjectCatalog.recommend(state.data.profile)
-            }
-            Column {
-                Box(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { toolsOpen = !toolsOpen }
-                        .padding(vertical = 4.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            AppLang.t("学习工具", "Study tools"),
-                            fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            if (toolsOpen) AppLang.t("${tools.size} 个 · 点标题收起", "${tools.size} tools · tap to hide")
-                            else AppLang.t("${tools.size} 个 · 点标题展开", "${tools.size} tools · tap to show"),
-                            fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint, maxLines = 1,
-                            modifier = Modifier.weight(1f)
-                        )
-                        val arrow by animateFloatAsState(if (toolsOpen) 180f else 0f, tween(220), label = "toolsArrow")
-                        Text(
-                            "▾", fontFamily = Sans, fontSize = 12.sp, color = InkSoft,
-                            modifier = Modifier.graphicsLayer { rotationZ = arrow }
-                        )
-                    }
-                }
-                AnimatedVisibility(
-                    visible = toolsOpen,
-                    enter = expandVertically(tween(240)) + fadeIn(tween(200)),
-                    exit = shrinkVertically(tween(200)) + fadeOut(tween(140))
-                ) {
-                    Column {
-                        Spacer(Modifier.height(7.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            tools.forEach { tool ->
-                                ToolTile(tool = tool, modifier = Modifier.weight(1f)) { onOpenTool(tool) }
-                            }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            if (state.data.profile.filled) AppLang.t("按「${state.data.profile.stage}」推荐 · 点开即用", "Sorted for ${AppLang.tr(state.data.profile.stage)} · tap to open")
-                            else AppLang.t("点开即用 · 在「我的 → 我的档案」里可调整顺序", "Tap to open · reorder via Profile"),
-                            fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint, maxLines = 1
-                        )
-                    }
                 }
             }
         }
@@ -644,6 +592,22 @@ private fun WeatherCard() {
                                     Text(ci.label, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Ink)
                                 }
                             }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(AppLang.t("国外 / 常用城市（点一下即切）", "Worldwide & popular cities"), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                    Spacer(Modifier.height(5.dp))
+                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        com.zhaoxi.app.weather.WeatherService.presetCities().forEach { ci ->
+                            val sel = com.zhaoxi.app.weather.WeatherService.savedCity(context) == ci.name
+                            Box(
+                                modifier = Modifier.clip(RoundedCornerShape(50))
+                                    .background(if (sel) InkSolid else PaperDeep)
+                                    .clickable {
+                                        com.zhaoxi.app.weather.WeatherService.saveCityInfo(context, ci)
+                                        showCityPicker = false; bundle = null; failed = false; retry++
+                                    }.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) { Text(if (AppLang.code == "en") ci.name else ci.label.takeIf { it != ci.name }?.let { ci.name + " · " + it.substringAfter(" · ") } ?: ci.name, fontFamily = Sans, fontSize = 10.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = if (sel) Lime else InkSoft) }
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -1222,6 +1186,7 @@ private fun HealthCard(state: ZhaoxiState) {
                 onClick = {
                     if (cooling) return@PressBox2
                     state.drinkWater()
+                    com.zhaoxi.app.audio.Sfx.play(ctx, "water")
                     cooling = true
                     coolLeft = 4
                     scope.launch {

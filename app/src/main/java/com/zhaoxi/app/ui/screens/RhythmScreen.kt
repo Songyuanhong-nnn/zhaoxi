@@ -130,6 +130,8 @@ private fun Context.findActivity(): Activity? {
 fun RhythmScreen(
     state: ZhaoxiState,
     onBanner: (String) -> Unit,
+    onOpenNews: () -> Unit = {},
+    onOpenWord: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -307,6 +309,46 @@ fun RhythmScreen(
                 Column(horizontalAlignment = Alignment.End) {
                     Text(AppLang.t("工分", "Coins"), fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
                     Text(focus.coins.toString(), fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Teal)
+                }
+            }
+        }
+
+        // ------------------------------------------------ v2.7 每日英语新闻 / 复习奖励（从今天页移入专注）
+        item(key = "news") {
+            val ctxN = androidx.compose.ui.platform.LocalContext.current
+            val prefsN = remember { ctxN.getSharedPreferences("zhaoxi_reading", Context.MODE_PRIVATE) }
+            val todayN = LocalDate.now().toString()
+            val sameDay = prefsN.getString("date", "") == todayN
+            val newsDone = sameDay && prefsN.getInt("news", 0) > 0
+            val reviews = if (sameDay) prefsN.getInt("reviews", 0) else 0
+            val shapeN = RoundedCornerShape(24.dp)
+            Column(Modifier.fillMaxWidth().clip(shapeN).background(Color(0xFFFFF6E4)).border(1.dp, Color(0xFFF0E2C4), shapeN).padding(14.dp)) {
+                Text(AppLang.t("每日英语新闻", "Daily English News"), fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text(AppLang.t("每天一篇，读完打卡 +5 工分；复习单词每次打卡 +2 工分（每日 3 次）。", "One article a day: +5 coins on check-in; word review +2 coins (3/day)."), fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft)
+                Spacer(Modifier.height(9.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenNews() }.padding(horizontal = 11.dp, vertical = 7.dp)) {
+                        Text(AppLang.t("阅读今日新闻", "Read"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    }
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(if (newsDone) PaperDeep else Lime).clickable(enabled = !newsDone) {
+                        if (!newsDone) {
+                            prefsN.edit().putString("date", todayN).putInt("news", 1).apply()
+                            state.addTownCoins(5); onBanner(AppLang.t("读完今日英语新闻，工分 +5", "Read today’s news — +5 coins"))
+                        }
+                    }.padding(horizontal = 11.dp, vertical = 7.dp)) {
+                        Text(if (newsDone) AppLang.t("已读 +5 ✓", "Read +5 ✓") else AppLang.t("读完打卡 +5", "Mark read +5"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (newsDone) InkSoft else OnLime)
+                    }
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenWord() }.padding(horizontal = 11.dp, vertical = 7.dp)) {
+                        Text(AppLang.t("复习单词", "Review"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    }
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(if (reviews >= 3) PaperDeep else Lime).clickable(enabled = reviews < 3) {
+                        if (reviews < 3) {
+                            prefsN.edit().putString("date", todayN).putInt("reviews", reviews + 1).apply()
+                            state.addTownCoins(2); onBanner(AppLang.t("复习打卡 +2 工分（今日 ${reviews + 1}/3）", "Review +2 coins (${reviews + 1}/3 today)"))
+                        }
+                    }.padding(horizontal = 11.dp, vertical = 7.dp)) {
+                        Text(if (reviews >= 3) AppLang.t("复习 3/3", "Review 3/3") else AppLang.t("复习打卡 +2", "Review +2"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (reviews >= 3) InkSoft else OnLime)
+                    }
                 }
             }
         }
@@ -1399,13 +1441,19 @@ private data class TownLifeRow(val icon: String, val title: String, val sub: Str
 private fun TownLifeDialog(mode: String, state: ZhaoxiState, agents: TownAgents, onDismiss: () -> Unit, onAction: () -> Unit, onBanner: (String) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var ver by remember { mutableStateOf(0) }
+    var workClean by remember { mutableStateOf(0) }
+    var eatFx by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     val tick = ver
     val coins = state.data.focus.coins
+    val workPrefs = remember { ctx.getSharedPreferences("zhaoxi_work", Context.MODE_PRIVATE) }
+    val todayWork = LocalDate.now().toString()
+    val workDoneToday = if (workPrefs.getString("date", "") == todayWork) workPrefs.getInt("count", 0) else 0
     val full = com.zhaoxi.app.town.TownLife.fullnessNow(ctx)
     val bagN = agents.bagList().sumOf { it.second }
     val title = when (mode) {
         "cafe" -> AppLang.t("咖啡馆 · 点单", "Café · order")
         "canteen" -> AppLang.t("食堂 · 今日菜单", "Canteen · today’s menu")
+        "work" -> AppLang.t("食堂后厨 · 帮工洗盘子", "Canteen kitchen · wash dishes")
         "cook" -> AppLang.t("灶台 · 做点吃的", "Stove · cook")
         "eat" -> AppLang.t("吃点东西", "Eat something")
         "bag" -> AppLang.t("背包", "Bag")
@@ -1456,7 +1504,8 @@ private fun TownLifeDialog(mode: String, state: ZhaoxiState, agents: TownAgents,
                         if (agents.eatItem(it.id) != null) {
                             com.zhaoxi.app.town.TownLife.addFullness(ctx, meta.full)
                             state.addPetExp((meta.exp * 0.8f).toInt())
-                            ver++; onAction()
+                            com.zhaoxi.app.audio.Sfx.play(ctx, "eat")
+                            ver++; onAction(); eatFx = Triple(it.glyph, it.zh, meta.lineZh)
                             onBanner(AppLang.t("吃掉了${it.zh}：${meta.lineZh}（饱腹 +${meta.full}）", "Ate ${it.en}: ${meta.lineEn} (fullness +${meta.full})"))
                         }
                     }
@@ -1473,7 +1522,43 @@ private fun TownLifeDialog(mode: String, state: ZhaoxiState, agents: TownAgents,
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("💰 $coins 工分 · 饱腹 $full% · 🎒 $bagN 件", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
-                if (rows.isEmpty()) {
+                if (mode == "work") {
+                    val maxShifts = 5; val cleanedShift = workClean
+                    Text(
+                        if (workDoneToday >= maxShifts) AppLang.t("今天已经帮了 5 次厨，阿姨让你歇会儿，明天再来。", "5 shifts done today — take a rest, come back tomorrow.")
+                        else AppLang.t("把 5 个盘子刷干净领 10 工分，每天最多 5 次。点发光的盘子刷一下。", "Scrub 5 plates for 10 coins, up to 5 shifts a day. Tap the glowing plate."),
+                        fontFamily = Sans, fontSize = 11.sp, lineHeight = 17.sp, color = InkSoft
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(AppLang.t("已刷干净 $cleanedShift/5 · 今日已帮工 $workDoneToday/$maxShifts", "Cleaned $cleanedShift/5 · shifts $workDoneToday/$maxShifts"), fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        repeat(5) { i ->
+                            val cleaned = i < cleanedShift
+                            val active = i == cleanedShift && workDoneToday < maxShifts
+                            Box(
+                                Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp))
+                                    .background(when { cleaned -> TealSoft; active -> Lime.copy(alpha = 0.35f); else -> Paper })
+                                    .border(1.dp, if (active) Lime else Line, RoundedCornerShape(14.dp))
+                                    .clickable(enabled = active) {
+                                        com.zhaoxi.app.audio.Sfx.play(ctx, "work")
+                                        val nc = workClean + 1
+                                        workClean = nc
+                                        if (nc >= 5) {
+                                            val today = todayWork
+                                            workPrefs.edit().putString("date", today).putInt("count", workDoneToday + 1).apply()
+                                            state.addTownCoins(10)
+                                            com.zhaoxi.app.audio.Sfx.play(ctx, "coin")
+                                            onBanner(AppLang.t("盘子全部刷干净啦，阿姨给了 10 工分！", "All plates clean — the cook hands you 10 coins!"))
+                                            workClean = 0; ver++; onAction()
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) { Text(if (cleaned) "✨" else "🍽", fontFamily = Sans, fontSize = 23.sp) }
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(AppLang.t("每刷完一轮工分 +10；盘子越洗越亮，食堂的饭也更香。", "Finish all 5 for +10 coins."), fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
+                } else if (rows.isEmpty()) {
                     if (tick < 0) Text("", fontSize = 1.sp)
                     Text(AppLang.t("这里暂时没有可操作的东西：去集市买菜、食堂打饭，或回家在灶台做菜。", "Nothing here yet — buy ingredients at the stalls, order at the canteen, or cook at home."), fontFamily = Sans, fontSize = 11.5.sp, color = InkFaint)
                 } else {
@@ -1504,4 +1589,37 @@ private fun TownLifeDialog(mode: String, state: ZhaoxiState, agents: TownAgents,
             }
         }
     )
+    eatFx?.let { fx ->
+        LaunchedEffect(fx) { kotlinx.coroutines.delay(1300); eatFx = null }
+        Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            EatFxCard(glyph = fx.first, name = fx.second, line = fx.third, modifier = Modifier.padding(horizontal = 40.dp))
+        }
+    }
+}
+
+/** v2.7：安卓端吃饭动画 —— 筷子夹起、一口一口咬、进度条消化。 */
+@Composable
+private fun EatFxCard(glyph: String, name: String, line: String, modifier: Modifier = Modifier) {
+    var bite by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(200); bite = (bite + 1) % 3 } }
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (bite == 1) 1.14f else 1f, androidx.compose.animation.core.tween(160), label = "eatBite")
+    val prog by androidx.compose.animation.core.animateFloatAsState(((bite + 1) / 3f).coerceIn(0.1f, 1f), androidx.compose.animation.core.tween(280), label = "eatProg")
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(CardWhite).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(if (bite == 0) "🥢" else "🍚", fontFamily = Sans, fontSize = 24.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(glyph, fontFamily = Sans, fontSize = if (bite == 1) 58.sp else 52.sp)
+        Spacer(Modifier.height(4.dp))
+        Text(name, fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Spacer(Modifier.height(4.dp))
+        Text(listOf(AppLang.t("咬一口…", "Take a bite…"), AppLang.t("嚼一嚼…", "Chew…"), AppLang.t("咽下去了，暖暖的。", "Swallowed — warm and cozy."))[bite], fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft)
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(99.dp)).background(PaperDeep)) {
+            Box(Modifier.fillMaxWidth(prog).height(8.dp).clip(RoundedCornerShape(99.dp)).background(Lime))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(AppLang.t("正在消化… $line", "Digesting… $line"), fontFamily = Sans, fontSize = 10.sp, color = InkFaint, maxLines = 2)
+    }
 }

@@ -171,6 +171,30 @@ object WeatherService {
 
     fun cityNames(): List<String> = CITIES.keys.toList()
 
+    /** v2.7：常用国内外城市（点一下即切，按当地时区取天气）。 */
+    fun presetCities(): List<CityInfo> = listOf(
+        CityInfo("纽约", "美国", "纽约州", "America/New_York", 40.7128, -74.0060),
+        CityInfo("伦敦", "英国", "英格兰", "Europe/London", 51.5074, -0.1278),
+        CityInfo("东京", "日本", "东京都", "Asia/Tokyo", 35.6762, 139.6503),
+        CityInfo("巴黎", "法国", "法兰西岛", "Europe/Paris", 48.8566, 2.3522),
+        CityInfo("新加坡", "新加坡", "", "Asia/Singapore", 1.3521, 103.8198),
+        CityInfo("悉尼", "澳大利亚", "新南威尔士", "Australia/Sydney", -33.8688, 151.2093),
+        CityInfo("洛杉矶", "美国", "加利福尼亚", "America/Los_Angeles", 34.0522, -118.2437),
+        CityInfo("柏林", "德国", "柏林", "Europe/Berlin", 52.52, 13.4050),
+        CityInfo("莫斯科", "俄罗斯", "莫斯科", "Europe/Moscow", 55.7558, 37.6173),
+        CityInfo("首尔", "韩国", "首尔", "Asia/Seoul", 37.5665, 126.9780),
+        CityInfo("多伦多", "加拿大", "安大略", "America/Toronto", 43.6532, -79.3832),
+        CityInfo("迪拜", "阿联酋", "迪拜", "Asia/Dubai", 25.2048, 55.2708),
+        CityInfo("北京", "中国", "北京", "Asia/Shanghai", 39.9042, 116.4074),
+        CityInfo("上海", "中国", "上海", "Asia/Shanghai", 31.2304, 121.4737),
+        CityInfo("广州", "中国", "广东", "Asia/Shanghai", 23.1291, 113.2644),
+        CityInfo("南京", "中国", "江苏", "Asia/Shanghai", 32.0603, 118.7969),
+        CityInfo("杭州", "中国", "浙江", "Asia/Shanghai", 30.2741, 120.1551),
+        CityInfo("成都", "中国", "四川", "Asia/Shanghai", 30.5728, 104.0668),
+        CityInfo("武汉", "中国", "湖北", "Asia/Shanghai", 30.5928, 114.3055),
+        CityInfo("西安", "中国", "陕西", "Asia/Shanghai", 34.3416, 108.9398)
+    )
+
     /** 搜索城市（中文 / 拼音 / 英文，国内外都行）。失败返回空列表。 */
     suspend fun searchCity(query: String): List<CityInfo> = withContext(Dispatchers.IO) {
         val q = query.trim()

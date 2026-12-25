@@ -65,7 +65,8 @@ const TOWN_SPOTS=[
   {id:'pond',x:112,y:234,r:36,zh:'在池塘钓鱼',en:'Fish at the pond'},
   {id:'garden',x:478,y:332,r:26,zh:'在花圃采小野花',en:'Pick wildflowers'},
   {id:'veggie',x:531,y:332,r:26,zh:'在菜畦摘点时蔬',en:'Pick fresh vegetables'},
-  {id:'fountain',x:322,y:205,r:22,zh:'在喷泉边许愿',en:'Make a wish at the fountain'}
+  {id:'fountain',x:322,y:205,r:22,zh:'在喷泉边许愿',en:'Make a wish at the fountain'},
+  {id:'ring_toss',x:352,y:196,r:20,zh:'广场套圈小游戏 · 赢工分',en:'Ring-toss mini-game · win coins'}
 ];
 const LAMPS=[[172,164],[430,164],[28,264],[178,264],[330,264],[482,266],[566,290],[398,262]];
 // v2.6：地上可捡的东西（树下香菇 / 花坛边野花），捡完 8 分钟后再长出来
@@ -150,7 +151,7 @@ class Town{
         list.push({id:'agent:'+p.def.id,x:p.x,y:p.y,r:20,zh:'和'+p.def.zh+'聊天',en:'Talk to '+p.def.en});
       }
       // 同房间的其他玩家（网页端加入者 / 手机房主）出现在广场上
-      (this.peers||[]).forEach((p,i)=>{ const pos=peerPos(i); list.push({id:'peer:'+i,x:pos[0],y:pos[1],r:20,zh:'和 '+p.name+' 打招呼',en:'Wave to '+p.name}); });
+      (this.peers||[]).forEach((p,i)=>{ const pos=peerPos(i,p); list.push({id:'peer:'+i,x:pos[0],y:pos[1],r:20,zh:'和 '+p.name+' 打招呼',en:'Wave to '+p.name}); });
       return list;
     }
     if(s==='workshop') return [
@@ -175,6 +176,7 @@ class Town{
     if(s==='canteen_in') return [
       {id:'canteen_window',x:112,y:104,r:38,zh:'去窗口打份饭',en:'Order at the counter'},
       {id:'canteen_table',x:252,y:150,r:32,zh:'找张桌子坐下',en:'Sit at a table'},
+      {id:'canteen_work',x:296,y:106,r:26,zh:'后厨帮工 · 洗盘子赚工分',en:'Kitchen shift · wash dishes for coins'},
       {id:'back',x:180,y:226,r:34,zh:'出门回小镇',en:'Step out to town'}
     ];
     if(s==='kiln') return [{id:'kiln',x:112,y:116,r:40,zh:'看看窑火',en:'Watch the kiln'},{id:'pottery',x:258,y:112,r:34,zh:'清点陶器',en:'Count the pottery'},{id:'clay_pile',x:80,y:170,r:28,zh:'取一团陶土',en:'Take a lump of clay'},{id:'back',x:180,y:226,r:34,zh:'回到小镇',en:'Back to town'}];
@@ -300,6 +302,7 @@ class Town{
       case 'garden': { const r=this.agents?this.agents.collectFlower(Date.now()):null; if(r) this.say(this.t(r.zh,r.en)); return; }
       case 'veggie': { const r=this.agents?this.agents.collectVeggie(Date.now()):null; if(r) this.say(this.t(r.zh,r.en)); return; }
       case 'fountain': { if(this.opts&&this.opts.onWish){ this.opts.onWish(); return; } this.say(this.t('喷泉哗啦啦地响，水雾里有一小圈彩虹。','The fountain splashes, a small rainbow in the mist.')); return; }
+      case 'ring_toss': if(this.opts&&this.opts.onRing){ this.opts.onRing(); return; } this.say(this.t('广场一角摆着套圈摊：三圈机会，套中就有工分。','A ring-toss stall sits on the plaza — three rings, coins for each hit.')); return;
       case 'cafe_buy': if(this.opts&&this.opts.onBuyCoffee) this.opts.onBuyCoffee(); return;
       case 'bench': {
         if(this.opts&&this.opts.onPlace){ this.opts.onPlace('bench'); return; }
@@ -338,6 +341,7 @@ class Town{
         if(this.opts&&this.opts.onCanteen){ this.opts.onCanteen(); return; }
         this.say(this.t('窗口阿姨问：今天有番茄炒蛋、红烧鸡腿和紫菜蛋花汤，要哪几样？','The cook asks: tomato eggs, braised chicken or seaweed soup today?'));
         return;
+      case 'canteen_work': if(this.opts&&this.opts.onWork){ this.opts.onWork(); return; } this.say(this.t('后厨堆着一池待洗的盘子，阿姨说洗完给工分。','A sink of plates waits in the kitchen — the cook pays for clean ones.')); return;
       case 'canteen_table':
         if(this.opts&&this.opts.onTable){ this.opts.onTable('canteen'); return; }
         this.say(this.t('你端着餐盘找了一张靠窗的桌子，热气把窗外的一小片玻璃熏得白白的。','You carry your tray to a window table; the steam fogs a patch of glass.'));
@@ -557,7 +561,7 @@ class Town{
       }
       // 同房间的其他玩家（人是真人，不是 NPC）：广场上站着，专注中会顶一个沙漏气泡
       (this.peers||[]).forEach((p,i)=>{
-        const pp=peerPos(i), px2=pp[0], py2=pp[1], bob2=Math.sin(time*3+i*1.7)*0.9, by2=py2-bob2;
+        const pp=peerPos(i,p), px2=pp[0], py2=pp[1], bob2=Math.sin(time*3+i*1.7)*0.9, by2=py2-bob2;
         O(px2,py2+2,9,3,'rgba(32,48,32,.27)');
         const sc2=1.24, B2=(dx,dy,bw,bh,c)=>{ctx.fillStyle=c;ctx.fillRect(sx(px2+dx*sc2),sy(by2+dy*sc2),bw*sc2*s,bh*sc2*s);};
         const col=p.source==='app'?'#4A6FA5':'#2F8F83';
@@ -685,7 +689,7 @@ class Town{
 Town.SCENES=SCENES; Town.CRAFTS=CRAFTS; Town.TIERS=TIERS; Town.TIER_MIN=TIER_MIN; Town.SPOTS=root.ZhaoxiTownAgentsData?root.ZhaoxiTownAgentsData.SPOTS:[];
 Town.sunTimes=sunTimes; Town.lightAt=lightAt; Town.nightness=nightness; Town.W=W; Town.H=H;
 Town.SKINS=SKINS; Town.SKIN_IDS=SKIN_IDS;
-function peerPos(i){ const col=i%3, row=Math.floor(i/3); return [286+col*24+(row? -8:0), 186+row*16]; }
+function peerPos(i,p){ if(p&&Number.isFinite(+p.x)&&Number.isFinite(+p.y)){ const x=Math.max(30,Math.min(570,+p.x)), y=Math.max(130,Math.min(340,+p.y)); return [x,y]; } const col=i%3, row=Math.floor(i/3); return [286+col*24+(row? -8:0), 186+row*16]; }
 const TOWN_SPOT_MAP=(root.ZhaoxiTownAgentsData&&root.ZhaoxiTownAgentsData.SPOTS)||[];
 function spotZh(id){ const s=TOWN_SPOT_MAP.find(x=>x.id===id); return s?s.zh:id; }
 function spotEn(id){ const s=TOWN_SPOT_MAP.find(x=>x.id===id); return s?s.en:id; }

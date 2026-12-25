@@ -129,6 +129,7 @@ object TaskStore {
                 put("source", t.source)
                 put("explicitDate", t.explicitDate)
                 put("updatedAt", t.updatedAt)
+                put("attachments", JSONArray().apply { t.attachments.forEach { put(it) } })
             })
         }
         root.put("tasks", arr)
@@ -234,6 +235,7 @@ object TaskStore {
                 })
             }
         })
+        root.put("sfx", data.sfx)
         // v2.6 日记
         root.put("diary", JSONArray().apply {
             data.diary.forEach { d ->
@@ -273,7 +275,12 @@ object TaskStore {
                     note = o.optString("note", ""),
                     source = o.optString("source", "manual"),
                     explicitDate = o.optBoolean("explicitDate", true),
-                    updatedAt = o.optLong("updatedAt", 0L)
+                    updatedAt = o.optLong("updatedAt", 0L),
+                    attachments = run {
+                        val out = mutableListOf<String>()
+                        o.optJSONArray("attachments")?.let { arr -> for (k in 0 until arr.length()) out.add(arr.getString(k)) }
+                        out
+                    }
                 )
             )
         }
@@ -484,7 +491,8 @@ object TaskStore {
                 out
             },
             worldJson = root.optJSONObject("world")?.toString() ?: "",
-            diary = diary
+            diary = diary,
+            sfx = root.optBoolean("sfx", true)
         )
     }
 

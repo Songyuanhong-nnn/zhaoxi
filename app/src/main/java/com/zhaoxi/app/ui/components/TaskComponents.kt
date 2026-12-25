@@ -6,6 +6,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -257,6 +260,7 @@ fun TaskDetailSheet(
                 onEdit = { editing = true },
                 onToggle = onToggle,
                 onDelete = onDelete,
+                onUpdate = onUpdate,
                 onOpenAi = onOpenAi
             )
         }
@@ -269,8 +273,24 @@ private fun TaskDetailContent(
     onEdit: () -> Unit,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
+    onUpdate: (TaskItem) -> Unit,
     onOpenAi: (TaskItem, AiMode) -> Unit
 ) {
+    val ctx = LocalContext.current
+    val openAiWithAttachments: (TaskItem, AiMode) -> Unit = { t, m ->
+        if (t.attachments.isEmpty()) onOpenAi(t, m) else onOpenAi(t.copy(note = (t.note + "\n附件：" + t.attachments.joinToString("、") { java.io.File(it).name }).trim()), m)
+    }
+    val attachLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val dir = java.io.File(ctx.filesDir, "task_attachments").apply { mkdirs() }
+                val ext = ctx.contentResolver.getType(uri)?.substringAfter("/", "jpg") ?: "jpg"
+                val f = java.io.File(dir, "att_${task.id}_${System.currentTimeMillis()}.${ext.take(5)}")
+                ctx.contentResolver.openInputStream(uri)?.use { input -> f.outputStream().use { input.copyTo(it) } }
+                onUpdate(task.copy(attachments = task.attachments + f.absolutePath, updatedAt = System.currentTimeMillis()))
+            }
+        }
+    }
     val fmt = remember { DateTimeFormatter.ofPattern("M月d日 HH:mm") }
     val remindText = remember(task.date, task.time, task.done) {
         when {
@@ -342,13 +362,6 @@ private fun TaskDetailContent(
                     tint = task.type.color()
                 )
             }
-            DetailRow(
-                icon = Icons.Rounded.AutoAwesome,
-                label = "判定依据",
-                value = task.typeReason ?: "手动创建",
-                secondary = "类型置信度 ${task.confidence}% · 提前 ${task.remindMinutes} 分钟",
-                tint = task.type.color()
-            )
             if (task.note.isNotBlank()) {
                 DetailRow(
                     icon = Icons.Rounded.Notes,
@@ -359,23 +372,47 @@ private fun TaskDetailContent(
                 )
             }
         }
-        if (task.rawSegment.isNotBlank() && task.source == "smart") {
-            Spacer(Modifier.height(12.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(CardWhite)
-                    .border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(22.dp))
-                    .padding(14.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("原始表达", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
-                    Spacer(Modifier.width(8.dp))
-                    PillTag("色块 = 命中的逻辑门", Lime.copy(alpha = 0.55f), Ink)
+        Spacer(Modifier.height(12.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(CardWhite)
+                .border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(24.dp))
+                .padding(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("作业附件", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                Spacer(Modifier.width(8.dp))
+                Text("只保存在本机 · 点文件名可打开", fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
+            }
+            task.attachments.forEach { path ->
+                val f = java.io.File(path)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 7.dp).clip(RoundedCornerShape(12.dp)).background(PaperDeep)
+                        .clickable {
+                            runCatching {
+                                val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
+                                val mime = ctx.contentResolver.getType(uri) ?: "image/*"
+                                val it = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                ctx.startActivity(android.content.Intent.createChooser(it, "打开附件"))
+                            }
+                        }.padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("📎", fontFamily = Sans, fontSize = 14.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(f.name, fontFamily = Sans, fontSize = 12.sp, color = Ink, maxLines = 1, modifier = Modifier.weight(1f))
+                    Text("打开 ›", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.Teal)
                 }
-                Spacer(Modifier.height(8.dp))
-                TraceText(task, maxLines = 6)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(13.dp)).background(com.zhaoxi.app.ui.theme.LimeSoft)
+                    .clickable { attachLauncher.launch("image/*") },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
+            ) {
+                Text("＋ 拍照 / 上传作业附件", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -398,9 +435,9 @@ private fun TaskDetailContent(
             }
             Spacer(Modifier.height(11.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                AiActionChip("详细拆解", Icons.Rounded.AutoAwesome, Modifier.weight(1f)) { onOpenAi(task, AiMode.BREAKDOWN) }
-                AiActionChip("作业教学", Icons.Rounded.School, Modifier.weight(1f)) { onOpenAi(task, AiMode.TEACH) }
-                AiActionChip("设计计划", Icons.Rounded.EventNote, Modifier.weight(1f)) { onOpenAi(task, AiMode.PLAN) }
+                AiActionChip("详细拆解", Icons.Rounded.AutoAwesome, Modifier.weight(1f)) { openAiWithAttachments(task, AiMode.BREAKDOWN) }
+                AiActionChip("作业教学", Icons.Rounded.School, Modifier.weight(1f)) { openAiWithAttachments(task, AiMode.TEACH) }
+                AiActionChip("设计计划", Icons.Rounded.EventNote, Modifier.weight(1f)) { openAiWithAttachments(task, AiMode.PLAN) }
             }
             Spacer(Modifier.height(8.dp))
             Text("仅点击时发送当前事项的标题、时间、对象与备注；API Key 只保存在本机。", fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 14.sp, color = Color.White.copy(alpha = 0.46f))
