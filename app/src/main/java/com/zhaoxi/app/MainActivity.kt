@@ -103,6 +103,7 @@ import com.zhaoxi.app.data.iso
 import com.zhaoxi.app.notify.NotificationHelper
 import com.zhaoxi.app.state.ZhaoxiState
 import com.zhaoxi.app.ui.components.ConfettiBurst
+import com.zhaoxi.app.ui.components.IntroGuide
 import com.zhaoxi.app.ui.components.MascotBuddy
 import com.zhaoxi.app.ui.components.PermissionState
 import com.zhaoxi.app.ui.components.TaskDetailSheet
@@ -230,6 +231,19 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             context.getSharedPreferences("zhaoxi_mascot", Context.MODE_PRIVATE)
                 .getBoolean("coach_v251_done", false)
         )
+    }
+    // v2.7.1：首次使用 · 功能导览（用普通学生能看懂的话讲清楚功能介绍与 AI 助手 / MCP），只弹一次
+    var introDone by remember {
+        mutableStateOf(
+            context.getSharedPreferences("zhaoxi_mascot", Context.MODE_PRIVATE)
+                .getBoolean("intro_v271_done", false)
+        )
+    }
+    var openMcpRequest by remember { mutableStateOf(false) }
+    fun setIntroDone(done: Boolean) {
+        context.getSharedPreferences("zhaoxi_mascot", Context.MODE_PRIVATE).edit()
+            .putBoolean("intro_v271_done", done).apply()
+        introDone = done
     }
     var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var calendarFocus by remember { mutableStateOf<String?>(null) }
@@ -531,6 +545,9 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onOpenFocus = { tab = "rhythm" },
                     onOpenWord = { showWordStudy = true },
                     onOpenTool = { openTool(it) },
+                    onReplayIntro = { setIntroDone(false) },
+                    openMcpRequest = openMcpRequest,
+                    onMcpRequestHandled = { openMcpRequest = false },
                     onOpenProfileEdit = { showProfileEdit = true },
                     onCheckUpdate = { checkForUpdates(true) },
                     onOpenReleases = {
@@ -750,12 +767,38 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         }
 
         // v2.5：小朝高亮式新手引导（半透明遮罩 + 聚光孔 + 提示卡，4 步，只走一次）
-        if (gateStage == 2 && !showSplash && !coachDone && tab == "today" && !showCapture && !showWidget && !showHabits && !showCourses && !showProfileEdit && !showWordStudy && !showPermissionCheck && embedProject == null && detailTask == null) {
+        if (gateStage == 2 && !showSplash && introDone && !coachDone && tab == "today" && !showCapture && !showWidget && !showHabits && !showCourses && !showProfileEdit && !showWordStudy && !showPermissionCheck && embedProject == null && detailTask == null) {
             com.zhaoxi.app.ui.components.CoachTour(onDone = {
                 context.getSharedPreferences("zhaoxi_mascot", Context.MODE_PRIVATE).edit()
                     .putBoolean("coach_v251_done", true).apply()
                 coachDone = true
             })
+        }
+
+        // v2.7.1：首次使用功能导览 —— 普通学生视角解释「30 秒看懂 / 东西在哪 / AI 助手与 MCP 是什么 / 要不要现在开启」
+        if (gateStage == 2 && !showSplash && !introDone) {
+            IntroGuide(
+                onLater = {
+                    setIntroDone(true)
+                    banner = AppLang.t(
+                        "以后在「我的 → 设置 → 功能导览」可以重看，也能开启 AI 助手联动",
+                        "Replay it in Me → Settings anytime, or turn on the AI link there"
+                    )
+                },
+                onGoMcp = {
+                    setIntroDone(true)
+                    runCatching {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("朝夕 MCP", state.mcpUrl()))
+                    }
+                    tab = "me"
+                    openMcpRequest = true
+                    banner = AppLang.t(
+                        "地址已复制 · 照对话框里 1-2-3 步填进手机 AI 助手",
+                        "URL copied — follow steps 1-2-3 in your phone AI assistant"
+                    )
+                }
+            )
         }
 
         AnimatedVisibility(

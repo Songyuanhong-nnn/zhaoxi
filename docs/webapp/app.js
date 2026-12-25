@@ -16,7 +16,7 @@ const todayIso=()=>iso(new Date());
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const KEY='zhaoxi_web_v1';
-const APP_VERSION='2.7.0';
+const APP_VERSION='2.7.1';
 // 朝夕 MCP 服务（小爱同学等 AI Agent 用；App/网页版通过同一份状态做双向同步）
 const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp?sharecode=KCZR2MKEJA';
 
@@ -38,10 +38,11 @@ const DEFAULT=()=>({
   sync:{url:MCP_URL,token:'',auto:true,lastAt:0},
   sfx:true,
   reading:{date:'',news:0,words:0,reviews:0},
+  introDone:false, mcpInterested:false,
   ai:{base:'https://api.openai.com/v1',key:'',model:'gpt-4o-mini'}
 });
 let S=DEFAULT();
-let UI={chat:null,updating:false,townOpen:false,fish:null,tab:'today',calSub:'calendar',mePage:'main',month:new Date(),selDate:todayIso(),daySel:todayIso(),captureText:'',captureResults:null,manualOpen:false,manualTab:0,roomOpen:false,room:null,roomMode:'',roomAddr:'',mascotOpen:false,tutStep:0,wordMode:'cards',wordUnit:1,wordDeck:[],wordIdx:0,wordReveal:false,dictInput:'',weather:null,weatherLoading:false,lastDue:0,toolsOpen:false,waterCoolUntil:0,waterTimer:null,work:null,ring:null,diaryPreview:false};
+let UI={chat:null,updating:false,townOpen:false,fish:null,tab:'today',calSub:'calendar',mePage:'main',month:new Date(),selDate:todayIso(),daySel:todayIso(),captureText:'',captureResults:null,manualOpen:false,manualTab:0,roomOpen:false,room:null,roomMode:'',roomAddr:'',mascotOpen:false,tutStep:0,wordMode:'cards',wordUnit:1,wordDeck:[],wordIdx:0,wordReveal:false,dictInput:'',weather:null,weatherLoading:false,lastDue:0,toolsOpen:false,waterCoolUntil:0,waterTimer:null,work:null,ring:null,diaryPreview:false,introStep:0};
 let gateStage=0; // 0 onboarding,1 profile,2 app
 let town=null; let landTown=null;
 let focusTick=null, roomTimer=null, weatherTimer=null, townHudTimer=null;
@@ -580,6 +581,7 @@ function waterTick(){
 
 /* ---------- 设置：更新日志与功能说明 / AI 智能体联动自检 ---------- */
 const WHATSNEW=[
+  ['v2.7.1','2026-12-25','首次使用新增「功能导览」：用普通学生能看懂的话讲清朝夕能做什么、各个功能藏在哪，并专门解释「手机 AI 助手 + MCP」是什么、怎么 3 步开启；看完可以直接选择「去设置开启」并自动定位到 MCP 那一栏，也可以选「以后再说」，设置里随时能再看。'],
   ['v2.7.0','2026-12-25','小镇可玩性大升级：食堂吃饭「咬—嚼—咽—消化」动画、食堂后厨帮工洗盘子赚工分、广场套圈小游戏；钓鱼改为区间随时间收窄的连点稳线。日记本改成翻开的书页外观（可预览成纸上日记、打印/导出 HTML）。任务详情去掉原始表达、可拍照/上传作业附件并交给 AI 助手解答或做计划；专注时长可从今日任务一键推算。学习工具移到「我的」、每日英语新闻放进「专注」，读新闻/复习单词可领工分；设置新增音效开关；MCP 改为自动增量同步；天气加入纽约/伦敦等常用国外城市；周概览跟手滑动重做。'],
   ['v2.6.0','2026-12-25','小镇生活 2.0：所有摆件都能互动——树下捡香菇/花坛摘野花、木工坊边角料/陶窑陶土/织造坊线团/巧工阁齿轮；集市菜摊粮肉铺买食材；9 道菜谱（番茄炒蛋、红烧鸡腿饭、红烧肉盖饭、阳春面、蛋炒饭、紫菜蛋花汤、香菇豆腐汤、清炒时蔬、鲫鱼汤）自己下锅；食堂 6 道菜、咖啡馆 5 种饮品点单；背包里吃东西（饱腹度、会掉、低于 25% 专注工分 ×0.8）；新增「日记本」：每天一页 + 心情 + 自动统计。'],
   ['v2.5.4','2026-12-25','今天页做减法：删掉单独的「近一星期安排」，点周概览任意一天就在下方看当天安排；周概览改为跟手拖动 + 切周滑入动画，卡顿感去掉；新增「智能排期」入口。设置去掉「AI 智能体联动 · 连接自检」；手机日历改为订阅地址自动同步（.ics 下载只作备用）。'],
@@ -1612,7 +1614,7 @@ function coachTarget(step){ const sels=COACH[step].sel; let first=null;
   return first; }
 function renderCoach(){
   let el=document.getElementById('coachRoot');
-  if(S.seenTutorial || gateStage<2 || UI.tab!=='today' || $('.modal-mask') || UI.landscape){ if(el) el.remove(); return; }
+  if(S.seenTutorial || !S.introDone || gateStage<2 || UI.tab!=='today' || $('.modal-mask') || UI.landscape){ if(el) el.remove(); return; }
   const tgt=coachTarget(coachStep());
   if(!tgt){ if(el) el.remove(); return; }
   const r=tgt.getBoundingClientRect(); if(!r.width){ if(el) el.remove(); return; }
@@ -1630,6 +1632,71 @@ function renderCoach(){
 }
 function coachNext(){ UI.coachStep=(UI.coachStep||0)+1; if((UI.coachStep||0)>=COACH.length){ S.seenTutorial=true; save(); UI.coachStep=0; } render(); }
 function coachSkip(){ S.seenTutorial=true; save(); UI.coachStep=0; render(); }
+
+/* ---------- v2.7.1 首次使用 · 功能导览（讲给普通学生听，重点解释 AI 助手 / MCP） ---------- */
+const INTRO=[
+  {tag:'WELCOME · 先认识一下', title:['30 秒看懂朝夕','Zhaoxi in 30 seconds'],
+   lead:['朝夕就是一个「帮学生把一天排明白」的小工具，不用学，知道下面三件事就够用了。','Zhaoxi helps students get their day straight. Three things are all you need to know.'],
+   rows:[
+     ['🗣️',['说一句，自动排好','Say it once, scheduled'],['「明天上午 8 点英语考试，记得带耳机」→ 自动拆成两条，日期、时间、类型都排好，口水词会被去掉。','“English exam 8 am tomorrow, remember headphones” becomes two scheduled tasks — filler words stripped.']],
+     ['🏘️',['专注还能逛小镇','Focus, then wander the town'],['专心学习赚工分；去小镇食堂吃饭、买菜做饭、钓鱼、帮厨、撸猫，还能和居民聊天。','Focus to earn coins: eat in the canteen, buy groceries, cook, fish, help in the kitchen, pet the cat.']],
+     ['📔',['日历 · 课表 · 日记','Calendar · Timetable · Diary'],['粘贴课表会避开上课时间排任务；每天一页日记，还能预览成「纸上日记」导出打印。','Paste your timetable to avoid classes; one diary page a day, previewable as paper to print.']]
+   ]},
+  {tag:'WHERE · 东西都在哪', title:['好东西都藏在哪','Where everything lives'],
+   lead:['第一次用最容易找不到功能，照着这张单子找就行。','First time? Here is the map.'],
+   rows:[
+     ['➕',['底部橙色「拆解」','Capture tab'],['把一句话拆成作业、考试、会议、任务；也是「加一件事」的唯一入口。','Turns one sentence into homework / exams / meetings / tasks — the one way to add things.']],
+     ['🎯',['「专注」页','Focus tab'],['每日英语新闻（读一篇 +5 工分）、复习打卡（每次 +2 工分）、专注计时、一起专注、像素小镇。','Daily English news (+5 coins), review check-ins (+2), focus timer, shared focus, pixel town.']],
+     ['👤',['「我的」页','Me tab'],['学习工具、日记本、桌面组件都在这里（学习工具和日记从今天页挪过来了）。','Study tools, Diary and home-screen widgets live here now.']],
+     ['⚙️',['我的 → 设置','Me → Settings'],['音效开关、深浅色、备份导出 / 导入、AI 配置，以及下面要讲的 AI 助手联动。','Sound, theme, backup / import, AI config — and the AI-assistant link below.']]
+   ]},
+  {tag:'AI AGENT · 手机 AI 助手是什么', title:['手机里的 AI 助手，其实能帮你记事','Your phone’s AI assistant can log things for you'],
+   lead:['小爱同学、小布、Bixby 这类手机自带的 AI 助手，平时帮你定闹钟、查天气。它们还能替你在朝夕里记事——但中间要先接一根「线」，这根线叫 MCP。','Built-in assistants like Xiao Ai set alarms and check weather. They can also log things into Zhaoxi — once linked through a small bridge called MCP.'],
+   ai:true},
+  {tag:'START · 现在开启吗', title:['要现在开启 AI 助手联动吗？','Turn on the AI-assistant link now?'],
+   lead:['开启只要填一次（复制地址 → 贴进手机 AI 助手的「MCP 服务」）。不开启也完全不影响朝夕的其他功能，以后随时能在「我的 → 设置」里开。','Setup is one paste (copy the address into your phone assistant’s MCP settings). Everything else works without it, and you can turn it on anytime in Me → Settings.'],
+   ask:true}
+];
+function closeIntro(){ const el=document.getElementById('introRoot'); if(el) el.remove(); }
+function renderIntro(){
+  let el=document.getElementById('introRoot');
+  if(S.introDone || gateStage<2 || $('.modal-mask') || UI.landscape){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('div'); el.id='introRoot'; document.body.appendChild(el); }
+  const N=INTRO.length, step=Math.max(0,Math.min(N-1,UI.introStep||0)), c=INTRO[step];
+  if(el && el.dataset.step===String(step) && el.childElementCount>0) return;
+  const rows=(c.rows||[]).map(r=>`<div class="intro-row"><span class="ir-ico">${r[0]}</span><div><b>${esc(t(r[1][0],r[1][1]))}</b><p>${esc(t(r[2][0],r[2][1]))}</p></div></div>`).join('');
+  const ai=c.ai?`<div class="intro-ai">
+    <div class="ia-expl"><b>${t('MCP 是什么？','What is MCP?')}</b><p>${t('不用记这个词。把它想成给手机 AI 助手开的一张「通行证」：接上之后，你对小爱同学说一句话，它就能直接写进朝夕；你在朝夕里加的事项，它那边也能看到。','No need to remember the term. Think of it as a pass for your phone assistant: once linked, one sentence to Xiao Ai lands in Zhaoxi — and what you add here is visible to it too.')}</p></div>
+    <div class="ia-chat">
+      <div class="ia-line you"><span>${t('你 → 小爱','You → assistant')}</span><b>${t('「小爱，后天上午 10 点英语考试，记得带耳机」','“Remind me: English exam at 10 am the day after tomorrow — bring earphones.”')}</b></div>
+      <div class="ia-line bot"><span>${t('小爱 → 朝夕','Assistant → Zhaoxi')}</span><b>${t('好的，已记到朝夕：英语考试 10:00 · 带耳机','Done — logged to Zhaoxi: English exam 10:00 · earphones')}</b></div>
+      <div class="ia-line app"><span>${t('朝夕','Zhaoxi')}</span><b>${t('✅ 新增 2 条，日历已排好','✅ 2 items added and scheduled')}</b></div>
+    </div>
+    <div class="ia-steps"><b>${t('开启只要 3 步（只填一次）','Three steps, once')}</b><ol>
+      <li>${t('复制下面的服务地址（Token 不用填）','Copy the server URL below (token is optional)')}</li>
+      <li>${t('打开手机 AI 助手的设置，找到「MCP 服务」→ 添加','Open your AI assistant’s settings → MCP services → Add')}</li>
+      <li>${t('名称填「朝夕日程」，地址粘贴到「服务器 URL」，保存','Name it 朝夕日程, paste the URL into Server URL, save')}</li></ol></div>
+    <div class="ia-note">${t('只在你自己的手机和这个地址之间同步；数据保存在本机，随时可以在设置里关掉或改地址。下一次点「去设置开启」就会把地址复制好。','Synced only between your phone and this endpoint; data stays on device and can be switched off anytime. Choosing “open settings” copies the address for you.')}</div>
+  </div>`:'';
+  const ask=c.ask?`<div class="intro-choices">
+      <button class="intro-choice primary" data-act="introGoMcp" type="button"><b>✅ ${t('好，去设置开启','Sure — open settings')}</b><span>${t('跳到「我的 → 设置」，直接定位到「AI 智能体 · MCP 日程同步」，并把地址复制好','Jumps to Me → Settings, highlights AI agent · MCP sync and copies the URL')}</span></button>
+      <button class="intro-choice" data-act="introLater" type="button"><b>${t('以后再说','Maybe later')}</b><span>${t('随时可以在「我的 → 设置」里开启，不影响其他功能','Turn it on anytime in Me → Settings — everything else works as usual')}</span></button>
+      <div class="ia-note">${t('不知道怎么填？卡片里也有同样的 3 步说明，照着复制粘贴就行。','Not sure how? The card repeats the same 3 steps — just copy and paste.')}</div>
+    </div>`:'';
+  const nav=c.ask?'':`<div class="intro-nav">${step>0?`<button class="btn sm soft" data-act="introPrev" type="button">${t('上一步','Back')}</button>`:''}<button class="btn sm lime" data-act="introNext" type="button">${step===N-2?t('下一步 · 要不要开启？','Next — turn it on?'):t('下一步','Next')}</button></div>`;
+  el.innerHTML=`<div class="intro-mask"><div class="intro-card" role="dialog" aria-modal="true" aria-label="${t('功能导览','Feature tour')}">
+    <button class="intro-x" data-act="introLater" aria-label="close" type="button">✕</button>
+    <div class="intro-head"><span class="intro-tag">${esc(c.tag)}</span><span class="intro-stepno">${step+1} / ${N}</span></div>
+    <div class="intro-body">
+      <h2>${esc(t(c.title[0],c.title[1]))}</h2>
+      <p class="intro-lead">${esc(t(c.lead[0],c.lead[1]))}</p>
+      ${rows}${ai}${ask}
+    </div>
+    <div class="intro-foot"><span class="step-dots">${INTRO.map((_,i)=>`<i class="${i===step?'on':''}"></i>`).join('')}</span>${nav}</div>
+  </div></div>`;
+  el.dataset.step=String(step);
+}
+
 function mascotPickOnce(f){
   if(S.petChosen){ toast(t('小朝的形象已经选过啦','Xiaochao’s form is already chosen')); return; }
   const fm=PET_FORMS.find(v=>v[0]===f); if(!fm) return;
@@ -2031,7 +2098,8 @@ function renderSettings(){
     <div class="kv"><div><b>${t('版本','Version')}</b><small>${t(`当前 v${APP_VERSION} · 网页 / PWA 跨端版，与 Android 端同功能`,'Web / PWA cross-platform · same features as the Android app')}</small></div><span class="chip">v${APP_VERSION}</span></div>
   </section>
   <div class="sec-title">${t('AI 智能体 · MCP 日程同步','AI agent · MCP sync')}</div>
-  <section class="card">
+  <section class="card mcp-card" id="mcpCard">
+    <div class="mcp-explain"><b>${t('手机 AI 助手也能帮你记事','Your phone’s AI assistant can log for you')}</b><p>${t('小爱同学 / 小布 / Bixby 这些手机自带的 AI 助手，可以通过下面这个地址读写日程：对它说「把明天上午 8 点英语考试记一下」，这里就多一条；这里新加的事项也会同步过去。不会填就看 30 秒说明，照着复制粘贴即可。','Built-in assistants like Xiao Ai can read and write schedules through the address below: say “log my English exam at 8 am tomorrow” and it appears here — and new items here sync back. Tap the 30-second guide to copy and paste step by step.')}</p><button class="btn soft sm" data-act="introReplay" type="button">${t('看 30 秒说明','30-second guide')}</button></div>
     <div class="kv"><div><b>${t('MCP 服务地址','MCP endpoint')}</b><small>${t('手机 AI Agent（小爱同学等）添加 MCP 服务时，名称填「朝夕日程」，URL 填这个地址','In your phone AI agent’s MCP settings: name 朝夕日程, URL below')}</small></div><button class="btn sm soft" data-act="copyMcpUrl">${t('复制','Copy')}</button></div>
     <div class="info-line" style="word-break:break-all">${esc(syncCfg().url||MCP_URL)}</div>
     <div class="kv" style="margin-top:10px"><div><b>${t('Auth Token（可选）','Auth token (optional)')}</b><small>${t('与 AI Agent 里的 Auth Token 对应；不填也能连','Matches the Auth Token field in the agent; optional')}</small></div><button class="btn sm soft" data-act="copyMcpToken">${t('复制','Copy')}</button></div>
@@ -2049,7 +2117,7 @@ function renderSettings(){
     <div class="kv"><div><b>${t('关于朝夕','About Zhaoxi')}</b><small>${t('Android / 网页 PWA · 中文 / English','Android / Web PWA · 中文 / English')}</small></div><span style="font-size:11px;color:var(--ink3)">v${APP_VERSION}</span></div>
     <div class="kv"><div><b>${t('GitHub 仓库与发布','GitHub repo & releases')}</b><small>Songyuanhong-nnn/zhaoxi</small></div><a class="btn sm soft" href="https://github.com/Songyuanhong-nnn/zhaoxi" target="_blank" rel="noopener">${t('打开','Open')}</a></div>
     <div class="kv"><div><b>${t('请我喝一杯咖啡','Buy me a coffee')}</b><small>${t('开源不易，一杯咖啡就是继续更新的动力','A coffee keeps the updates coming')}</small></div><a class="btn sm soft" href="https://github.com/Songyuanhong-nnn/zhaoxi#请我喝一杯咖啡" target="_blank" rel="noopener">☕ ${t('请一杯','Buy')}</a></div>
-    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn soft sm" data-act="openTutorial">${t('小朝向导教程','Xiaochao tutorial')}</button><button class="btn soft sm" data-act="installPwa">${t('安装到主屏幕 / 桌面','Install to home screen / desktop')}</button></div>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn soft sm" data-act="introReplay">${t('功能导览（30 秒）','Feature tour (30s)')}</button><button class="btn soft sm" data-act="openTutorial">${t('小朝向导教程','Xiaochao tutorial')}</button><button class="btn soft sm" data-act="installPwa">${t('安装到主屏幕 / 桌面','Install to home screen / desktop')}</button></div>
     <div class="info-line">${t('安装：iPhone Safari 点分享 → 添加到主屏幕；Android Chrome 点菜单 → 安装应用；Windows / macOS / Linux Chrome 或 Edge 地址栏右侧安装图标。','Install: iPhone Safari Share → Add to Home Screen; Android Chrome menu → Install app; Windows/macOS/Linux Chrome or Edge install icon in the address bar.')}</div>
   </section>`;
 }
@@ -2342,6 +2410,20 @@ const ACTIONS={
   openSettings(){ UI.tab='me'; UI.mePage='settings'; render(); window.scrollTo({top:0}); },
   meMain(){ UI.mePage='main'; render(); },
   skipGate(){ S.onboardDone=true; S.gateSkipped=true; save(); UI.draft=null; render(); toast(t('已跳过建档，随时可在「我的 → 设置 → 我的档案」补上','Skipped — fill it in anytime via Me → Settings → Profile')); },
+  introNext(){ UI.introStep=Math.min(INTRO.length-1,(UI.introStep||0)+1); renderIntro(); try{playSfx('tap');}catch(e){} },
+  introPrev(){ UI.introStep=Math.max(0,(UI.introStep||0)-1); renderIntro(); try{playSfx('tap');}catch(e){} },
+  introLater(){ S.introDone=true; save(); closeIntro(); render(); toast(t('以后可在「我的 → 设置 → 功能导览」重看，或开启 AI 助手联动','Replay it in Me → Settings, or turn on the AI link anytime')); },
+  introGoMcp(){
+    S.introDone=true; save(); closeIntro();
+    UI.tab='me'; UI.mePage='settings'; render(); window.scrollTo({top:0});
+    copyText(syncCfg().url||MCP_URL);
+    setTimeout(()=>{
+      const card=document.getElementById('mcpCard');
+      if(card){ try{ card.scrollIntoView({block:'center',behavior:'smooth'}); }catch(e){} card.classList.add('mcp-hl'); setTimeout(()=>card.classList.remove('mcp-hl'), 4200); }
+      toast(t('地址已复制 · 照卡片里 1-2-3 步填进手机 AI 助手即可','URL copied — follow steps 1-2-3 in the card'));
+    }, 200);
+  },
+  introReplay(){ S.introDone=false; delete S.mcpInterested; UI.introStep=0; save(); closeModal(); render(); },
   syncNow(){ pullSync(true).then(()=>pushSync(false)); },
   syncPull(){ pullSync(false); },
   syncPush(){ pushSync(false); },
@@ -2704,7 +2786,7 @@ function copyText(txt){
 function render(){
   const stage=!S.onboardDone?0:((!S.profile.stage&&!S.gateSkipped)?1:2); gateStage=stage;
   renderSide();
-  if(stage<2){ $('#bottom').innerHTML=''; $('#mascotRoot').innerHTML=''; renderGate(); return; }
+  if(stage<2){ $('#bottom').innerHTML=''; $('#mascotRoot').innerHTML=''; closeIntro(); renderGate(); return; }
   let html='';
   switch(UI.tab){
     case 'capture': html=renderCapture(); break;
@@ -2717,6 +2799,7 @@ function render(){
   view.innerHTML=`<div class="${sameTab?'view-enter':'fade-in view-enter'}">${html}</div>`;
   view.dataset.tab=UI.tab;
   renderBottom(); renderMascot();
+  try{ renderIntro(); }catch(e){}
   try{ renderCoach(); }catch(e){}
   try{ syncRoomPeers(); }catch(e){}
   if(UI.tab==='today'){ loadWeatherIfNeeded(); bindWeekSwipe(); }

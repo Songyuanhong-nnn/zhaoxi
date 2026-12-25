@@ -1,7 +1,7 @@
 {
-  "version": "2.7.0",
+  "version": "2.7.1",
   "released": "2026-12-25",
-  "notes": "小镇可玩性升级：食堂吃饭动画、后厨帮工洗盘子、广场套圈；钓鱼区间随时间收窄；日记本书页外观+预览/导出；任务附件与AI解答；专注目标按今日任务；音效开关；自动增量 MCP 同步；国外常用城市；周概览滑动优化；学习工具移至「我的」与每日英语新闻移入「专注」",
+  "notes": "首次使用新增「功能导览」：用学生能看懂的话介绍朝夕能做什么、功能藏在哪，并讲清「手机 AI 助手 + MCP」是什么、3 步怎么开；可直接选「去设置开启」定位到 MCP 栏并复制地址，也可以后再说；设置里随时可重看",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }

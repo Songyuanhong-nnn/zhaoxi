@@ -14,6 +14,7 @@
 - **小朝**：选一次形象，喂食 / 摸摸 / 改名都是图像按钮；5 个成长阶段；带高亮式新手引导。
 - **小镇生活 2.0**：所有摆件都能互动——树下捡香菇、工坊拿材料、集市买菜、9 道菜谱做饭、食堂/咖啡馆点单、背包吃东西（饱腹度）；
 - **v2.7.0 新增**：食堂吃饭动画与后厨帮工洗盘子、钓鱼区间随时间收窄的连点稳线、广场套圈；日记本书页外观与预览/导出；任务本机附件与 AI 解答/计划；音效开关；屏幕使用提醒与宠物桌面组件；国外常用城市一键切换。
+- **v2.7.1 新增**：首次进入自动弹「功能导览」——用普通学生能看懂的话讲清朝夕能做什么、功能藏在哪，并解释手机 AI 助手 + MCP 是什么、3 步怎么开；最后一页可直接选「去设置开启」（自动定位到 MCP 并复制地址）或「以后再说」，设置里「功能导览」可随时重看。
 - **日记本**：每天一页 + 心情 + 自动带上完成 / 专注 / 签到统计。
 - **桌面组件**：4×4 习惯日历组件，直接放在桌面打卡。
 - **健康与饮水**：记录手表 / 手环体征与每日喝水，给出今日安排建议；喝水有防连点保护。
@@ -21,7 +22,7 @@
 - **AI 智能体 · MCP**：小爱同学等支持 MCP 的手机 AI Agent 填上服务地址即可读写日程（不用特地提朝夕）；`add_schedule` 一步写入或 `parse_schedule → AI 润色 → add_events` 二次处理；App / 网页版双向同步；手机日历用订阅地址自动同步。
 - **本地优先**：数据只存本机；可选接入你自己的 AI（OpenAI 兼容接口），不填也能用。
 
-当前版本：**v2.7.0**（Android 8.0+ / 跨端网页版 / Windows 桌面版 / iOS 源码工程）。
+当前版本：**v2.7.1**（Android 8.0+ / 跨端网页版 / Windows 桌面版 / iOS 源码工程）。
 
 ## 相关网站
 
@@ -35,10 +36,10 @@
 
 ## 下载途径
 
-- **Android APK**：[`docs/assets/zhaoxi-v2.7.0.apk`](docs/assets/zhaoxi-v2.7.0.apk) 或 [Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest)（`zhaoxi-v2.7.0.apk`）
-- **Windows 桌面版**：[Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest) 里的 `zhaoxi-pc-v2.7.0.exe`（内置网页版，双击即用）
-- **跨端网页包**：[`docs/assets/zhaoxi-web-v2.7.0.zip`](docs/assets/zhaoxi-web-v2.7.0.zip)，或直接使用[在线网页版](https://songyuanhong-nnn.github.io/zhaoxi/webapp/)；iPhone / iPad 用 Safari 打开网页版 → 分享 → 添加到主屏幕即可安装。
-- **iOS Xcode 工程**：[Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest) 里的 `zhaoxi-ios-v2.7.0-source.zip`（需在 macOS + Xcode 用你自己的 Apple 开发者证书签名后导出 IPA）。
+- **Android APK**：[`docs/assets/zhaoxi-v2.7.1.apk`](docs/assets/zhaoxi-v2.7.1.apk) 或 [Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest)（`zhaoxi-v2.7.1.apk`）
+- **Windows 桌面版**：[Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest) 里的 `zhaoxi-pc-v2.7.1.exe`（内置网页版，双击即用）
+- **跨端网页包**：[`docs/assets/zhaoxi-web-v2.7.1.zip`](docs/assets/zhaoxi-web-v2.7.1.zip)，或直接使用[在线网页版](https://songyuanhong-nnn.github.io/zhaoxi/webapp/)；iPhone / iPad 用 Safari 打开网页版 → 分享 → 添加到主屏幕即可安装。
+- **iOS Xcode 工程**：[Releases 最新版](https://github.com/songyuanhong-nnn/zhaoxi/releases/latest) 里的 `zhaoxi-ios-v2.7.1-source.zip`（需在 macOS + Xcode 用你自己的 Apple 开发者证书签名后导出 IPA）。
 
 ## 使用教程
 

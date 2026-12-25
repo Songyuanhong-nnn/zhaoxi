@@ -135,6 +135,9 @@ fun ProfileScreen(
     onOpenFocus: () -> Unit,
     onOpenWord: () -> Unit = {},
     onOpenTool: (com.zhaoxi.app.data.ProjectItem) -> Unit = {},
+    onReplayIntro: () -> Unit = {},
+    openMcpRequest: Boolean = false,
+    onMcpRequestHandled: () -> Unit = {},
     onOpenProfileEdit: () -> Unit,
     onCheckUpdate: () -> Unit,
     onOpenReleases: () -> Unit,
@@ -180,6 +183,14 @@ fun ProfileScreen(
     var showWhatsNew by remember { mutableStateOf(false) }
     var showMcpSync by remember { mutableStateOf(false) }
     var showDiary by remember { mutableStateOf(false) }
+    // v2.7.1：从首次导览的「去设置开启」跳过来时，直接打开设置页并弹出 MCP 对话框
+    androidx.compose.runtime.LaunchedEffect(openMcpRequest) {
+        if (openMcpRequest) {
+            page = 1
+            showMcpSync = true
+            onMcpRequestHandled()
+        }
+    }
 
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
@@ -855,11 +866,20 @@ fun ProfileScreen(
                         trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
                     )
                     SettingRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        iconTint = Teal,
+                        iconBg = TealSoft,
+                        title = "功能导览 · 30 秒看懂朝夕",
+                        subtitle = "第一次用先看这个：能做什么、东西在哪、手机 AI 助手（MCP）是什么",
+                        onClick = { onReplayIntro() },
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
+                    SettingRow(
                         icon = Icons.Rounded.Refresh,
                         iconTint = Teal,
                         iconBg = TealSoft,
                         title = "AI 智能体 · MCP 日程同步",
-                        subtitle = "小爱等 AI Agent 通过 MCP 读写日程；点开可复制地址 / Token 并立即同步",
+                        subtitle = "手机 AI 助手（小爱同学等）帮你记日程：复制地址 → 填进 AI 助手的「MCP 服务」即可",
                         onClick = { showMcpSync = true },
                         trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
                     )
@@ -957,6 +977,7 @@ fun ProfileScreen(
 
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.7.1" to "首次使用新增「功能导览」：用普通学生能看懂的话讲清朝夕能做什么、各功能藏在哪，并专门解释「手机 AI 助手 + MCP」是什么、怎么 3 步开启；最后一页可直接选「去设置开启」（自动打开 MCP 对话框并复制地址）或「以后再说」。设置里「功能导览」可随时重看，MCP 对话框也改成了白话 3 步说明。",
             "v2.7.0" to "小镇可玩性升级：食堂吃饭「咬—嚼—咽—消化」动画、后厨帮工洗盘子赚工分、钓鱼改为区间随时间收窄的连点稳线；日记本改为书页外观并支持纸上预览与分享；学习工具移到「我的」、每日英语新闻与复习奖励放到「专注」；任务详情去掉判定依据 / 原始表达，可拍照上传作业附件；新增屏幕使用提醒（娱乐应用超时通知）与小朝宠物桌面组件；音效开关；常用国外城市一键切换；MCP 打开自动拉取、只推送本次改动。",
             "v2.6.0" to "小镇生活 2.0：树下捡香菇、花坛摘野花、工坊拿材料（边角木料/陶土/线团/齿轮）；菜摊粮肉铺买食材、9 道菜谱在灶台做菜、食堂 6 道菜与咖啡馆 5 种饮品点单；背包里吃东西（饱腹度 + 小朝成长）；新增「日记本」（我的 → 日记本：每天一页 + 心情 + 自动统计完成/专注/签到）。",
             "v2.5.4" to "今天页合并「近一星期安排」：点周概览任意一天，下面直接看那天的安排；周概览跟手拖动 + 切周动画；设置去掉「AI 智能体联动 · 连接自检」；手机日历改为直接写入系统日历（不再导出 .ics 文件）；MCP 服务泛化 + add_events / 手机日历订阅地址。",
@@ -1041,7 +1062,7 @@ fun ProfileScreen(
             title = { Text("AI 智能体 · MCP 日程同步", fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("在手机 AI Agent（如小爱同学「MCP 服务」）里添加：\n· 名称：朝夕日程\n· 服务器 URL：下方地址\n· Auth Token：下方 Token（可选，不填也能连）\n之后说「把明天上午 8 点的英语考试记到朝夕」它就会写进来；这里也能拉到它加的日程。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft)
+                    Text("手机自带的 AI 助手（小爱同学 / 小布 / Bixby 等）可以帮你把日程记到这里：对它说「把明天上午 8 点英语考试记一下」，朝夕里就会多一条；你在朝夕新加的事项也会同步过去。\n\n照着 3 步填一次（只填这一次）：\n① 复制下面的服务地址（Token 不用填）\n② 打开手机 AI 助手的设置 →「MCP 服务」→ 添加\n③ 名称填「朝夕日程」，地址粘贴到「服务器 URL」，保存\n\n不会填也没关系：填错或留空都不影响其他功能。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft)
                     OutlinedTextField(
                         value = mcpUrl, onValueChange = { mcpUrl = it },
                         label = { Text("MCP 服务地址", fontFamily = Sans, fontSize = 10.5.sp) },
