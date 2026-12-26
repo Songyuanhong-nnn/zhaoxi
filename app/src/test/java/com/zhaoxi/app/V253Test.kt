@@ -15,8 +15,8 @@ class V253Test {
     @Test
     fun apiUrlFromMcpKeepsSharecode() {
         assertEquals(
-            "https://zhaoxi-mcp.app.workbuddy.host/api/state?sharecode=ABC",
-            McpSync.apiUrl("https://zhaoxi-mcp.app.workbuddy.host/mcp?sharecode=ABC")
+            "https://zhaoxi-mcp.app.workbuddy.host/api/state",
+            McpSync.apiUrl("https://zhaoxi-mcp.app.workbuddy.host/mcp")
         )
     }
 

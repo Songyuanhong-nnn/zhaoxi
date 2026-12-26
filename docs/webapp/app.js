@@ -16,15 +16,15 @@ const todayIso=()=>iso(new Date());
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const KEY='zhaoxi_web_v1';
-const APP_VERSION='2.7.2';
+const APP_VERSION='2.7.3';
 // 朝夕 MCP 服务（小爱同学等 AI Agent 用；App/网页版通过同一份状态做双向同步）
-const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp?sharecode=KCZR2MKEJA';
+const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp';
 
 const DEFAULT=()=>({
   v:1, lang:'zh', name:'',
   profile:{stage:'',age:'',gender:'',major:'',interests:[]},
   tasks:[], checkins:[], habits:[], ledger:[],
-  focus:{coins:0,owned:[],quests:[],dayMinutes:{},sessions:0,minutes:0,exp:0,badDays:0},
+  focus:{coins:0,earned:0,owned:[],quests:[],dayMinutes:{},sessions:0,minutes:0,exp:0,badDays:0},
   active:null, onboardDone:false, seenTutorial:false, words:{known:[],wrong:[],history:[]},
   city:{name:'北京',en:'Beijing',country:'中国',countryCode:'CN',admin1:'北京',timezone:'Asia/Shanghai',lat:39.9,lon:116.4}, notif:false, seenDue:{}, theme:'system',
   health:{steps:0,sleepH:0,hr:0,weight:0,watch:'',water:0,waterDate:'',remindWater:false,waterEvery:60,lastWaterAt:0,lastSync:''},
@@ -42,6 +42,7 @@ const DEFAULT=()=>({
   ai:{base:'https://api.openai.com/v1',key:'',model:'gpt-4o-mini'}
 });
 let S=DEFAULT();
+let _prevCoins=0; // 累计工分记账：每次 save() 把工分净增量累加到 S.focus.earned
 let UI={chat:null,updating:false,townOpen:false,fish:null,tab:'today',calSub:'calendar',mePage:'main',month:new Date(),selDate:todayIso(),daySel:todayIso(),captureText:'',captureResults:null,manualOpen:false,manualTab:0,roomOpen:false,room:null,roomMode:'',roomAddr:'',mascotOpen:false,tutStep:0,wordMode:'cards',wordUnit:1,wordDeck:[],wordIdx:0,wordReveal:false,dictInput:'',weather:null,weatherLoading:false,lastDue:0,toolsOpen:false,waterCoolUntil:0,waterTimer:null,work:null,ring:null,diaryPreview:false,introStep:0,tourStep:0,news:null};
 let gateStage=0; // 0 onboarding,1 profile,2 app
 let town=null; let landTown=null;
@@ -55,7 +56,10 @@ function load(){try{const raw=localStorage.getItem(KEY); if(raw){const o=JSON.pa
   if(!Array.isArray(S.profile.interests)) S.profile.interests=[];
   S.health=Object.assign(DEFAULT().health,S.health||{});
   if(S.health.waterDate!==todayIso()){ S.health.water=0; S.health.waterDate=todayIso(); }
-  if(!S.deviceId){ S.deviceId='zx-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8); try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){} }}
+  if(!S.deviceId){ S.deviceId='zx-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8); try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){} }
+  if(typeof S.focus.earned!=='number'||S.focus.earned<S.focus.coins) S.focus.earned=S.focus.coins||0;
+  _prevCoins=S.focus.coins||0;
+}
 function shortDeviceId(){ return String(S.deviceId||'').toUpperCase(); }
 /* ---------- v2.1.1：设备识别（iOS / Android / Windows / macOS / Linux / PC 客户端） ---------- */
 function detectDevice(){
@@ -123,7 +127,15 @@ async function applyUpdate(){
   try{ if(navigator.serviceWorker&&navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({type:'SKIP_WAITING'}); }catch(e){}
   const u=new URL(location.href); u.searchParams.set('v',String(Date.now())); location.replace(u.toString());
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){} if(typeof schedulePushSync==='function') schedulePushSync();}
+function save(){
+  const _c=S.focus.coins||0;
+  if(typeof S.focus.earned!=='number') S.focus.earned=_prevCoins;
+  if(_c>_prevCoins) S.focus.earned+=_c-_prevCoins; // 累计获得工分（花掉不扣，供排行榜用）
+  _prevCoins=_c;
+  try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
+  if(typeof schedulePushSync==='function') schedulePushSync();
+  if(window.ZhaoxiRank){ try{ window.ZhaoxiRank.onSave(S); }catch(e){} }
+}
 
 /* ============================== 跨端世界状态（小镇皮肤 / 小朝 / 互动记录） ==============================
    与 Android WorldSync 同一合并规则：town 后写覆盖、pet 数值取 max、record 逐键取 max，可幂等重复合并。
@@ -594,6 +606,7 @@ function waterTick(){
 
 /* ---------- 设置：更新日志与功能说明 / AI 智能体联动自检 ---------- */
 const WHATSNEW=[
+  ['v2.7.3','2026-12-26','新增「账号与排行榜」：在「我的」页用邮箱 + 密码注册 / 登录（注册和忘记密码都会往邮箱发验证码）；累计获得的工分和使用朝夕的时长会自动同步到云端，可在「工分榜」「使用时长榜」看排名（只显示昵称，不显示邮箱）；工分按累计获得计算，花掉不影响排名。'],
   ['v2.7.2','2026-12-25','每日英语新闻改为内置短文（不再依赖外链）：滑到文末并点生词看翻译，自动打卡 +5 工分，不需要点按钮；复习单词完成一轮自动 +2（每日 3 次）。深色模式全部卡片改跟随主题，修掉完成事项/新闻卡的硬编码浅色；全站文字对比度复检；提示音加大音量并可在设置试听；功能导览改为小朝带路的圈选式引导，逐步指到真实控件。'],
   ['v2.7.1','2026-12-25','首次使用新增「功能导览」：用普通学生能看懂的话讲清朝夕能做什么、各个功能藏在哪，并专门解释「手机 AI 助手 + MCP」是什么、怎么 3 步开启；看完可以直接选择「去设置开启」并自动定位到 MCP 那一栏，也可以选「以后再说」，设置里随时能再看。'],
   ['v2.7.0','2026-12-25','小镇可玩性大升级：食堂吃饭「咬—嚼—咽—消化」动画、食堂后厨帮工洗盘子赚工分、广场套圈小游戏；钓鱼改为区间随时间收窄的连点稳线。日记本改成翻开的书页外观（可预览成纸上日记、打印/导出 HTML）。任务详情去掉原始表达、可拍照/上传作业附件并交给 AI 助手解答或做计划；专注时长可从今日任务一键推算。学习工具移到「我的」、每日英语新闻放进「专注」，读新闻/复习单词可领工分；设置新增音效开关；MCP 改为自动增量同步；天气加入纽约/伦敦等常用国外城市；周概览跟手滑动重做。'],
@@ -744,7 +757,7 @@ function pickCityPreset(i){
 }
 async function chooseCity(){
   UI.cityResults=null;
-  openModal(`<h3>${t('选择城市（支持国内外）','Choose city (worldwide)')}</h3><div class="msub">${t('输入中文、拼音或英文城市名（如 淮安 / Paris / Tokyo / New York），用 Open-Meteo 地理编码定位；国外城市按当地时区取天气。','Type a Chinese, pinyin or English city name (Huai\'an / Paris / Tokyo / New York); foreign cities use their own local time zone.')}</div>
+  openModal(`<h3>${t('选择城市（支持国内外）','Choose city (worldwide)')}</h3><div class="msub">${t('输入中文、拼音或英文城市名（如 北京 / Paris / Tokyo / New York），用 Open-Meteo 地理编码定位；国外城市按当地时区取天气。','Type a Chinese, pinyin or English city name (Huai\'an / Paris / Tokyo / New York); foreign cities use their own local time zone.')}</div>
     <div class="search-row"><input id="cityInput" placeholder="${t('例如 北京、南京、New York、London','e.g. Beijing, Nanjing, New York, London')}" value="${esc(S.city.name)}"><button class="btn sm" data-act="searchCity" type="button">${t('搜索','Search')}</button></div>
     <div class="chips" style="margin-top:8px">${CITY_PRESETS.map((c,i)=>`<button class="chip" data-act="pickCityPreset" data-arg="${i}" type="button">${esc(S.lang==='en'?c.en:c.name)}${c.countryCode!=='CN'?' · '+esc(S.lang==='en'?c.countryEn:c.country):''}</button>`).join('')}</div>
     <div id="cityResults"></div>
@@ -2209,6 +2222,8 @@ function renderMe(){
     <a class="tool" href="assets/matrix.html" target="_blank" rel="noopener"><span class="ticon" style="background:#EFEDFF;color:#6C63FF">矩</span><b>${t('矩阵化简器','Matrix Tool')}</b><span>${t('离线行变换','Offline RREF')}</span></a>
     <a class="tool" href="https://github.com/Songyuanhong-nnn/zhaoxi" target="_blank" rel="noopener"><span class="ticon" style="background:#E3F4EF;color:#0E9B82">悬</span><b>${t('悬浮译','Float Trans')}</b><span>${t('屏幕取词','Screen reading')}</span></a>
   </div>
+  <div class="sec-title">${t('账号与排行榜','Account & leaderboards')}<small>${t('工分榜 · 使用时长榜','Coins · usage time')}</small><span class="bar"></span></div>
+  ${window.ZhaoxiRank?window.ZhaoxiRank.cardHtml():''}
   <div class="sec-title">${t('设置','Settings')}</div>
   <button class="card" style="display:flex;align-items:center;gap:11px;width:100%;text-align:left" data-act="openSettings"><div class="t-ico" style="width:40px;height:40px;border-radius:13px;background:var(--deep);display:grid;place-items:center">⚙️</div><div style="flex:1"><b>${t('设置','Settings')}</b><div class="info-line" style="margin:0">${t('偏好与账号 · 数据与更新 · 开源与支持','Preferences & account · Data & updates · Open source')}</div></div><span>›</span></button>
   <div class="empty" style="margin-top:12px"><b>${t('朝夕 · ZHAOXI',"Zhaoxi · ZHAOXI")}</b>${t('把每一天，过成自己的作品。','Make every day your own work.')}<div class="info-line">v${APP_VERSION} · Android / iOS / Windows / macOS / Linux · 中文 / English</div></div>`;
@@ -2608,6 +2623,7 @@ const ACTIONS={
   checkin(){ checkIn(); },
   makeupCheckin(){ const y=iso(addDays(new Date(),-1)); if(S.checkins.includes(y)){toast(t('昨天已经签过了','Yesterday is already checked in'));return;} if(todayMinutes()<10){toast(t('今天先专注满 10 分钟才能补签昨天','Focus 10 minutes today before making up yesterday'));return;} if((S.focus.coins||0)<8){toast(t('工分不够，补签需要 8 工分','Not enough coins — a make-up costs 8'));return;} S.focus.coins-=8; S.checkins.push(y); S.checkins.sort(); save(); render(); toast(t('已补签昨天 · 扣除 8 工分','Yesterday made up · -8 coins')); },
   maskClose(a,arg,el,e){ if(e&&e.target.classList&&e.target.classList.contains('modal-mask')) closeModal(); },
+  rank(a){ if(window.ZhaoxiRank) window.ZhaoxiRank.act(a); },
   closeModal(){ closeModal(); },
   confirmOk(){ const cb=UI._confirmCb; UI._confirmCb=null; closeModal(); if(cb)cb(); },
   // capture
@@ -3016,6 +3032,7 @@ function importBackup(o){
 }
 function init(){
   load(); applyTheme(); initDevice();
+  if(window.ZhaoxiRank) window.ZhaoxiRank.init(window.App);
   applyWorldToState();
   if(worldTimer){clearInterval(worldTimer);worldTimer=null;}
   worldTimer=setInterval(()=>{ if(UI.roomMode) pullWorld(); },3000);
@@ -3041,6 +3058,6 @@ function init(){
   setTimeout(()=>pollVersion(true),1500); setInterval(()=>pollVersion(true), 30*60*1000);
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ pollVersion(true); try{ const pr=navigator.serviceWorker&&navigator.serviceWorker.getRegistration&&navigator.serviceWorker.getRegistration(); if(pr&&pr.then) pr.then(x=>x&&x.update&&x.update().catch(()=>{})).catch(()=>{}); }catch(e){} } });
 }
-window.App={ACTIONS,get S(){return S;},get UI(){return UI;},get town(){return town;},closeModal,syncTownWeather,petStage,playClearAnim,renderCoach,COACH,coachStep,get world(){return WORLD;},worldStore,applyRemoteWorld,pullWorld,pushWorld,worldNote};
+window.App={ACTIONS,render,get S(){return S;},get UI(){return UI;},get town(){return town;},closeModal,syncTownWeather,petStage,playClearAnim,renderCoach,COACH,coachStep,get world(){return WORLD;},worldStore,applyRemoteWorld,pullWorld,pushWorld,worldNote};
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();

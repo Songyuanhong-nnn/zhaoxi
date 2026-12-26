@@ -19,7 +19,7 @@ import java.time.LocalDate
  * 地址填 MCP 地址（…/mcp…），请求时自动换成 …/api/state…，保留 sharecode 等查询参数。
  */
 object McpSync {
-    const val DEFAULT_URL = "https://zhaoxi-mcp.app.workbuddy.host/mcp?sharecode=KCZR2MKEJA"
+    const val DEFAULT_URL = "https://zhaoxi-mcp.app.workbuddy.host/mcp"
     private const val PREFS = "zhaoxi_mcp_sync"
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

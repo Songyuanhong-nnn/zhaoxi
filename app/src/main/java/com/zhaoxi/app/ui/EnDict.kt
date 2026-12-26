@@ -803,7 +803,6 @@ internal val EN_STATIC: Map<String, String> = mapOf(
     "初学者" to "Beginner",
     "yyyy-MM-dd|关卡|模式|正确/总数" to "yyyy-MM-dd|Level|Mode|Correct/Total",
     "14–18 点" to "2:00 PM – 6:00 PM",
-    "淮安" to "Huai'an",
     "南京" to "Nanjing",
     "苏州" to "Suzhou",
     "无锡" to "Wuxi",

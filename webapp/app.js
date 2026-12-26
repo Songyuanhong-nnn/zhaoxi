@@ -18,7 +18,7 @@ const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const KEY='zhaoxi_web_v1';
 const APP_VERSION='2.7.3';
 // 朝夕 MCP 服务（小爱同学等 AI Agent 用；App/网页版通过同一份状态做双向同步）
-const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp?sharecode=KCZR2MKEJA';
+const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp';
 
 const DEFAULT=()=>({
   v:1, lang:'zh', name:'',
@@ -757,7 +757,7 @@ function pickCityPreset(i){
 }
 async function chooseCity(){
   UI.cityResults=null;
-  openModal(`<h3>${t('选择城市（支持国内外）','Choose city (worldwide)')}</h3><div class="msub">${t('输入中文、拼音或英文城市名（如 淮安 / Paris / Tokyo / New York），用 Open-Meteo 地理编码定位；国外城市按当地时区取天气。','Type a Chinese, pinyin or English city name (Huai\'an / Paris / Tokyo / New York); foreign cities use their own local time zone.')}</div>
+  openModal(`<h3>${t('选择城市（支持国内外）','Choose city (worldwide)')}</h3><div class="msub">${t('输入中文、拼音或英文城市名（如 北京 / Paris / Tokyo / New York），用 Open-Meteo 地理编码定位；国外城市按当地时区取天气。','Type a Chinese, pinyin or English city name (Huai\'an / Paris / Tokyo / New York); foreign cities use their own local time zone.')}</div>
     <div class="search-row"><input id="cityInput" placeholder="${t('例如 北京、南京、New York、London','e.g. Beijing, Nanjing, New York, London')}" value="${esc(S.city.name)}"><button class="btn sm" data-act="searchCity" type="button">${t('搜索','Search')}</button></div>
     <div class="chips" style="margin-top:8px">${CITY_PRESETS.map((c,i)=>`<button class="chip" data-act="pickCityPreset" data-arg="${i}" type="button">${esc(S.lang==='en'?c.en:c.name)}${c.countryCode!=='CN'?' · '+esc(S.lang==='en'?c.countryEn:c.country):''}</button>`).join('')}</div>
     <div id="cityResults"></div>

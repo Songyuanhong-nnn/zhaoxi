@@ -1101,3 +1101,57 @@ textarea.field{resize:vertical;min-height:120px;line-height:1.7}
 :root[data-theme="dark"] .t-meta.tm-date{color:#DA698A}
 :root[data-theme="dark"] .t-meta.tm-commute{color:#6A90CB}
 :root[data-theme="dark"] .t-meta.tm-task{color:#1CA18A}
+
+/* ===== v2.7.3 账号与排行榜 ===== */
+.rk-card{padding:15px 16px}
+.rk-card-top{display:flex;align-items:center;gap:11px}
+.rk-ico{width:40px;height:40px;border-radius:13px;background:var(--amber-soft);display:grid;place-items:center;font-size:18px;flex:none}
+.rk-card-txt{flex:1;min-width:0}
+.rk-card-txt b{font-size:14px;display:block;word-break:break-all}
+.rk-card-txt .info-line{margin:2px 0 0;word-break:break-all}
+.rk-chip{flex:none;background:var(--teal-soft);color:var(--teal-text)}
+.rk-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.rk-modal{width:min(450px,100%)}
+.rk-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rk-head h3{margin:0}
+.rk-x{width:32px;height:32px;border-radius:50%;background:var(--deep);color:var(--ink2);display:grid;place-items:center;font-size:13px;flex:none}
+.rk-tabs{display:flex;gap:6px;background:var(--deep);padding:4px;border-radius:99px;margin:2px 0 12px}
+.rk-tab{flex:1;padding:8px 10px;border-radius:99px;font-size:12px;font-weight:800;color:var(--ink2);white-space:nowrap}
+.rk-tab.on{background:var(--card);color:var(--ink);box-shadow:0 2px 8px rgba(20,35,29,.10)}
+.rk-board-tabs{align-items:center}
+.rk-refresh{width:32px;height:32px;border-radius:50%;color:var(--ink2);font-size:15px;flex:none}
+.rk-label{display:block;font-size:11px;font-weight:800;color:var(--ink2);margin:10px 2px 5px}
+.rk-input{width:100%;display:block}
+.rk-code-row{display:flex;gap:8px;align-items:center}
+.rk-code-row .rk-input{flex:1;min-width:0}
+.rk-send{flex:none;white-space:nowrap}
+.rk-submit{margin-top:14px;height:48px;border-radius:16px}
+.rk-alt{font-size:11.5px;color:var(--ink3);margin-top:10px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.rk-link{color:var(--teal-text);font-weight:800;text-decoration:underline;font-size:11.5px}
+.rk-err{background:var(--coral-soft);color:var(--coral-text);border-radius:12px;padding:9px 11px;font-size:11.5px;line-height:1.5;margin:8px 0 2px}
+.rk-hint{background:var(--teal-soft);color:var(--teal-text);border-radius:12px;padding:9px 11px;font-size:11.5px;line-height:1.5;margin:8px 0 2px}
+.rk-meta{font-size:11px;color:var(--ink3);margin:2px 2px 8px}
+.rk-board{border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:10px}
+.rk-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:12.5px}
+.rk-row:last-child{border-bottom:0}
+.rk-row.me{background:var(--teal-soft)}
+.rk-medal{width:26px;flex:none;text-align:center;font-weight:800;color:var(--ink2);font-size:12px}
+.rk-nm{flex:1;min-width:0;font-weight:700;word-break:break-all}
+.rk-nm em{font-style:normal;font-size:10px;color:var(--teal-text);margin-left:4px}
+.rk-val{flex:none;font-weight:800;color:var(--ink);white-space:nowrap}
+.rk-empty{padding:22px 14px;text-align:center;font-size:12px;color:var(--ink3)}
+.rk-me-line{font-size:12px;color:var(--ink2);line-height:1.5;padding:0 2px 6px}
+.rk-me-line b{color:var(--ink)}
+.rk-acct{display:flex;align-items:center;gap:11px;margin:4px 0 10px}
+.rk-avatar{width:44px;height:44px;border-radius:50%;background:var(--teal-soft);color:var(--teal-text);display:grid;place-items:center;font-weight:800;font-size:17px;flex:none}
+.rk-acct-txt{min-width:0}
+.rk-acct-txt b{display:block;font-size:15px;word-break:break-all}
+.rk-acct-txt small{display:block;font-size:11px;color:var(--ink3);word-break:break-all}
+.rk-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:10px 6px;margin-bottom:4px}
+.rk-stats b{display:block;font-size:15px;font-weight:800;line-height:1.25;word-break:break-all}
+.rk-stats small{display:block;font-size:9.5px;color:var(--ink3);margin-top:2px}
+.rk-foot-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.rk-danger{color:var(--coral-text)}
+.rk-note{margin-top:10px}
+:root[data-theme="dark"] .rk-tab.on{background:var(--ink-solid);color:var(--ink);box-shadow:none}
+:root[data-theme="dark"] .rk-stats{background:var(--deep)}
