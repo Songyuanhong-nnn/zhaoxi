@@ -35,7 +35,7 @@ const DEFAULT=()=>({
   townSkin:'meadow',
   hideIosInstall:false,
   gateSkipped:false, deleted:{},
-  sync:{url:MCP_URL,token:'',auto:true,lastAt:0},
+  sync:{url:MCP_URL,token:'',auto:false,lastAt:0},
   sfx:true,
   reading:{date:'',news:0,words:0,reviews:0},
   introDone:false, mcpInterested:false,
@@ -2821,7 +2821,7 @@ function refreshProfileEdit(){ const b=$('#profileEditBox'); if(b) b.innerHTML=p
 let _syncTimer=null, _syncing=false, _syncSig='';
 function syncCfg(){
   S.sync=S.sync||{};
-  if(S.sync.auto===undefined) S.sync.auto=true;
+  if(S.sync.auto===undefined) S.sync.auto=false;
   return {url:String(S.sync.url||MCP_URL||'').trim(), token:String(S.sync.token||'').trim(), auto:!!S.sync.auto};
 }
 function syncBase(raw){
