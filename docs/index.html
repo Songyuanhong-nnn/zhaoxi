@@ -405,7 +405,6 @@ footer p{font-family:var(--sans);font-size:11.5px;color:var(--faint);margin:6px 
       <a href="#widget">桌面组件</a>
       <a href="#download">下载与验证</a>
     </nav>
-  <div style="background:#1B3A2F;color:#F7F4EC;font-family:Microsoft YaHei,PingFang SC,sans-serif;font-size:13px;line-height:1.65;text-align:center;padding:10px 16px">网页版 v2.7.3 上线：新增「账号与排行榜」——邮箱 + 密码注册 / 登录、邮箱验证码找回密码，工分榜与使用时长榜自动同步（WorkBuddy 云服务后端）。 <a href="webapp/index.html" style="color:#DDF26B;text-decoration:underline">打开网页版</a> · <a href="https://zhaoxi-rank.app.workbuddy.host/" style="color:#DDF26B">云服务版直达</a></div>
     <a class="nav-cta" href="assets/zhaoxi-v2.7.3.apk" download>下载 APK v2.7.3 ↓</a>
   </div>
 </header>
@@ -414,7 +413,7 @@ footer p{font-family:var(--sans);font-size:11.5px;color:var(--faint);margin:6px 
   <!-- ================= HERO ================= -->
   <section class="hero wrap" aria-label="产品概览">
     <div class="hero-copy">
-      <div class="kicker"><i></i>ZHAOXI · DAILY RITUAL · ANDROID 1.5.1</div>
+      <div class="kicker"><i></i>ZHAOXI · DAILY RITUAL · ANDROID 2.7.3</div>
       <h1>把每一天，<br>过成<span class="hl">自己的作品</span>。</h1>
       <p class="lead">朝夕是一款本地优先的日目标签到与任务拆解 App。把一句话倒进去，规则引擎自动拆出 <b>作业 / 考试 / 会议 / 任务</b> 与各自的 section；再用自适应月历、独立记账分区、像素小镇专注（可横屏摇杆游玩、与同一 WiFi 的电脑/手机联机）和 4×4 习惯日历组件，把今天过得具体一点。<br><b>v2.7.3</b>：<b>账号与排行榜</b>上线网页云端版（邮箱 + 密码注册/登录、邮箱验证码找回密码，工分榜与使用时长榜；数据存云端并按账号隔离），安卓同步升级到 2.7.3。<br><b>v2.7.2</b>：<b>每日英语新闻改为内置短文</b>（外链失效，现已离线可读）：滑到文末并点生词看翻译，自动打卡 +5 工分，不用点按钮；复习完成一轮自动 +2。深色模式全部卡片跟随主题，浅/深色文字对比度逐页修到 AA；提示音加大音量并可试听（安卓用于媒体音量）；功能导览改为<b>小朝带路的圈选式引导</b>，逐步圈出真实控件；桌面组件页修掉点击穿透（点 4×4 不再误触主题/语言）。<b>Windows 桌面版</b> 与 <b>iOS 源码工程</b> 见 Releases。</p>
       <div class="cta">
@@ -804,23 +803,23 @@ footer p{font-family:var(--sans);font-size:11.5px;color:var(--faint);margin:6px 
         </div>
         <a class="about-link" href="https://github.com/Songyuanhong-nnn/zhaoxi/releases/tag/v2.7.3" target="_blank" rel="noopener">查看 v2.7.3 Release 与更新日志 →</a>
       </div>
-      <div style="margin-top:14px;padding:14px 16px;border-radius:16px;background:rgba(221,242,107,.08);border:1px solid rgba(221,242,107,.28)">
+      <div class="dl-right">
+      <div style="margin:0 0 16px;padding:14px 16px;border-radius:16px;background:rgba(221,242,107,.08);border:1px solid rgba(221,242,107,.28)">
         <b style="font-size:13px;color:var(--lime)">iPhone / iPad 怎么装</b>
         <p style="font-family:var(--sans);font-size:11.5px;line-height:1.85;color:rgba(255,255,255,.82);margin:8px 0 0">
           <b>方式一（推荐，免签名，随时更新）：</b>用 Safari 打开 <a href="webapp/index.html" style="color:var(--lime);text-decoration:underline">跨端网页版</a> → 点底部分享按钮 → 「添加到主屏幕」，桌面就会出现「朝夕」图标，离线可用，数据存在本机。<br>
-          <b>方式二（原生壳 Xcode 工程）：</b>下载 Releases 里的 <code>zhaoxi-ios-v2.7.2-source.zip</code>，在 macOS + Xcode 里用你自己的 Apple 开发者证书签名后 Archive 导出 IPA。<br>
+          <b>方式二（原生壳 Xcode 工程）：</b>下载 Releases 里的 <code>zhaoxi-ios-v2.7.3-source.zip</code>，在 macOS + Xcode 里用你自己的 Apple 开发者证书签名后 Archive 导出 IPA。<br>
           <b>关于 IPA：</b>iOS 的 .ipa 必须由 Apple 签名的开发者证书签发并在 macOS 上导出，当前环境没有该证书，无法代签可直接安装的 IPA；因此网页版即为 iPhone 上可直接安装使用的正式形态（PWA，全功能与 APK 一致）。
         </p>
       </div>
-      <div class="dl-right">
         <div class="verify-list">
           <h3>已完成的验证</h3>
           <ul>
             <li><b>安装与启动：</b>最终 Release APK 覆盖安装到 Android 16（API 36）模拟器成功，既有数据与原签到状态保留；清空数据后可完整重看日环从描线到淡入的冷启动动画。</li>
-            <li><b>逻辑门：</b>138 项 JUnit 测试全部通过（含 v2.7.2 新增：标题去标点、作业标题精简到 ≤18 字、凌晨 0–4 点「明天」按今天算、白天不偏移、购物清单保留顿号），覆盖三段示例、中文数字、相对日期、时间区间、分隔符与语气词、周次解析、等级成长与推荐排序。</li>
+            <li><b>逻辑门：</b>138 项 JUnit 测试全部通过（含 v2.7.2 / v2.7.3 新增：标题去标点、作业标题精简到 ≤18 字、凌晨 0–4 点「明天」按今天算、白天不偏移、购物清单保留顿号），覆盖三段示例、中文数字、相对日期、时间区间、分隔符与语气词、周次解析、等级成长与推荐排序。</li>
             <li><b>签到与徽章：</b>Android 16 模拟器实测：小朝 4 步引导、日历右上角直达习惯日历、记账二级分区、专注走到木工坊→刨床→3-2-1→倒计时→放弃扣分、English 切换与设置页英文显示。跨端网页版用 Chrome 实测手机与桌面布局、横屏摇杆、同一局域网房间托管与加入。</li>
             <li><b>桌面组件：</b>Pixel Launcher 识别为 4×4 并添加到桌面；真实组件只显示实际打卡，与 App 的连续 1 天、本月 1 天一致；预览中切换标签、日期补卡与 Toast 即时更新。</li>
-            <li><b>应用内更新：</b>启动后自动查 GitHub Releases；修正为真实仓库端点后，应用内手动检查返回「已是最新版本 v2.7.2」；版本比较、下载长度与 SHA-256 校验、旧版覆盖升级流程见更新日志。</li>
+            <li><b>应用内更新：</b>启动后自动查 GitHub Releases；修正为真实仓库端点后，应用内手动检查返回「已是最新版本 v2.7.3」；版本比较、下载长度与 SHA-256 校验、旧版覆盖升级流程见更新日志。</li>
             <li><b>网站与文档：</b>沿用你喜欢的第一版设计语言恢复页面，截图全部替换为 v2.7.2 实机；八国语言教程已更新，新封面、方形封面与图标素材同步。</li>
           </ul>
           <div class="boundary"><b>边界说明：</b>拆解采用确定性规则而非大模型；未支持农历、重复日程与跨时区；「下周找个时间」这类模糊表达可手动修改。跨端版以网页 / PWA + Node 主机（server.mjs，零依赖）交付：iPhone 用 Safari 添加到主屏幕即可离线使用，Windows / macOS / Linux 用启动脚本打开；它不是各平台原生安装包，但功能、数据备份与界面语言一致。网页版受浏览器沙箱限制，强制专注无法像 Android 那样全屏拦截其他 App，会记录离开标签页并在返回时提醒；网页端「本机开房」需要由 server.mjs 提供页面。Android 端内嵌新闻页已修复底部词卡弹层与刘海遮挡问题。</div>
