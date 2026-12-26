@@ -9,8 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdateCheckerTest {
-    private val fakeHash = "ab12cd34ef56".repeat(5) + "ab12"
-
 
     private val sample = """
     {
@@ -23,7 +21,7 @@ class UpdateCheckerTest {
       "published_at": "2026-12-23T00:00:00Z",
       "assets": [
         {"name": "checksums.txt", "size": 300, "browser_download_url": "https://github.com/example/zhaoxi/releases/download/v1.0.2/checksums.txt"},
-        {"name": "zhaoxi-v1.0.2.apk", "size": 3011222, "digest": "sha256:${fakeHash}", "browser_download_url": "https://github.com/example/zhaoxi/releases/download/v1.0.2/zhaoxi-v1.0.2.apk"}
+        {"name": "zhaoxi-v1.0.2.apk", "size": 3011222, "digest": "sha256:ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12", "browser_download_url": "https://github.com/example/zhaoxi/releases/download/v1.0.2/zhaoxi-v1.0.2.apk"}
       ]
     }
     """.trimIndent()
@@ -51,7 +49,7 @@ class UpdateCheckerTest {
         assertEquals("1.0.2", rel.version)
         assertEquals(3011222L, rel.apkSize)
         assertTrue(rel.apkUrl.endsWith("zhaoxi-v1.0.2.apk"))
-        assertEquals(fakeHash, rel.apkSha256)
+        assertEquals("ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12", rel.apkSha256)
         assertTrue(rel.notes.contains("修复若干问题"))
     }
 
