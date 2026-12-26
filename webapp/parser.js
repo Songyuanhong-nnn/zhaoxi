@@ -92,6 +92,16 @@ function dateCandidates(text,today,relShift){
     if(d<today) d=new Date(today.getFullYear(),today.getMonth()+1,day);
     add(d,m[0].replace(/^[^\d]/,''),m.index+(/^\d/.test(m[0])?0:1));
   });
+  // 指定月份：11月底 / 10月初 / 11月下旬（过去则顺延到明年）
+  tryRe(/(\d{1,2})月(初|底|末|上旬|中旬|下旬)/g, m=>{
+    const mo=+m[1]; if(mo<1||mo>12) return;
+    const kind=m[2];
+    const day = (kind==='初'||kind==='上旬')?1 : kind==='中旬'?15 : 0;
+    const mk=(y)=> day===0 ? new Date(y,mo,0) : new Date(y,mo-1,day);
+    let d=mk(today.getFullYear());
+    if(d<today) d=mk(today.getFullYear()+1);
+    add(d,m[0],m.index);
+  });
   // 月底 / 月初 / 下个月X号
   tryRe(/(下个?月)?(初|底)/g, m=>{
     const base=m[1]?new Date(today.getFullYear(),today.getMonth()+1,1):new Date(today.getFullYear(),today.getMonth(),1);
@@ -164,7 +174,7 @@ function looksLikeTask(text){
   const all=[...EXAM_KW,...MEETING_KW,...HOMEWORK_KW,...TASK_KW,...TRIP_KW,...MEAL_KW,...MOVIE_KW,...FITNESS_KW,...SHOPPING_KW,...MEDICAL_KW,...ANNIV_KW,...MOVE_KW,...COOK_KW,...PET_KW,...DATE_KW,...COMMUTE_KW];
   if(all.some(k=>text.includes(k))) return true;
   if(/(要|需要|得|必须|记得|别忘|提醒我|帮我|请在|打算|计划|准备)/.test(text)) return true;
-  if(/(考(?!虑|察|古|证)|开会|面试|答辩|测验|小测|提交|上交|写完|做完|复习|报名|去看|去吃|去玩|约)/.test(text)) return true;
+  if(/(考(?!虑|察|古|证)|开会|面试|答辩|测验|小测|比赛|大赛|演出|提交|上交|写完|做完|复习|报名|去看|去吃|去玩|约)/.test(text)) return true;
   if(/^(去|来|给|帮|把|将)/.test(text)) return true;
   if(/(买|取|送|带|寄|取回|准备)(?=[\u4e00-\u9fa5]{2,})/.test(text)) return true;
   return false;
@@ -179,7 +189,26 @@ function adjustHour(h,p){
   return h;
 }
 const DURATION_RE=/(?:为时|持续|历时|时长|用时|大概|大约)?\s*(\d+(?:\.\d+)?)\s*(?:个)?(?:小时|钟头|h)(?:\s*(\d+)\s*(?:分钟|分|min)?)?|(?:为时|持续|历时|时长|用时|大概|大约)?\s*(\d+)\s*(?:分钟|min)(?:左右|上下)?/;
+// 多日 / 多周时长：持续7天 / 一个星期之内 / 两周左右（不匹配「周五」这类星期）
+const MULTI_DAY_RE=/(?:持续|为时|历时|时长|用时|一共|共|大约|大概|差不多)?\s*(\d+(?:\.\d+)?|[一二两三四五六七八九十]+)\s*天(?:之内|以内|内|左右|的时间)?/g;
+const MULTI_WEEK_RE=/(?:持续|为时|历时|时长|用时|一共|共|大约|大概|差不多)?\s*(\d+(?:\.\d+)?|[一二两三四五六七八九十]+)\s*个?\s*(?:星期|礼拜|周)(?!\s*[一二三四五六日天])(?:之内|以内|内|左右|期间)?/g;
 function parseDuration(text){
+  // 1) 周 / 天（持续 7 天、一个星期之内、两周）
+  let best=null;
+  let mm; MULTI_WEEK_RE.lastIndex=0;
+  while((mm=MULTI_WEEK_RE.exec(text))!==null){
+    const n=cnToInt(mm[1]); if(!(n>0)) continue;
+    if(!best || mm.index<best.index || (mm.index===best.index && mm[0].length>best.phrase.length)) best={minutes:Math.round(n*7*1440), phrase:mm[0], index:mm.index};
+  }
+  // 「一个星期」里的「一」前面没有「持续」，上面的正则也能命中；但「每周/上周」无数字，不会误伤
+  MULTI_DAY_RE.lastIndex=0;
+  while((mm=MULTI_DAY_RE.exec(text))!==null){
+    // 避免把「每天」「今天」「明天」里的「天」当成天数：必须前面有数字/中文数字，正则已保证
+    const n=cnToInt(mm[1]); if(!(n>0)) continue;
+    if(!best || mm.index<best.index || (mm.index===best.index && mm[0].length>best.phrase.length)) best={minutes:Math.round(n*1440), phrase:mm[0], index:mm.index};
+  }
+  if(best) return {minutes:best.minutes, phrase:best.phrase};
+
   const m=DURATION_RE.exec(text);
   const dy=/(?:旅游|旅行|出游|出差|玩|住|待|持续|为时|历时)\s*([0-9一二两三四五六七八九十]+)\s*天(?:的)?|([0-9一二两三四五六七八九十]+)\s*天(?:的)?\s*$/.exec(text);
   if(dy){
@@ -194,7 +223,13 @@ function parseDuration(text){
 function parseTimeRange(text){
   const re=/(凌晨|早上|上午|中午|下午|傍晚|晚上|今晚|夜里)?\s*的?\s*(\d{1,2})\s*(?:点|时)(?:\s*(\d{1,2})\s*分?|\s*半)?\s*(?:~|～|-|—|–|到|至)\s*(凌晨|早上|上午|中午|下午|傍晚|晚上|今晚|夜里)?\s*的?\s*(\d{1,2})\s*(?:点|时)(?:\s*(\d{1,2})\s*分?|\s*半)?/;
   const m=re.exec(text); if(!m) return null;
-  const p1=PERIOD[m[1]||'']||null, p2=PERIOD[m[4]||'']||p1;
+  let p1=PERIOD[m[1]||'']||null, p2=PERIOD[m[4]||'']||p1;
+  // 整句里只有前面提过时段（如「明天晚上…，8点~9点」）：沿用最近的时段词
+  if(!p1 && !m[4]){
+    const before=text.slice(0,m.index);
+    const ctx=/(凌晨|早上|上午|中午|下午|傍晚|晚上|今晚|夜里|晚间)(?!.*(?:凌晨|早上|上午|中午|下午|傍晚|晚上|今晚|夜里|晚间))/.exec(before);
+    if(ctx){ p1=PERIOD[ctx[1]]; p2=p1; }
+  }
   let sh=adjustHour(+m[2],p1); let sm=m[3]!==undefined?+m[3]:(/半/.test(m[0].slice(0,m[0].indexOf('~')))?30:0);
   let eh=adjustHour(+m[5],p2); let em=m[6]!==undefined?+m[6]:(/半/.test(m[0].slice(m[0].indexOf('~')))?30:0);
   if(eh<sh || (eh===sh && em<=sm)) eh+=12;
@@ -232,7 +267,7 @@ function parseTime(text,type,deadline){
 // 作业/报告类标题再裁掉「老师今天布置的」「全部」这类修饰，超长时保留核心名词短语。
 const LEAD_RE=new RegExp('^(?:请|麻烦你?|帮我|帮忙|我想要?|我需要去?|我要去?|需要|想要|要|得去?|必须|记得|别忘了?|不要忘了|提醒我|然后|接着|另外|还有|以及|顺便|先去|去|来|在家|在|于|到|截止到?|截至|关于|前|以内|内|后|把时间定在|时间定在|定在|安排在|的话|的|话|晚上|早上|上午|下午|中午|凌晨|今晚|明天|后天|大后天|今天|我|我们|你|开(?:一个|一场|一次|个|场)(?=[\\u4e00-\\u9fa5])|举行|举办|参加|参与|完成|做完|写完|弄完|考(?![研公雅思托福])(?=[\u4e00-\u9fa5]{2,})|交(?:一下|掉)?(?=[\\u4e00-\\u9fa5]{3,})|上交|提交|写|做|背|看|读|复习|预习|准备|这个|那个|这些|那些|一下|呃|嗯|额|就是|那么|一(?:个|场|份|次|节|项|件|门|堂|篇|张|本|套|道|期)|[个场份次节项件门堂篇张本套道](?=[\\u4e00-\\u9fa5A-Za-z]))+');
 const BA_RE=/^\s*[把将]\s*(.+?)\s*(?:完成|做完|写完|做好|搞定|提交|上交|交掉|复习完|改完|背完|写|做|背)(?:一下|好|掉|了吧?)?\s*$/;
-const TRAIL_RE=/(?:要写|要交|要背|要做|要完成|要复习|没写|没做|完成|做完|写完|做好|弄完|搞定|交掉|提交|上交|发掉|背完|看完|复习完|改完|处理完|准备好|全部|统统)(?:一下|好|掉|了吧?)?\s*$/;
+const TRAIL_RE=/(?:要写|要交|要背|要做|要完成|要复习|没写|没做|完成|做完|写完|做好|弄完|搞定|交掉|提交|上交|发掉|背完|看完|复习完|改完|处理完|准备好|全部|统统|大概|大约|差不多|左右|前后|上下)(?:一下|好|掉|了吧?)?\s*$/;
 const TITLE_KW=['实验报告','课程论文','课后习题','读书笔记','文献综述','作业','习题','练习','报告','论文','综述','笔记','试卷','组会','会议','考试','测验','小测','答辩','课设','大作业','慕课','网课','实验','课程'];
 const TITLE_HEAD=/^(?:(?:老师|导师|教授|班主任|辅导员)(?:今天|昨天|刚刚?|上午|下午|晚上)?(?:布置|留|发|安排|要求)的?|(?:今天|昨天|明天|今晚|这周|本周|这学期|本学期|最近)(?:的|要|需要)?|所有|全部|一(?:个|篇|份|张|本|套|道|章|节)|关于|有关|最新|新的|这次的|这次)+/;
 function finalizeTitle(s,type){
@@ -271,6 +306,7 @@ function cleanTitle(segment,datePhrase,timePhrase,type){
   if(datePhrase) s=s.replace(datePhrase,' ');
   if(timePhrase && timePhrase!==datePhrase) s=s.replace(timePhrase,' ');
   s=s.replace(DURATION_RE,' ');
+  { const dd=parseDuration(s); if(dd) s=s.replace(dd.phrase,' '); }
   s=s.replace(/[0-9一二两三四五六七八九十]+\s*天(?:的)?(?=$|[，,。；;的\s])/g,' ');
   s=s.replace(/在?\s*(?:之前|以前|截止到?|截至|最晚|最迟|以内)/g,' ');
   s=s.replace(/(?:在|到)?\s*前(?=\s*(?:把|将|交|提交|上交|完成|发|发给|交给|告知|通知|上传|做完|写完|搞定|结束|到))/g,' ');
@@ -311,7 +347,7 @@ function cleanTitle(segment,datePhrase,timePhrase,type){
 // ---------------- 分句 ----------------
 const CONJ=['然后','接着','随后','另外'];
 // v2.6 词性库（与 lexicon.js FILLER/MEASURE 同源）：口水词 / 量词 / 提醒引导词
-const FILLER_IN_TITLE=/的话|然后|接着|随后|另外|还有|以及|就是|那个|这个|一下(?![午晚])|有一?场|有一?个|有一?次|一场|一个|一次|一项|一件|一门|一堂|记得|提醒我|别忘了?|不要忘了|要记得|顺便|对了/g;
+const FILLER_IN_TITLE=/的话|然后|接着|随后|另外|还有|以及|同时|所以|不过|但是|可是|并且|而且|就是|那个|这个|一下(?![午晚])|有一?场|有一?个|有一?次|一场|一个|一次|一项|一件|一门|一堂|每天|每日|天天|大概|大约|差不多|记得|提醒我|别忘了?|不要忘了|要记得|顺便|对了/g;
 const REMIND_RE=/^(?:记得|请记得|要记得|别忘|别忘了|不要忘了|提醒我|提醒一下|顺便|对了|然后再?|还要)/;
 function splitClauses(sentence){
   const out=[]; let buf=''; let depth=0;
@@ -335,12 +371,13 @@ function splitClauses(sentence){
 }
 function splitSentences(text){ return text.split(/[。；;！!？?\n]+/).map(s=>s.trim()).filter(Boolean); }
 
-const STATE_RE=/(放假|休息|没课|不上课|不用上课|不上班|休假|开学|调休|公休|没什么事|没啥事|没事|没什么安排|没有安排|没安排|空闲|空着|自由安排)(了|啦|呀|吧|呢|啊|哦)?$/;
+const STATE_RE=/^(?:是|有|要|会|安排)?(放假|休息|没课|没有课|不上课|不用上课|不补课|不上班|休假|开学|调休|公休|没什么事|没啥事|没事|没什么安排|没有安排|没安排|空闲|空着|自由安排)(?:的|了|啦|呀|吧|呢|啊|哦|哈)*$/;
 function isIdle(f,today){
   let rest=f.trim().replace(/[。！!，,；;]+$/,'');
   const dm=parseDate(rest,today);
   if(dm) rest=rest.replace(dm.phrase,'').replace(/^[，,、\s：:]+/,'');
-  return STATE_RE.test(rest);
+  rest=rest.replace(/^[是有的]+(?=[放休没不空自开调公])/,'').trim();
+  return STATE_RE.test(rest)||STATE_RE.test('是'+rest);
 }
 function mergeFragments(fragments,today){
   const merged=[]; let pending='', pendingPure=false;
@@ -383,17 +420,20 @@ function buildTask(segment,date,datePhrase,inherited,today,rawFull){
   const range=parseTimeRange(seg);
   const dur=parseDuration(seg);
   let endTime=range?(tm.rangeEnd||range.end):null;
-  if(!endTime && dur && tm.time){
+  if(!endTime && dur && tm.time && dur.minutes<1440){
     const [hh,mm]=tm.time.split(':').map(Number); let t=hh*60+mm+dur.minutes; t=((t%1440)+1440)%1440;
     endTime=`${pad(Math.floor(t/60))}:${pad(t%60)}`;
   }
+  let dayDur=0;
+  if(dur && dur.minutes>=1440){ dayDur=Math.round(dur.minutes/1440); }
   const title=cleanTitle(seg,datePhrase,tm.phrase,type);
   let note='';
   if(!datePhrase && !inherited) note='未发现时间词，已默认排到今天，可点击调整';
   else if(inherited) note='承接上一项的时间表达';
   if(endTime && tm.time) note+=(note?'；':'')+`时段 ${tm.time}–${endTime}`;
-  const needTime = TIME_NEEDED.indexOf(type)>=0;
-  if(tm.time==null && !deadline && tm.period) note+=(note?'；':'')+`时间较模糊（${tm.period}），请补充具体几点`;
+  if(dayDur>0) note+=(note?'；':'')+`共 ${dayDur} 天（至 ${iso(addDays(date,dayDur-1))}）`;
+  const needTime = TIME_NEEDED.indexOf(type)>=0 && dayDur===0;
+  if(tm.time==null && !deadline && dayDur===0 && tm.period) note+=(note?'；':'')+`时间较模糊（${tm.period}），请补充具体几点`;
   else if(tm.time==null && !deadline && needTime) note+=(note?'；':'')+'未说明具体时间，请补充';
   let objectName=null;
   const om=/(?:给|向|和|跟|与|告知|通知|发给|交给|联系)([\u4e00-\u9fa5A-Za-z0-9]{1,8}?)(?:$|[，,。；;])/.exec(seg);
@@ -407,10 +447,92 @@ function buildTask(segment,date,datePhrase,inherited,today,rawFull){
     source:'capture', needsTime: tm.time==null && !deadline && needTime
   };
 }
+// ---------------- 口语化预处理（v2.7.4） ----------------
+// 1) 去掉「帮我记一下」「记下来」这类纯指令；2) 日期区间 + 每天 → 每天一条；
+// 3) 「11月底的一个星期之内」→ 日期 + 持续7天；4) 跨句补时间（「…看电影大概。8点~9点」）
+const CMD_ONLY_RE=/(?:请|麻烦)?(?:你)?(?:帮我|帮忙)?(?:记一下|记一记|记下来|记住|记着|记录一下|备忘一下|备忘|存一下|提醒我一下|提醒一下)(?=[，,。；;！!？?\s]|$)/g;
+const DISC_LEAD_RE=/^(?:并且|而且|并|同时|所以|不过|但是|可是|对了|然后呢?|接着|随后|另外|那么|嗯|呃|啊|那个|就是|唉|哦)[，,、\s]*/;
+function stripDiscourse(x){ let p; do{ p=x; x=x.replace(DISC_LEAD_RE,'').replace(/^[，,、；;：:\s]+/,''); }while(x!==p&&x); return x; }
+function dateRangeMatch(text,today){
+  const re=/(?:在|从)?\s*(?:(\d{4})年)?\s*(\d{1,2})月(\d{1,2})[日号]?\s*(?:到|至|~|～|-|—|–)\s*(?:(\d{4})年)?\s*(?:(\d{1,2})月)?\s*(\d{1,2})[日号]/;
+  const m=re.exec(text); if(!m) return null;
+  let sm=+m[2], sd=+m[3]; if(sm<1||sm>12||sd<1||sd>31) return null;
+  let sy=m[1]?+m[1]:today.getFullYear();
+  let start=new Date(sy,sm-1,sd);
+  if(!m[1] && start<today) start=new Date(sy+1,sm-1,sd);
+  let em, ed=+m[6]; let ey=m[4]?+m[4]:start.getFullYear();
+  if(m[5]) em=+m[5]; else em=start.getMonth()+1;
+  if(!m[5] && ed<sd) em+=1; // 10月30日到4日 → 11月4日
+  let end=new Date(ey,em-1,ed);
+  if(!m[4] && end<start) end=new Date(ey+1,em-1,ed);
+  const days=Math.round((end-start)/86400000)+1;
+  if(!(days>=1)) return null;
+  return {start,end,days,phrase:m[0]};
+}
+function ymdCn(d){ return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`; }
+function expandDateRangesInSentence(sen,today){
+  const dr=dateRangeMatch(sen,today); if(!dr) return [sen];
+  if(dr.days>62){ // 太长的区间不逐日展开，交给普通日期解析
+    return [sen.replace(dr.phrase, ymdCn(dr.start))];
+  }
+  const recurring=/每天|每日|天天/.test(sen);
+  let rest=sen.replace(dr.phrase,' ').replace(/每天|每日|天天/g,' ').replace(/\s+/g,' ').replace(/^[，,、；;：:\s]+/,'').replace(/[，,、；;：:\s]+$/,'');
+  if(recurring){
+    const out=[]; for(let i=0;i<dr.days;i++){ out.push(`${ymdCn(addDays(dr.start,i))}，${rest}`); } return out;
+  }
+  return [`${ymdCn(dr.start)}，${rest}，持续${dr.days}天`];
+}
+// 判断一句话是不是「只有时间/日期/时长，没事件」：用于跨句携带时间与补具体钟点
+function isTimeOnlyExpression(s,today,relShift){
+  let r=(s||'').trim(); r=stripDiscourse(r);
+  let touched=false;
+  for(let i=0;i<6;i++){ const dm=parseDate(r,today,relShift||0); if(!dm) break; r=r.replace(dm.phrase,' '); touched=true; }
+  for(let i=0;i<4;i++){ const d=parseDuration(r); if(!d) break; r=r.replace(d.phrase,' '); touched=true; }
+  for(let i=0;i<5;i++){
+    const rg=parseTimeRange(r);
+    if(rg){ r=r.replace(rg.phrase,' '); touched=true; continue; }
+    const tm=parseTime(r,'task',false);
+    if(tm && (tm.phrase||tm.period)){ r=r.replace(tm.phrase||tm.period,' '); touched=true; continue; }
+    break;
+  }
+  if(!touched) return false;
+  r=r.replace(/[，,、。；;：:！!？?\s]+/g,'')
+     .replace(/(?:大概|大约|差不多|左右|前后|上下|应该|可能|好像|是|的|了|在|到|从|并且|而且|同时|所以|不过|但是|每次|每天|每日|天天|之内|以内|内|期间|左右|吧|呢|啊|呀|共|一共|左右|一个|个)/g,'');
+  return r.length===0;
+}
+function preprocessColloquial(normalized,today,relShift){
+  let s=normalized.replace(CMD_ONLY_RE,' ').replace(/([，,。；;！!？?])[，,、\s]+(?=[，,。；;！!？?])/g,'$1');
+  // 「<日期>的一个星期之内」→ 「<日期>，持续7天」
+  s=s.replace(/(?:的)?(?:一|1)?个?(?:星期|礼拜|周)(?:之内|以内|内|期间)/g,(m,off,whole)=>{
+    const before=whole.slice(0,off);
+    if(/[下这这本上个每]$/.test(before)) return m;
+    const dm=parseDate(before,today,relShift||0);
+    if(!dm) return m;
+    const tail=before.slice(dm.index+dm.phrase.length).replace(/[的\s，,]/g,'');
+    if(tail.length>2) return m;
+    return '持续7天';
+  });
+  let sents=splitSentences(s).map(x=>stripDiscourse(x.trim())).filter(Boolean);
+  let expanded=[];
+  for(const sen of sents) for(const e of expandDateRangesInSentence(sen,today)) expanded.push(e);
+  const out=[]; let prefix='';
+  for(const sen of expanded){
+    const clean=sen.trim(); if(!clean) continue;
+    if(isTimeOnlyExpression(clean,today,relShift)){
+      const tailTime=parseTime(clean,'task',false);
+      const prev=out[out.length-1];
+      if(prev && tailTime && tailTime.time!=null && looksLikeTask(prev) && parseTime(prev,'task',false).time==null && !parseTimeRange(prev)){
+        out[out.length-1]=prev+'，'+clean; continue;
+      }
+      prefix = prefix ? prefix+'，'+clean : clean; continue;
+    }
+    out.push((prefix?prefix+'，':'')+clean); prefix='';
+  }
+  return out.join('。');
+}
+
 function parse(input, baseDate){
   const original=(input||'').trim(); if(!original) return [];
-  let cleaned=original.replace(/^(?:嗯|呃|啊|那个|就是|然后呢|另外呢)[，,\s]*/g,'').replace(/([，,。；;])(?:然后呢|接着呢|另外呢|就是)[，,\s]*/g,'$1').replace(/的话(?=[，,。；;！!？?\s]|$)/g,'');
-  const normalized=normalizeNumbers(cleaned);
   // baseDate 可以是 Date 或 'YYYY-MM-DD' / 'YYYY-MM-DDTHH:mm'：凌晨 0–4 点说「明天」其实指今天
   let today, baseHour=null;
   if(baseDate instanceof Date){ today=new Date(baseDate.getTime()); baseHour=today.getHours(); }
@@ -420,7 +542,11 @@ function parse(input, baseDate){
   } else today=new Date();
   today.setHours(0,0,0,0);
   const relShift=(baseHour!==null&&baseHour<4)?-1:0;
-  const sentences=splitSentences(normalized);
+  let cleaned=original.replace(/^(?:嗯|呃|啊|那个|就是|然后呢|另外呢)[，,\s]*/g,'').replace(/([，,。；;])(?:然后呢|接着呢|另外呢|就是)[，,\s]*/g,'$1').replace(/的话(?=[，,。；;！!？?\s]|$)/g,'');
+  const normalized=normalizeNumbers(cleaned);
+  const preprocess=preprocessColloquial(normalized,today,relShift);
+  if(!preprocess.trim()) return [];
+  const sentences=splitSentences(preprocess);
   const segments=[];
   sentences.forEach((sentence,si)=>{
     mergeFragments(splitClauses(sentence),today).forEach(seg=>segments.push({seg,si}));

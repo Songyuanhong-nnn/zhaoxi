@@ -24,6 +24,106 @@ object SmartParser {
 
     data class TypeResult(val type: TaskType, val hits: List<String>, val reason: String)
 
+    // ------------------------------------------------------------------ 口语化预处理（v2.7.4）
+    // 规则：去纯指令；日期区间 + 每天 → 每天一条；「11月底的一个星期之内」→ 日期 + 持续7天；
+    //       跨句补时间（「…看电影大概。8点~9点」）；纯时间碎片挂在下一件事前面。
+    private val CMD_ONLY_RE = Regex("(?:请|麻烦)?(?:你)?(?:帮我|帮忙)?(?:记一下|记一记|记下来|记住|记着|记录一下|备忘一下|备忘|存一下|提醒我一下|提醒一下)(?=[，,。；;！!？?\\s]|$)")
+    private val DISC_LEAD_RE = Regex("^(?:并且|而且|并|同时|所以|不过|但是|可是|对了|然后呢?|接着|随后|另外|那么|嗯|呃|啊|那个|就是|唉|哦)[，,、\\s]*")
+
+    private fun stripDiscourse(x0: String): String {
+        var x = x0.trimStart('，', ',', '、', '；', ';', '：', ':', ' ')
+        var guard = 0
+        while (guard++ < 4) { val n = x.replace(DISC_LEAD_RE, "").trimStart('，', ',', '、', '；', ';', '：', ':', ' '); if (n == x) break; x = n }
+        return x.trim()
+    }
+
+    private data class DateRangeMatch(val start: LocalDate, val end: LocalDate, val days: Int, val phrase: String)
+
+    private fun dateRangeMatch(text: String, today: LocalDate): DateRangeMatch? {
+        val m = Regex("(?:在|从)?\\s*(?:(\\d{4})年)?\\s*(\\d{1,2})月(\\d{1,2})[日号]?\\s*(?:到|至|~|～|-|—|–)\\s*(?:(\\d{4})年)?\\s*(?:(\\d{1,2})月)?\\s*(\\d{1,2})[日号]").find(text) ?: return null
+        val sm = m.groupValues[2].toIntOrNull() ?: return null; val sd = m.groupValues[3].toIntOrNull() ?: return null
+        if (sm !in 1..12 || sd !in 1..31) return null
+        var sy = m.groupValues[1].toIntOrNull() ?: today.year
+        var start = safeDate(sy, sm, sd) ?: return null
+        if (m.groupValues[1].isEmpty() && start.isBefore(today)) { sy += 1; start = safeDate(sy, sm, sd) ?: return null }
+        var ey = m.groupValues[4].toIntOrNull() ?: start.year
+        var em = m.groupValues[5].toIntOrNull() ?: start.monthValue
+        val ed = m.groupValues[6].toIntOrNull() ?: return null
+        if (m.groupValues[5].isEmpty() && ed < sd) em += 1
+        if (em > 12) { em -= 12; ey += 1 }
+        var end = safeDate(ey, em, ed) ?: return null
+        if (m.groupValues[4].isEmpty() && end.isBefore(start)) { ey += 1; end = safeDate(ey, em, ed) ?: return null }
+        val days = java.time.temporal.ChronoUnit.DAYS.between(start, end).toInt() + 1
+        if (days < 1) return null
+        return DateRangeMatch(start, end, days, m.value)
+    }
+
+    private fun ymdCn(d: LocalDate): String = "${d.year}年${d.monthValue}月${d.dayOfMonth}日"
+
+    private fun expandDateRanges(sen: String, today: LocalDate): List<String> {
+        val dr = dateRangeMatch(sen, today) ?: return listOf(sen)
+        if (dr.days > 62) return listOf(sen.replace(dr.phrase, ymdCn(dr.start)))
+        val recurring = Regex("每天|每日|天天").containsMatchIn(sen)
+        var rest = sen.replace(dr.phrase, " ").replace(Regex("每天|每日|天天"), " ")
+        rest = rest.replace(Regex("\\s+"), " ").trim().trim('，', ',', '、', '；', ';', '：', ':', ' ')
+        if (recurring) return (0 until dr.days).map { "${ymdCn(dr.start.plusDays(it.toLong()))}，$rest" }
+        return listOf("${ymdCn(dr.start)}，${rest}，持续${dr.days}天")
+    }
+
+    private fun isTimeOnlyExpression(sen: String, today: LocalDate, relShift: Int): Boolean {
+        var r = stripDiscourse(sen)
+        var touched = false
+        var guard = 0
+        while (guard++ < 8) { val dm = parseDate(r, today, relShift) ?: break; r = r.replaceFirst(dm.phrase, " "); touched = true }
+        guard = 0
+        while (guard++ < 4) { val d = parseDuration(r) ?: break; r = r.replaceFirst(d.second, " "); touched = true }
+        guard = 0
+        while (guard++ < 5) {
+            val rg = parseTimeRange(r)
+            if (rg != null) { r = r.replaceFirst(rg.phrase, " "); touched = true; continue }
+            val tm = parseTime(r, TaskType.TASK, false)
+            val ph = tm.phrase
+            if (ph != null) { r = r.replaceFirst(ph, " "); touched = true; continue }
+            break
+        }
+        if (!touched) return false
+        r = r.replace(Regex("[，,、。；;：:！!？?\\s]+"), "")
+        r = r.replace(Regex("(?:大概|大约|差不多|左右|前后|上下|应该|可能|好像|是|的|了|在|到|从|并且|而且|同时|所以|不过|但是|每次|每天|每日|天天|之内|以内|内|期间|吧|呢|啊|呀|共|一共|一个|个|持续)"), "")
+        return r.isEmpty()
+    }
+
+    private fun preprocessColloquial(normalized: String, today: LocalDate, relShift: Int): List<String> {
+        var s = normalized.replace(CMD_ONLY_RE, " ").replace(Regex("([，,。；;！!？?])[，,、\\s]+(?=[，,。；;！!？?])"), "$1")
+        // 「<日期>的一个星期之内」→ 「<日期>持续7天」
+        val winRe = Regex("(?:的)?(?:一|1)?个?(?:星期|礼拜|周)(?:之内|以内|内|期间)")
+        s = winRe.replace(s) { m ->
+            val before = s.substring(0, m.range.first)
+            val prevCh = before.lastOrNull()
+            if (prevCh != null && prevCh in "下这这本上个每") return@replace m.value
+            val dm = parseDate(before, today, relShift) ?: return@replace m.value
+            val tail = before.substring((dm.index + dm.phrase.length).coerceAtMost(before.length)).replace(Regex("[的\\s，,]"), "")
+            if (tail.length > 2) m.value else "持续7天"
+        }
+        val sents = splitSentences(s).map { stripDiscourse(it) }.filter { it.isNotBlank() }
+        val expanded = mutableListOf<String>()
+        for (sen in sents) expanded.addAll(expandDateRanges(sen, today))
+        val out = mutableListOf<String>()
+        var prefix = ""
+        for (sen in expanded) {
+            val clean = sen.trim(); if (clean.isEmpty()) continue
+            if (isTimeOnlyExpression(clean, today, relShift)) {
+                val tail = parseTime(clean, TaskType.TASK, false)
+                val prev = out.lastOrNull()
+                if (prev != null && tail.clock && looksLikeTask(prev) && !parseTime(prev, TaskType.TASK, false).clock && parseTimeRange(prev) == null) {
+                    out[out.size - 1] = "$prev，$clean"; continue
+                }
+                prefix = if (prefix.isEmpty()) clean else "$prefix，$clean"; continue
+            }
+            out.add(if (prefix.isEmpty()) clean else "$prefix，$clean"); prefix = ""
+        }
+        return out
+    }
+
     // ------------------------------------------------------------------ 入口
 
     fun parse(input: String, today: LocalDate = LocalDate.now(), nowHour: Int = if (today == LocalDate.now()) LocalTime.now().hour else 12): List<TaskItem> {
@@ -34,7 +134,7 @@ object SmartParser {
         val denoised = stripSpeechFillers(original).replace(Regex("的话(?=[，,。；;！!？?\\s]|$)"), "")
         if (denoised.isBlank()) return emptyList()
         val normalized = normalizeNumbers(denoised)
-        val sentences = splitSentences(normalized)
+        val sentences = preprocessColloquial(normalized, today, relShift)
 
         val segments = mutableListOf<Pair<Int, String>>()
         sentences.forEachIndexed { sentenceIndex, sentence ->
@@ -101,6 +201,9 @@ object SmartParser {
      */
     fun stripSpeechFillers(input: String): String {
         var s = input
+        // 「帮我记一下」「记下来」这类纯指令：只去掉指令本身，不影响事件内容
+        s = s.replace(CMD_ONLY_RE, " ")
+        s = s.replace(Regex("^(?:并且|而且|同时|所以|不过|但是|可是|那么)[，,、\\s]+"), "")
         // 叠字语气：嗯嗯 / 啊啊 / 呃呃
         s = s.replace(Regex("(嗯|呃|额|啊|哦|噢|唉|诶|哈|嘿|哎){2,}"), " ")
         // 句首语气词（后面紧跟标点或空白时一定是填充）
@@ -236,10 +339,10 @@ object SmartParser {
     // ---------------------------------------------------------------- 分句并句
 
     /** 「明天放假」「后天休息」「明天没什么事」这类只是陈述，不是待办。 */
-    private val STATE_WORDS = Regex("(放假|休息|没课|不上课|不用上课|不上班|休假|开学|调休|公休|没什么事|没啥事|没事|没什么安排|没有安排|没安排|空闲|空着|自由安排)(了|啦|呀|吧|呢|啊|哦)?$")
+    private val STATE_WORDS = Regex("^(?:是|有|要|会|安排)?(?:放假|休息|没课|没有课|不上课|不用上课|不补课|不上班|休假|开学|调休|公休|没什么事|没啥事|没事|没什么安排|没有安排|没安排|空闲|空着|自由安排)(?:的|了|啦|呀|吧|呢|啊|哦|哈)*$")
     // v2.6 词性库：提醒引导词 / 口水词与量词（与网页 parser.js 的 REMIND_RE / FILLER_IN_TITLE 同源）
     private val REMIND_RE = Regex("^(?:记得|请记得|要记得|别忘|别忘了|不要忘了|提醒我|提醒一下|顺便|对了|然后再?|还要)")
-    private val FILLER_IN_TITLE = Regex("的话|然后|接着|随后|另外|还有|以及|就是|那个|这个|一下(?![午晚])|有一?场|有一?个|有一?次|一场|一个|一次|一项|一件|一门|一堂|记得|提醒我|别忘了?|不要忘了|要记得|顺便|对了")
+    private val FILLER_IN_TITLE = Regex("的话|然后|接着|随后|另外|还有|以及|同时|所以|不过|但是|可是|并且|而且|就是|那个|这个|一下(?![午晚])|有一?场|有一?个|有一?次|一场|一个|一次|一项|一件|一门|一堂|每天|每日|天天|大概|大约|差不多|记得|提醒我|别忘了?|不要忘了|要记得|顺便|对了")
     private val KAI_LEAD_RE = Regex("^开(?=[\\u4e00-\\u9fa5]{1,}(?:组会|会议|讲座|班会|例会|课|会)|(?:组会|会议|班会|例会))")
 
     /** 去掉句首的日期表达后，剩余部分只是「没什么事」之类的状态，整段丢弃。 */
@@ -247,7 +350,8 @@ object SmartParser {
         var rest = frag.trim().trimEnd('。', '！', '!', '，', ',', '；', ';')
         val dm = parseDate(rest, today)
         if (dm != null) rest = rest.replaceFirst(dm.phrase, "").trim('，', ',', '、', ' ', '：', ':')
-        return STATE_WORDS.containsMatchIn(rest)
+        rest = rest.trim('。', '！', '!', '呢', '啊', '呀', '吧')
+        return STATE_WORDS.matches(rest)
     }
 
     private fun isStateStatement(frag: String): Boolean {
@@ -343,7 +447,7 @@ object SmartParser {
         if (ALL_KEYWORDS.any { text.contains(it) }) return true
         if (Regex("(要|需要|得|必须|需要|记得|别忘|提醒我|帮我|请在|打算|计划|准备)").containsMatchIn(text)) return true
         if (Regex("^(去|来|给|帮|把|将)").containsMatchIn(text)) return true
-        if (Regex("(考(?!虑|察|古|证)|开会|面试|答辩|测验|小测|提交|上交|写完|做完|复习|报名|取(?:快递|件|票|准考证|材料))").containsMatchIn(text)) return true
+        if (Regex("(考(?!虑|察|古|证)|开会|面试|答辩|测验|小测|比赛|大赛|演出|提交|上交|写完|做完|复习|报名|取(?:快递|件|票|准考证|材料))").containsMatchIn(text)) return true
         return false
     }
 
@@ -398,6 +502,21 @@ object SmartParser {
         Regex("(下个?月|本月|这个?月|当月)(\\d{1,2})[日号]").findAll(text).forEach { m ->
             val offset = if (m.groupValues[1].startsWith("下")) 1L else 0L
             add(runCatching { ym(today, offset).atDay(m.groupValues[2].toInt()) }.getOrNull(), m.value, m.range.first)
+        }
+
+        // 3.5 指定月份：11月底 / 10月初 / 11月下旬（已过则顺延到明年）
+        Regex("(\\d{1,2})月(初|底|末|上旬|中旬|下旬)").findAll(text).forEach { m ->
+            val mo = m.groupValues[1].toIntOrNull() ?: return@forEach
+            if (mo !in 1..12) return@forEach
+            val kind = m.groupValues[2]
+            fun dOf(y: Int): LocalDate = when (kind) {
+                "初", "上旬" -> LocalDate.of(y, mo, 1)
+                "中旬" -> LocalDate.of(y, mo, 15)
+                else -> YearMonth.of(y, mo).atEndOfMonth()
+            }
+            var d = dOf(today.year)
+            if (d.isBefore(today)) d = dOf(today.year + 1)
+            add(d, m.value, m.range.first)
         }
 
         // 4. 月相：月底 / 月初 / 月中（含下个月、这个月、本月的各种写法）
@@ -594,9 +713,11 @@ object SmartParser {
 
     private fun resolvePeriod(explicit: String?, before: String): String? {
         if (!explicit.isNullOrBlank()) return explicit
-        val tail = before.takeLast(3)
+        // 取前缀里「最靠后」出现的时段词：兼容「明天晚上…大概，8点~9点」这种隔着口语词的写法
         val candidates = listOf("凌晨", "早上", "早晨", "清晨", "上午", "中午", "下午", "傍晚", "晚上", "夜里", "晚间", "今晚", "明晚", "今早", "明早")
-        return candidates.firstOrNull { tail.contains(it) }
+        var best: String? = null; var bestAt = -1
+        for (c in candidates) { val at = before.lastIndexOf(c); if (at > bestAt) { bestAt = at; best = c } }
+        return best
     }
 
     private fun adjustHour(hour: Int, period: String?): Int {
@@ -616,8 +737,28 @@ object SmartParser {
         "(?:为时|历时|时长|持续|用时)\\s*(?:(\\d+)\\s*个?\\s*(?:小时|钟头)(?:\\s*(\\d+)\\s*分(?:钟)?)?|半\\s*个?\\s*小时|(\\d+)\\s*分(?:钟)?)"
     )
 
+    private val MULTI_WEEK_REGEX = Regex("(?:持续|为时|历时|时长|用时|一共|共|大约|大概|差不多)?\\s*(\\d+(?:\\.\\d+)?|[一二两三四五六七八九十]+)\\s*个?\\s*(?:星期|礼拜|周)(?!\\s*[一二三四五六日天])(?:之内|以内|内|左右|期间)?")
+    private val MULTI_DAY_REGEX = Regex("(?:持续|为时|历时|时长|用时|一共|共|大约|大概|差不多)?\\s*(\\d+|[一二两三四五六七八九十]+)\\s*天(?:之内|以内|内|左右|的时间)?")
+
     /** 返回 (分钟数, 原短语)；认不出返回 null。 */
     internal fun parseDuration(text: String): Pair<Int, String>? {
+        // 0) 多日 / 多周：持续7天、一个星期之内、两周（不匹配「周五」）
+        run {
+            var best: Pair<Int, String>? = null; var bestAt = Int.MAX_VALUE
+            MULTI_WEEK_REGEX.findAll(text).forEach { m ->
+                val n = cnOrDigitToInt(m.groupValues[1]) ?: return@forEach
+                if (n > 0 && (m.range.first < bestAt || (m.range.first == bestAt && m.value.length > (best?.second?.length ?: 0)))) {
+                    bestAt = m.range.first; best = n * 7 * 1440 to m.value
+                }
+            }
+            MULTI_DAY_REGEX.findAll(text).forEach { m ->
+                val n = cnOrDigitToInt(m.groupValues[1]) ?: return@forEach
+                if (n > 0 && (m.range.first < bestAt || (m.range.first == bestAt && m.value.length > (best?.second?.length ?: 0)))) {
+                    bestAt = m.range.first; best = n * 1440 to m.value
+                }
+            }
+            if (best != null) return best
+        }
         val m = DURATION_REGEX.find(text) ?: return null
         val v = m.groupValues
         val minutes = when {
@@ -859,8 +1000,9 @@ object SmartParser {
         var s = " $segment "
         if (!datePhrase.isNullOrBlank()) s = s.replaceFirst(datePhrase, " ")
         if (!timePhrase.isNullOrBlank() && timePhrase != datePhrase) s = s.replaceFirst(timePhrase, " ")
-        // 时长表达（为时2个小时 / 持续90分钟）不进标题
+        // 时长表达（为时2个小时 / 持续90分钟 / 持续7天 / 一个星期）不进标题
         s = s.replace(DURATION_REGEX, " ")
+        parseDuration(s)?.let { d -> s = s.replace(d.second, " ") }
         s = s.replace(Regex("在?\\s*(?:之前|以前|截止到?|截至|最晚|最迟|以内)"), " ")
         s = s.replace(Regex("(?:在|到)?\\s*(?<!提)前(?=\\s*(?:把|将|交|提交|上交|完成|发|发给|交给|告知|通知|上传|做完|写完|搞定|结束|到))"), " ")
         s = s.replace(Regex("(?<=[点号日天周月底末晚午晨早])\\s*前"), " ")
@@ -958,9 +1100,10 @@ object SmartParser {
         val timeMatch = parseTime(seg, typeResult.type, deadline)
         val range = parseTimeRange(seg)
         val duration = parseDuration(seg)
-        // 没有写起止区间时，用「为时 X 小时」推出结束时间
+        // 没有写起止区间时，用「为时 X 小时」推出结束时间；跨天时长只算天数不推钟点
+        val dayDur: Int = if (duration != null && duration.first >= 1440) (duration.first + 720) / 1440 else 0
         val endTime: java.time.LocalTime? = range?.end
-            ?: if (duration != null && timeMatch.time != null) timeMatch.time!!.plusMinutes(duration.first.toLong()) else null
+            ?: if (duration != null && timeMatch.time != null && dayDur == 0) timeMatch.time!!.plusMinutes(duration.first.toLong()) else null
         val title = cleanTitle(seg, datePhrase, timeMatch.phrase, typeResult.type)
         val obj = extractObject(seg, title)
 
@@ -988,8 +1131,12 @@ object SmartParser {
                 if (isNotEmpty()) append("；")
                 append("时段 ").append(timeMatch.time.toString().take(5)).append("–").append(endTime.toString().take(5))
             }
-            // 会议 / 考试未写具体时刻：不臆造时间，明确提示补充
-            if (timeMatch.time == null && !deadline && typeResult.type in TIME_NEEDED) {
+            if (dayDur > 0) {
+                if (isNotEmpty()) append("；")
+                append("共 ").append(dayDur).append(" 天（至 ").append(date.plusDays((dayDur - 1).toLong())).append("）")
+            }
+            // 会议 / 考试未写具体时刻：不臆造时间，明确提示补充（多日行程除外）
+            if (timeMatch.time == null && !deadline && dayDur == 0 && typeResult.type in TIME_NEEDED) {
                 if (isNotEmpty()) append("；")
                 append("未说明具体时间，请补充")
             }

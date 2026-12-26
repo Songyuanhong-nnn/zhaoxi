@@ -69,6 +69,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhaoxi.app.ai.AiClient
+import com.zhaoxi.app.ai.KbOcr
+import com.zhaoxi.app.ai.OfflineOcr
+import com.zhaoxi.app.parser.TimetableParser
 import com.zhaoxi.app.ai.AiConfig
 import com.zhaoxi.app.data.Course
 import com.zhaoxi.app.data.ExamTicket
@@ -129,18 +132,73 @@ fun CourseScreen(
     var maskPurpose by remember { mutableStateOf("exam") }
     var maskBoxes by remember { mutableStateOf(listOf<MaskBox>()) }
 
-    // 统一入口：先把本机遮罩合成到图片里，再发给用户自己的模型；模型只拿到遮罩后的位图
+    // 离线 OCR 入口：本机识别，不上传图片；文字交给本地规则引擎拆成课程 / 考试
     fun recognize(src: Bitmap) {
+        if (ocrRunning) return
+        ocrRunning = true
+        scope.launch {
+            val page = withContext(Dispatchers.IO) { runCatching { OfflineOcr.recognize(src) }.getOrNull() }
+            val rawText = page?.text.orEmpty()
+            if (maskPurpose == "exam") {
+                val exams = withContext(Dispatchers.Default) { KbOcr.parseExams(rawText) }
+                if (exams.isNotEmpty()) {
+                    ocrRunning = false
+                    if (exams.size == 1) {
+                        editingExam = exams[0].copy(ticketNo = "")
+                        onBanner("离线识别：${exams[0].subject.ifBlank { "考试信息" }}（准考证号不保存）")
+                    } else {
+                        exams.forEach { state.saveExam(it.copy(ticketNo = "")) }
+                        onBanner("离线识别到 ${exams.size} 场考试，可逐条点开修改")
+                    }
+                    maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = ""
+                    return@launch
+                }
+            } else {
+                val list = withContext(Dispatchers.Default) {
+                    val grid = page?.lines?.let { ls ->
+                        TimetableParser.parse(ls.map { TimetableParser.BoxLine(it.text, it.left, it.top, it.right, it.bottom) })
+                    }.orEmpty()
+                    grid.ifEmpty { KbOcr.coursesFrom(rawText) }
+                }
+                if (list.isNotEmpty()) {
+                    var added = 0; var skipped = 0
+                    list.forEach { c ->
+                        val dup = state.data.courses.any {
+                            it.weekday == c.weekday && it.startPeriod == c.startPeriod && it.endPeriod == c.endPeriod &&
+                                it.name == c.name && it.weeks == c.weeks
+                        }
+                        if (dup) skipped++ else { state.saveCourse(c); added++ }
+                    }
+                    ocrRunning = false
+                    onBanner("离线识别到 ${list.size} 门课：新增 $added${if (skipped > 0) "，跳过重复 $skipped" else ""}，可逐条点开修改")
+                    maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = ""
+                    return@launch
+                }
+            }
+            // 离线没认出来：只有配置了视觉模型才提示「遮罩后交给 AI」兜底
+            ocrRunning = false
+            ocrText = rawText
+            if (aiConfig.configured) {
+                ocrBitmap = src
+                maskMode = true
+                onBanner("离线 OCR 没认出${if (maskPurpose == "exam") "考试信息" else "课程"}；可遮住隐私后点「确认」交给 AI 再试")
+            } else {
+                onBanner("离线 OCR 没认出${if (maskPurpose == "exam") "考试信息" else "课程"}：换张更清晰/正对的图，或手动添加")
+            }
+        }
+    }
+
+    // 可选兜底：用户确认遮罩后，才把遮罩后的位图发给自己的视觉模型
+    fun recognizeWithAi(src: Bitmap) {
         if (!aiConfig.configured) {
-            onBanner("请先在「AI 助手」里配置模型，再回来识别")
-            onOpenAiConfig()
+            onBanner("未配置 AI 视觉模型：离线 OCR 已在本机识别，无需 AI")
             return
         }
         ocrRunning = true
         scope.launch {
             val masked = withContext(Dispatchers.IO) { applyMask(src, maskBoxes) }
             val base64 = withContext(Dispatchers.IO) { encodeBitmap(masked) }
-            val prompt = if (maskPurpose == "exam") com.zhaoxi.app.ai.KbOcr.EXAM_PROMPT else com.zhaoxi.app.ai.KbOcr.COURSE_PROMPT
+            val prompt = if (maskPurpose == "exam") KbOcr.EXAM_PROMPT else KbOcr.COURSE_PROMPT
             val result = withContext(Dispatchers.IO) {
                 AiClient.visionExtract(config = aiConfig, base64Jpeg = base64, prompt = prompt)
             }
@@ -148,31 +206,25 @@ fun CourseScreen(
             result.onSuccess { text ->
                 ocrText = text
                 if (maskPurpose == "exam") {
-                    val parsed = parseExamText(text) ?: com.zhaoxi.app.ai.KbOcr.parseExamFromKeywords(text)
+                    val parsed = parseExamText(text) ?: KbOcr.parseExamFromKeywords(text)
                     if (parsed != null) {
-                        // 准考证号一律不入库：敏感字段本地丢弃
                         editingExam = parsed.copy(ticketNo = "", rawText = text)
-                        onBanner("已提取：${parsed.subject.ifBlank { "考试信息" }}（准考证号不保存）")
+                        onBanner("AI 已提取：${parsed.subject.ifBlank { "考试信息" }}（准考证号不保存）")
                     } else {
                         editingExam = ExamTicket(id = TaskStore.newId("e"), subject = "", date = "", rawText = text)
-                        onBanner("没能识别出结构化信息，请手动补充")
+                        onBanner("AI 没能提取结构化信息，请手动补充")
                     }
-                    maskMode = false
                 } else {
-                    val list = com.zhaoxi.app.ai.KbOcr.coursesFrom(text)
-                    if (list.isEmpty()) {
-                        onBanner("没有识别到课程，换张更清晰的图或手动添加")
-                    } else {
+                    val list = KbOcr.coursesFrom(text)
+                    if (list.isEmpty()) onBanner("AI 没识别到课程，换张更清晰的图或手动添加")
+                    else {
                         list.forEach { state.saveCourse(it) }
-                        onBanner("已识别 ${list.size} 门课，可逐条点开修改")
-                        maskMode = false
-                        ocrBitmap = null
-                        maskBoxes = emptyList()
+                        onBanner("AI 已识别 ${list.size} 门课，可逐条点开修改")
+                        maskMode = false; ocrBitmap = null; maskBoxes = emptyList()
                     }
                 }
-            }.onFailure {
-                onBanner("识别失败：${it.message ?: "请检查网络或模型是否支持图片"}")
-            }
+                maskMode = false
+            }.onFailure { onBanner("识别失败：${it.message ?: "请检查网络或模型是否支持图片"}") }
         }
     }
 
@@ -193,7 +245,8 @@ fun CourseScreen(
             ocrText = ""
             maskBoxes = emptyList()
             maskPurpose = if (tab == 1) "exam" else "course"
-            maskMode = true
+            maskMode = false
+            recognize(bmp)
         }
     }
 
@@ -233,7 +286,7 @@ fun CourseScreen(
             item(key = "courseActions") {
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     ActionCard(
-                        "拍照识别课表", "本机脱敏后调你的视觉模型", Icons.Rounded.CameraAlt, Violet, VioletSoft, Modifier.weight(1f)
+                        "拍照识别课表", "离线 OCR · 本机识别，无需 AI", Icons.Rounded.CameraAlt, Violet, VioletSoft, Modifier.weight(1f)
                     ) { if (ocrRunning) onBanner("正在识别…") else pickImage.launch("image/*") }
                     ActionCard(
                         "手动添加课程", "逐项填更准", Icons.Rounded.Add, Teal, TealSoft, Modifier.weight(1f)
@@ -311,7 +364,7 @@ fun CourseScreen(
             item(key = "examActions") {
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     ActionCard(
-                        "拍照识别准考证", "自动提取科目与时间", Icons.Rounded.CameraAlt, Violet, VioletSoft,
+                        "拍照识别准考证", "离线 OCR · 自动提取科目与时间", Icons.Rounded.CameraAlt, Violet, VioletSoft,
                         Modifier.weight(1f)
                     ) {
                         if (ocrRunning) onBanner("正在识别…") else pickImage.launch("image/*")
@@ -338,19 +391,6 @@ fun CourseScreen(
                 }
             }
 
-            val bmp = ocrBitmap
-            if (bmp != null && maskMode) {
-                item(key = "maskPanel") {
-                    MaskPanel(
-                        bitmap = bmp,
-                        isExam = maskPurpose == "exam",
-                        boxes = maskBoxes,
-                        onBoxes = { maskBoxes = it },
-                        onCancel = { maskMode = false; ocrBitmap = null; maskBoxes = emptyList() },
-                        onConfirm = { recognize(bmp) }
-                    )
-                }
-            }
             item(key = "privacy") {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TealSoft.copy(alpha = 0.6f)).padding(13.dp)
@@ -358,11 +398,11 @@ fun CourseScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Lock, null, tint = Teal, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("隐私说明 · 准考证先脱敏再识别", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text("隐私说明 · 离线 OCR 在本机识别", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink)
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "① 图片只在本机处理：你用手指在准考证上划过姓名、考生号、身份证号、条形码，遮罩会直接烤进像素，再上传给「你自己配置的模型」；\n② 准考证号、身份证号不入库：即使模型读到也会被丢弃，只保留科目、时间、考场、座位；\n③ 不上传朝夕服务器、不做训练，识别记录仅存本机，可随时在列表里删除。",
+                        "① 课表 / 准考证默认用内置离线 OCR 在本机识别（不联网、不上传图片），文字交给本地规则引擎拆成课程与考试；\n② 只有离线认不出、且你主动点「遮罩后交给 AI」时，才需要先用手指遮住姓名、考生号、身份证号、条形码，再发给你自己配置的视觉模型；\n③ 准考证号、身份证号、考生号不入库：即使识别到也会被丢弃，只保留科目、时间、考场、座位；\n④ 不上传朝夕服务器、不做训练，识别记录仅存本机，可随时在列表里删除。",
                         fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.5.sp, color = InkSoft
                     )
                 }
@@ -388,6 +428,19 @@ fun CourseScreen(
                     }
                 }
             }
+        val bmp = ocrBitmap
+        if (bmp != null && maskMode) {
+            item(key = "maskPanel") {
+                MaskPanel(
+                    bitmap = bmp,
+                    isExam = maskPurpose == "exam",
+                    boxes = maskBoxes,
+                    onBoxes = { maskBoxes = it },
+                    onCancel = { maskMode = false; ocrBitmap = null; maskBoxes = emptyList() },
+                    onConfirm = { recognizeWithAi(bmp) }
+                )
+            }
+        }
         }
     }
 

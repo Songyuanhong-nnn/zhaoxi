@@ -164,34 +164,104 @@ object KbOcr {
         parseCourses(raw).ifEmpty { parseCoursesFromLines(raw) }
 
     /**
-     * 考试纯文本兜底：从含「科目 / 时间 / 地点 / 座位」关键词的多行文本里抽取。
-     * 准考证号与身份证号一律清空，避免把敏感信息写进本地库。
+     * 考试 / 准考证解析（离线 OCR 文字 → 结构化考试）。
+     * 支持「考试科目：大学英语 / 考试时间：2026年12月26日 上午 9:00-11:00 / 考试地点：教A302 / 座位号：12」
+     * 以及折叠成一段的文字；准考证号、身份证号、考生号一律丢弃，不入库。
      */
+    fun parseExams(raw: String): List<ExamTicket> {
+        val one = parseExamFromKeywords(raw)
+        return if (one != null) listOf(one) else emptyList()
+    }
+
+    /** 兼容旧入口：返回第一条考试。 */
     fun parseExamFromKeywords(raw: String): ExamTicket? {
+        val text = raw.replace("\r", "\n")
         fun field(vararg keys: String): String {
             for (k in keys) {
-                val m = Regex("(?:$k)\\s*[:：]\\s*([^\\n，,；;]+)").find(raw)
-                if (m != null) return m.groupValues[1].trim()
+                // 1) 标签后同行跟值；2) 标签独占一行、值在下一行
+                val inline = Regex("(?:^|[\\s，,；;])(?:$k)\\s*[:：]?\\s*([^\\n]+)").find(text)
+                if (inline != null) {
+                    var v = inline.groupValues[1].trim()
+                    v = v.replace(Regex("\\s*(?:考试时间|考试地点|考试科目|科目|地点|座位号?|准考证号?|考生号|姓名|身份证号).*$"), "").trim()
+                    if (v.isNotBlank() && !v.matches(Regex("^[:：]+$"))) return v
+                }
+            }
+            for (k in keys) {
+                val nextLine = Regex("(?:^|\\n)\\s*(?:$k)\\s*[:：]?\\s*\\n\\s*([^\\n]+)").find(text)
+                if (nextLine != null) return nextLine.groupValues[1].trim()
             }
             return ""
         }
-        val subject = field("科目", "考试科目", "课程名称", "名称").ifBlank { "" }
-        val time = field("时间", "考试时间", "日期")
-        val place = field("地点", "考场", "考试地点")
-        val seat = field("座位", "座位号", "座号")
-        val start = Regex("(\\d{1,2})\\s*[:：]\\s*(\\d{2})").find(time)?.let {
-            "%02d:%02d".format(it.groupValues[1].toInt(), it.groupValues[2].toInt())
-        }.orEmpty()
-        val end = Regex("(\\d{1,2})\\s*[:：]\\s*(\\d{2})").findAll(time).map {
-            "%02d:%02d".format(it.groupValues[1].toInt(), it.groupValues[2].toInt())
-        }.toList().getOrNull(1).orEmpty()
-        val date = Regex("(\\d{4})\\D{0,2}(\\d{1,2})\\D{0,2}(\\d{1,2})").find(time)?.let {
-            "%04d-%02d-%02d".format(it.groupValues[1].toInt(), it.groupValues[2].toInt(), it.groupValues[3].toInt())
-        }.orEmpty()
-        if (subject.isBlank() && place.isBlank() && date.isBlank()) return null
+        var subject = field("考试科目", "科目名称", "科目", "课程名称")
+            .replace(Regex("^(?:考试|统考|校考)[:：]?"), "").trim().take(20)
+        if (subject.matches(Regex("[\\d\\s.:：/\\-]+")) || subject.equals("时间", true) || subject.equals("地点", true)) subject = ""
+        val timeField = field("考试时间", "笔试时间", "考试日期", "时间", "日期")
+        val dateSource = if (timeField.isNotBlank()) timeField else text
+        val place = field("考试地点", "考场", "地点", "考点").take(20)
+        val seat = field("座位号", "座位", "座号", "考号后").replace(Regex("\\s+"), "").take(12)
+
+        // 日期：2026年12月26日 / 2026-12-26 / 2026.12.26 / 20261226 / 12月26日
+        val date: String = run {
+            val full = Regex("(\\d{4})\\s*[年./\\-]\\s*(\\d{1,2})\\s*[月./\\-]\\s*(\\d{1,2})\\s*[日号]?").find(dateSource)
+            if (full != null) {
+                val y = full.groupValues[1].toInt(); val m = full.groupValues[2].toInt(); val d = full.groupValues[3].toInt()
+                if (m in 1..12 && d in 1..31) "%04d-%02d-%02d".format(y, m, d) else ""
+            } else {
+                val compact = Regex("(?<!\\d)(20\\d{2})(\\d{2})(\\d{2})(?!\\d)").find(dateSource)
+                val md = Regex("(\\d{1,2})\\s*月\\s*(\\d{1,2})\\s*[日号]").find(dateSource)
+                when {
+                    compact != null -> "%s-%s-%s".format(compact.groupValues[1], compact.groupValues[2], compact.groupValues[3])
+                    md != null -> {
+                        val today = java.time.LocalDate.now()
+                        val m = md.groupValues[1].toInt(); val d = md.groupValues[2].toInt()
+                        val y = if (m < today.monthValue || (m == today.monthValue && d < today.dayOfMonth)) today.year + 1 else today.year
+                        "%04d-%02d-%02d".format(y, m, d)
+                    }
+                    else -> ""
+                }
+            }
+        }
+
+        // 时间区间：上午 9:00-11:00 / 14:00—16:30 / 9：00 至 11：00
+        fun hhmm(h: Int, min: Int, period: String?): String? {
+            if (h !in 0..24 || min !in 0..59) return null
+            var hh = h
+            if (h == 24) hh = 0
+            if (period != null && (period.startsWith("下午") || period.startsWith("晚上") || period.startsWith("傍晚")) && hh in 1..11) hh += 12
+            if (period != null && period.startsWith("中午") && hh in 1..5) hh += 12
+            return if (hh in 0..23) "%02d:%02d".format(hh, min) else null
+        }
+        fun periodOf(p: String?): String? = p?.trim()?.ifBlank { null }
+        fun minuteOf(m: String?): Int = when {
+            m == null || m.isBlank() -> 0
+            m.contains("半") -> 30
+            m.contains("一刻") -> 15
+            m.contains("三刻") -> 45
+            else -> m.filter { it.isDigit() }.toIntOrNull() ?: 0
+        }
+        val range = Regex("(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上)?\\s*(\\d{1,2})\\s*[:：点时]\\s*(\\d{2}|半|一刻|三刻)?\\s*(?:分)?\\s*(?:到|至|[-~—–－]+)\\s*(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上)?\\s*(\\d{1,2})\\s*[:：点时]\\s*(\\d{2}|半|一刻|三刻)?\\s*(?:分)?").find(timeField.ifBlank { text })
+        var startTime = ""; var endTime = ""
+        if (range != null) {
+            val p1 = periodOf(range.groupValues[1]); val p2 = periodOf(range.groupValues[4]) ?: p1
+            val s = hhmm(range.groupValues[2].toIntOrNull() ?: 0, minuteOf(range.groupValues[3]), p1) ?: ""
+            var ehh = range.groupValues[5].toIntOrNull() ?: 0
+            var emm = minuteOf(range.groupValues[6])
+            var end = hhmm(ehh, emm, p2)
+            // 同段未写下午、终点小于起点：按同一半天顺延
+            if (end != null && s.isNotEmpty() && end < s && range.groupValues[4].isBlank()) {
+                end = hhmm(ehh + 12, emm, null) ?: end
+            }
+            startTime = s; endTime = end ?: ""
+        } else {
+            val single = Regex("(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上)?\\s*(\\d{1,2})\\s*[:：点时]\\s*(\\d{2}|半|一刻|三刻)?").find(timeField.ifBlank { text })
+            if (single != null) startTime = hhmm(single.groupValues[2].toIntOrNull() ?: 0, minuteOf(single.groupValues[3]), periodOf(single.groupValues[1])).orEmpty()
+        }
+
+        if (subject.isBlank() && place.isBlank() && date.isBlank() && startTime.isBlank()) return null
+        if (subject.isBlank() && date.isBlank() && place.isNotBlank()) return null
         return ExamTicket(
-            id = TaskStore.newId("e"), subject = subject.take(20), date = date,
-            startTime = start, endTime = end, place = place.take(20), seatNo = seat.take(12), ticketNo = ""
+            id = TaskStore.newId("e"), subject = subject, date = date,
+            startTime = startTime, endTime = endTime, place = place, seatNo = seat, ticketNo = "", rawText = raw
         )
     }
 }

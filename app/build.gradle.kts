@@ -21,8 +21,8 @@ android {
         applicationId = "com.zhaoxi.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 273
-        versionName = "2.7.3"
+        versionCode = 274
+        versionName = "2.7.4"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -58,6 +58,15 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    // 离线 OCR 的 ML Kit 原生库约 11 MB/ABI：按 ABI 拆包，发布 arm64-v8a（现代手机），避免把 4 套 .so 全打进一个包
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -81,6 +90,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    // 离线 OCR：ML Kit 中文 + 拉丁/数字模型（bundled，APK 内置，无需联网与 Play Services 下载）
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
