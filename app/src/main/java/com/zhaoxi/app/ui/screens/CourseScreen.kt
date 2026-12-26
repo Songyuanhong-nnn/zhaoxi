@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import com.zhaoxi.app.ai.AiClient
 import com.zhaoxi.app.ai.KbOcr
 import com.zhaoxi.app.ai.OfflineOcr
+import com.zhaoxi.app.parser.DocumentLayout
 import com.zhaoxi.app.parser.TimetableParser
 import com.zhaoxi.app.ai.AiConfig
 import com.zhaoxi.app.data.Course
@@ -137,10 +138,20 @@ fun CourseScreen(
         if (ocrRunning) return
         ocrRunning = true
         scope.launch {
-            val page = withContext(Dispatchers.IO) { runCatching { OfflineOcr.recognize(src) }.getOrNull() }
+            val page = withContext(Dispatchers.IO) { runCatching { OfflineOcr.recognizeBest(src) }.getOrNull() }
             val rawText = page?.text.orEmpty()
             if (maskPurpose == "exam") {
-                val exams = withContext(Dispatchers.Default) { KbOcr.parseExams(rawText) }
+                val pageLines = page?.lines.orEmpty()
+                val exams = withContext(Dispatchers.Default) {
+                    // 先按「表头列名（科目/时间/地点/座位）」解析表格型考试安排；否则 XY-Cut 把一页切成多份文档分别解析
+                    val table = DocumentLayout.parseExamTable(pageLines)
+                    if (table.isNotEmpty()) table
+                    else {
+                        val blocks = DocumentLayout.splitDocuments(pageLines)
+                        val perBlock = blocks.flatMap { KbOcr.parseExams(it.text) }
+                        perBlock.ifEmpty { KbOcr.parseExams(rawText) }
+                    }
+                }
                 if (exams.isNotEmpty()) {
                     ocrRunning = false
                     if (exams.size == 1) {

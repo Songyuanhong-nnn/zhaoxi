@@ -55,11 +55,22 @@ object TimetableParser {
         return s
     }
 
+    /** 统一入口：先按「星期在列、节次在行」解析；不行再交换 x/y 轴按「星期在行、节次在列」（竖表 / 转置课表）解析。 */
     fun parse(rawLines: List<BoxLine>): List<Course> {
         val lines = rawLines.mapNotNull { l ->
             val t = normalizeText(l.text)
             if (t.isBlank()) null else l.copy(text = t)
         }
+        val normal = parseOriented(lines)
+        if (normal.isNotEmpty()) return normal
+        // 交换坐标轴：把「周一 / 周二」竖着列的课程表转回上面那种结构再解析一次
+        val swapped = lines.map {
+            BoxLine(it.text, left = it.top, top = it.left, right = it.bottom, bottom = it.right)
+        }
+        return parseOriented(swapped)
+    }
+
+    private fun parseOriented(lines: List<BoxLine>): List<Course> {
         if (lines.size < 4) return emptyList()
 
         val days = detectDayColumns(lines) ?: return emptyList()

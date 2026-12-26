@@ -169,7 +169,21 @@ object KbOcr {
      * 以及折叠成一段的文字；准考证号、身份证号、考生号一律丢弃，不入库。
      */
     fun parseExams(raw: String): List<ExamTicket> {
-        val one = parseExamFromKeywords(raw)
+        val text = raw.replace("\r", "\n")
+        // 一份通知 / 一张安排表里可能连写多场考试：每个「科目：」领起一场，公共抬头（学校/考生信息）拼回去
+        val markers = Regex("(?:^|\\n)\\s*(?:考试)?科目\\s*[:：]").findAll(text).toList()
+        if (markers.size >= 2) {
+            val shared = text.substring(0, markers.first().range.first)
+            val out = mutableListOf<ExamTicket>()
+            for ((i, m) in markers.withIndex()) {
+                val end = markers.getOrNull(i + 1)?.range?.first ?: text.length
+                val chunk = text.substring(m.range.first, end).trim()
+                val t = parseExamFromKeywords(chunk) ?: parseExamFromKeywords(shared + "\n" + chunk)
+                if (t != null) out.add(t)
+            }
+            if (out.isNotEmpty()) return out.distinctBy { "${it.subject}|${it.date}|${it.startTime}|${it.endTime}|${it.place}" }
+        }
+        val one = parseExamFromKeywords(text)
         return if (one != null) listOf(one) else emptyList()
     }
 
