@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<title>安装朝夕 · 自动识别你的设备</title>
+<meta name="theme-color" content="#0F1613">
+<style>
+:root{--paper:#F7F4EC;--card:#FFFDF7;--ink:#14231D;--ink2:#4A5A54;--ink3:#8A948F;--line:#E4DECF;--deep:#EFEAD9;--lime:#DDF26B;--coral:#FF6B4A;--teal:#0E9B82;--sans:"Microsoft YaHei","PingFang SC","Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);line-height:1.7}
+.wrap{max-width:700px;margin:0 auto;padding:22px 18px 60px}
+.brand{display:flex;align-items:center;gap:10px}.logo{width:44px;height:44px;border-radius:14px;background:#14231D;color:var(--lime);display:grid;place-items:center;font-weight:800;font-size:19px;font-family:"Times New Roman",serif}
+.brand b{font-size:20px}.brand small{display:block;font-size:8.5px;letter-spacing:.18em;color:var(--ink3);font-weight:700}
+h1{font-size:26px;margin:22px 0 6px;line-height:1.25}.sub{color:var(--ink2);font-size:13px;margin:0 0 16px}
+.dev{display:flex;align-items:center;gap:10px;background:#14231D;color:#fff;border-radius:18px;padding:12px 14px;margin-bottom:14px}
+.dev .ico{font-size:22px}.dev b{color:var(--lime)}.dev small{display:block;color:rgba(255,255,255,.62);font-size:10.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:16px;margin-bottom:12px;box-shadow:0 8px 24px rgba(20,35,29,.06)}
+.card.hide{display:none}.card h2{font-size:16px;margin:0 0 6px;display:flex;align-items:center;gap:8px}.tag{font-size:10px;font-weight:800;border-radius:99px;padding:3px 8px;background:var(--lime);color:#14231D}
+.card p{font-size:12.5px;color:var(--ink2);margin:6px 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:99px;padding:12px 18px;font-weight:800;font-size:13px;text-decoration:none;background:#14231D;color:#fff;margin:6px 6px 0 0}
+.btn.lime{background:var(--lime);color:#14231D}.btn.ghost{background:var(--deep);color:var(--ink)}
+.steps{counter-reset:st;margin:10px 0 0;padding:0;list-style:none}.steps li{position:relative;padding:8px 0 8px 38px;font-size:13px;border-top:1px dashed var(--line)}
+.steps li:first-child{border-top:0}.steps li:before{counter-increment:st;content:counter(st);position:absolute;left:0;top:8px;width:26px;height:26px;border-radius:50%;background:var(--lime);color:#14231D;font-weight:800;display:grid;place-items:center;font-size:12px}
+.steps b{display:block}.steps span{color:var(--ink3);font-size:11.5px}
+.note{font-size:11px;color:var(--ink3);background:var(--paper);border-radius:14px;padding:10px 12px;margin-top:10px}
+.warn{background:#FFF1D6;color:#8A5A12;border-radius:12px;padding:8px 10px;font-size:12px;margin-top:8px;display:none}
+.foot{margin-top:18px;text-align:center;font-size:11px;color:var(--ink3)}.foot a{color:var(--ink2)}
+</style></head><body><div class="wrap">
+<div class="brand"><div class="logo">朝</div><div><b>朝夕 Zhaoxi</b><small>INSTALL · 安装向导</small></div></div>
+<h1>一步装到你的设备</h1>
+<p class="sub">这个页面会自动识别你正在用的设备，只显示对应的安装方式。</p>
+<div class="dev"><span class="ico" id="devIco">🔎</span><div><b id="devName">正在识别设备…</b><small id="devDetail"></small></div></div>
+
+<div class="card" id="cardIos">
+  <h2>📲 iPhone / iPad 直接安装 <span class="tag">推荐 · 免签名</span></h2>
+  <p>苹果不允许没有开发者证书的 .ipa 直接安装，但 Safari 自带的「添加到主屏幕」会把朝夕装成<strong>真正的桌面 App</strong>：独立图标、全屏无地址栏、离线可用、每次打开自动检查并同步更新，数据存在本机。</p>
+  <div class="warn" id="wxWarn">你正在微信里打开：点右上角「…」→「在 Safari 中打开」，再按下面步骤操作。</div>
+  <ol class="steps">
+    <li><b>用 Safari 打开朝夕网页版</b><span>点下面的按钮即可；若跳到微信内置浏览器，请改用 Safari</span></li>
+    <li><b>点底部中间的「分享」按钮 ⬆️</b><span>方框加向上箭头；iPad 在右上角</span></li>
+    <li><b>下滑，点「添加到主屏幕」→「添加」</b><span>桌面立刻出现「朝夕」图标</span></li>
+    <li><b>从桌面图标打开</b><span>此时页面顶部会显示「已安装到主屏幕」，有新版本时自动出现「立即更新」</span></li>
+  </ol>
+  <a class="btn lime" href="index.html">打开朝夕网页版 →</a>
+  <div class="note">想要原生壳的 IPA：需要 macOS + Xcode + 你自己的 Apple 开发者证书签名；Releases 里提供了可直接构建的 Xcode 工程（zhaoxi-ios-source.zip），证书无法代签，所以本页不提供假 IPA。</div>
+</div>
+
+<div class="card" id="cardAndroid">
+  <h2>🤖 Android 直接安装 APK <span class="tag">推荐</span></h2>
+  <p>下载 APK 后点开安装（首次需允许「安装未知来源应用」）。安装后 App 内「设置 → 检查更新」可联网检查并下载新版。</p>
+  <a class="btn lime" href="https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest/download/zhaoxi-v2.7.2.apk">下载 Android APK（v2.7.2）</a>
+  <a class="btn ghost" href="index.html">或者直接用网页版</a>
+  <div class="note">也可以把网页版「添加到主屏幕」当 PWA 使用，和 APK 数据互不相通（各自存在本机）。</div>
+</div>
+
+<div class="card" id="cardWin">
+  <h2>💻 Windows 桌面版直接安装 <span class="tag">推荐</span></h2>
+  <p>单文件 exe，双击即用：自动释放内置网页版到本地并用 Edge / Chrome 的独立应用窗口打开（无地址栏），关闭窗口自动退出。</p>
+  <a class="btn lime" href="https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest/download/zhaoxi-pc-v2.7.2.exe">下载 Windows 桌面版 v2.7.2</a>
+  <a class="btn ghost" href="index.html">或者用浏览器网页版</a>
+  <div class="note">桌面版会把自己识别为「Windows 桌面版」；启动后自动检查 GitHub Release，有新版本时顶部出现「下载新版 PC 安装包」。</div>
+</div>
+
+<div class="card" id="cardMac">
+  <h2>🍎 Mac / Linux</h2>
+  <p>可直接用浏览器打开网页版并安装为 PWA（Chrome / Edge 地址栏右侧安装图标；Safari 用「添加到程序坞」）；也可以下载源码包，运行 <code>node server.mjs</code> 局域网开房与同学一起专注。</p>
+  <a class="btn lime" href="index.html">打开朝夕网页版</a>
+  <a class="btn ghost" href="https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest/download/zhaoxi-web-v2.7.2.zip">下载跨端源码包 ZIP</a>
+</div>
+
+<div class="foot">朝夕 Zhaoxi · 自动识别设备 · <a href="index.html">网页版</a> · <a href="https://github.com/Songyuanhong-nnn/zhaoxi/releases">全部发布</a></div>
+</div>
+<script>
+(function(){
+  var ua=navigator.userAgent||''; var iPad=/Macintosh/.test(ua)&&(navigator.maxTouchPoints||0)>1;
+  var ios=/iPhone|iPad|iPod/.test(ua)||iPad; var android=/Android/i.test(ua); var win=/Windows/i.test(ua); var mac=/Macintosh|Mac OS X/i.test(ua)&&!iPad; var linux=/Linux/i.test(ua)&&!android;
+  var wx=/MicroMessenger/i.test(ua); var stand=window.navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+  var os=ios?'ios':android?'android':win?'win':mac?'mac':'linux';
+  var name={ios:(iPad?'iPad':'iPhone')+(stand?' · 已安装到主屏幕':' · Safari / 浏览器'),android:'Android 手机 / 平板',win:'Windows 电脑',mac:'Mac 电脑',linux:'Linux 电脑'}[os];
+  var ico={ios:'📱',android:'🤖',win:'💻',mac:'🍎',linux:'🐧'}[os];
+  document.getElementById('devIco').textContent=ico; document.getElementById('devName').textContent='已识别：'+name;
+  document.getElementById('devDetail').textContent=ios?(stand?'已作为 App 安装到主屏幕，以下为重新安装方式':'推荐安装方式：添加到主屏幕（免签名、可自动更新）'):(wx?'（微信内置浏览器）':'只显示适合这台设备的安装方式');
+  ['cardIos','cardAndroid','cardWin','cardMac'].forEach(function(id){ document.getElementById(id).classList.toggle('hide', id!=='card'+({ios:'Ios',android:'Android',win:'Win',mac:'Mac',linux:'Mac'}[os])); });
+  if(wx) document.getElementById('wxWarn').style.display='block';
+  try{ if(ios&&!stand){ var m=document.querySelector('meta[name=viewport]'); } }catch(e){}
+})();
+</script></body></html>

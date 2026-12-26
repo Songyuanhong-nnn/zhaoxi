@@ -1,0 +1,31 @@
+{
+  "name": "朝夕 Zhaoxi · 学习与专注",
+  "short_name": "朝夕",
+  "description": "一句话智能拆解、日历与记账、生成式居民小镇（8 位居民：日程/记忆/反思/对话/送礼/同行/钓鱼/委托）、跨端局域网一起专注、应用内检查更新、天气同步昼夜与雨雪、回家做菜/亲情/恋爱、课表避让排期。支持中文 / English。",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F7F4EC",
+  "theme_color": "#F7F4EC",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "share_target": {
+    "action": "./index.html",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
+}
