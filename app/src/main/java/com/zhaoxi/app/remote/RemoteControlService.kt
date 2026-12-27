@@ -297,6 +297,8 @@ class RemoteControlService : Service() {
             runCatching { prev?.invoke() }
             RemoteServerState.connectedName = peer
             updateNotification()
+            // 连上即：显示光标 + 保持亮屏（避免被控端放着不动自动息屏 / 锁屏后手势失效）
+            RemoteAccessibilityService.instance?.beginSession()
             while (running.get()) {
                 val line = try {
                     reader.readLine()
@@ -304,6 +306,7 @@ class RemoteControlService : Service() {
                     null
                 } ?: break
                 val ack = exec(line) ?: continue
+                if (!line.startsWith("move ")) android.util.Log.d("ZhaoxiRemoteSvc", "exec [$line] -> $ack")
                 runCatching {
                     out.write(ack + "\n")
                     out.flush()
@@ -316,30 +319,37 @@ class RemoteControlService : Service() {
             if (registered && activeCloser === closer) {
                 activeCloser = null
                 RemoteServerState.connectedName = null
-                runCatching { RemoteAccessibilityService.instance?.hideCursor() }
+                runCatching { RemoteAccessibilityService.instance?.endSession() }
                 updateNotification()
             }
         }
     }
 
+    private fun ok(b: Boolean): String = if (b) "OK" else "ERR " + RemoteProtocol.ERR_GESTURE
+
     private fun exec(line: String): String? {
         val parsed = RemoteProtocol.parseCommand(line) ?: return "ERR CMD"
         val (op, args) = parsed
         if (op == RemoteProtocol.CMD_PING) return "OK PONG"
-        val svc = RemoteAccessibilityService.instance ?: return "ERR NO_ACCESSIBILITY"
+        val svc = RemoteAccessibilityService.instance ?: return "ERR " + RemoteProtocol.ERR_NO_ACCESSIBILITY
+        if (op == "move") {
+            svc.cursorMove(args[0].toFloat(), args[1].toFloat())
+            return "OK"
+        }
+        // 除光标移动外的指令都要真正注入：先确认被控端亮屏且已解锁，否则回 ERR LOCKED
+        svc.prepareInteractive()?.let { return it }
         return when (op) {
-            RemoteProtocol.CMD_NEXT -> if (svc.pageNext()) "OK" else "ERR GESTURE"
-            RemoteProtocol.CMD_PREV -> if (svc.pagePrev()) "OK" else "ERR GESTURE"
-            "move" -> {
-                svc.cursorMove(args[0].toFloat(), args[1].toFloat())
-                "OK"
-            }
-            RemoteProtocol.CMD_CLICK -> if (svc.clickAtCursor()) "OK" else "ERR GESTURE"
-            RemoteProtocol.CMD_DOUBLE -> if (svc.doubleClickAtCursor()) "OK" else "ERR GESTURE"
-            RemoteProtocol.CMD_LONG -> if (svc.longPressAtCursor()) "OK" else "ERR GESTURE"
-            RemoteProtocol.CMD_BACK -> if (svc.globalBack()) "OK" else "ERR GESTURE"
-            RemoteProtocol.CMD_HOME -> if (svc.globalHome()) "OK" else "ERR GESTURE"
-            RemoteProtocol.CMD_RECENTS -> if (svc.globalRecents()) "OK" else "ERR GESTURE"
+            RemoteProtocol.CMD_NEXT -> svc.pageNext()
+            RemoteProtocol.CMD_PREV -> svc.pagePrev()
+            RemoteProtocol.CMD_CLICK -> svc.clickAtCursor()
+            RemoteProtocol.CMD_DOUBLE -> svc.doubleClickAtCursor()
+            RemoteProtocol.CMD_LONG, RemoteProtocol.CMD_RIGHT -> svc.longPressAtCursor()
+            RemoteProtocol.CMD_SCROLL -> svc.scroll(args[0].toFloat(), args[1].toFloat())
+            RemoteProtocol.CMD_ZOOM -> svc.zoom(args[0].equals("in", true))
+            RemoteProtocol.CMD_BACK -> ok(svc.globalBack())
+            RemoteProtocol.CMD_HOME -> ok(svc.globalHome())
+            RemoteProtocol.CMD_RECENTS -> ok(svc.globalRecents())
+            RemoteProtocol.CMD_NOTIF -> ok(svc.globalNotif())
             else -> "ERR CMD"
         }
     }
@@ -353,7 +363,7 @@ class RemoteControlService : Service() {
         runCatching { udp?.close() }
         runCatching { tcpServer?.close() }
         runCatching { btServer?.close() }
-        runCatching { RemoteAccessibilityService.instance?.hideCursor() }
+        runCatching { RemoteAccessibilityService.instance?.endSession() }
         runCatching { multicastLock?.release() }
         super.onDestroy()
     }

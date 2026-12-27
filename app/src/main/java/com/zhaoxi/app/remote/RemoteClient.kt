@@ -17,7 +17,10 @@ import java.net.NetworkInterface
 import java.net.Socket
 import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** 本机型号（给对端看的名字）。 */
 fun remoteDeviceName(): String = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "朝夕设备" }
@@ -42,18 +45,31 @@ fun lanIpv4(): List<String> {
 
 /**
  * 控制端客户端：UDP 发现 → TCP / 蓝牙连接 → 握手 → 发送指令。
- * 读取线程只负责排空应答（保持连接、感知断开），断开时回调 [onClosed]（在后台线程触发）。
+ * 读取线程负责把每条回执交给 [onReply]（保持连接、感知断开），断开时回调 [onClosed]（在后台线程触发）。
+ *
+ * v2.7.7 关键修复：[send] 只把指令放进队列，由独立写线程真正写 socket。
+ * 之前 [send] 在主线程（按钮 / 触控板回调）直接写 socket，被 Android 的 StrictMode 抛
+ * NetworkOnMainThreadException 并静默吞掉 —— 界面显示已连接，但所有翻页 / 光标 / 点击指令都没发出去，
+ * 也就是「无法操作对方」的根因。
  */
 class RemoteClient {
     private var socket: Socket? = null
     private var btSocket: BluetoothSocket? = null
     private var writer: BufferedWriter? = null
     private var readerThread: Thread? = null
+    private var writerThread: Thread? = null
+    private val queue = LinkedBlockingQueue<String>()
     private val open = AtomicBoolean(false)
+    /** 连接代号：重连 / 断开时自增，旧连接的读写线程发现代号变了就自行退出，不会误杀新连接。 */
+    private val generation = AtomicInteger(0)
 
     /** 连接断开回调（后台线程）。 */
     @Volatile
     var onClosed: (() -> Unit)? = null
+
+    /** 每收到一条回执（OK / OK PONG / ERR xxx）回调一次（后台线程）；用于把失败原因展示到控制端。 */
+    @Volatile
+    var onReply: ((String) -> Unit)? = null
 
     val isConnected: Boolean get() = open.get()
 
@@ -131,7 +147,9 @@ class RemoteClient {
             writer = w
             s.soTimeout = 0
             open.set(true)
-            startReader(r)
+            val g = generation.incrementAndGet()
+            startReader(r, g)
+            startWriter(w, g)
             reply
         }.getOrElse { RemoteProtocol.Reply(false, error = "CONNECT_FAILED") }
     }
@@ -154,7 +172,9 @@ class RemoteClient {
             btSocket = s
             writer = w
             open.set(true)
-            startReader(r)
+            val g = generation.incrementAndGet()
+            startReader(r, g)
+            startWriter(w, g)
             reply
         }.getOrElse { RemoteProtocol.Reply(false, error = "CONNECT_FAILED") }
     }
@@ -168,16 +188,17 @@ class RemoteClient {
         }.getOrDefault(emptyList())
     }
 
-    private fun startReader(r: BufferedReader) {
+    private fun startReader(r: BufferedReader, g: Int) {
         readerThread = Thread {
             try {
                 while (true) {
-                    r.readLine() ?: break
+                    val line = r.readLine() ?: break
+                    runCatching { onReply?.invoke(line) }
                 }
             } catch (e: Exception) {
                 // 断开
             }
-            if (open.getAndSet(false)) {
+            if (generation.get() == g && open.getAndSet(false)) {
                 runCatching { onClosed?.invoke() }
             }
         }.apply {
@@ -187,26 +208,75 @@ class RemoteClient {
         }
     }
 
-    /** 发送一条指令；未连接或写入失败返回 false。 */
-    @Synchronized
-    fun send(cmd: String): Boolean {
-        if (!open.get()) return false
-        val w = writer ?: return false
-        return runCatching {
-            w.write(cmd + "\n")
-            w.flush()
-            true
-        }.getOrDefault(false)
+    /**
+     * 写入线程：从队列取指令写 socket 并 flush；连续积压的指令合并成一次 flush，减少小包。
+     * 写失败说明连接断了：切换 open 并把断开回调交给上层（与读取线程互斥，只通知一次）。
+     */
+    private fun startWriter(w: BufferedWriter, g: Int) {
+        writerThread = Thread {
+            try {
+                while (open.get() && generation.get() == g) {
+                    val first = queue.poll(200, TimeUnit.MILLISECONDS) ?: continue
+                    w.write(first)
+                    w.write("\n")
+                    var next = queue.poll()
+                    while (next != null) {
+                        w.write(next)
+                        w.write("\n")
+                        next = queue.poll()
+                    }
+                    w.flush()
+                    if (!first.startsWith("move ")) {
+                        android.util.Log.d("ZhaoxiRemoteCli", "sent [$first]")
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.d("ZhaoxiRemoteCli", "writer stopped: $e")
+                if (generation.get() == g && open.getAndSet(false)) {
+                    runCatching { onClosed?.invoke() }
+                }
+            }
+        }.apply {
+            isDaemon = true
+            name = "zhaoxi-rc-client-writer"
+            start()
+        }
     }
 
-    @Synchronized
+    /**
+     * 发送一条指令：只入队（任意线程、不阻塞、不做网络 I/O），由写入线程按顺序发出。
+     * 未连接返回 false；连接刚断时已入队的指令会被丢弃，断开由 [onClosed] 通知界面。
+     */
+    fun send(cmd: String): Boolean {
+        if (!open.get()) return false
+        val ok = queue.offer(cmd)
+        if (!ok && !cmd.startsWith("move ")) {
+            android.util.Log.d("ZhaoxiRemoteCli", "send [$cmd] dropped: queue full")
+        }
+        return ok
+    }
+
+    /** 断开：清队列，关闭底层流放到后台线程做（close 可能触发 flush，同样不能在主线程）。 */
     fun close() {
+        generation.incrementAndGet()
         open.set(false)
-        runCatching { writer?.close() }
-        runCatching { socket?.close() }
-        runCatching { btSocket?.close() }
+        queue.clear()
+        val w = writer
+        val s = socket
+        val bs = btSocket
         writer = null
+        readerThread = null
+        writerThread = null
         socket = null
         btSocket = null
+        Thread {
+            runCatching { w?.close() }
+            runCatching { s?.close() }
+            runCatching { bs?.close() }
+        }.apply {
+            isDaemon = true
+            name = "zhaoxi-rc-client-close"
+            start()
+        }
     }
 }

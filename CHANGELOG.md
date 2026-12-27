@@ -2,6 +2,26 @@
 
 本项目遵循语义化版本；所有日期为本地日期（UTC+8）。
 
+## [v2.7.7] · 2026-12-27 · 手机远控修复（连上却操作不了）+ 多指触控板 + 回执与锁屏保护
+
+### 修复 Fixed
+- **控制端指令发不出去（根因）**：`RemoteClient.send` 之前在按钮 / 触控板回调的主线程直接 `write/flush` socket，被 Android StrictMode 抛 `NetworkOnMainThreadException` 并由 `runCatching` 静默吞掉——界面显示「已连接」，但翻页、移动光标、点击一条都没到被控端。现在 `send` 只入队，由独立写线程按序写 socket（连续积压合并 flush）；断开 / 关闭也在后台线程做；重连时用连接代号（generation）让旧读写线程自行退出，不会误杀新连接。
+- **被控端息屏 / 锁屏后手势失效**：连接即显示光标并保持亮屏（浮层 `FLAG_KEEP_SCREEN_ON` + 会话 WakeLock，新增 `WAKE_LOCK` 权限）；执行手势前检查 `isInteractive` 与锁屏状态：息屏先 `ACQUIRE_CAUSES_WAKEUP` 唤醒并等屏幕亮起，滑动锁自动上滑解锁，密码 / 指纹锁返回 `ERR LOCKED`。
+- **失败不再静默**：每条手势用 `GestureResultCallback` 等真实结果（完成 `OK` / 被打断 `ERR CANCELLED` / 超时 `ERR TIMEOUT` / 被拒 `ERR GESTURE`）；控制端新增回执读取（`RemoteClient.onReply`），把 `ERR LOCKED / NO_ACCESSIBILITY / CANCELLED / TIMEOUT / GESTURE` 翻译成中文提示条；无障碍被系统关掉时自动亮起红条警告，重新打开后收到 OK 自动恢复。
+
+### 新增 Added
+- **多指触控板**（`TrackpadEngine`，纯逻辑可单测）：
+  - 单指：滑动移光标（灵敏度 1.25）；轻点左键（延后 270ms 发出，期间第二击改发双击）；长按 520ms 直接触发长按；右下角轻点右键
+  - 双指：轻点 = 右键；滑动 = 滚动（方向同笔记本自然滚动，累计位移按 0.9 映射并限幅 0.22）；捏合（间距变化 > 18% 进入缩放）= 放大 / 缩小
+  - 三指：轻点 / 上滑 = 最近任务；下滑 = 桌面；左滑 = 返回；右滑 = 通知栏
+  - 单指移光标途中落下第二指立即改判滚动；三指抬起一指继续滚动；中途加 / 减手指按「两帧都在按的手指」平均位移，光标与滚动都不跳
+- 协议新指令：`right`（右键 = 光标处长按）、`scroll <dx> <dy>`（归一化位移 → 0.06..0.30 屏滑动）、`zoom in|out`（两指双笔手势缩放）、`notif`（通知栏）。
+- `RemoteProtocol.errCode` 回执错误码解析；`TrackpadEngine` + 回执/指令共新增 20 项 JUnit 测试。
+
+### 测试 Tests
+- JUnit 162 → **182 项**全部通过：`V277TrackpadEngineTest`（15 项：单指拖动与边界钳制、轻点 token、右下角右键、520ms 长按、拖动不误点、双指滚动且光标不动、拖光标途中落第二指改滚动、双指轻点右键、张开 / 收拢缩放、三指四方向、三指抬起一指继续滚动）；`V277RemoteGestureTest`（5 项）。
+- 模拟器实测（x86_64 调试包，自连本机被控端）：触控板拖动能移动浮层光标、轻点 270ms 后发出 click、两次快速轻点合并为一次 dblclick、桌面 / 多任务 / 返回按钮均到达被控端并执行（`exec [home] -> OK` 后前台变为桌面）；关闭无障碍后点桌面收到 `ERR NO_ACCESSIBILITY` 并弹出提示条，重新开启后恢复；息屏（`mWakefulness=Asleep`）发送 click 自动唤醒并 `OK`。
+
 ## [v2.7.6] · 2026-12-27 · 课表 / 考试接入日历与今天 + 手机远控（翻页笔 / 触控板）
 
 ### 新增 Added

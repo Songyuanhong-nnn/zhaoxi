@@ -5,9 +5,14 @@ package com.zhaoxi.app.remote
  *
  * 两台安装了朝夕的手机在同一 Wi-Fi / 热点下：
  * - 被控端：前台服务开 TCP 端口 + UDP 发现应答（47811），并展示 4 位配对码；
- * - 控制端：广播发现设备 → 输入配对码握手 → 之后逐行发送指令（翻页 / 移动光标 / 点击 / 返回…）。
+ * - 控制端：广播发现设备 → 输入配对码握手 → 之后逐行发送指令（翻页 / 移动光标 / 点击 / 滚动 / 缩放…）。
  * 蓝牙（已在系统里配对的设备）走同一套握手与指令，只是换一条字节流。
  * 所有消息都是 UTF-8 单行文本，字段用 '|' 或空格分隔。
+ *
+ * v2.7.7 起每条指令都有结果回执：
+ *   OK / OK PONG
+ *   ERR PIN · ERR CMD · ERR NO_ACCESSIBILITY · ERR LOCKED · ERR CANCELLED · ERR TIMEOUT · ERR GESTURE
+ * 控制端逐条读回执，把失败原因（锁屏、无障碍被关、手势被取消）直接显示出来，不再静默失败。
  */
 object RemoteProtocol {
     const val TCP_PORT = 47810
@@ -23,10 +28,21 @@ object RemoteProtocol {
     const val CMD_CLICK = "click"        // 在光标处单击
     const val CMD_DOUBLE = "dblclick"    // 在光标处双击
     const val CMD_LONG = "long"          // 在光标处长按
+    const val CMD_RIGHT = "right"        // 在光标处右键（触控板双指轻点 / 右下角轻点）
+    const val CMD_SCROLL = "scroll"      // 双指滚动：scroll <dx> <dy>（屏幕比例位移，方向 = 双指在触控板上的移动方向）
+    const val CMD_ZOOM = "zoom"          // 双指捏合缩放：zoom in / zoom out
     const val CMD_BACK = "back"          // 系统返回
     const val CMD_HOME = "home"          // 回到桌面
     const val CMD_RECENTS = "recents"    // 最近任务
+    const val CMD_NOTIF = "notif"        // 下拉通知栏
     const val CMD_PING = "ping"
+
+    // 回执里的错误码
+    const val ERR_LOCKED = "LOCKED"
+    const val ERR_NO_ACCESSIBILITY = "NO_ACCESSIBILITY"
+    const val ERR_CANCELLED = "CANCELLED"
+    const val ERR_TIMEOUT = "TIMEOUT"
+    const val ERR_GESTURE = "GESTURE"
 
     data class Discovered(val host: String, val port: Int, val name: String)
 
@@ -54,11 +70,43 @@ object RemoteProtocol {
 
     fun moveCmd(x: Float, y: Float): String = "move %.3f %.3f".format(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
 
+    fun scrollCmd(dx: Float, dy: Float): String =
+        "scroll %.3f %.3f".format(dx.coerceIn(-0.30f, 0.30f), dy.coerceIn(-0.30f, 0.30f))
+
+    fun zoomCmd(inward: Boolean): String = CMD_ZOOM + if (inward) " in" else " out"
+
     /** 触控板拖动增量（按板宽高归一化）→ 新的光标位置（0..1）。灵敏度 1 时划过整块板正好走完一屏。 */
     fun moveCursor(curX: Float, curY: Float, dxNorm: Float, dyNorm: Float, sensitivity: Float = 1.0f): Pair<Float, Float> {
         val nx = (curX + dxNorm * sensitivity).coerceIn(0f, 1f)
         val ny = (curY + dyNorm * sensitivity).coerceIn(0f, 1f)
         return nx to ny
+    }
+
+    /**
+     * 被控端把 scroll 的归一化位移换算成一次滑动的向量：
+     * 方向不变，长度钳到 0.06..0.30（屏宽/屏高的比例）；过小或非法返回 null（不滑）。
+     */
+    fun scrollVector(dx: Float, dy: Float): Pair<Float, Float>? {
+        if (dx.isNaN() || dy.isNaN()) return null
+        val len = kotlin.math.sqrt(dx * dx + dy * dy)
+        if (len < 0.004f) return null
+        val target = len.coerceIn(0.06f, 0.30f)
+        val k = target / len
+        return dx * k to dy * k
+    }
+
+    /**
+     * 三指手势判定（位移为归一化后的屏幕比例）：
+     * 位移不到阈值 → 轻点 = 最近任务；左右滑 = 返回 / 通知栏；上下滑 = 最近任务 / 桌面。
+     */
+    fun threeFingerAction(dx: Float, dy: Float, threshold: Float = 0.07f): String {
+        val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+        if (dist < threshold) return CMD_RECENTS
+        return if (kotlin.math.abs(dx) >= kotlin.math.abs(dy)) {
+            if (dx < 0f) CMD_BACK else CMD_NOTIF
+        } else {
+            if (dy < 0f) CMD_RECENTS else CMD_HOME
+        }
     }
 
     data class Reply(val ok: Boolean, val peerName: String = "", val accessibility: Boolean = false, val error: String = "")
@@ -73,6 +121,13 @@ object RemoteProtocol {
         }
     }
 
+    /** 指令回执：以 "ERR " 开头时返回错误码，其余返回空串（OK / OK PONG）。 */
+    fun errCode(ack: String): String {
+        val t = ack.trim()
+        if (!t.startsWith("ERR")) return ""
+        return t.removePrefix("ERR").trim().split(" ").firstOrNull().orEmpty()
+    }
+
     /** 解析一条指令：返回 op 与参数；不认识的指令返回 null。 */
     fun parseCommand(line: String): Pair<String, List<String>>? {
         val t = line.trim()
@@ -81,8 +136,11 @@ object RemoteProtocol {
         val op = parts[0].lowercase()
         val args = parts.drop(1)
         return when (op) {
-            CMD_NEXT, CMD_PREV, CMD_CLICK, CMD_DOUBLE, CMD_LONG, CMD_BACK, CMD_HOME, CMD_RECENTS, CMD_PING -> op to args
+            CMD_NEXT, CMD_PREV, CMD_CLICK, CMD_DOUBLE, CMD_LONG, CMD_RIGHT, CMD_BACK, CMD_HOME, CMD_RECENTS, CMD_NOTIF, CMD_PING ->
+                op to args
             "move" -> if (args.size >= 2 && args[0].toFloatOrNull() != null && args[1].toFloatOrNull() != null) op to args else null
+            CMD_SCROLL -> if (args.size >= 2 && args[0].toFloatOrNull() != null && args[1].toFloatOrNull() != null) op to args else null
+            CMD_ZOOM -> if (args.size >= 1 && (args[0].equals("in", true) || args[0].equals("out", true))) op to args else null
             else -> null
         }
     }

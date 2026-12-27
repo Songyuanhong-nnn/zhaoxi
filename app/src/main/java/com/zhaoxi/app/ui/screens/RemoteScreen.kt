@@ -10,8 +10,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,6 +78,7 @@ import com.zhaoxi.app.remote.RemoteClient
 import com.zhaoxi.app.remote.RemoteControlService
 import com.zhaoxi.app.remote.RemoteProtocol
 import com.zhaoxi.app.remote.RemoteServerState
+import com.zhaoxi.app.remote.TrackpadEngine
 import com.zhaoxi.app.remote.lanIpv4
 import com.zhaoxi.app.remote.remoteDeviceName
 import com.zhaoxi.app.ui.AppLang
@@ -100,9 +101,11 @@ import com.zhaoxi.app.ui.theme.Sans
 import com.zhaoxi.app.ui.theme.Teal
 import com.zhaoxi.app.ui.theme.TealSoft
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * v2.7.6 · 手机远控：两台装了朝夕的手机，一台当翻页笔与触控板（控制端），另一台执行（被控端）。
@@ -193,10 +196,18 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
     var manual by rememberSaveable { mutableStateOf("") }
     var cursorX by remember { mutableFloatStateOf(0.5f) }
     var cursorY by remember { mutableFloatStateOf(0.5f) }
+    // 触控板点击状态：单击延后 235ms 发出，期间来第二击就改成双击（与电脑触控板一致）
+    var lastTapAt by remember { mutableLongStateOf(0L) }
+    var pendingTapJob by remember { mutableStateOf<Job?>(null) }
+    // 被控端回执里最近一次失败原因（相同错误 2.5 秒内不重复弹）
+    var lastErrCode by remember { mutableStateOf("") }
+    var lastErrAt by remember { mutableLongStateOf(0L) }
 
     DisposableEffect(Unit) {
         onDispose {
+            runCatching { pendingTapJob?.cancel() }
             client.onClosed = null
+            client.onReply = null
             runCatching { client.close() }
         }
     }
@@ -209,11 +220,46 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
         else -> AppLang.t("连接失败：$err", "Failed: $err")
     }
 
+    /** 被控端回执 ERR 的原因 → 给人看的中文 / 英文说明。 */
+    fun replyText(code: String): String = when (code) {
+        RemoteProtocol.ERR_LOCKED ->
+            AppLang.t("被控端已锁屏或息屏：点亮并解锁对方手机再试（连接期间被控端会自动保持亮屏）", "The controlled phone is locked or asleep — wake and unlock it (it stays awake while connected)")
+        RemoteProtocol.ERR_NO_ACCESSIBILITY ->
+            AppLang.t("被控端无障碍服务被系统关掉了：到被控端「手机远控 → 被控端」重新开启「朝夕远控」", "Accessibility was turned off on the controlled phone — re-enable Zhaoxi Remote there")
+        RemoteProtocol.ERR_CANCELLED ->
+            AppLang.t("被控端取消了这次手势：对方屏幕正被手指触碰，或另一个手势还没结束，稍后再试", "The gesture was cancelled — the controlled screen is being touched, or another gesture is still running")
+        RemoteProtocol.ERR_TIMEOUT ->
+            AppLang.t("被控端手势超时：对方可能卡住、息屏或无障碍失效", "Gesture timed out on the controlled phone — it may be stuck, asleep, or Accessibility stopped")
+        RemoteProtocol.ERR_GESTURE ->
+            AppLang.t("被控端拒绝了这次操作：确认无障碍服务「朝夕远控」仍开启，且屏幕没有锁", "The controlled phone rejected the action — check Accessibility is on and the screen is unlocked")
+        else -> AppLang.t("被控端返回：$code", "Controlled phone replied: $code")
+    }
+
     fun bindClosed() {
         client.onClosed = {
             main.post {
+                pendingTapJob?.cancel()
+                pendingTapJob = null
                 connectedName = null
                 status = AppLang.t("连接已断开", "Disconnected")
+            }
+        }
+        client.onReply = { line ->
+            main.post {
+                val t = line.trim()
+                if (t.startsWith("ERR")) {
+                    val code = RemoteProtocol.errCode(t).ifBlank { t }
+                    if (code == RemoteProtocol.ERR_NO_ACCESSIBILITY) accOn = false
+                    val now = System.currentTimeMillis()
+                    if (code != lastErrCode || now - lastErrAt > 2500L) {
+                        lastErrCode = code
+                        lastErrAt = now
+                        onBanner(replyText(code))
+                    }
+                } else if (t.startsWith("OK")) {
+                    // 能拿到 OK 说明被控端无障碍确实在跑（被关掉后重新打开也能自动恢复提示）
+                    if (!accOn) accOn = true
+                }
             }
         }
     }
@@ -304,6 +350,35 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
         scan()
     }
 
+    // 触控板手势引擎（纯逻辑在 remote/TrackpadEngine，这里注入 UI 状态与连接）
+    val engine = remember { TrackpadEngine() }
+
+    fun tapFeedback() {
+        runCatching { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    }
+
+    fun tapClick() {
+        // 单击延后 270ms 发出：期间来第二击就取消单击改发双击（同笔记本触控板）
+        val nowMs = System.currentTimeMillis()
+        val pending = pendingTapJob
+        if (pending != null && pending.isActive && nowMs - lastTapAt < 270L) {
+            pending.cancel()
+            pendingTapJob = null
+            lastTapAt = 0L
+            client.send(RemoteProtocol.moveCmd(cursorX, cursorY))
+            client.send(RemoteProtocol.CMD_DOUBLE)
+            tapFeedback()
+        } else {
+            lastTapAt = nowMs
+            pendingTapJob = scope.launch {
+                delay(270)
+                client.send(RemoteProtocol.moveCmd(cursorX, cursorY))
+                client.send(RemoteProtocol.CMD_CLICK)
+                pendingTapJob = null
+            }
+        }
+    }
+
     if (connectedName != null) {
         // ------------------------------------------------------------ 已连接：触控板 + 翻页笔
         Column(modifier.fillMaxSize().padding(horizontal = 18.dp)) {
@@ -321,8 +396,8 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        AppLang.t("轻点触控板 = 点击 · 双击 = 双击 · 长按 = 长按", "Tap = click · double-tap = double click · long-press = long press"),
-                        fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        AppLang.t("单指滑动移光标 · 轻点左键 · 双指轻点右键 · 双指滑动滚动 · 三指多任务/桌面/返回", "1-finger drag moves · tap = left click · 2-finger tap = right click · 2-finger drag = scroll · 3 fingers = recents/home/back"),
+                        fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
                 }
                 Box(
@@ -355,7 +430,6 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
 
             var padW by remember { mutableIntStateOf(1) }
             var padH by remember { mutableIntStateOf(1) }
-            var lastMoveAt by remember { mutableLongStateOf(0L) }
             val padShape = RoundedCornerShape(28.dp)
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f)
@@ -366,46 +440,52 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
                         padH = it.height.coerceAtLeast(1)
                     }
                     .pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = {
-                                runCatching { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
-                                client.send(RemoteProtocol.moveCmd(cursorX, cursorY))
-                                client.send(RemoteProtocol.CMD_CLICK)
-                            },
-                            onDoubleTap = { client.send(RemoteProtocol.CMD_DOUBLE) },
-                            onLongPress = { client.send(RemoteProtocol.CMD_LONG) }
-                        )
-                    }
-                    .pointerInput(Unit) {
-                        detectDragGestures(
-                            onDragEnd = { client.send(RemoteProtocol.moveCmd(cursorX, cursorY)) },
-                            onDrag = { change, drag ->
-                                change.consume()
-                                val (nx, ny) = RemoteProtocol.moveCursor(cursorX, cursorY, drag.x / padW, drag.y / padH, 1.15f)
-                                val moved = nx != cursorX || ny != cursorY
-                                cursorX = nx
-                                cursorY = ny
-                                val now = System.nanoTime()
-                                if (moved && now - lastMoveAt > 18_000_000L) {
-                                    lastMoveAt = now
-                                    client.send(RemoteProtocol.moveCmd(nx, ny))
-                                }
+                        // 手势判定全部在 TrackpadEngine（纯逻辑、可单测）；这里只负责把触摸帧喂进去并执行指令
+                        fun runResult(r: TrackpadEngine.Result) {
+                            cursorX = engine.cursorX
+                            cursorY = engine.cursorY
+                            if (r.haptic) runCatching { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+                            for (c in r.cmds) {
+                                if (c == TrackpadEngine.CMD_TAP) tapClick() else client.send(c)
                             }
-                        )
+                        }
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            engine.padW = padW.toFloat()
+                            engine.padH = padH.toFloat()
+                            engine.begin(down.position.x, down.position.y, System.currentTimeMillis(), viewConfiguration.touchSlop)
+                            while (true) {
+                                val ev = withTimeoutOrNull(30L) { awaitPointerEvent() }
+                                val now = System.currentTimeMillis()
+                                if (ev == null) {
+                                    runResult(engine.poll(now))
+                                    continue
+                                }
+                                val pressed = ev.changes.filter { it.pressed }
+                                if (pressed.isEmpty()) break
+                                val pts = pressed.map { Triple(it.id.value.toInt(), it.position.x, it.position.y) }
+                                runResult(engine.frame(pts, now))
+                            }
+                            runResult(engine.end(System.currentTimeMillis()))
+                            android.util.Log.d("ZhaoxiRemotePad", "up " + engine.debugState())
+                        }
                     }
             ) {
                 Column(
-                    Modifier.fillMaxSize().padding(16.dp),
-                    verticalArrangement = Arrangement.Center,
+                    Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
+                    verticalArrangement = Arrangement.Bottom,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(Icons.Rounded.TouchApp, null, tint = InkFaint.copy(alpha = 0.55f), modifier = Modifier.size(30.dp))
-                    Spacer(Modifier.height(6.dp))
-                    Text(AppLang.t("触控板", "Trackpad"), fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkSoft)
-                    Spacer(Modifier.height(3.dp))
+                    Icon(Icons.Rounded.TouchApp, null, tint = InkFaint.copy(alpha = 0.55f), modifier = Modifier.size(26.dp))
+                    Spacer(Modifier.height(5.dp))
+                    Text(AppLang.t("触控板", "Trackpad"), fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                    Spacer(Modifier.height(5.dp))
                     Text(
-                        AppLang.t("滑动 = 移动光标 · 轻点 = 点击 · 双击 = 双击 · 长按 = 长按", "Drag = move cursor · tap = click · double-tap = double click · long-press = long press"),
-                        fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint, textAlign = TextAlign.Center
+                        AppLang.t(
+                            "单指滑动 移光标 · 轻点 左键 · 双击 双击 · 长按 长按\n双指轻点 右键 · 双指滑动 滚动 · 双指捏合 缩放\n三指轻点 / 上滑 多任务 · 下滑 桌面 · 左滑 返回 · 右滑 通知栏\n右下角轻点 右键",
+                            "1-finger drag moves cursor · tap left click · double-tap double click · long-press\n2-finger tap right click · 2-finger drag scrolls · pinch zooms\n3 fingers: tap/up recents · down home · left back · right notifications\nTap bottom-right corner = right click"
+                        ),
+                        fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 14.sp, color = InkFaint, textAlign = TextAlign.Center
                     )
                 }
                 Canvas(Modifier.fillMaxSize()) {
@@ -727,7 +807,7 @@ private fun TargetPane(onBanner: (String) -> Unit, modifier: Modifier = Modifier
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    AppLang.t("现在可以切到 PPT / 抖音 / 文档；被控端屏幕要保持点亮（锁屏后手势不生效）。", "You can now switch to slides / short video / docs; keep this screen on (gestures don't work while locked)."),
+                    AppLang.t("现在可以切到 PPT / 抖音 / 文档。连接期间本机自动保持亮屏；如果手动按电源键锁了屏（有密码 / 指纹），请先解锁再让对方操作，控制端会提示「已锁屏」。", "You can now switch to slides / short video / docs. This phone stays awake while connected; if you lock it manually (PIN / fingerprint), unlock it first — the controller will say \"locked\"."),
                     fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = InkFaint
                 )
             }
