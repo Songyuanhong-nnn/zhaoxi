@@ -128,6 +128,10 @@ import com.zhaoxi.app.ui.screens.EmbedWebScreen
 import com.zhaoxi.app.ui.screens.HabitScreen
 import com.zhaoxi.app.ui.screens.NewsReaderScreen
 import com.zhaoxi.app.ui.screens.OnboardingScreen
+import com.zhaoxi.app.ui.screens.SetupGuideScreen
+import com.zhaoxi.app.guide.GuideChecks
+import com.zhaoxi.app.guide.GuideLauncher
+import com.zhaoxi.app.guide.GuideStepId
 import com.zhaoxi.app.ui.screens.ProfileEditScreen
 import com.zhaoxi.app.ui.screens.ProfileScreen
 import com.zhaoxi.app.focus.FocusEngine
@@ -778,8 +782,14 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                 0 -> OnboardingScreen(
                     permissionState = permissionState,
                     onRequestNotifications = { askNotificationPermission() },
-                    onOpenExactAlarm = { openExactAlarmSettings(context) },
-                    onOpenBattery = { openBatterySettings(context) },
+                    onOpenExactAlarm = {
+                        GuideLauncher.startOverlayIfPossible(context, GuideStepId.EXACT_ALARM)
+                        openExactAlarmSettings(context)
+                    },
+                    onOpenBattery = {
+                        GuideLauncher.startOverlayIfPossible(context, GuideStepId.BATTERY)
+                        openBatterySettings(context)
+                    },
                     onRefresh = { refreshPermissions() },
                     onFinish = {
                         setOnboardingDone(context)
@@ -909,13 +919,34 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     }
 
     if (showPermissionCheck) {
-        PermissionCheckSheet(
-            permissionState = permissionState,
-            onDismiss = { showPermissionCheck = false },
-            onRequestNotifications = { askNotificationPermission() },
-            onOpenExactAlarm = { openExactAlarmSettings(context) },
-            onOpenBattery = { openBatterySettings(context) },
-            onRefresh = { refreshPermissions() }
+        // v2.7.9 配置向导：识别机型 → 跳对应系统页 / 应用内页 + 悬浮引导卡
+        SetupGuideScreen(
+            onClose = {
+                showPermissionCheck = false
+                refreshPermissions()
+                aiConfig = AiConfigStore.load(context)
+            },
+            onSystemStep = { id ->
+                val floating = GuideLauncher.startOverlayIfPossible(context, id)
+                val opened = GuideLauncher.openSystemSetting(context, id)
+                banner = when {
+                    !opened -> AppLang.t("没找到这一步的设置页，已尝试打开应用详情", "Couldn't find that settings page — opened app details instead")
+                    floating -> AppLang.t("已跳转；屏幕上方有引导卡（按住可拖），照提示点，开好会自动回来", "Opened; a draggable guide card is on top — follow it and you'll return automatically")
+                    id == GuideStepId.OVERLAY -> AppLang.t("打开「允许显示在其他应用的上层」后返回；之后每一步都会浮出引导卡", "Allow display over other apps and come back — the floating guide will then appear for every step")
+                    else -> AppLang.t("已跳到设置页；开启后返回朝夕（先开「悬浮引导」之后会有悬浮卡提示）", "Settings opened; come back once enabled (turn on Floating guide first to see the card)")
+                }
+            },
+            onInAppStep = { id ->
+                showPermissionCheck = false
+                GuideLauncher.startOverlayIfPossible(context, id)
+                when (id) {
+                    GuideStepId.MCP_SYNC -> {
+                        tab = "me"
+                        openMcpRequest = true
+                    }
+                    else -> showAiConfig = true
+                }
+            }
         )
     }
 

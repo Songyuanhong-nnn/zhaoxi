@@ -24,6 +24,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- v2.7.7 远控：会话期间保持亮屏 / 息屏时唤醒被控端 -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- v2.7.9 配置向导：在系统设置 / 应用页上悬浮显示引导卡（特殊用途前台服务） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <queries>
         <intent>
@@ -142,6 +144,15 @@
             android:name=".remote.RemoteControlService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <service
+            android:name=".guide.GuideOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="guided_setup_overlay" />
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

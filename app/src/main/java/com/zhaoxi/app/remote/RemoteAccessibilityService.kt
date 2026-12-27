@@ -179,6 +179,23 @@ class RemoteAccessibilityService : AccessibilityService() {
     }
 
     /** 把光标移到归一化坐标 (x, y)（0..1，按整屏），首次调用会创建浮层。 */
+    // ---- 配置向导的悬浮引导卡：借无障碍服务挂 TYPE_ACCESSIBILITY_OVERLAY，系统设置页上也能显示
+    //     （Android 15/16 上系统设置会用「隐藏非系统悬浮窗」策略藏掉普通 APPLICATION_OVERLAY，
+    //       无障碍浮层属于受信任浮层，不受影响。必须在主线程调用。）
+
+    /** 以无障碍浮层挂出引导卡（调用方把 lp.type 设成 ACCESSIBILITY_OVERLAY 之前不用管，这里会强制）。 */
+    fun addGuideWindow(v: View, lp: WindowManager.LayoutParams): Boolean {
+        lp.type = overlayType()
+        return runCatching { wm.addView(v, lp) }.isSuccess
+    }
+
+    fun updateGuideWindow(v: View, lp: WindowManager.LayoutParams): Boolean =
+        runCatching { wm.updateViewLayout(v, lp) }.isSuccess
+
+    fun removeGuideWindow(v: View) {
+        runCatching { wm.removeView(v) }
+    }
+
     fun cursorMove(x: Float, y: Float) {
         cursorX = x.coerceIn(0f, 1f)
         cursorY = y.coerceIn(0f, 1f)

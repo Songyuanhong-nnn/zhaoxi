@@ -2,6 +2,20 @@
 
 本项目遵循语义化版本；所有日期为本地日期（UTC+8）。
 
+## [v2.7.9] · 2026-12-27 · 配置向导：识别机型系统 + 自动跳设置页 + 屏幕悬浮引导卡（含 AI 接口 / MCP）
+
+### 新增 Added
+- **机型 / 系统识别**（`guide/RomGuide.kt` 的 `RomDetector`，纯逻辑）：按 `Build.MANUFACTURER/BRAND` 与系统属性识别小米 HyperOS / MIUI、华为 HarmonyOS / EMUI、荣耀 MagicOS（含老荣耀 HONOR + EMUI 归 EMUI）、OPPO / 一加 / realme ColorOS、vivo / iQOO OriginOS、三星 One UI、原生 Pixel 与其他 Android，并给出可读名称（如「小米 HyperOS 2.0.5」）。
+- **配置向导页**（`ui/screens/SetupGuideScreen.kt`，入口：我的 → 设置 → 配置向导 · 权限体检，替换原权限体检弹层）：按系统分组列出 9~10 步——悬浮引导、无障碍（手机远控）、通知权限、后台运行、自启动（仅厂商机型）、精确闹钟、使用情况访问、安装未知应用（系统组）；**AI 接口（API 配置）**、**MCP 日程同步**（应用内组）。每步实时显示已就绪 / 去开启，每 0.8s 重查；顶部显示已识别机型与悬浮引导说明；自启动不可自动检测，提供「我已开启」手动确认。
+- **按机型直跳设置页**（`guide/GuideLauncher.kt`）：自启动优先直跳厂商组件（小米 `com.miui.securitycenter/…AutoStart…`、华为 `com.huawei.systemmanager/…StartupNormalAppListActivity`、荣耀 `com.hihonor.systemmanager/…`、OPPO/一加 `com.oplus/coloros.safecenter/…StartupAppListActivity`、vivo/iQOO `com.iqoo.secure/…`、`com.vivo.permissionmanager/…`），组件不存在依次换下一个，最后退回标准 Settings 页 / 应用详情；其余步骤走各自标准 Intent。
+- **屏幕悬浮引导卡**（`guide/GuideOverlayService.kt`，foreground service · specialUse）：卡片显示「配置引导 · 第几步 · 已识别机型」、步骤标题、这台机器具体点哪里（`RomGuide.tip` 分机型中英文）、状态与「回到朝夕 / 收起」，可按住卡片拖动（避免挡住要点的开关）。每 0.55s 自动检测是否已就绪：就绪后切「✓ 已开启，正在返回朝夕…」、振动、0.9s 后自动收起并把朝夕带回前台；5 分钟超时自动收；通知栏可一键结束。
+  - **系统设置页遮挡问题**：Android 15/16 上系统设置会隐藏普通 `TYPE_APPLICATION_OVERLAY` 悬浮窗（WindowManager 报 `mPolicyVisibility=false`）。因此无障碍服务已开启时，引导卡改由 `RemoteAccessibilityService` 以 `TYPE_ACCESSIBILITY_OVERLAY`（受信任浮层）挂出，设置页上照常显示；无障碍未开时退回普通悬浮窗。`GuideLauncher.startOverlayIfPossible` 据此放宽：有悬浮窗权限**或**无障碍已连接即可浮卡。
+- **应用内步骤**：点「AI 接口」直接打开 AI 配置页（`showAiConfig`），点「MCP 日程同步」切到我的并弹出 MCP 同步对话框；同一张悬浮卡浮在应用上方按步骤提示，配置完成 / 同步成功自动识别收卡。
+
+### 测试 Tests
+- JUnit 184 → **194 项**全部通过：`V279GuideTest` 10 项（HyperOS / MIUI / 品牌兜底、HarmonyOS / EMUI、荣耀 MagicOS 与老荣耀判 EMUI、ColorOS 三品牌、OriginOS / iQOO、One UI / 原生 / 其他、自启动组件仅厂商机型、各厂商组件名、所有步骤中英提示非空且含机型关键词、目录顺序 / 分组 / 可见数、卡片标题）。
+- 模拟器实测（x86_64 调试包，机型识别为「原生 Android（Pixel）」）：入口打开配置向导 1/9 → 顶栏显示已识别机型；授予悬浮窗权限后点「使用情况访问」→ 跳到系统 App usage data 页，无障碍已连接时引导卡以受信任浮层显示在设置页上方（截图确认：配置引导 · 6/9 · 已识别 原生 Android（Pixel）｜在「使用情况访问」列表里找到「朝夕」并允许｜● 等待开启…｜回到朝夕）；`appops set GET_USAGE_STATS allow` 后卡片自动切 ✓、收起并回到朝夕，向导页该项变「已就绪」（3/9）。未开无障碍时在桌面也能显示普通悬浮卡。点「AI 接口」直接打开 AI 配置页并浮卡提示四步；卡片「回到朝夕」可正常收起。
+
 ## [v2.7.8] · 2026-12-27 · 触控板对齐联想笔记本：长按 = 按住可拖动 + 双指四向滑动 / 缩放 + 三指手势
 
 ### 新增 Added
