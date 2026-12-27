@@ -86,8 +86,12 @@ import com.zhaoxi.app.data.TaskItem
 import com.zhaoxi.app.data.TaskType
 import com.zhaoxi.app.data.TaskStore
 import com.zhaoxi.app.data.iso
+import com.zhaoxi.app.state.Agenda
 import com.zhaoxi.app.state.ZhaoxiState
+import com.zhaoxi.app.ui.components.AgendaGroupHeader
 import com.zhaoxi.app.ui.components.CircleIconButton
+import com.zhaoxi.app.ui.components.CourseAgendaCard
+import com.zhaoxi.app.ui.components.ExamAgendaCard
 import com.zhaoxi.app.ui.components.FilterPill
 import com.zhaoxi.app.ui.components.PillTag
 import com.zhaoxi.app.ui.components.ProgressRing
@@ -111,6 +115,7 @@ import com.zhaoxi.app.ui.theme.PastFg
 import com.zhaoxi.app.ui.theme.Sans
 import com.zhaoxi.app.ui.theme.Sun
 import com.zhaoxi.app.ui.theme.Teal
+import com.zhaoxi.app.ui.theme.Violet
 import com.zhaoxi.app.ui.theme.color
 import com.zhaoxi.app.ui.theme.greeting
 import com.zhaoxi.app.ui.theme.longLabel
@@ -133,6 +138,7 @@ fun TodayScreen(
     onOpenTask: (TaskItem) -> Unit,
     onOpenTool: (com.zhaoxi.app.data.ProjectItem) -> Unit,
     onCheckIn: () -> Unit,
+    onOpenCourses: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val today = remember { LocalDate.now() }
@@ -166,6 +172,13 @@ fun TodayScreen(
     }
 
     val selectedTasks = remember(tasks, selectedIso) { tasks.filter { it.date == selectedIso } }
+    // v2.7.6：课表与考试按日期实时投影进来（不复制成任务），修改课程/准考证后这里立刻同步
+    val dayCourses = remember(state.data.courses, state.data.termStart, state.data.periodTimes, selectedIso) {
+        Agenda.coursesOn(state.data, selectedDate)
+    }
+    val dayExams = remember(state.data.exams, selectedIso) { Agenda.examsOn(state.data, selectedDate) }
+    val dayFixedCount = dayCourses.size + dayExams.size
+    val dayTotal = selectedTasks.size + dayFixedCount
     // 今日安排按紧急度排序：逾期 > 有具体时刻（按时间）> 全天；已完成的沉到底部
     val sorted = remember(selectedTasks, todayIso) {
         selectedTasks.sortedWith(
@@ -295,6 +308,7 @@ fun TodayScreen(
                     today = today,
                     selected = selectedDate,
                     tasks = tasks,
+                    state = state,
                     onSelect = { date ->
                         selectedIso = date.iso()
                         filter = 0
@@ -320,8 +334,11 @@ fun TodayScreen(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            if (selectedTasks.isEmpty()) "这一天还没有事项"
-                            else "共 ${selectedTasks.size} 件 · 还剩 $pendingCount 件待完成",
+                            when {
+                                dayTotal == 0 -> "这一天还没有事项"
+                                dayFixedCount > 0 -> AppLang.t("课表 / 考试 $dayFixedCount 项 · 任务 ${selectedTasks.size} 件（待办 $pendingCount）", "$dayFixedCount classes/exams · ${selectedTasks.size} tasks ($pendingCount to do)")
+                                else -> "共 ${selectedTasks.size} 件 · 还剩 $pendingCount 件待完成"
+                            },
                             fontFamily = Sans,
                             fontSize = 11.5.sp,
                             color = InkSoft
@@ -351,7 +368,9 @@ fun TodayScreen(
             }
         }
 
-        if (visible.isEmpty()) {
+        val showFixed = filter == 0
+        val noVisible = visible.isEmpty() && (!showFixed || dayFixedCount == 0)
+        if (noVisible) {
             item(key = "empty") {
                 EmptyDay(
                     filter = filter,
@@ -360,6 +379,39 @@ fun TodayScreen(
                 )
             }
         } else {
+            // 固定日程（课表 / 考试）先出现，按时间排序；点卡片进入「课表与考试」修改
+            if (showFixed && dayCourses.isNotEmpty()) {
+                item(key = "today_sec_course") {
+                    AgendaGroupHeader(AppLang.t("课表", "Classes"), dayCourses.size, Violet)
+                }
+                items(items = dayCourses, key = { "course_${it.course.id}_${it.date}" }) { slot ->
+                    CourseAgendaCard(
+                        slot = slot,
+                        onClick = onOpenCourses,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(220),
+                            placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+                            fadeOutSpec = tween(160)
+                        )
+                    )
+                }
+            }
+            if (showFixed && dayExams.isNotEmpty()) {
+                item(key = "today_sec_exam_ticket") {
+                    AgendaGroupHeader(AppLang.t("考试", "Exams"), dayExams.size, TaskType.EXAM.color())
+                }
+                items(items = dayExams, key = { "exam_${it.exam.id}" }) { slot ->
+                    ExamAgendaCard(
+                        slot = slot,
+                        onClick = onOpenCourses,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(220),
+                            placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+                            fadeOutSpec = tween(160)
+                        )
+                    )
+                }
+            }
             // 按 section 分组：作业 / 考试 / 会议 / 任务，组内保持紧急度排序
             listOf(TaskType.HOMEWORK, TaskType.EXAM, TaskType.MEETING, TaskType.TASK).forEach { type ->
                 val group = visible.filter { it.type == type }
@@ -960,6 +1012,7 @@ private fun WeekStrip(
     today: LocalDate,
     selected: LocalDate,
     tasks: List<TaskItem>,
+    state: ZhaoxiState,
     onSelect: (LocalDate) -> Unit
 ) {
     var weekOffset by rememberSaveable { mutableIntStateOf(0) }
@@ -968,6 +1021,17 @@ private fun WeekStrip(
     val weekEnd = remember(weekStart) { weekStart.plusDays(6) }
     val shape = RoundedCornerShape(28.dp)
     val byDate = remember(tasks) { tasks.groupBy { it.date } }
+    // 课表 / 考试的圆点：与任务类型圆点并列显示（课表 Violet、考试 Exam 色）
+    val fixedDots = remember(state.data.courses, state.data.exams, state.data.termStart, state.data.periodTimes, weekStart) {
+        val out = mutableMapOf<String, List<Color>>()
+        for (i in 0..6) {
+            val d = weekStart.plusDays(i.toLong())
+            val cs = Agenda.coursesOn(state.data, d).isNotEmpty()
+            val es = Agenda.examsOn(state.data, d).isNotEmpty()
+            if (cs || es) out[d.iso()] = listOfNotNull(if (cs) Violet else null, if (es) TaskType.EXAM.color() else null)
+        }
+        out
+    }
     // v2.5.4：跟手拖动 + 松手吸附 / 切周滑入（原来是松手才硬切）
     val dragX = remember { androidx.compose.animation.core.Animatable(0f) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -1043,7 +1107,7 @@ private fun WeekStrip(
                 val isToday = date == today
                 val isPast = date.isBefore(today)
                 val dayTasks = byDate[date.iso()].orEmpty()
-                val dotColors = dayTasks.map { it.type }.distinct().take(3).map { it.color() }
+                val dotColors = (dayTasks.map { it.type }.distinct().take(3).map { it.color() } + fixedDots[date.iso()].orEmpty()).distinct().take(4)
                 val bg by animateColorAsState(
                     when {
                         isSelected -> Ink
@@ -1081,7 +1145,7 @@ private fun WeekStrip(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        if (isToday) "今天" else date.shortWeek(),
+                        if (isToday) AppLang.t("今天", "Today") else if (AppLang.code == "en") listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[date.dayOfWeek.value - 1] else date.shortWeek(),
                         fontFamily = Sans,
                         fontSize = 10.sp,
                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,

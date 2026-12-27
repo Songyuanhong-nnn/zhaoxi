@@ -79,6 +79,7 @@ import com.zhaoxi.app.data.ExamTicket
 import com.zhaoxi.app.data.TaskStore
 import com.zhaoxi.app.data.iso
 import com.zhaoxi.app.state.ZhaoxiState
+import com.zhaoxi.app.ui.AppLang
 import com.zhaoxi.app.ui.theme.Amber
 import com.zhaoxi.app.ui.theme.AmberSoft
 import com.zhaoxi.app.ui.theme.CardWhite
@@ -156,10 +157,10 @@ fun CourseScreen(
                     ocrRunning = false
                     if (exams.size == 1) {
                         editingExam = exams[0].copy(ticketNo = "")
-                        onBanner("离线识别：${exams[0].subject.ifBlank { "考试信息" }}（准考证号不保存）")
+                        onBanner(AppLang.t("离线识别：${exams[0].subject.ifBlank { "考试信息" }}（准考证号不保存，保存后同步到日历与今天）", "Offline OCR: ${exams[0].subject.ifBlank { "exam" }} (ID not kept; will sync to Calendar & Today once saved)"))
                     } else {
                         exams.forEach { state.saveExam(it.copy(ticketNo = "")) }
-                        onBanner("离线识别到 ${exams.size} 场考试，可逐条点开修改")
+                        onBanner(AppLang.t("离线识别到 ${exams.size} 场考试，已同步到日历与今天，可逐条点开修改", "${exams.size} exams recognised — synced to Calendar & Today; tap any to edit"))
                     }
                     maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = ""
                     return@launch
@@ -181,7 +182,7 @@ fun CourseScreen(
                         if (dup) skipped++ else { state.saveCourse(c); added++ }
                     }
                     ocrRunning = false
-                    onBanner("离线识别到 ${list.size} 门课：新增 $added${if (skipped > 0) "，跳过重复 $skipped" else ""}，可逐条点开修改")
+                    onBanner(AppLang.t("离线识别到 ${list.size} 门课：新增 $added${if (skipped > 0) "，跳过重复 $skipped" else ""}，已同步到日历与今天，可逐条点开修改", "${list.size} classes recognised: $added added${if (skipped > 0) ", $skipped duplicates skipped" else ""} — synced to Calendar & Today; tap any to edit"))
                     maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = ""
                     return@launch
                 }
@@ -230,7 +231,7 @@ fun CourseScreen(
                     if (list.isEmpty()) onBanner("AI 没识别到课程，换张更清晰的图或手动添加")
                     else {
                         list.forEach { state.saveCourse(it) }
-                        onBanner("AI 已识别 ${list.size} 门课，可逐条点开修改")
+                        onBanner(AppLang.t("AI 已识别 ${list.size} 门课，已同步到日历与今天，可逐条点开修改", "AI recognised ${list.size} classes — synced to Calendar & Today; tap any to edit"))
                         maskMode = false; ocrBitmap = null; maskBoxes = emptyList()
                     }
                 }
@@ -463,7 +464,7 @@ fun CourseScreen(
             onSave = { c ->
                 state.saveCourse(c)
                 editingCourse = null
-                onBanner("已保存课程：${c.name}")
+                onBanner(AppLang.t("已保存课程：${c.name} · 已同步到日历与今天", "Course saved: ${c.name} · synced to Calendar & Today"))
             },
             onDelete = { c ->
                 state.deleteCourse(c.id)
@@ -482,7 +483,7 @@ fun CourseScreen(
                 state.saveExam(e)
                 editingExam = null
                 ocrBitmap = null
-                onBanner("已保存考试：${e.subject}")
+                onBanner(AppLang.t("已保存考试：${e.subject} · 已同步到日历与今天", "Exam saved: ${e.subject} · synced to Calendar & Today"))
             },
             onDelete = { e ->
                 state.deleteExam(e.id)
@@ -704,7 +705,9 @@ private fun CourseEditor(
                 Spacer(Modifier.height(5.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     (1..7).forEach { wd ->
-                        chip(weekName(wd).removePrefix("周"), weekday == wd) { weekday = wd }
+                        // 英文界面用 Mo/Tu/We 两个字母，避免单个汉字被翻译词典译成 "one / The Third Semester"
+                        val label = if (AppLang.code == "en") listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")[wd - 1] else weekName(wd).removePrefix("周")
+                        chip(label, weekday == wd) { weekday = wd }
                     }
                 }
                 Spacer(Modifier.height(9.dp))

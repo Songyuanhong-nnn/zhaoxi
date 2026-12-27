@@ -123,6 +123,7 @@ import com.zhaoxi.app.ui.screens.AiConfigSheet
 import com.zhaoxi.app.ui.screens.CalendarScreen
 import com.zhaoxi.app.ui.screens.CaptureScreen
 import com.zhaoxi.app.ui.screens.CourseScreen
+import com.zhaoxi.app.ui.screens.RemoteScreen
 import com.zhaoxi.app.ui.screens.EmbedWebScreen
 import com.zhaoxi.app.ui.screens.HabitScreen
 import com.zhaoxi.app.ui.screens.NewsReaderScreen
@@ -264,6 +265,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     var updateChecking by remember { mutableStateOf(false) }
     var foregroundTick by remember { mutableIntStateOf(0) }
     var showCourses by rememberSaveable { mutableStateOf(false) }
+    var showRemote by rememberSaveable { mutableStateOf(false) }
     var showProfileEdit by rememberSaveable { mutableStateOf(false) }
     var dueTasks by remember { mutableStateOf<List<TaskItem>>(emptyList()) }
     var showWordStudy by rememberSaveable { mutableStateOf(false) }
@@ -425,11 +427,12 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
 
     BackHandler(
         enabled = showCapture || showWidget || showHabits || showPermissionCheck ||
-            showCourses || showProfileEdit || showWordStudy || embedProject != null ||
+            showCourses || showRemote || showProfileEdit || showWordStudy || embedProject != null ||
             showNews || (onboardingDone && !introDone)
     ) {
         when {
             showNews -> showNews = false
+            showRemote -> showRemote = false
             onboardingDone && !introDone -> setIntroDone(true)
             embedProject != null -> embedProject = null
             showCapture -> showCapture = false
@@ -526,7 +529,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onOpenProfile = { tab = "me" },
                     onOpenTask = { detailTaskId = it.id },
                     onOpenTool = { openTool(it) },
-                    onCheckIn = { handleCheckIn() }
+                    onCheckIn = { handleCheckIn() },
+                    onOpenCourses = { showCourses = true }
                 )
                 "calendar" -> CalendarScreen(
                     state = state,
@@ -538,7 +542,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                         val result = state.applyPlan()
                         banner = result.message
                     },
-                    onOpenHabits = { showHabits = true }
+                    onOpenHabits = { showHabits = true },
+                    onOpenCourses = { showCourses = true }
                 )
                 "rhythm" -> RhythmScreen(state = state, onBanner = { banner = it }, onOpenNews = { showNews = true }, onOpenWord = { showWordStudy = true })
                 else -> ProfileScreen(
@@ -555,6 +560,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onOpenCourses = { showCourses = true },
                     onOpenFocus = { tab = "rhythm" },
                     onOpenWord = { showWordStudy = true },
+                    onOpenRemote = { showRemote = true },
                     onOpenTool = { openTool(it) },
                     onReplayIntro = { setIntroDone(false) },
                     openMcpRequest = openMcpRequest,
@@ -639,6 +645,19 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                 onClose = { showCourses = false },
                 onBanner = { banner = it },
                 onOpenAiConfig = { showAiConfig = true }
+            )
+        }
+
+        // v2.7.6：手机远控（我的 → 手机远控）：控制别人 / 被控端
+        AnimatedVisibility(
+            visible = showRemote,
+            modifier = Modifier.fillMaxSize(),
+            enter = slideInVertically(tween(320)) { it } + fadeIn(tween(220)),
+            exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(200))
+        ) {
+            RemoteScreen(
+                onClose = { showRemote = false },
+                onBanner = { banner = it }
             )
         }
 
@@ -779,7 +798,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         }
 
         // 小朝电子宠物：只在今日页右下角出现；首启自动走 4 步教程
-        if (gateStage == 2 && tab == "today" && !showCapture && !showWidget && !showHabits && !showCourses && !showProfileEdit && !showWordStudy && !showPermissionCheck && embedProject == null && detailTask == null && !showSplash) {
+        if (gateStage == 2 && tab == "today" && !showCapture && !showWidget && !showHabits && !showCourses && !showRemote && !showProfileEdit && !showWordStudy && !showPermissionCheck && embedProject == null && detailTask == null && !showSplash) {
             MascotBuddy(
                 state = state,
                 onOpenCapture = { showCapture = true },
@@ -791,7 +810,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         }
 
         // v2.5：小朝高亮式新手引导（半透明遮罩 + 聚光孔 + 提示卡，4 步，只走一次）
-        if (gateStage == 2 && !showSplash && introDone && !coachDone && tab == "today" && !showCapture && !showWidget && !showHabits && !showCourses && !showProfileEdit && !showWordStudy && !showPermissionCheck && embedProject == null && detailTask == null) {
+        if (gateStage == 2 && !showSplash && introDone && !coachDone && tab == "today" && !showCapture && !showWidget && !showHabits && !showCourses && !showRemote && !showProfileEdit && !showWordStudy && !showPermissionCheck && embedProject == null && detailTask == null) {
             com.zhaoxi.app.ui.components.CoachTour(onDone = {
                 context.getSharedPreferences("zhaoxi_mascot", Context.MODE_PRIVATE).edit()
                     .putBoolean("coach_v251_done", true).apply()
@@ -800,7 +819,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         }
 
         // v2.7.2：圈选式功能导览 —— 小朝带路，逐步圈出真实控件（拆解 / 周概览 / 新闻卡 / 设置入口）
-        if (gateStage == 2 && !showSplash && !introDone && !showNews) {
+        if (gateStage == 2 && !showSplash && !introDone && !showNews && !showRemote) {
             IntroTour(
                 anchors = TourAnchors.map,
                 petForm = state.world().pet.form,

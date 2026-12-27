@@ -14,4 +14,6 @@
     <string name="shortcut_rhythm_long">查看节奏与徽章</string>
     <string name="widget_pet_label">朝夕 · 小朝宠物</string>
     <string name="widget_pet_description">小朝宠物组件：显示名字、成长阶段、工分与今日待办，点一下打开朝夕</string>
+    <string name="remote_accessibility_label">朝夕远控</string>
+    <string name="remote_accessibility_desc">用于「手机远控」被控端：接收同一 Wi-Fi / 热点 / 蓝牙下另一台朝夕发来的翻页、移动光标、点击、返回等指令，并把动作注入到当前界面。只执行动作，不读取屏幕文字，不采集任何内容。</string>
 </resources>

@@ -66,9 +66,13 @@ import androidx.compose.ui.unit.sp
 import com.zhaoxi.app.data.TaskItem
 import com.zhaoxi.app.data.TaskType
 import com.zhaoxi.app.data.iso
+import com.zhaoxi.app.state.Agenda
 import com.zhaoxi.app.state.ZhaoxiState
 import com.zhaoxi.app.ui.AppLang
+import com.zhaoxi.app.ui.components.AgendaGroupHeader
 import com.zhaoxi.app.ui.components.CircleIconButton
+import com.zhaoxi.app.ui.components.CourseAgendaCard
+import com.zhaoxi.app.ui.components.ExamAgendaCard
 import com.zhaoxi.app.ui.components.TaskCard
 import com.zhaoxi.app.ui.theme.CardWhite
 import com.zhaoxi.app.ui.theme.Coral
@@ -83,6 +87,7 @@ import com.zhaoxi.app.ui.theme.Paper
 import com.zhaoxi.app.ui.theme.PaperDeep
 import com.zhaoxi.app.ui.theme.Sans
 import com.zhaoxi.app.ui.theme.Teal
+import com.zhaoxi.app.ui.theme.Violet
 import com.zhaoxi.app.ui.theme.longLabel
 import com.zhaoxi.app.ui.theme.color
 import com.zhaoxi.app.ui.theme.parseHex
@@ -103,6 +108,7 @@ fun CalendarScreen(
     onOpenCapture: () -> Unit,
     onSmartPlan: () -> Unit,
     onOpenHabits: () -> Unit = {},
+    onOpenCourses: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val today = remember { LocalDate.now() }
@@ -113,6 +119,24 @@ fun CalendarScreen(
     var selectedIso by rememberSaveable { mutableStateOf(todayIso) }
     var sub by rememberSaveable { mutableIntStateOf(0) }   // 0 = 日历，1 = 记账
     val selectedDate = remember(selectedIso) { runCatching { LocalDate.parse(selectedIso) }.getOrDefault(today) }
+    // v2.7.6：课表与考试按日期实时投影（不复制任务）：修改课程 / 准考证后月历与议程立即同步
+    val data = state.data
+    val selectedCourses = remember(data.courses, data.termStart, data.periodTimes, selectedIso) {
+        Agenda.coursesOn(data, selectedDate)
+    }
+    val selectedExams = remember(data.exams, selectedIso) { Agenda.examsOn(data, selectedDate) }
+    val selectedFixed = selectedCourses.size + selectedExams.size
+    val extraDots = remember(month, data.courses, data.exams, data.termStart, data.periodTimes) {
+        val start = month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val out = mutableMapOf<String, List<Color>>()
+        for (i in 0 until 42) {
+            val d = start.plusDays(i.toLong())
+            val cs = Agenda.coursesOn(data, d).isNotEmpty()
+            val es = Agenda.examsOn(data, d).isNotEmpty()
+            if (cs || es) out[d.iso()] = listOfNotNull(if (cs) Violet else null, if (es) TaskType.EXAM.color() else null)
+        }
+        out
+    }
 
     LaunchedEffect(focusDateIso) {
         if (!focusDateIso.isNullOrBlank()) {
@@ -135,6 +159,7 @@ fun CalendarScreen(
     val selectedTasks = remember(tasks, selectedIso) {
         byDate[selectedIso].orEmpty().sortedWith(compareBy<TaskItem>({ it.done }, { it.time ?: "00:00" }, { it.createdAt }))
     }
+    val selectedTotal = selectedTasks.size + selectedFixed
 
     fun moveMonth(delta: Long) {
         val target = month.plusMonths(delta)
@@ -308,6 +333,7 @@ fun CalendarScreen(
                                     today = today,
                                     selected = selectedDate,
                                     byDate = byDate,
+                                    extraDots = extraDots,
                                     onSelect = { date ->
                                         selectedIso = date.iso()
                                         if (YearMonth.from(date) != month) month = YearMonth.from(date)
@@ -326,8 +352,11 @@ fun CalendarScreen(
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    if (selectedTasks.isEmpty()) AppLang.t("这一天还没有安排", "Nothing scheduled this day")
-                                    else AppLang.t("共 ${selectedTasks.size} 件 · 已完成 ${selectedTasks.count { it.done }} 件", "${selectedTasks.size} items · ${selectedTasks.count { it.done }} done"),
+                                    when {
+                                        selectedTotal == 0 -> AppLang.t("这一天还没有安排", "Nothing scheduled this day")
+                                        selectedFixed > 0 -> AppLang.t("共 $selectedTotal 项 · 课表/考试 $selectedFixed 项 · 任务完成 ${selectedTasks.count { it.done }} 项", "$selectedTotal items · $selectedFixed fixed · ${selectedTasks.count { it.done }} tasks done")
+                                        else -> AppLang.t("共 ${selectedTasks.size} 件 · 已完成 ${selectedTasks.count { it.done }} 件", "${selectedTasks.size} items · ${selectedTasks.count { it.done }} done")
+                                    },
                                     fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft
                                 )
                             }
@@ -357,7 +386,7 @@ fun CalendarScreen(
                         }
                     }
 
-                    if (selectedTasks.isEmpty()) {
+                    if (selectedTotal == 0) {
                         item(key = "emptyAgenda") {
                             Column(
                                 modifier = Modifier
@@ -394,6 +423,39 @@ fun CalendarScreen(
                             }
                         }
                     } else {
+                        // v2.7.6：课表与考试排在当天议程最前面（固定时间），点开进入「课表与考试」
+                        if (selectedCourses.isNotEmpty()) {
+                            item(key = "agenda_sec_course") {
+                                AgendaGroupHeader(AppLang.t("课表", "Classes"), selectedCourses.size, Violet)
+                            }
+                            items(items = selectedCourses, key = { "course_${it.course.id}_${it.date}" }) { slot ->
+                                CourseAgendaCard(
+                                    slot = slot,
+                                    onClick = onOpenCourses,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = tween(220),
+                                        placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+                                        fadeOutSpec = tween(160)
+                                    )
+                                )
+                            }
+                        }
+                        if (selectedExams.isNotEmpty()) {
+                            item(key = "agenda_sec_exam_ticket") {
+                                AgendaGroupHeader(AppLang.t("考试", "Exams"), selectedExams.size, TaskType.EXAM.color())
+                            }
+                            items(items = selectedExams, key = { "exam_${it.exam.id}" }) { slot ->
+                                ExamAgendaCard(
+                                    slot = slot,
+                                    onClick = onOpenCourses,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = tween(220),
+                                        placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+                                        fadeOutSpec = tween(160)
+                                    )
+                                )
+                            }
+                        }
                         // 按 section 分组：作业 / 考试 / 会议 / 任务
                         val orderedTypes = listOf(TaskType.HOMEWORK, TaskType.EXAM, TaskType.MEETING, TaskType.TASK)
                         orderedTypes.forEach { type ->
@@ -755,6 +817,7 @@ private fun MonthGrid(
     today: LocalDate,
     selected: LocalDate,
     byDate: Map<String, List<TaskItem>>,
+    extraDots: Map<String, List<Color>> = emptyMap(),
     onSelect: (LocalDate) -> Unit
 ) {
     val start = remember(month) {
@@ -794,8 +857,9 @@ private fun MonthGrid(
                         spring(dampingRatio = 0.55f, stiffness = 520f),
                         label = "calCellScale"
                     )
-                    val dots = dayTasks.map { it.type }.distinct().take(3).map { it.color() }
-                    val allDone = dayTasks.isNotEmpty() && dayTasks.all { it.done }
+                    val extra = extraDots[date.iso()].orEmpty()
+                    val dots = (dayTasks.map { it.type }.distinct().take(3).map { it.color() } + extra).distinct().take(4)
+                    val allDone = dayTasks.isNotEmpty() && dayTasks.all { it.done } && extra.isEmpty()
                     Column(
                         modifier = Modifier
                             .weight(1f)

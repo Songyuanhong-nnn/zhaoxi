@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
@@ -135,6 +136,7 @@ fun ProfileScreen(
     onOpenCourses: () -> Unit,
     onOpenFocus: () -> Unit,
     onOpenWord: () -> Unit = {},
+    onOpenRemote: () -> Unit = {},
     onOpenTool: (com.zhaoxi.app.data.ProjectItem) -> Unit = {},
     onReplayIntro: () -> Unit = {},
     openMcpRequest: Boolean = false,
@@ -500,6 +502,29 @@ fun ProfileScreen(
                         trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
                     )
 
+                }
+            }
+        }
+
+        // v2.7.6：设备协作 —— 两台装了朝夕的手机，一台远控另一台（翻页笔 / 触控板 / 光标点击）
+        item(key = "deviceLink") {
+            Column {
+                Text(AppLang.t("设备协作", "Device link"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Spacer(Modifier.height(10.dp))
+                val shapeR = RoundedCornerShape(28.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(shapeR).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shapeR)
+                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                ) {
+                    SettingRow(
+                        icon = Icons.Rounded.TouchApp,
+                        iconTint = Teal,
+                        iconBg = TealSoft,
+                        title = AppLang.t("手机远控", "Phone remote"),
+                        subtitle = AppLang.t("同一 Wi-Fi / 热点 / 蓝牙：一台当翻页笔和触控板，另一台受控翻页、移动光标并点击", "Same Wi-Fi / hotspot / Bluetooth: one is a clicker + trackpad, the other flips pages, moves a cursor and taps"),
+                        onClick = onOpenRemote,
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                    )
                 }
             }
         }
@@ -988,6 +1013,7 @@ fun ProfileScreen(
 
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.7.6" to "课表与考试接入日历与今天：课程按教学周 + 作息表换算成具体时段（周次 1-16 / 单双周 / 学期开始日），考试按日期；月历与周概览出现课表 / 考试圆点，当天议程按时间排在任务前面，点卡片直接打开「课表与考试」修改，改完日历与今天立刻同步。新增「我的 → 手机远控」：两台装了朝夕的手机在同一 Wi-Fi / 热点或已配对蓝牙下，一台当翻页笔与触控板——上一页 / 下一页翻 PPT、抖音、文档（上下滑动），触控板拖动移动被控端屏幕上的圆点光标，轻点单击、双击双击、长按长按，另有返回 / 桌面 / 多任务；被控端用无障碍服务注入动作，每次开启随机 4 位配对码，局域网直连不经任何服务器。",
             "v2.7.5" to "拍照 OCR 前先做整页版面分析：图片太小先放大、倾斜先自动转正（投影方差估角 -10°~10°），整页横拍/倒拍自动试 90°/180°/270°；一页里并排或上下多张准考证按空白间距切分成多份分别解析；「第一行列名是科目/时间/地点/座位」的考试安排表按列坐标逐行还原成多场考试；课表除了星期在列，也能认星期在行、节次在列的竖表/转置表。",
             "v2.7.4" to "课表 / 准考证拍照识别改为内置离线 OCR（中文 + 英文/数字/标点模型打包进 App，不联网、不需要配置 AI）：按文字坐标还原「周一~周日 × 节次」网格，自动拆出课程名、周次（含单双周）、教室、教师；准考证自动提取科目、日期、上下午时间区间、考场、座位（准考证号/身份证号不保存）。离线认不出且你配置了视觉模型时，可遮住隐私再交给 AI 兜底。口语化一句话拆解同步升级：过滤「帮我记一下」、放假不建待办、日期区间 + 每天自动展开、月底一周窗口变成多日行程、跨句补时间并沿用晚上时段。",
             "v2.7.3" to "安卓端更新到 2.7.3（含 2.7.2 全部改进：内置英语新闻与自动打卡、深色模式配色修正、媒体音量提示音、圈选式首次导览、组件页点击穿透修复）。账号与排行榜由网页云端版提供：用浏览器打开 zhaoxi-rank.app.workbuddy.host（或从官网网页版「我的 → 排行与账号」进入）即可用邮箱注册/登录、找回密码，查看工分榜与使用时长榜。",
