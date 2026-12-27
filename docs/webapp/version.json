@@ -1,7 +1,7 @@
 {
-  "version": "2.7.7",
+  "version": "2.7.8",
   "released": "2026-12-27",
-  "notes": "安卓端手机远控修复（控制端指令改由写线程发送，连上却操作不了被控端的问题已修）+ 多指触控板（双指右键 / 滚动 / 捏合缩放，三指多任务 / 桌面 / 返回 / 通知栏）+ 回执与锁屏保护。网页版此版同步版本号。",
+  "notes": "安卓端触控板对齐联想笔记本：长按按住可拖动（按住 → 拖动 → 松手，真按住左键）、双指四向滑动 + 捏合缩放 + 双指右键、三指上滑多任务 / 下滑桌面。网页版此版同步版本号。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }

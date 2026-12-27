@@ -8,7 +8,9 @@ import kotlin.math.hypot
  *
  * 把控制端触控板上的多指触摸帧翻译成远控指令，行为对齐笔记本触控板：
  * - 单指滑动：移动被控端光标（灵敏度 1.25，按板宽高归一化）；
- * - 单指轻点：左键单击（[CMD_TAP]，由界面做 270ms 单击 / 双击判定）；长按 ≥ 520ms：长按（不等抬手）；
+ * - 单指轻点：左键单击（[CMD_TAP]，由界面做 270ms 单击 / 双击判定）；
+ *   按住 ≥ 450ms：按住左键（press），此后移动 = 按住拖动（drag，光标跟着走、被按住的内容一起拖），抬手 = 松开（drop），
+ *   等价于鼠标「按下左键 → 拖动 → 松开」；按住期间再加手指不改变模式；
  * - 单指右下角轻点：右键；
  * - 双指轻点：右键；双指滑动：滚动（方向与手指移动一致，自然滚动）；双指捏合（间距变化 > 18%）：缩放；
  * - 三指轻点 / 上滑：最近任务，下滑：桌面，左滑：返回，右滑：通知栏。
@@ -25,9 +27,12 @@ class TrackpadEngine(var padW: Float = 1f, var padH: Float = 1f) {
         const val CMD_TAP = "tap"
         const val SENSITIVITY = 1.25f
         const val SCROLL_GAIN = 0.9f
-        const val LONG_PRESS_MS = 520L
+        const val LONG_PRESS_MS = 450L
         const val TAP_MAX_MS = 480L
         const val MOVE_THROTTLE_MS = 16L
+        const val DRAG_THROTTLE_MS = 30L
+        /** 按住拖动模式（长按触发 press 后进入，抬手发 drop）。 */
+        const val MODE_DRAG = 4
         const val SCROLL_FLUSH_MS = 60L
         const val SCROLL_MIN = 0.045f
         const val SCROLL_CAP = 0.22f
@@ -67,6 +72,7 @@ class TrackpadEngine(var padW: Float = 1f, var padH: Float = 1f) {
     private var lastScrollAt = Long.MIN_VALUE / 4
     private var lastZoomAt = Long.MIN_VALUE / 4
     private var lastMoveAt = Long.MIN_VALUE / 4
+    private var lastDragAt = Long.MIN_VALUE / 4
     private var threeX = 0f
     private var threeY = 0f
 
@@ -92,6 +98,7 @@ class TrackpadEngine(var padW: Float = 1f, var padH: Float = 1f) {
         zoomAcc = 0f
         threeX = 0f
         threeY = 0f
+        lastDragAt = Long.MIN_VALUE / 4
     }
 
     /** 一帧触摸事件：points = 当前所有按下的手指（id → 触控板 px 坐标）。 */
@@ -127,6 +134,22 @@ class TrackpadEngine(var padW: Float = 1f, var padH: Float = 1f) {
         val nextPrev = HashMap<Int, Pair<Float, Float>>(n * 2)
         for ((id, x, y) in points) nextPrev[id] = x to y
         prevPoints = nextPrev
+
+        if (mode == MODE_DRAG) {
+            // 按住拖动：单指滑动 → 光标跟随 + drag 指令；多指误碰不切换模式
+            if (n == 1) {
+                val nx = (cursorX + dx / padW * SENSITIVITY).coerceIn(0f, 1f)
+                val ny = (cursorY + dy / padH * SENSITIVITY).coerceIn(0f, 1f)
+                val moved = nx != cursorX || ny != cursorY
+                cursorX = nx
+                cursorY = ny
+                if (moved && nowMs - lastDragAt >= DRAG_THROTTLE_MS) {
+                    lastDragAt = nowMs
+                    out.add(RemoteProtocol.dragCmd(nx, ny))
+                }
+            }
+            return Result(out, false)
+        }
 
         when {
             n >= 3 -> {
@@ -191,12 +214,16 @@ class TrackpadEngine(var padW: Float = 1f, var padH: Float = 1f) {
         return Result(out, haptic)
     }
 
-    /** 单指按住不动时由界面每 ~30ms 轮询一次：到 520ms 直接触发长按（不等抬手）。 */
+    /**
+     * 单指按住不动时由界面每 ~30ms 轮询一次：到 450ms 触发「按住左键」（press，不等抬手），
+     * 之后进入按住拖动模式：继续移动发 drag，抬手发 drop。按住不动后抬手，被控端补足长按时长。
+     */
     fun poll(nowMs: Long): Result {
         if (!active || mode != 0 || maxFingers != 1 || longFired) return Result()
         if (nowMs - downAt >= LONG_PRESS_MS) {
             longFired = true
-            return Result(listOf(RemoteProtocol.CMD_LONG), haptic = true)
+            mode = MODE_DRAG
+            return Result(listOf(RemoteProtocol.CMD_PRESS), haptic = true)
         }
         return Result()
     }
@@ -209,6 +236,10 @@ class TrackpadEngine(var padW: Float = 1f, var padH: Float = 1f) {
         val out = ArrayList<String>(2)
         var haptic = false
         when {
+            mode == MODE_DRAG -> {
+                // 松开按住的手指（长按 / 拖动结束）
+                out.add(RemoteProtocol.CMD_DROP)
+            }
             maxFingers >= 3 -> {
                 out.add(RemoteProtocol.threeFingerAction(threeX / padW, threeY / padH))
                 haptic = true

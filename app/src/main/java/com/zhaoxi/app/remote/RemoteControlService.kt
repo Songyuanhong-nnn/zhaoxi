@@ -336,9 +336,16 @@ class RemoteControlService : Service() {
             svc.cursorMove(args[0].toFloat(), args[1].toFloat())
             return "OK"
         }
+        if (op == RemoteProtocol.CMD_DRAG) {
+            // 按住拖动的中间帧：光标跟着走，按住的手指同步拖过去（不做锁屏检查，避免每帧都查）
+            svc.cursorMove(args[0].toFloat(), args[1].toFloat())
+            return svc.pressDrag()
+        }
         // 除光标移动外的指令都要真正注入：先确认被控端亮屏且已解锁，否则回 ERR LOCKED
         svc.prepareInteractive()?.let { return it }
         return when (op) {
+            RemoteProtocol.CMD_PRESS -> svc.pressStart()
+            RemoteProtocol.CMD_DROP -> svc.pressEnd()
             RemoteProtocol.CMD_NEXT -> svc.pageNext()
             RemoteProtocol.CMD_PREV -> svc.pagePrev()
             RemoteProtocol.CMD_CLICK -> svc.clickAtCursor()

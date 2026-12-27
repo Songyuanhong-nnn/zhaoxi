@@ -396,7 +396,7 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        AppLang.t("单指滑动移光标 · 轻点左键 · 双指轻点右键 · 双指滑动滚动 · 三指多任务/桌面/返回", "1-finger drag moves · tap = left click · 2-finger tap = right click · 2-finger drag = scroll · 3 fingers = recents/home/back"),
+                        AppLang.t("轻点左键 · 长按按住可拖动 · 双指轻点右键 · 双指滑动滑动/缩放 · 三指上滑多任务/下滑桌面", "Tap = click · hold then drag · 2-finger tap = right click · 2-finger swipe / pinch · 3 fingers: up recents, down home"),
                         fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -482,8 +482,8 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
                     Spacer(Modifier.height(5.dp))
                     Text(
                         AppLang.t(
-                            "单指滑动 移光标 · 轻点 左键 · 双击 双击 · 长按 长按\n双指轻点 右键 · 双指滑动 滚动 · 双指捏合 缩放\n三指轻点 / 上滑 多任务 · 下滑 桌面 · 左滑 返回 · 右滑 通知栏\n右下角轻点 右键",
-                            "1-finger drag moves cursor · tap left click · double-tap double click · long-press\n2-finger tap right click · 2-finger drag scrolls · pinch zooms\n3 fingers: tap/up recents · down home · left back · right notifications\nTap bottom-right corner = right click"
+                            "单指滑动 移光标 · 轻点 左键 · 双击 双击 · 长按 按住（可继续拖动）\n双指轻点 右键 · 双指上下左右滑 滑动 · 双指捏合 放大缩小\n三指上滑 多任务后台 · 三指下滑 返回桌面 · 三指左滑 返回 · 三指右滑 通知栏\n右下角轻点 右键",
+                            "1-finger drag moves cursor · tap left click · double-tap double click · hold = press, keep moving to drag\n2-finger tap right click · 2-finger swipe in any direction · pinch to zoom\n3 fingers: swipe up recents · swipe down home · left back · right notifications\nTap bottom-right corner = right click"
                         ),
                         fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 14.sp, color = InkFaint, textAlign = TextAlign.Center
                     )

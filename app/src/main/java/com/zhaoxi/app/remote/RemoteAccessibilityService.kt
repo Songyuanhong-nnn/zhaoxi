@@ -236,6 +236,7 @@ class RemoteAccessibilityService : AccessibilityService() {
         keepScreenOn = false
         runCatching { sessionLock?.let { if (it.isHeld) it.release() } }
         sessionLock = null
+        runCatching { releaseHoldNoWait() }
         hideCursorOnMain()
     }
 
@@ -393,6 +394,232 @@ class RemoteAccessibilityService : AccessibilityService() {
             .addStroke(GestureDescription.StrokeDescription(p2, 0L, 240L))
             .build()
         return runGesture(g, 1700L)
+    }
+
+    // ------------------------------------------------------------------ 长按按住 + 拖动（触控板按压拖动）
+    //
+    // 语义对齐文档：willContinue=true 的笔画在「手势结束」时保持手指按住；下一次 dispatchGesture 递交
+    // continueStroke 的笔画时接管这根手指。所以这里让每段笔画都很短（20~40ms），段结束后手指仍按着，
+    // 收到 drag 再续下一段；不能在上一段还没结束时就发续段（会被取消）。
+    // 长按识别由被控端系统照常计时（手指一直按着），到 500ms 自动弹菜单 / 选中。
+
+    private val holdLock = Any()
+    private var holdActive = false
+    private var holdMoved = false
+    private var holdStartAt = 0L
+    private var holdX = 0f
+    private var holdY = 0f
+    private var holdLast: GestureDescription.StrokeDescription? = null
+    private var holdBusy = false
+    private var holdHasPending = false
+    private var holdPendingX = 0f
+    private var holdPendingY = 0f
+    private var holdDropping = false
+    private var holdFinalSent = false
+    private var holdDropAt = 0L
+    private var holdDropLatch: CountDownLatch? = null
+    private var holdDropResult: AtomicReference<String>? = null
+    private val holdTimer = Handler(Looper.getMainLooper())
+
+    private val holdCallback = object : GestureResultCallback() {
+        override fun onCompleted(gestureDescription: GestureDescription?) { onHoldSegment(true) }
+        override fun onCancelled(gestureDescription: GestureDescription?) { onHoldSegment(false) }
+    }
+
+    private fun finishHoldLocked(result: String) {
+        holdActive = false
+        holdBusy = false
+        holdHasPending = false
+        holdDropping = false
+        holdFinalSent = false
+        holdLast = null
+        val latch = holdDropLatch
+        val ref = holdDropResult
+        holdDropLatch = null
+        holdDropResult = null
+        ref?.set(result)
+        latch?.countDown()
+    }
+
+    private fun onHoldSegment(completed: Boolean) {
+        synchronized(holdLock) {
+            if (!holdActive) return
+            holdBusy = false
+            if (!completed) {
+                finishHoldLocked("ERR " + RemoteProtocol.ERR_CANCELLED)
+                return
+            }
+            if (holdDropping) {
+                if (holdFinalSent) {
+                    finishHoldLocked("OK")
+                    return
+                }
+                val remain = holdDropAt - System.currentTimeMillis()
+                if (remain > 0L) {
+                    holdTimer.postDelayed({
+                        synchronized(holdLock) {
+                            if (holdActive && holdDropping && !holdBusy && !holdFinalSent) dispatchFinalLocked()
+                        }
+                    }, remain)
+                } else {
+                    dispatchFinalLocked()
+                }
+                return
+            }
+            if (holdHasPending) {
+                val tx = holdPendingX
+                val ty = holdPendingY
+                holdHasPending = false
+                if (kotlin.math.abs(tx - holdX) >= 0.5f || kotlin.math.abs(ty - holdY) >= 0.5f) {
+                    if (!dispatchContinueLocked(tx, ty, 36L)) {
+                        finishHoldLocked("ERR " + RemoteProtocol.ERR_GESTURE)
+                    }
+                }
+            }
+            // 否则：手指继续按着，等下一次 drag（或 drop）再来续段
+        }
+    }
+
+    /** 必须持有 holdLock。续一段到 (tx, ty)，时间 36ms，段末保持按住。 */
+    private fun dispatchContinueLocked(tx: Float, ty: Float, dur: Long): Boolean {
+        val prev = holdLast ?: return false
+        val oldX = holdX
+        val oldY = holdY
+        val path = Path().apply { moveTo(oldX, oldY); lineTo(tx, ty) }
+        val next = runCatching { prev.continueStroke(path, 0L, dur, true) }.getOrNull() ?: return false
+        val ok = runCatching { dispatchGesture(GestureDescription.Builder().addStroke(next).build(), holdCallback, null) }
+            .getOrDefault(false)
+        if (!ok) return false
+        holdLast = next
+        holdX = tx
+        holdY = ty
+        holdBusy = true
+        return true
+    }
+
+    /** 必须持有 holdLock。发最后一段（willContinue=false），段末抬手。 */
+    private fun dispatchFinalLocked() {
+        val prev = holdLast
+        if (prev == null) {
+            finishHoldLocked("OK")
+            return
+        }
+        val path = Path().apply { moveTo(holdX, holdY) }
+        val last = runCatching { prev.continueStroke(path, 0L, 16L, false) }.getOrNull()
+        if (last == null) {
+            finishHoldLocked("ERR " + RemoteProtocol.ERR_GESTURE)
+            return
+        }
+        val ok = runCatching { dispatchGesture(GestureDescription.Builder().addStroke(last).build(), holdCallback, null) }
+            .getOrDefault(false)
+        if (!ok) {
+            finishHoldLocked("ERR " + RemoteProtocol.ERR_GESTURE)
+            return
+        }
+        holdLast = last
+        holdBusy = true
+        holdFinalSent = true
+    }
+
+    /** 在光标处按住左键不放（press）。之后用 [pressDrag] 拖动、[pressEnd] 松开。 */
+    fun pressStart(): String {
+        synchronized(holdLock) {
+            if (holdActive) return "OK"
+            val (sw, sh) = screenSize()
+            val x = (cursorX * sw).coerceIn(2f, (sw - 2).toFloat())
+            val y = (cursorY * sh).coerceIn(2f, (sh - 2).toFloat())
+            // 零长度路径 = 原地不动的触摸（单 moveTo）；20ms 后手势结束但手指保持按住
+            val path = Path().apply { moveTo(x, y) }
+            val stroke = runCatching { GestureDescription.StrokeDescription(path, 0L, 20L, true) }.getOrNull()
+                ?: return "ERR " + RemoteProtocol.ERR_GESTURE
+            holdActive = true
+            holdMoved = false
+            holdStartAt = System.currentTimeMillis()
+            holdX = x
+            holdY = y
+            holdLast = stroke
+            holdHasPending = false
+            holdDropping = false
+            holdFinalSent = false
+            holdDropLatch = null
+            holdDropResult = null
+            holdBusy = true
+            val ok = runCatching { dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), holdCallback, null) }
+                .getOrDefault(false)
+            if (!ok) {
+                holdActive = false
+                holdBusy = false
+                holdLast = null
+                return "ERR " + RemoteProtocol.ERR_GESTURE
+            }
+            return "OK"
+        }
+    }
+
+    /** 按住状态下滑到光标新位置（光标由 [cursorMove] 更新）：把按住的手指拖过去。 */
+    fun pressDrag(): String {
+        synchronized(holdLock) {
+            if (!holdActive) return "OK"
+            val (sw, sh) = screenSize()
+            val x = (cursorX * sw).coerceIn(2f, (sw - 2).toFloat())
+            val y = (cursorY * sh).coerceIn(2f, (sh - 2).toFloat())
+            if (kotlin.math.abs(x - holdX) < 0.5f && kotlin.math.abs(y - holdY) < 0.5f) return "OK"
+            holdMoved = true
+            holdPendingX = x
+            holdPendingY = y
+            holdHasPending = true
+            if (!holdBusy && !holdDropping) {
+                holdHasPending = false
+                if (!dispatchContinueLocked(x, y, 36L)) return "ERR " + RemoteProtocol.ERR_GESTURE
+            }
+            return "OK"
+        }
+    }
+
+    /**
+     * 松开按住的手指（drop）。若还没拖动且按住不足 620ms，先补足时间再松手，保证被控端的长按（菜单 / 选中）能触发。
+     * 阻塞等最终笔画完成（最长约 3.5s），返回 OK / ERR CANCELLED / ERR TIMEOUT。
+     */
+    fun pressEnd(): String {
+        val latch: CountDownLatch
+        val ref: AtomicReference<String>
+        synchronized(holdLock) {
+            if (!holdActive) return "OK"
+            if (holdDropLatch == null) {
+                holdDropLatch = CountDownLatch(1)
+                holdDropResult = AtomicReference(RemoteProtocol.ERR_TIMEOUT)
+            }
+            latch = holdDropLatch!!
+            ref = holdDropResult!!
+            val minTotal = if (holdMoved) 0L else 620L
+            holdDropAt = holdStartAt + minTotal
+            holdDropping = true
+            if (!holdBusy) {
+                val remain = holdDropAt - System.currentTimeMillis()
+                if (remain <= 0L) {
+                    dispatchFinalLocked()
+                } else {
+                    holdTimer.postDelayed({
+                        synchronized(holdLock) {
+                            if (holdActive && holdDropping && !holdBusy && !holdFinalSent) dispatchFinalLocked()
+                        }
+                    }, remain)
+                }
+            }
+        }
+        return if (latch.await(3500L, TimeUnit.MILLISECONDS)) ref.get() else "ERR " + RemoteProtocol.ERR_TIMEOUT
+    }
+
+    /** 断开 / 停止时用：不等结果地把按住的手指松开（可在主线程调用）。 */
+    fun releaseHoldNoWait() {
+        synchronized(holdLock) {
+            if (!holdActive) return
+            holdDropLatch = null
+            holdDropResult = null
+            holdDropAt = 0L
+            holdDropping = true
+            if (!holdBusy && !holdFinalSent) dispatchFinalLocked()
+        }
     }
 
     fun globalBack(): Boolean = runCatching { performGlobalAction(GLOBAL_ACTION_BACK) }.getOrDefault(false)

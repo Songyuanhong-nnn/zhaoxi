@@ -27,7 +27,10 @@ object RemoteProtocol {
     const val CMD_PREV = "prev"          // 上一页（向下滑）
     const val CMD_CLICK = "click"        // 在光标处单击
     const val CMD_DOUBLE = "dblclick"    // 在光标处双击
-    const val CMD_LONG = "long"          // 在光标处长按
+    const val CMD_LONG = "long"          // 在光标处长按（定长 680ms 的按住再松开）
+    const val CMD_PRESS = "press"        // 触控板长按 = 按住鼠标左键不放（之后可接 drag / drop）
+    const val CMD_DRAG = "drag"          // 按住并移动：drag <x> <y>（光标跟着走，被按住的内容一起拖）
+    const val CMD_DROP = "drop"          // 松开鼠标左键（结束 press / drag）
     const val CMD_RIGHT = "right"        // 在光标处右键（触控板双指轻点 / 右下角轻点）
     const val CMD_SCROLL = "scroll"      // 双指滚动：scroll <dx> <dy>（屏幕比例位移，方向 = 双指在触控板上的移动方向）
     const val CMD_ZOOM = "zoom"          // 双指捏合缩放：zoom in / zoom out
@@ -69,6 +72,8 @@ object RemoteProtocol {
         "HELLO ${pin4(pin)} " + controllerName.trim().replace(' ', '_').ifBlank { "Controller" }
 
     fun moveCmd(x: Float, y: Float): String = "move %.3f %.3f".format(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
+
+    fun dragCmd(x: Float, y: Float): String = "drag %.3f %.3f".format(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
 
     fun scrollCmd(dx: Float, dy: Float): String =
         "scroll %.3f %.3f".format(dx.coerceIn(-0.30f, 0.30f), dy.coerceIn(-0.30f, 0.30f))
@@ -136,9 +141,10 @@ object RemoteProtocol {
         val op = parts[0].lowercase()
         val args = parts.drop(1)
         return when (op) {
-            CMD_NEXT, CMD_PREV, CMD_CLICK, CMD_DOUBLE, CMD_LONG, CMD_RIGHT, CMD_BACK, CMD_HOME, CMD_RECENTS, CMD_NOTIF, CMD_PING ->
+            CMD_NEXT, CMD_PREV, CMD_CLICK, CMD_DOUBLE, CMD_LONG, CMD_RIGHT, CMD_PRESS, CMD_DROP, CMD_BACK, CMD_HOME, CMD_RECENTS, CMD_NOTIF, CMD_PING ->
                 op to args
-            "move" -> if (args.size >= 2 && args[0].toFloatOrNull() != null && args[1].toFloatOrNull() != null) op to args else null
+            "move", CMD_DRAG ->
+                if (args.size >= 2 && args[0].toFloatOrNull() != null && args[1].toFloatOrNull() != null) op to args else null
             CMD_SCROLL -> if (args.size >= 2 && args[0].toFloatOrNull() != null && args[1].toFloatOrNull() != null) op to args else null
             CMD_ZOOM -> if (args.size >= 1 && (args[0].equals("in", true) || args[0].equals("out", true))) op to args else null
             else -> null

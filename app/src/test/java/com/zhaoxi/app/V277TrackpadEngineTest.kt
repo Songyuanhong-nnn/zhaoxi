@@ -74,17 +74,52 @@ class V277TrackpadEngineTest {
         assertEquals(listOf(tap), e2.end(90L).cmds)
     }
 
-    @Test fun longPressFiresWhileFingerStillDown() {
+    @Test fun longPressFiresPressAndReleaseSendsDrop() {
         val e = engine()
         e.begin(500f, 800f, 1000L, 10f)
         assertTrue(e.poll(1400L).cmds.isEmpty())
-        assertTrue(e.frame(listOf(Triple(0, 501f, 800f)), 1500L).cmds.isEmpty())
-        val r = e.poll(1520L)
-        assertEquals(listOf(RemoteProtocol.CMD_LONG), r.cmds)
+        assertTrue(e.frame(listOf(Triple(0, 501f, 800f)), 1440L).cmds.isEmpty())
+        val r = e.poll(1460L)                       // 1000 + 450 = 1450，已到按住阈值
+        assertEquals("按住 = press（鼠标左键按下）", listOf(RemoteProtocol.CMD_PRESS), r.cmds)
         assertTrue(r.haptic)
         assertTrue("只触发一次", e.poll(1900L).cmds.isEmpty())
-        // 抬手不再重复发点击 / 长按
-        assertTrue(e.end(2000L).cmds.isEmpty())
+        // 按住不动后抬手：发 drop（被控端补足长按时长），不再发点击 / 长按
+        assertEquals(listOf(RemoteProtocol.CMD_DROP), e.end(2000L).cmds)
+    }
+
+    @Test fun holdThenMoveDragsAndReleasesWithDrop() {
+        val e = engine()
+        e.begin(500f, 800f, 0L, 10f)
+        e.poll(300L)
+        val press = e.poll(460L)
+        assertEquals(listOf(RemoteProtocol.CMD_PRESS), press.cmds)
+        // 按住后向右下拖：光标跟着走，发 drag x y（30ms 节流）
+        val d1 = e.frame(listOf(Triple(0, 580f, 880f)), 520L)   // +80px x, +80px y
+        assertEquals(0.5f + 80f / 1000f * 1.25f, e.cursorX, 0.0001f)
+        assertEquals(0.5f + 80f / 1600f * 1.25f, e.cursorY, 0.0001f)
+        assertEquals(listOf("drag 0.600 0.563"), d1.cmds)
+        assertTrue("拖动中不能再发 move（只发 drag）", d1.moves().isEmpty())
+        val d2 = e.frame(listOf(Triple(0, 600f, 900f)), 535L)   // 30ms 内节流
+        assertTrue(d2.cmds.isEmpty())
+        val d3 = e.frame(listOf(Triple(0, 620f, 920f)), 560L)
+        assertTrue(d3.cmds.isNotEmpty() && d3.cmds.all { it.startsWith("drag ") })
+        // 抬手：松开
+        assertEquals(listOf(RemoteProtocol.CMD_DROP), e.end(600L).cmds)
+    }
+
+    @Test fun extraFingerDuringHoldDoesNotSwitchToScroll() {
+        val e = engine()
+        e.begin(400f, 800f, 0L, 10f)
+        assertEquals(listOf(RemoteProtocol.CMD_PRESS), e.poll(460L).cmds)
+        // 按住拖动的途中又落下第二指：应继续按住拖动，不能变成滚动 / 缩放
+        val r = e.frame(listOf(Triple(0, 450f, 800f), Triple(1, 650f, 800f)), 520L)
+        assertTrue(r.scrolls().isEmpty() && r.zooms().isEmpty())
+        val r2 = e.frame(listOf(Triple(0, 450f, 840f), Triple(1, 650f, 840f)), 560L)
+        assertTrue(r2.scrolls().isEmpty() && r2.zooms().isEmpty())
+        // 第二指抬起，只剩第一指继续拖 → 仍是 drag
+        val r3 = e.frame(listOf(Triple(0, 450f, 880f)), 600L)
+        assertTrue("拖动中只能发 drag：${r3.cmds}", r3.cmds.all { it.startsWith("drag ") })
+        assertEquals(listOf(RemoteProtocol.CMD_DROP), e.end(640L).cmds)
     }
 
     @Test fun quickReleaseBeforeLongPressLimitBecomesTap() {
