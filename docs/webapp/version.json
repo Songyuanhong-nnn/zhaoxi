@@ -1,7 +1,7 @@
 {
-  "version": "2.7.9",
-  "released": "2026-12-27",
-  "notes": "安卓端配置向导：识别手机系统 → 权限 / 自启动 / 无障碍 / 悬浮窗 / 使用情况访问 / 安装未知应用 + AI 接口（API 配置）与 MCP 日程同步；点击自动跳对应设置页，屏幕上方浮出可拖动引导卡，开启后自动识别返回。网页版此版同步版本号。",
+  "version": "2.8.0",
+  "released": "2026-12-28",
+  "notes": "安卓端双端文件互传（照片 / 视频 / 文档，独立通道 + SHA-256，来源覆盖相册、文档、微信、QQ 与外部分享）+ 华为平板控制端远控加固（指令队列、move 合并节流、心跳超时提示、横屏统一缩放、鼠标滚轮）。网页版此版同步版本号。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }

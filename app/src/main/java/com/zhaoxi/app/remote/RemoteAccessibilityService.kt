@@ -62,6 +62,15 @@ class RemoteAccessibilityService : AccessibilityService() {
     private var cursorPosY = Int.MIN_VALUE
     @Volatile private var keepScreenOn = false
     private var sessionLock: PowerManager.WakeLock? = null
+    @Volatile private var cachedW = 0
+    @Volatile private var cachedH = 0
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // 横竖屏切换 / 折叠屏展开后重算整屏坐标，避免旧 bounds 导致点击落到错位位置
+        cachedW = 0
+        cachedH = 0
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -87,21 +96,34 @@ class RemoteAccessibilityService : AccessibilityService() {
     // ------------------------------------------------------------------ 屏幕尺寸 / 光标浮层（都在主线程）
 
     private fun screenSize(): Pair<Int, Int> {
+        if (cachedW > 0 && cachedH > 0) return cachedW to cachedH
+        var w = 0
+        var h = 0
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val b = wm.currentWindowMetrics.bounds
-                if (b.width() > 0 && b.height() > 0) return b.width() to b.height()
+                w = b.width()
+                h = b.height()
             } else {
                 val dm = android.util.DisplayMetrics()
                 @Suppress("DEPRECATION")
                 wm.defaultDisplay.getRealMetrics(dm)
-                if (dm.widthPixels > 0 && dm.heightPixels > 0) return dm.widthPixels to dm.heightPixels
+                w = dm.widthPixels
+                h = dm.heightPixels
             }
         } catch (t: Throwable) {
             Log.w(TAG, "screenSize via WindowManager failed", t)
         }
-        val d = resources.displayMetrics
-        return d.widthPixels to d.heightPixels
+        if (w <= 0 || h <= 0) {
+            val d = resources.displayMetrics
+            w = d.widthPixels
+            h = d.heightPixels
+        }
+        if (w > 0 && h > 0) {
+            cachedW = w
+            cachedH = h
+        }
+        return w to h
     }
 
     private fun overlayType(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -241,7 +263,8 @@ class RemoteAccessibilityService : AccessibilityService() {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             @Suppress("DEPRECATION")
             val wl = pm.newWakeLock(
-                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ON_AFTER_RELEASE, "zhaoxi:rc_session"
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+                "zhaoxi:rc_session"
             )
             wl.setReferenceCounted(false)
             wl.acquire()
@@ -342,8 +365,16 @@ class RemoteAccessibilityService : AccessibilityService() {
                 latch.countDown()
             }
         }
-        val accepted = runCatching { dispatchGesture(g, cb, null) }.getOrDefault(false)
-        if (!accepted) return "ERR " + RemoteProtocol.ERR_GESTURE
+        var accepted = runCatching { dispatchGesture(g, cb, null) }.getOrDefault(false)
+        if (!accepted) {
+            // 华为 / 鸿蒙等 ROM 在屏幕旋转或前台刚切换时偶发拒绝首次注入，间隔 90ms 重试一次
+            runCatching { Thread.sleep(90L) }
+            accepted = runCatching { dispatchGesture(g, cb, null) }.getOrDefault(false)
+        }
+        if (!accepted) {
+            Log.w(TAG, "dispatchGesture rejected (retry failed)")
+            return "ERR " + RemoteProtocol.ERR_GESTURE
+        }
         return if (latch.await(timeoutMs, TimeUnit.MILLISECONDS)) result.get() else "ERR " + RemoteProtocol.ERR_TIMEOUT
     }
 

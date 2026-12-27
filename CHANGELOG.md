@@ -2,6 +2,27 @@
 
 本项目遵循语义化版本；所有日期为本地日期（UTC+8）。
 
+## [v2.8.0] · 2026-12-28 · 双端文件互传（打印店式来源）+ 华为平板控制端远控加固
+
+### 新增 Added · 双端文件互传
+- **独立二进制文件通道**（`remote/RemoteFileProtocol.kt`、`RemoteFileTransfer.kt`）：与远控共用配对码 / 同一 Wi-Fi、热点或蓝牙，但文件字节流走独立服务——TCP `47812` 或蓝牙 RFCOMM 服务名 `ZhaoxiFile`；两端都监听，支持「控制端 → 被控端」和「被控端 → 控制端」双向发送，传 200 MB 视频时不阻塞翻页与点击文本指令流。
+- **传输协议与校验**：握手行 `ZHAOXI_FILE_V1|<4 位配对码>|PUT|<size>|<name_b64>|<mime_b64>|<sha256Hex>`，服务端回 `OK` 后客户端写恰好 `size` 字节裸二进制，服务端按 64 KB 分块流式校验 SHA-256，落盘后回 `OK DONE|<sha256Hex>`；错误码 `PIN / FORMAT / TOO_LARGE / EMPTY / HASH / IO / CANCELLED / STORAGE` 明确回执；单文件上限 2 GB；失败自动删除半成品；支持进度回调（512 KB 节流）、取消与重发。
+- **落盘位置**（`remote/RemoteFileStore.kt`）：Android 10+ 通过 MediaStore 写入 `Pictures/Zhaoxi`（照片）、`Movies/Zhaoxi`（视频）、`Download/Zhaoxi`（文档），`IS_PENDING` 写完置 0；Android 9 及以下写公共目录，失败退回 App 外部私有目录；提供打开已收文件、清理 3 天前发送缓存。
+- **打印店式来源选择**（`remote/RemoteFileSources.kt`、`ui/screens/RemoteFileShareScreen.kt`）：手机相册（系统 PhotoPicker）、手机文档（SAF）、微信文件 / 相册（`MicroMsg/Download`、`Tencent/MicroMsg/Download`、`Download/WeChat`、`Download/微信文件` 等直扫 + Android 11+ 授权目录树）、QQ 文件 / 相册；另有「分享队列」卡片：微信 / QQ / WPS / 网盘等 App 里「分享 → 朝夕」（`ACTION_SEND` / `ACTION_SEND_MULTIPLE`，`*/*`）先缓存文件，进入传文件页一键发送。
+- **双向通知与 UI**（`RemoteProtocol.kt`、`RemoteScreen.kt`）：协议扩展 `HELLO <pin> <name> <filePort>` 与应答 `OK|<型号>|<无障碍 1/0>|<filePort>|<RomGuide>`（旧格式仍兼容）；新增 `fnotify` 让被控端向控制端发文件前先弹提醒；远控页改为「控制别人 / 被控端 / 传文件」三个 Tab，`client` 与 `pin` 提升到页面级，切换 Tab 不断开远控连接；传输记录显示进度、取消、打开、重发、重试；连接状态栏点击显示诊断信息。
+
+### 修复 Fixed · 华为平板控制端 → 手机被控端无反应
+- **控制指令优先队列 + move 合并节流**（`RemoteClient.kt`）：`move` 只保留最新一帧（单槽覆盖），`click / down / up / key / drag` 等控制指令进入 FIFO 队列并优先写入；写线程对 `move` 做 24ms 节流，避免 120Hz 触控板/鼠标产生的大量 `move` 淹没点击；队列满时记录日志。
+- **心跳与假死检测**：空闲 2.5s 发 `ping`，9s 无回执判定假死，触发 `onHeartbeatTimeout` 并断开，界面明确提示，而不是显示「已连接」却操作无反应。
+- **横屏平板统一缩放**（`TrackpadEngine.kt`）：`uniformScale` 用触控板短边作为横竖统一基准，`scaleX()/scaleY()` 替换单指移动、滚动、三指手势的原始宽高比，修复横屏平板纵向过敏感。
+- **鼠标 / 电脑模式**（`RemoteScreen.kt`）：识别 `PointerType.Mouse`，支持滚轮滚动、移动、单击、按住拖动；触控手势异常中断时补发 `drop`。
+- **被控端加固**（`RemoteAccessibilityService.kt`、`RemoteControlService.kt`）：`screenSize()` 缓存并在 `onConfigurationChanged` 清空，旋转 / 折叠后重算整屏尺寸；`dispatchGesture` 被拒绝时 90ms 后自动重试一次；会话 WakeLock 增加 `ACQUIRE_CAUSES_WAKEUP`，连接期间可靠唤醒屏幕；文件服务在会话期间同时监听 TCP 与蓝牙。
+
+### 测试 Tests
+- JUnit **206 项**全部通过（新增 `V280FileTransferTest` 12 项：中文文件名 Base64 握手、路径穿越清理、非法握手拒绝、MIME / 保存目录、大小格式化、新旧 HELLO 兼容、fnotify、定长流与 SHA-256、部分读、取消、横屏统一缩放、真实 Socket 握手与错误 PIN 拒绝）。
+- 模拟器实测（x86_64 调试包）：远控握手 / ping / 200 条 move+click / fnotify / 错误 PIN 文件握手 / 正确 PIN 文件传输与 `OK DONE|sha` 校验全部通过；文件落盘 `/sdcard/Download/Zhaoxi/双端互传测试 2026.txt` 2240 bytes，MediaStore 记录 `relative_path=Download/Zhaoxi/`；外部分享 `ACTION_SEND` 缓存管线 `incoming=1 cached=1`，传文件页显示「来自微信 / QQ / 其他 App 的分享：1 个文件 · 已缓存，连接后可直接发给另一台设备」。
+- 未覆盖：真实两台手机 Wi-Fi UDP 发现 / 蓝牙 RFCOMM 实连、真实微信 / QQ / WPS 分享授权、华为平板控制端与手机被控端真机手势、各厂商 Android 11+ 目录授权与 GB 级大文件尚待真机复核。
+
 ## [v2.7.9] · 2026-12-27 · 配置向导：识别机型系统 + 自动跳设置页 + 屏幕悬浮引导卡（含 AI 接口 / MCP）
 
 ### 新增 Added

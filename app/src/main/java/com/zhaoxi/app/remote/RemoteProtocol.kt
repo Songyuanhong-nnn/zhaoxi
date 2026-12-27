@@ -39,6 +39,8 @@ object RemoteProtocol {
     const val CMD_RECENTS = "recents"    // 最近任务
     const val CMD_NOTIF = "notif"        // 下拉通知栏
     const val CMD_PING = "ping"
+    // v2.8.0 双向文件互传：对端开始发文件前的通知（name_b64 mime_b64 size）
+    const val CMD_FNOTIFY = "fnotify"
 
     // 回执里的错误码
     const val ERR_LOCKED = "LOCKED"
@@ -67,9 +69,24 @@ object RemoteProtocol {
         return Discovered(host, port, parts[1].trim().ifBlank { "朝夕设备" })
     }
 
-    /** 握手：HELLO <4 位配对码> <控制端名称，空格换成下划线> */
-    fun hello(pin: String, controllerName: String): String =
-        "HELLO ${pin4(pin)} " + controllerName.trim().replace(' ', '_').ifBlank { "Controller" }
+    /** 握手：HELLO <4 位配对码> <控制端名称，空格换成下划线> [文件服务端口] */
+    fun hello(pin: String, controllerName: String, filePort: Int = 0): String =
+        "HELLO ${pin4(pin)} " + controllerName.trim().replace(' ', '_').ifBlank { "Controller" } +
+            if (filePort in 1..65535) " $filePort" else ""
+
+    /** 文件通知：fnotify <name_b64> <mime_b64> <size> */
+    fun fnotifyCmd(name: String, mime: String, size: Long): String =
+        "$CMD_FNOTIFY ${RemoteFileProtocol.encodeB64(RemoteFileProtocol.safeName(name))} " +
+            RemoteFileProtocol.encodeB64(mime) + " $size"
+
+    fun parseFnotify(args: List<String>): Triple<String, String, Long>? {
+        if (args.size < 3) return null
+        val size = args[2].toLongOrNull() ?: return null
+        if (size <= 0L || size > RemoteFileProtocol.MAX_FILE_SIZE) return null
+        val name = runCatching { RemoteFileProtocol.safeName(RemoteFileProtocol.decodeB64(args[0])) }.getOrNull() ?: return null
+        val mime = runCatching { RemoteFileProtocol.decodeB64(args[1]).take(120) }.getOrDefault("application/octet-stream")
+        return Triple(name, mime, size)
+    }
 
     fun moveCmd(x: Float, y: Float): String = "move %.3f %.3f".format(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
 
@@ -114,13 +131,22 @@ object RemoteProtocol {
         }
     }
 
-    data class Reply(val ok: Boolean, val peerName: String = "", val accessibility: Boolean = false, val error: String = "")
+    data class Reply(
+        val ok: Boolean, val peerName: String = "", val accessibility: Boolean = false,
+        val error: String = "", val filePort: Int = 0, val rom: String = ""
+    )
 
-    /** 解析握手应答：OK|<型号>|<无障碍是否开启 1/0> 或 ERR <原因>。 */
+    /** 解析握手应答：OK|<型号>|<无障碍是否开启 1/0> [<文件服务端口>|<系统>] 或 ERR <原因>。 */
     fun parseHelloReply(line: String): Reply {
         val p = line.trim().split("|")
         return when (p.getOrNull(0)?.trim()) {
-            "OK" -> Reply(true, p.getOrNull(1)?.trim()?.ifBlank { null } ?: "朝夕设备", p.getOrNull(2)?.trim() == "1")
+            "OK" -> Reply(
+                true,
+                p.getOrNull(1)?.trim()?.ifBlank { null } ?: "朝夕设备",
+                p.getOrNull(2)?.trim() == "1",
+                filePort = p.getOrNull(3)?.trim()?.toIntOrNull()?.takeIf { it in 1..65535 } ?: 0,
+                rom = p.getOrNull(4)?.trim().orEmpty()
+            )
             "ERR" -> Reply(false, error = p.getOrNull(1)?.trim().orEmpty())
             else -> Reply(false, error = "BAD_REPLY")
         }
@@ -147,6 +173,7 @@ object RemoteProtocol {
                 if (args.size >= 2 && args[0].toFloatOrNull() != null && args[1].toFloatOrNull() != null) op to args else null
             CMD_SCROLL -> if (args.size >= 2 && args[0].toFloatOrNull() != null && args[1].toFloatOrNull() != null) op to args else null
             CMD_ZOOM -> if (args.size >= 1 && (args[0].equals("in", true) || args[0].equals("out", true))) op to args else null
+            CMD_FNOTIFY -> if (args.size >= 3 && parseFnotify(args) != null) op to args else null
             else -> null
         }
     }

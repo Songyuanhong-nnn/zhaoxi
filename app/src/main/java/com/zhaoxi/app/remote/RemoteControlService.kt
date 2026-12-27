@@ -38,6 +38,13 @@ object RemoteServerState {
     var pin by mutableStateOf("")
     var connectedName by mutableStateOf<String?>(null)
     var port by mutableStateOf(RemoteProtocol.TCP_PORT)
+    var filePort by mutableStateOf(0)
+    /** 已连接控制端的地址与文件服务端口（被控端反向发文件用）。 */
+    var controllerHost by mutableStateOf("")
+    var controllerFilePort by mutableStateOf(0)
+    var controllerBt by mutableStateOf<android.bluetooth.BluetoothDevice?>(null)
+    /** 控制端发来的文件到达通知（name / size）。 */
+    var incomingNotice by mutableStateOf<String?>(null)
 }
 
 /**
@@ -71,14 +78,36 @@ class RemoteControlService : Service() {
             }
             runCatching { context.stopService(Intent(context, RemoteControlService::class.java)) }
         }
+
+        @Volatile private var serviceInstance: RemoteControlService? = null
+
+        /** 被控端开始向控制端发文件前，通过主通道先通知对方（对方弹提示）。 */
+        fun notifyController(name: String, mime: String, size: Long): Boolean = runCatching {
+            val w = serviceInstance?.activeOut ?: return false
+            synchronized(w) {
+                w.write(RemoteProtocol.fnotifyCmd(name, mime, size) + "\n")
+                w.flush()
+            }
+            true
+        }.getOrDefault(false)
     }
 
     private val running = AtomicBoolean(false)
     private var tcpServer: ServerSocket? = null
     private var udp: DatagramSocket? = null
     private var btServer: android.bluetooth.BluetoothServerSocket? = null
+    private var fileTcpServer: java.net.ServerSocket? = null
+    private var fileBtServer: android.bluetooth.BluetoothServerSocket? = null
     private var activeCloser: (() -> Unit)? = null
+    @Volatile private var activeOut: BufferedWriter? = null
     private var multicastLock: WifiManager.MulticastLock? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        serviceInstance = this
+        RemoteFileTransfer.pinProvider = { RemoteServerState.pin }
+        RemoteFileTransfer.selfName = { deviceName() }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -102,6 +131,7 @@ class RemoteControlService : Service() {
         startUdpResponder()
         startTcpServer()
         startBtServer()
+        startFileServers()
     }
 
     private fun ensureChannel() {
@@ -230,7 +260,10 @@ class RemoteControlService : Service() {
                 thread(name = "zhaoxi-rc-conn", isDaemon = true) {
                     val closer: () -> Unit = { runCatching { client.close() } }
                     try {
-                        handleStreams(client.getInputStream(), client.getOutputStream(), closer)
+                        handleStreams(
+                            client.getInputStream(), client.getOutputStream(), closer,
+                            host = runCatching { (client.remoteSocketAddress as? java.net.InetSocketAddress)?.address?.hostAddress }.getOrDefault("").orEmpty()
+                        )
                     } catch (e: Exception) {
                         closer()
                     }
@@ -261,7 +294,7 @@ class RemoteControlService : Service() {
                 thread(name = "zhaoxi-rc-bt-conn", isDaemon = true) {
                     val closer: () -> Unit = { runCatching { sock.close() } }
                     try {
-                        handleStreams(sock.inputStream, sock.outputStream, closer)
+                        handleStreams(sock.inputStream, sock.outputStream, closer, isBt = true, btDevice = sock.remoteDevice)
                     } catch (e: Exception) {
                         closer()
                     }
@@ -271,13 +304,66 @@ class RemoteControlService : Service() {
         }
     }
 
+    // ------------------------------------------------------------------ 双向文件服务（TCP + 蓝牙）
+
+    private fun startFileServers() {
+        thread(name = "zhaoxi-rc-file-tcp", isDaemon = true) {
+            val ss = runCatching {
+                java.net.ServerSocket().apply {
+                    reuseAddress = true
+                    bind(InetSocketAddress(RemoteFileProtocol.FILE_PORT))
+                }
+            }.getOrNull() ?: runCatching {
+                java.net.ServerSocket(0).apply { reuseAddress = true }
+            }.getOrNull() ?: return@thread
+            fileTcpServer = ss
+            RemoteServerState.filePort = ss.localPort
+            updateNotification()
+            while (running.get()) {
+                val s = try { ss.accept() } catch (e: Exception) { break }
+                thread(name = "zhaoxi-rc-file-conn", isDaemon = true) {
+                    runCatching {
+                        s.soTimeout = 8000
+                        RemoteFileTransfer.handleIncoming(applicationContext, s.inputStream, s.outputStream) { runCatching { s.close() } }
+                    }
+                }
+            }
+            runCatching { ss.close() }
+        }
+        val adapter = runCatching {
+            (getSystemService(Context.BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager)?.adapter
+        }.getOrNull() ?: return
+        if (!runCatching { adapter.isEnabled }.getOrDefault(false)) return
+        thread(name = "zhaoxi-rc-file-bt", isDaemon = true) {
+            val bs = runCatching {
+                adapter.listenUsingRfcommWithServiceRecord(
+                    RemoteFileProtocol.BT_FILE_SERVICE_NAME, UUID.fromString(RemoteFileProtocol.BT_FILE_UUID)
+                )
+            }.getOrNull() ?: return@thread
+            fileBtServer = bs
+            while (running.get()) {
+                val s = try { bs.accept() } catch (e: Exception) { break }
+                thread(name = "zhaoxi-rc-file-bt-conn", isDaemon = true) {
+                    runCatching {
+                        RemoteFileTransfer.handleIncoming(applicationContext, s.inputStream, s.outputStream) { runCatching { s.close() } }
+                    }
+                }
+            }
+            runCatching { bs.close() }
+        }
+    }
+
     // ------------------------------------------------------------------ 会话：握手 + 指令循环
 
-    private fun handleStreams(input: InputStream, output: OutputStream, closer: () -> Unit) {
+    private fun handleStreams(
+        input: InputStream, output: OutputStream, closer: () -> Unit,
+        host: String = "", isBt: Boolean = false, btDevice: android.bluetooth.BluetoothDevice? = null
+    ) {
         var registered = false
+        var out: BufferedWriter? = null
         try {
             val reader = BufferedReader(InputStreamReader(input, Charsets.UTF_8))
-            val out = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8))
+            out = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8))
             val hello = reader.readLine() ?: return
             val parts = hello.trim().split(Regex("\\s+"))
             if (parts.size < 2 || !parts[0].equals("HELLO", true) || parts[1] != RemoteServerState.pin) {
@@ -287,15 +373,21 @@ class RemoteControlService : Service() {
             }
             val peer = parts.getOrNull(2)?.replace('_', ' ')?.take(24)?.ifBlank { null } ?: "另一台手机"
             val acc = RemoteAccessibilityService.connected()
+            val rom = runCatching { com.zhaoxi.app.guide.GuideChecks.deviceRom(applicationContext).displayName }
+                .getOrDefault("").replace('|', ' ').take(48)
             runCatching {
-                out.write("OK|${deviceName()}|${if (acc) "1" else "0"}\n")
+                out.write("OK|${deviceName().replace('|', ' ')}|${if (acc) "1" else "0"}|${RemoteServerState.filePort}|$rom\n")
                 out.flush()
             }
             val prev = activeCloser
             activeCloser = closer
+            activeOut = out
             registered = true
             runCatching { prev?.invoke() }
             RemoteServerState.connectedName = peer
+            RemoteServerState.controllerFilePort = parts.getOrNull(3)?.toIntOrNull()?.takeIf { it in 1..65535 } ?: 0
+            RemoteServerState.controllerBt = if (isBt) btDevice else null
+            RemoteServerState.controllerHost = if (isBt) "" else host
             updateNotification()
             // 连上即：显示光标 + 保持亮屏（避免被控端放着不动自动息屏 / 锁屏后手势失效）
             RemoteAccessibilityService.instance?.beginSession()
@@ -318,7 +410,12 @@ class RemoteControlService : Service() {
             runCatching { closer() }
             if (registered && activeCloser === closer) {
                 activeCloser = null
+                if (activeOut === out) activeOut = null
                 RemoteServerState.connectedName = null
+                RemoteServerState.controllerHost = ""
+                RemoteServerState.controllerFilePort = 0
+                RemoteServerState.controllerBt = null
+                RemoteServerState.incomingNotice = null
                 runCatching { RemoteAccessibilityService.instance?.endSession() }
                 updateNotification()
             }
@@ -331,6 +428,11 @@ class RemoteControlService : Service() {
         val parsed = RemoteProtocol.parseCommand(line) ?: return "ERR CMD"
         val (op, args) = parsed
         if (op == RemoteProtocol.CMD_PING) return "OK PONG"
+        if (op == RemoteProtocol.CMD_FNOTIFY) {
+            val info = RemoteProtocol.parseFnotify(args) ?: return "ERR CMD"
+            RemoteServerState.incomingNotice = "${info.first} · ${RemoteFileProtocol.formatSize(info.third)}"
+            return "OK"
+        }
         val svc = RemoteAccessibilityService.instance ?: return "ERR " + RemoteProtocol.ERR_NO_ACCESSIBILITY
         if (op == "move") {
             svc.cursorMove(args[0].toFloat(), args[1].toFloat())
@@ -370,8 +472,15 @@ class RemoteControlService : Service() {
         runCatching { udp?.close() }
         runCatching { tcpServer?.close() }
         runCatching { btServer?.close() }
+        runCatching { fileTcpServer?.close() }
+        runCatching { fileBtServer?.close() }
+        RemoteServerState.filePort = 0
+        RemoteServerState.controllerHost = ""
+        RemoteServerState.controllerFilePort = 0
+        RemoteServerState.controllerBt = null
         runCatching { RemoteAccessibilityService.instance?.endSession() }
         runCatching { multicastLock?.release() }
+        serviceInstance = null
         super.onDestroy()
     }
 }

@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -132,6 +133,9 @@ import com.zhaoxi.app.ui.screens.SetupGuideScreen
 import com.zhaoxi.app.guide.GuideChecks
 import com.zhaoxi.app.guide.GuideLauncher
 import com.zhaoxi.app.guide.GuideStepId
+import com.zhaoxi.app.remote.RemoteFileStore
+import com.zhaoxi.app.remote.RemoteFileTransfer
+import com.zhaoxi.app.remote.SendSource
 import com.zhaoxi.app.ui.screens.ProfileEditScreen
 import com.zhaoxi.app.ui.screens.ProfileScreen
 import com.zhaoxi.app.focus.FocusEngine
@@ -174,11 +178,55 @@ class MainActivity : ComponentActivity() {
     /** v2.5：支持系统分享（ACTION_SEND）与深链 zhaoxi://capture?text=… 把文本送进拆解页。 */
     private fun applyIntent(intent: Intent?) {
         if (intent == null) return
+        android.util.Log.d("ZhaoxiShare", "applyIntent action=${intent.action} extras=${intent.extras?.keySet()}")
         var open = intent.getStringExtra("open")
         var text = intent.getStringExtra("text")
-        if (intent.action == Intent.ACTION_SEND) {
-            val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
-            if (!shared.isNullOrBlank()) { open = "capture"; text = shared }
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            // v2.8.0：微信 / QQ / WPS / 网盘等 App 分享的照片、视频、文档 → 缓存后进入双端互传页
+            val uris = ArrayList<Uri>()
+            val one = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else @Suppress("DEPRECATION") {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+            }
+            if (one != null) uris.add(one)
+            val many = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else @Suppress("DEPRECATION") {
+                intent.getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM)?.filterIsInstance<Uri>()
+            }
+            if (!many.isNullOrEmpty()) uris.addAll(many)
+            intent.clipData?.let { cd ->
+                for (i in 0 until cd.itemCount) cd.getItemAt(i)?.uri?.let { uris.add(it) }
+            }
+            val distinct = uris.distinct().filter { it.scheme == "content" || it.scheme == "file" }
+            if (distinct.isNotEmpty()) {
+                val app = applicationContext
+                // 主线程先拿到读描述符（ACTION_SEND 的临时 URI 权限只在这一刻可靠），后台流式复制
+                val opened = distinct.mapNotNull { u ->
+                    val name = RemoteFileStore.resolve(this, u)?.name ?: "file"
+                    val pfd = runCatching { contentResolver.openFileDescriptor(u, "r") }.getOrElse {
+                        android.util.Log.w("ZhaoxiShare", "open failed: $u", it)
+                        null
+                    }
+                    pfd?.let { it to name }
+                }
+                Thread {
+                    val cached = opened.mapNotNull { (pfd, name) ->
+                        pfd.use { RemoteFileStore.copyFromFd(app, it.fileDescriptor, name)?.let { f -> SendSource.FileSource(f) } }
+                    }
+                    if (cached.isNotEmpty()) {
+                        synchronized(RemoteFileTransfer.pendingShared) {
+                            RemoteFileTransfer.pendingShared.addAll(cached)
+                        }
+                    }
+                    android.util.Log.d("ZhaoxiShare", "incoming=${distinct.size} cached=${cached.size}")
+                }.apply { isDaemon = true; name = "zhaoxi-share-cache" }.start()
+                open = "remote_files"
+            } else {
+                val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
+                if (!shared.isNullOrBlank()) { open = "capture"; text = shared }
+            }
         } else if (intent.action == Intent.ACTION_VIEW) {
             val data = intent.data
             if (data != null && (data.scheme == "zhaoxi" || data.host == "capture")) {
@@ -201,6 +249,7 @@ class MainActivity : ComponentActivity() {
         controller.isAppearanceLightStatusBars = true
         controller.isAppearanceLightNavigationBars = true
         NotificationHelper.ensureChannels(this)
+        runCatching { RemoteFileStore.cleanupOldCache(applicationContext) }
         com.zhaoxi.app.notify.UsageGuard.schedule(this)
         com.zhaoxi.app.widget.PetWidgetProvider.refreshAll(this)
         setContent {
@@ -270,6 +319,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     var foregroundTick by remember { mutableIntStateOf(0) }
     var showCourses by rememberSaveable { mutableStateOf(false) }
     var showRemote by rememberSaveable { mutableStateOf(false) }
+    var remoteInitialTab by remember { mutableIntStateOf(0) }
     var showProfileEdit by rememberSaveable { mutableStateOf(false) }
     var dueTasks by remember { mutableStateOf<List<TaskItem>>(emptyList()) }
     var showWordStudy by rememberSaveable { mutableStateOf(false) }
@@ -424,6 +474,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             "checkin" -> handleCheckIn()
             "habits" -> showHabits = true
             "rhythm", "focus" -> tab = "rhythm"
+            "remote_files" -> { remoteInitialTab = 2; showRemote = true }
         }
         openRequest.value = null
         textRequest.value = null
@@ -660,7 +711,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(200))
         ) {
             RemoteScreen(
-                onClose = { showRemote = false },
+                initialTab = remoteInitialTab,
+                onClose = { showRemote = false; remoteInitialTab = 0 },
                 onBanner = { banner = it }
             )
         }

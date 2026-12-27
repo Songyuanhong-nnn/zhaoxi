@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Send
@@ -62,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -113,11 +115,28 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 @Composable
 fun RemoteScreen(
+    initialTab: Int = 0,
     onClose: () -> Unit,
     onBanner: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(initialTab) }
+    LaunchedEffect(initialTab) { if (initialTab != 0) tab = initialTab }
+    val context = LocalContext.current
+    // v2.8.0：客户端与配对码提升到页面级，切到「传文件」不会断开远控连接
+    val client = remember { RemoteClient(context.applicationContext) }
+    var pin by rememberSaveable { mutableStateOf("") }
+    DisposableEffect(Unit) {
+        // 控制端文件服务在任何 Tab 都要能用当前配对码校验对端发来的文件
+        com.zhaoxi.app.remote.RemoteFileTransfer.pinProvider = { pin.ifBlank { RemoteServerState.pin } }
+        com.zhaoxi.app.remote.RemoteFileTransfer.selfName = { remoteDeviceName() }
+        onDispose {
+            client.onClosed = null
+            client.onReply = null
+            client.onHeartbeatTimeout = null
+            runCatching { client.close() }
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxSize().background(Paper).statusBarsPadding().blockTouches()
@@ -137,7 +156,7 @@ fun RemoteScreen(
             Column(Modifier.weight(1f)) {
                 Text(AppLang.t("手机远控", "Phone remote"), fontFamily = Sans, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
                 Text(
-                    AppLang.t("同一 Wi-Fi / 热点 / 蓝牙：一台当翻页笔与触控板，另一台受控", "Same Wi-Fi / hotspot / Bluetooth: one is a clicker + trackpad, the other follows"),
+                    AppLang.t("同一 Wi-Fi / 热点 / 蓝牙：触控板远控 + 照片/视频/文档双端互传", "Same Wi-Fi / hotspot / Bluetooth: trackpad remote + two-way photo / video / file transfer"),
                     fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft, maxLines = 2
                 )
             }
@@ -150,7 +169,8 @@ fun RemoteScreen(
         ) {
             listOf(
                 Triple(Icons.Rounded.TouchApp, AppLang.t("控制别人", "Control"), AppLang.t("翻页笔 + 触控板", "Clicker + trackpad")),
-                Triple(Icons.Rounded.Send, AppLang.t("被控端", "Be controlled"), AppLang.t("让另一台控制本机", "Let another phone drive"))
+                Triple(Icons.Rounded.Send, AppLang.t("被控端", "Be controlled"), AppLang.t("让另一台控制本机", "Let another phone drive")),
+                Triple(Icons.Rounded.FolderOpen, AppLang.t("传文件", "Files"), AppLang.t("照片 / 视频 / 文档", "Photos / videos / docs"))
             ).forEachIndexed { idx, (icon, title, sub) ->
                 val on = tab == idx
                 Row(
@@ -171,20 +191,30 @@ fun RemoteScreen(
             }
         }
         Spacer(Modifier.height(10.dp))
-        if (tab == 0) ControllerPane(onBanner = onBanner, modifier = Modifier.weight(1f).navigationBarsPadding())
-        else TargetPane(onBanner = onBanner, modifier = Modifier.weight(1f).navigationBarsPadding())
+        when (tab) {
+            0 -> ControllerPane(client = client, pin = pin, onPin = { pin = it }, onBanner = onBanner,
+                modifier = Modifier.weight(1f).navigationBarsPadding())
+            1 -> TargetPane(onBanner = onBanner, modifier = Modifier.weight(1f).navigationBarsPadding())
+            else -> RemoteFileSharePane(client = client, pin = pin, onBanner = onBanner,
+                modifier = Modifier.weight(1f).navigationBarsPadding())
+        }
     }
 }
 
 // ====================================================================== 控制端
 
 @Composable
-private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun ControllerPane(
+    client: RemoteClient,
+    pin: String,
+    onPin: (String) -> Unit,
+    onBanner: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     val haptics = LocalHapticFeedback.current
-    val client = remember { RemoteClient() }
 
     var connectedName by remember { mutableStateOf<String?>(null) }
     var accOn by remember { mutableStateOf(true) }
@@ -192,7 +222,6 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
     var btDevices by remember { mutableStateOf<List<Pair<String, android.bluetooth.BluetoothDevice>>>(emptyList()) }
     var scanning by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    var pin by rememberSaveable { mutableStateOf("") }
     var manual by rememberSaveable { mutableStateOf("") }
     var cursorX by remember { mutableFloatStateOf(0.5f) }
     var cursorY by remember { mutableFloatStateOf(0.5f) }
@@ -204,12 +233,7 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
     var lastErrAt by remember { mutableLongStateOf(0L) }
 
     DisposableEffect(Unit) {
-        onDispose {
-            runCatching { pendingTapJob?.cancel() }
-            client.onClosed = null
-            client.onReply = null
-            runCatching { client.close() }
-        }
+        onDispose { runCatching { pendingTapJob?.cancel() } }
     }
 
     fun errorText(err: String): String = when (err) {
@@ -232,10 +256,15 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
             AppLang.t("被控端手势超时：对方可能卡住、息屏或无障碍失效", "Gesture timed out on the controlled phone — it may be stuck, asleep, or Accessibility stopped")
         RemoteProtocol.ERR_GESTURE ->
             AppLang.t("被控端拒绝了这次操作：确认无障碍服务「朝夕远控」仍开启，且屏幕没有锁", "The controlled phone rejected the action — check Accessibility is on and the screen is unlocked")
+        "HEARTBEAT" ->
+            AppLang.t("连接心跳超时：对方可能切后台被系统冻结或断网，已自动断开，请重新连接（跨品牌 / 平板建议连同一热点）", "Connection heartbeat timed out — the other device may have been frozen in the background or lost network; reconnected automatically on disconnect")
         else -> AppLang.t("被控端返回：$code", "Controlled phone replied: $code")
     }
 
     fun bindClosed() {
+        client.onHeartbeatTimeout = {
+            main.post { onBanner(replyText("HEARTBEAT")) }
+        }
         client.onClosed = {
             main.post {
                 pendingTapJob?.cancel()
@@ -312,6 +341,8 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
             if (r.ok) {
                 connectedName = r.peerName
                 accOn = r.accessibility
+                client.peerHost = host.trim()
+                client.peerBt = null
                 status = ""
                 cursorX = 0.5f
                 cursorY = 0.5f
@@ -335,6 +366,8 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
             if (r.ok) {
                 connectedName = r.peerName
                 accOn = r.accessibility
+                client.peerBt = dev
+                client.peerHost = ""
                 status = ""
                 cursorX = 0.5f
                 cursorY = 0.5f
@@ -389,7 +422,7 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
             ) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(Teal))
                 Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).clickable { onBanner(client.diagnostics()) }) {
                     Text(
                         AppLang.t("已连接：$connectedName", "Connected: $connectedName"),
                         fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink,
@@ -451,23 +484,86 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
                         }
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
-                            engine.padW = padW.toFloat()
-                            engine.padH = padH.toFloat()
-                            engine.begin(down.position.x, down.position.y, System.currentTimeMillis(), viewConfiguration.touchSlop)
-                            while (true) {
-                                val ev = withTimeoutOrNull(30L) { awaitPointerEvent() }
-                                val now = System.currentTimeMillis()
-                                if (ev == null) {
-                                    runResult(engine.poll(now))
-                                    continue
+                            val pw = padW.toFloat().coerceAtLeast(1f)
+                            val ph = padH.toFloat().coerceAtLeast(1f)
+                            engine.padW = pw
+                            engine.padH = ph
+                            // 平板横屏 / 大屏：短边统一基准，避免纵向灵敏度被放大数倍
+                            engine.uniformScale = pw > ph * 1.35f
+
+                            if (down.type == PointerType.Mouse) {
+                                // 华为平板「电脑模式」/ 外接鼠标：PointerType.Mouse 走鼠标分支，
+                                // 左键单击=单击、按住拖动=press+drag+drop、右键=右键、滚轮=滚动
+                                val start = down.position
+                                var last = down.position
+                                var moved = false
+                                var holding = false
+                                try {
+                                    while (true) {
+                                        val ev = withTimeoutOrNull(30L) { awaitPointerEvent() } ?: continue
+                                        val primary = ev.changes.firstOrNull { it.pressed }
+                                        val scroll = primary?.scrollDelta ?: Offset.Zero
+                                        if (scroll.x != 0f || scroll.y != 0f) {
+                                            client.send(RemoteProtocol.scrollCmd(scroll.x / pw, scroll.y / ph))
+                                            if (primary == null) continue
+                                        }
+                                        val cur = primary?.position ?: last
+                                        val dx = cur.x - last.x
+                                        val dy = cur.y - last.y
+                                        last = cur
+                                        if (kotlin.math.hypot(cur.x - start.x, cur.y - start.y) > viewConfiguration.touchSlop) moved = true
+                                        val nx = (cursorX + dx / pw * TrackpadEngine.SENSITIVITY).coerceIn(0f, 1f)
+                                        val ny = (cursorY + dy / ph * TrackpadEngine.SENSITIVITY).coerceIn(0f, 1f)
+                                        cursorX = nx
+                                        cursorY = ny
+                                        if (moved) {
+                                            if (!holding) {
+                                                holding = true
+                                                client.send(RemoteProtocol.moveCmd(nx, ny))
+                                                client.send(RemoteProtocol.CMD_PRESS)
+                                            } else {
+                                                client.send(RemoteProtocol.dragCmd(nx, ny))
+                                            }
+                                        } else {
+                                            client.send(RemoteProtocol.moveCmd(nx, ny))
+                                        }
+                                        if (primary == null) break
+                                    }
+                                    if (holding) {
+                                        client.send(RemoteProtocol.CMD_DROP)
+                                    } else {
+                                        tapClick()
+                                    }
+                                } catch (t: Throwable) {
+                                    if (holding) client.send(RemoteProtocol.CMD_DROP)
                                 }
-                                val pressed = ev.changes.filter { it.pressed }
-                                if (pressed.isEmpty()) break
-                                val pts = pressed.map { Triple(it.id.value.toInt(), it.position.x, it.position.y) }
-                                runResult(engine.frame(pts, now))
+                                return@awaitEachGesture
                             }
-                            runResult(engine.end(System.currentTimeMillis()))
-                            android.util.Log.d("ZhaoxiRemotePad", "up " + engine.debugState())
+
+                            engine.begin(down.position.x, down.position.y, System.currentTimeMillis(), viewConfiguration.touchSlop)
+                            try {
+                                while (true) {
+                                    val ev = withTimeoutOrNull(30L) { awaitPointerEvent() }
+                                    val now = System.currentTimeMillis()
+                                    if (ev == null) {
+                                        runResult(engine.poll(now))
+                                        continue
+                                    }
+                                    val pressed = ev.changes.filter { it.pressed }
+                                    // 只有全部手指抬起才结束手势；平板偶发的 hover / 鼠标移动事件不会打断长按或捏合
+                                    if (pressed.isEmpty()) break
+                                    val pts = pressed.map { Triple(it.id.value.toInt(), it.position.x, it.position.y) }
+                                    runResult(engine.frame(pts, now))
+                                }
+                                runResult(engine.end(System.currentTimeMillis()))
+                                android.util.Log.d("ZhaoxiRemotePad", "up " + engine.debugState())
+                            } finally {
+                                // 手势被打断（系统手势 / 切后台）时补发 drop，避免被控端手指一直按着
+                                if (engine.isHolding) {
+                                    client.send(RemoteProtocol.CMD_DROP)
+                                    engine.end(System.currentTimeMillis())
+                                }
+                            }
                         }
                     }
             ) {
@@ -531,7 +627,7 @@ private fun ControllerPane(onBanner: (String) -> Unit, modifier: Modifier = Modi
             Spacer(Modifier.height(9.dp))
             OutlinedTextField(
                 value = pin,
-                onValueChange = { pin = it.filter { ch -> ch.isDigit() }.take(4) },
+                onValueChange = { onPin(it.filter { ch -> ch.isDigit() }.take(4)) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 placeholder = { Text(AppLang.t("4 位配对码", "4-digit code"), fontFamily = Sans, fontSize = 12.5.sp, color = InkFaint) },
@@ -720,6 +816,21 @@ private fun TargetPane(onBanner: (String) -> Unit, modifier: Modifier = Modifier
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 20.dp)
     ) {
+        RemoteServerState.incomingNotice?.let { notice ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(TealSoft)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Send, null, tint = Teal, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    AppLang.t("对方正在发来文件：$notice", "Incoming file: $notice"),
+                    fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         StepCard(
             index = "1",
             title = AppLang.t("开启无障碍服务（本机执行点击 / 滑动）", "Enable Accessibility (taps & swipes on this phone)"),

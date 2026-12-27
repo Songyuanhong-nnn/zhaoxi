@@ -19,6 +19,14 @@ import kotlin.math.hypot
  * 所有时间由调用方传入（毫秒），不在内部读时钟，测试可以精确控制节流与长按阈值。
  */
 class TrackpadEngine(var padW: Float = 1f, var padH: Float = 1f) {
+    /**
+     * 平板横屏 / 大屏适配：默认按触控板宽高分别归一化（对齐笔记本触控板）；
+     * 当控制端是横屏平板（padW 远大于 padH）时由界面置 true，改用较短边作为统一基准，
+     * 使横向与竖向相同物理距离得到相同光标 / 滚动位移，避免纵向过敏感。
+     */
+    var uniformScale: Boolean = false
+    private fun scaleX(): Float = (if (uniformScale) minOf(padW, padH) else padW).coerceAtLeast(1f)
+    private fun scaleY(): Float = (if (uniformScale) minOf(padW, padH) else padH).coerceAtLeast(1f)
 
     data class Result(val cmds: List<String> = emptyList(), val haptic: Boolean = false)
 
@@ -47,6 +55,9 @@ class TrackpadEngine(var padW: Float = 1f, var padH: Float = 1f) {
         private set
     var cursorY = 0.5f
         private set
+
+    /** 当前是否处于「按住左键」状态（用于异常中断时补发 drop，防止被控端手指一直按着）。 */
+    val isHolding: Boolean get() = mode == MODE_DRAG
 
     /** 调试用状态串（写 logcat）。 */
     fun debugState(): String = "fingers=$maxFingers mode=$mode pinch=$pinch scrollSent=$scrollSent"
@@ -138,8 +149,8 @@ class TrackpadEngine(var padW: Float = 1f, var padH: Float = 1f) {
         if (mode == MODE_DRAG) {
             // 按住拖动：单指滑动 → 光标跟随 + drag 指令；多指误碰不切换模式
             if (n == 1) {
-                val nx = (cursorX + dx / padW * SENSITIVITY).coerceIn(0f, 1f)
-                val ny = (cursorY + dy / padH * SENSITIVITY).coerceIn(0f, 1f)
+                val nx = (cursorX + dx / scaleX() * SENSITIVITY).coerceIn(0f, 1f)
+                val ny = (cursorY + dy / scaleY() * SENSITIVITY).coerceIn(0f, 1f)
                 val moved = nx != cursorX || ny != cursorY
                 cursorX = nx
                 cursorY = ny
@@ -188,8 +199,8 @@ class TrackpadEngine(var padW: Float = 1f, var padH: Float = 1f) {
                         haptic = true
                     }
                 } else {
-                    scrollX += dx / padW * SCROLL_GAIN
-                    scrollY += dy / padH * SCROLL_GAIN
+                    scrollX += dx / scaleX() * SCROLL_GAIN
+                    scrollY += dy / scaleY() * SCROLL_GAIN
                     flushScroll(out, false, nowMs)
                 }
                 lastSpan = span
@@ -199,8 +210,8 @@ class TrackpadEngine(var padW: Float = 1f, var padH: Float = 1f) {
                 accumY += dy
                 if (mode == 0 && hypot(accumX, accumY) > slop) mode = 1
                 if (mode == 1) {
-                    val nx = (cursorX + dx / padW * SENSITIVITY).coerceIn(0f, 1f)
-                    val ny = (cursorY + dy / padH * SENSITIVITY).coerceIn(0f, 1f)
+                    val nx = (cursorX + dx / scaleX() * SENSITIVITY).coerceIn(0f, 1f)
+                    val ny = (cursorY + dy / scaleY() * SENSITIVITY).coerceIn(0f, 1f)
                     val moved = nx != cursorX || ny != cursorY
                     cursorX = nx
                     cursorY = ny
@@ -241,7 +252,7 @@ class TrackpadEngine(var padW: Float = 1f, var padH: Float = 1f) {
                 out.add(RemoteProtocol.CMD_DROP)
             }
             maxFingers >= 3 -> {
-                out.add(RemoteProtocol.threeFingerAction(threeX / padW, threeY / padH))
+                out.add(RemoteProtocol.threeFingerAction(threeX / scaleX(), threeY / scaleY()))
                 haptic = true
             }
             maxFingers == 2 -> {
