@@ -1,0 +1,806 @@
+[
+  {
+    "id": "c01",
+    "category": "时间归属",
+    "utterance": "今天下午没什么事，但是今天我需要把论文投出去",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-28",
+      "hasTime": false,
+      "titleContains": [
+        "论文"
+      ],
+      "titleMustNotContain": [
+        "没什么事"
+      ],
+      "type": "DEADLINE",
+      "lowConfidence": true,
+      "ambiguous": false
+    },
+    "note": "干扰时段'今天下午没什么事'不得吞掉真正任务；仅有一个含糊任务时标题应低置信度"
+  },
+  {
+    "id": "c02",
+    "category": "时间归属",
+    "utterance": "今天下午没什么事，但是明天我得把论文投出去",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-29",
+      "hasTime": false,
+      "titleContains": [
+        "论文"
+      ],
+      "titleMustNotContain": [
+        "没什么事"
+      ],
+      "type": "DEADLINE",
+      "lowConfidence": false,
+      "ambiguous": false
+    },
+    "note": "第一个时间（今天下午）是干扰，真正归属是'明天'"
+  },
+  {
+    "id": "c03",
+    "category": "时间归属",
+    "utterance": "明天没啥安排，不过后天上午九点要考线性代数",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-30",
+      "hasTime": true,
+      "titleContains": [
+        "线性代数"
+      ],
+      "titleMustNotContain": [
+        "没啥安排"
+      ],
+      "type": "EXAM",
+      "lowConfidence": false,
+      "ambiguous": false
+    },
+    "note": "'明天没啥安排'为否定式干扰；应落在后天 09:00"
+  },
+  {
+    "id": "c04",
+    "category": "标题清洗",
+    "utterance": "1月10号的时候需要开一下实验室大组会",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2027-01-10",
+      "hasTime": false,
+      "titleContains": [
+        "实验室大组会"
+      ],
+      "titleMustNotContain": [
+        "开一下",
+        "的时候",
+        "需要"
+      ],
+      "type": "MEETING",
+      "lowConfidence": null,
+      "ambiguous": false
+    },
+    "note": "标题需去掉'的时候''开一下''需要'等口癖虚词；无时刻应为全天"
+  },
+  {
+    "id": "c05",
+    "category": "标题清洗",
+    "utterance": "帮我把英语演讲的PPT改一下",
+    "today": "2026-12-28",
+    "expected": {
+      "date": null,
+      "hasTime": false,
+      "titleContains": [
+        "英语演讲",
+        "PPT"
+      ],
+      "titleMustNotContain": [
+        "帮我",
+        "改一下"
+      ],
+      "type": "TASK",
+      "lowConfidence": null,
+      "ambiguous": false
+    },
+    "note": "无时间信息应走默认（今天/待定）；标题去'帮我''改一下'保留核心实体"
+  },
+  {
+    "id": "c06",
+    "category": "标题清洗",
+    "utterance": "明天记得提醒我给导师发周报",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-29",
+      "hasTime": false,
+      "titleContains": [
+        "导师",
+        "周报"
+      ],
+      "titleMustNotContain": [
+        "记得",
+        "提醒我"
+      ],
+      "type": "TASK",
+      "lowConfidence": null,
+      "ambiguous": false
+    },
+    "note": "'记得''提醒我'是提醒意图不是标题内容，不能进入标题"
+  },
+  {
+    "id": "c07",
+    "category": "标题清洗",
+    "utterance": "下周三晚上七点跟室友去操场跑步",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2027-01-06",
+      "hasTime": true,
+      "titleContains": [
+        "操场",
+        "跑步"
+      ],
+      "titleMustNotContain": [
+        "跟室友"
+      ],
+      "type": "FITNESS",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "下周三=跨周下一周周三；'跟室友'属同行人，标题应剔除"
+  },
+  {
+    "id": "c08",
+    "category": "时间模糊",
+    "utterance": "这周末去超市",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2027-01-03",
+      "hasTime": false,
+      "titleContains": [
+        "超市"
+      ],
+      "type": "SHOPPING",
+      "lowConfidence": null,
+      "ambiguous": true
+    },
+    "note": "周一说的'这周末'按周日 2027-01-03 归一；缺时刻应标模糊"
+  },
+  {
+    "id": "c09",
+    "category": "时间模糊",
+    "utterance": "下周末回老家",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2027-01-10",
+      "hasTime": false,
+      "titleContains": [
+        "老家"
+      ],
+      "type": "TRIP",
+      "lowConfidence": null,
+      "ambiguous": true
+    },
+    "note": "下周末与这周末必须区分开，不能重复落到 01-03"
+  },
+  {
+    "id": "c10",
+    "category": "时间模糊",
+    "utterance": "月底前交实验报告",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-31",
+      "hasTime": false,
+      "titleContains": [
+        "实验报告"
+      ],
+      "type": "DEADLINE",
+      "lowConfidence": null,
+      "ambiguous": false
+    },
+    "note": "'月底前'应归一到当月最后一天并识别为截止而非日程"
+  },
+  {
+    "id": "c11",
+    "category": "时间模糊",
+    "utterance": "过几天找辅导员签字",
+    "today": "2026-12-28",
+    "expected": {
+      "date": null,
+      "hasTime": false,
+      "titleContains": [
+        "辅导员",
+        "签字"
+      ],
+      "type": null,
+      "lowConfidence": null,
+      "ambiguous": true
+    },
+    "note": "'过几天'不可瞎猜具体日期，应置空并标记模糊"
+  },
+  {
+    "id": "c12",
+    "category": "时间模糊",
+    "utterance": "下周找时间把材料整理好",
+    "today": "2026-12-28",
+    "expected": {
+      "date": null,
+      "hasTime": false,
+      "titleContains": [
+        "材料"
+      ],
+      "type": "TASK",
+      "lowConfidence": null,
+      "ambiguous": true
+    },
+    "note": "'下周找时间'只有周范围无具体时刻，应模糊+建议补时间"
+  },
+  {
+    "id": "c13",
+    "category": "考试/截止",
+    "utterance": "1月10号实验室大组会",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2027-01-10",
+      "hasTime": false,
+      "titleContains": [
+        "实验室大组会"
+      ],
+      "type": "MEETING",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "无时刻应建全天事件并提醒用户补充时间，不能默认 00:00"
+  },
+  {
+    "id": "c14",
+    "category": "考试/截止",
+    "utterance": "周四交作业",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-31",
+      "hasTime": false,
+      "titleContains": [
+        "作业"
+      ],
+      "type": "HOMEWORK",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "本周四=2026-12-31；交付类无时刻按全天"
+  },
+  {
+    "id": "c15",
+    "category": "类型与置信度",
+    "utterance": "把那个弄一下",
+    "today": "2026-12-28",
+    "expected": {
+      "date": null,
+      "hasTime": null,
+      "titleContains": [],
+      "titleMustNotContain": [],
+      "type": null,
+      "lowConfidence": true,
+      "ambiguous": true
+    },
+    "note": "纯指代无实体，必须低置信度并要求澄清，不能编造标题"
+  },
+  {
+    "id": "c16",
+    "category": "类型与置信度",
+    "utterance": "那个啥 明天下午三点吧 开个会 记得带电脑",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-29",
+      "hasTime": true,
+      "titleContains": [
+        "会"
+      ],
+      "titleMustNotContain": [
+        "那个啥",
+        "记得"
+      ],
+      "type": "MEETING",
+      "lowConfidence": true,
+      "ambiguous": true
+    },
+    "note": "时间清楚但主题含糊（只说了'开个会'），应低置信度；'带电脑'可作备注不入标题"
+  },
+  {
+    "id": "c17",
+    "category": "多事件",
+    "utterance": "明天上午十点开周会，下午三点跟客户对方案，晚上七点去健身房",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-29",
+      "hasTime": true,
+      "titleContains": [
+        "周会"
+      ],
+      "type": "MEETING",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "一句话三件事应拆三条；此处只校验首条（10:00 周会）"
+  },
+  {
+    "id": "c18",
+    "category": "多事件",
+    "utterance": "下周一交论文初稿，周三答辩，周五之前把材料寄出去",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2027-01-04",
+      "hasTime": false,
+      "titleContains": [
+        "论文"
+      ],
+      "type": "DEADLINE",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "跨天三事件；首条下周一=2027-01-04，后续'周三''周五'应继承上下文周次"
+  },
+  {
+    "id": "c19",
+    "category": "多事件",
+    "utterance": "明天下午三点到五点在图书馆自习",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-29",
+      "hasTime": true,
+      "titleContains": [
+        "图书馆"
+      ],
+      "type": "TASK",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "时段 15:00-17:00 应保留起止，不能截成单点时间"
+  },
+  {
+    "id": "c20",
+    "category": "考试/截止",
+    "utterance": "1月5号前交开题报告",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2027-01-05",
+      "hasTime": false,
+      "titleContains": [
+        "开题报告"
+      ],
+      "type": "DEADLINE",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "'X前'是截止时间，不应作为重要日程（不占时间块）"
+  },
+  {
+    "id": "c21",
+    "category": "考试/截止",
+    "utterance": "1月8号上午九点考大学英语，记得带学生证",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2027-01-08",
+      "hasTime": true,
+      "titleContains": [
+        "大学英语"
+      ],
+      "titleMustNotContain": [],
+      "type": "EXAM",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "考试主体与时刻要准；'记得带学生证'属陪衬提醒，不得替换标题主体"
+  },
+  {
+    "id": "c22",
+    "category": "类型与置信度",
+    "utterance": "每周一早上九点半部门周会",
+    "today": "2026-12-28",
+    "expected": {
+      "date": null,
+      "hasTime": true,
+      "titleContains": [
+        "部门周会"
+      ],
+      "type": "MEETING",
+      "lowConfidence": null,
+      "ambiguous": true
+    },
+    "note": "重复日程无单一日期，date 应为 null 而不是塞今天"
+  },
+  {
+    "id": "c23",
+    "category": "考试/截止",
+    "utterance": "这周五之前把报销单交给财务",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2027-01-01",
+      "hasTime": false,
+      "titleContains": [
+        "报销单"
+      ],
+      "type": "DEADLINE",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "这周五跨年=2027-01-01，且是截止型"
+  },
+  {
+    "id": "c24",
+    "category": "时间归属",
+    "utterance": "明天下午四点去学校接娃",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-29",
+      "hasTime": true,
+      "titleContains": [
+        "接娃"
+      ],
+      "type": "TASK",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "相对时间+16:00，上班族典型场景"
+  },
+  {
+    "id": "c25",
+    "category": "时间归属",
+    "utterance": "12月31号下午体检",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-31",
+      "hasTime": true,
+      "titleContains": [
+        "体检"
+      ],
+      "type": "MEDICAL",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "只有'下午'时段，无具体时刻；应保留时段但可提示补精确时间"
+  },
+  {
+    "id": "c26",
+    "category": "标题清洗",
+    "utterance": "明天早上六点去早市买菜",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-29",
+      "hasTime": true,
+      "titleContains": [
+        "早市"
+      ],
+      "titleMustNotContain": [
+        "去"
+      ],
+      "type": "SHOPPING",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "长辈口吻；'去买菜'的动作虚词入标题会拉低可读性"
+  },
+  {
+    "id": "c27",
+    "category": "类型与置信度",
+    "utterance": "每天晚上八点吃降压药",
+    "today": "2026-12-28",
+    "expected": {
+      "date": null,
+      "hasTime": true,
+      "titleContains": [
+        "降压药"
+      ],
+      "type": "MEDICAL",
+      "lowConfidence": null,
+      "ambiguous": true
+    },
+    "note": "每日重复服药提醒，不可绑定单日；类型必须是 MEDICAL"
+  },
+  {
+    "id": "c28",
+    "category": "时间模糊",
+    "utterance": "下个月五号去医院复查",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2027-01-05",
+      "hasTime": false,
+      "titleContains": [
+        "复查"
+      ],
+      "type": "MEDICAL",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "'下个月'须做月份进位，不能算成 2026-12-05"
+  },
+  {
+    "id": "c29",
+    "category": "时间归属",
+    "utterance": "下午四点半去接孙子放学",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-28",
+      "hasTime": true,
+      "titleContains": [
+        "接孙子"
+      ],
+      "type": "TASK",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "省略日期的'下午'应归今天（未过点）"
+  },
+  {
+    "id": "c30",
+    "category": "考试/截止",
+    "utterance": "周三下午两点交实验报告电子版",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-30",
+      "hasTime": true,
+      "titleContains": [
+        "实验报告"
+      ],
+      "type": "DEADLINE",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "有明确时刻的截止也应归 DEADLINE，不产生时间块"
+  },
+  {
+    "id": "c31",
+    "category": "考试/截止",
+    "utterance": "下周二之前把四六级报名费交了",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2027-01-05",
+      "hasTime": false,
+      "titleContains": [
+        "四六级",
+        "报名费"
+      ],
+      "type": "DEADLINE",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "下周二=2027-01-05；'四六级'不能被当成日期 6"
+  },
+  {
+    "id": "c32",
+    "category": "类型与置信度",
+    "utterance": "考研初试还有二十天 每天背两小时单词",
+    "today": "2026-12-28",
+    "expected": {
+      "date": null,
+      "hasTime": null,
+      "titleContains": [
+        "单词"
+      ],
+      "type": null,
+      "lowConfidence": true,
+      "ambiguous": true
+    },
+    "note": "相对时长'还有二十天'+每日重复混在一句，引擎易误建单条日程（审校：两小时是时长不是时刻，应为全天/无具体时刻）"
+  },
+  {
+    "id": "c33",
+    "category": "标题清洗",
+    "utterance": "明天中午去菜鸟驿站取快递",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-29",
+      "hasTime": true,
+      "titleContains": [
+        "快递"
+      ],
+      "titleMustNotContain": [],
+      "type": "TASK",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "'中午'应映射到中午时段而非 00:00"
+  },
+  {
+    "id": "c34",
+    "category": "多事件",
+    "utterance": "周四晚上七点社团例会，记得提前订教室",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-31",
+      "hasTime": true,
+      "titleContains": [
+        "社团例会"
+      ],
+      "type": "MEETING",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "主事件+附属待办，附属项不应覆盖主事件标题"
+  },
+  {
+    "id": "c35",
+    "category": "标题清洗",
+    "utterance": "这周末把宿舍大扫除搞一下",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2027-01-03",
+      "hasTime": false,
+      "titleContains": [
+        "宿舍",
+        "大扫除"
+      ],
+      "titleMustNotContain": [
+        "搞一下",
+        "把"
+      ],
+      "type": "TASK",
+      "lowConfidence": null,
+      "ambiguous": true
+    },
+    "note": "'把''搞一下'为口语框架词；周末归一+无时刻需模糊标记"
+  },
+  {
+    "id": "c36",
+    "category": "类型与置信度",
+    "utterance": "周六晚上八点跟女朋友看电影",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2027-01-02",
+      "hasTime": true,
+      "titleContains": [
+        "电影"
+      ],
+      "type": "MOVIE",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "本周六=2027-01-02；类型应判 MOVIE 而非泛 TASK"
+  },
+  {
+    "id": "c37",
+    "category": "类型与置信度",
+    "utterance": "明天中午十二点跟客户吃饭",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-29",
+      "hasTime": true,
+      "titleContains": [
+        "客户",
+        "吃饭"
+      ],
+      "type": "MEAL",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "商务饭局：MEAL 与 MEETING 的边界用例"
+  },
+  {
+    "id": "c38",
+    "category": "多事件",
+    "utterance": "1月6号到8号去上海出差",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2027-01-06",
+      "hasTime": false,
+      "titleContains": [
+        "上海",
+        "出差"
+      ],
+      "type": "TRIP",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "跨天区间应保留结束日（01-08），不能只存开始日"
+  },
+  {
+    "id": "c39",
+    "category": "类型与置信度",
+    "utterance": "每月10号还信用卡",
+    "today": "2026-12-28",
+    "expected": {
+      "date": null,
+      "hasTime": false,
+      "titleContains": [
+        "信用卡"
+      ],
+      "type": "DEADLINE",
+      "lowConfidence": null,
+      "ambiguous": true
+    },
+    "note": "按月重复的还款日，不是单次日程；应提示重复规则"
+  },
+  {
+    "id": "c40",
+    "category": "时间归属",
+    "utterance": "嗯 那个 明天 下午 三点 开会 啊 记得带电脑",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-29",
+      "hasTime": true,
+      "titleContains": [
+        "开会"
+      ],
+      "titleMustNotContain": [
+        "那个",
+        "啊"
+      ],
+      "type": "MEETING",
+      "lowConfidence": true,
+      "ambiguous": true
+    },
+    "note": "语音转写残留（空格断句+语气词），时间仍须抽对"
+  },
+  {
+    "id": "c41",
+    "category": "时间归属",
+    "utterance": "今天晚上没什么事，但是明天早上要把材料交给老师",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-29",
+      "hasTime": true,
+      "titleContains": [
+        "材料"
+      ],
+      "titleMustNotContain": [
+        "没什么事"
+      ],
+      "type": "TASK",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "同 c01/c02 的干扰-真值分离，但真值带时段'早上'"
+  },
+  {
+    "id": "c42",
+    "category": "时间模糊",
+    "utterance": "有空的时候把简历改改",
+    "today": "2026-12-28",
+    "expected": {
+      "date": null,
+      "hasTime": false,
+      "titleContains": [
+        "简历"
+      ],
+      "type": "TASK",
+      "lowConfidence": null,
+      "ambiguous": true
+    },
+    "note": "零时间信息应进待办池而非硬塞今天日历"
+  },
+  {
+    "id": "c43",
+    "category": "考试/截止",
+    "utterance": "下周一之前把论文查重做完",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2027-01-04",
+      "hasTime": false,
+      "titleContains": [
+        "查重"
+      ],
+      "type": "DEADLINE",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "'之前'截止 + 下周一进位到 2027-01-04"
+  },
+  {
+    "id": "c44",
+    "category": "时间归属",
+    "utterance": "后天下午两点半开组会 今天先不用管",
+    "today": "2026-12-28",
+    "expected": {
+      "date": "2026-12-30",
+      "hasTime": true,
+      "titleContains": [
+        "组会"
+      ],
+      "titleMustNotContain": [
+        "今天",
+        "不用管"
+      ],
+      "type": "MEETING",
+      "lowConfidence": null,
+      "ambiguous": null
+    },
+    "note": "'今天先不用管'是显式排除今天的干扰句，不能被当成事件日"
+  }
+]

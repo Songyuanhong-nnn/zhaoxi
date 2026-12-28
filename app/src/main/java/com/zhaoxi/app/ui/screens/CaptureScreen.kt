@@ -1,4 +1,6 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.ui.theme.CoralSoft
+import com.zhaoxi.app.ui.theme.TealSoft
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -234,7 +236,7 @@ fun CaptureScreen(
                         append("把脑子里的事，\n")
                         val start = length
                         append("倒出来")
-                        addStyle(SpanStyle(background = Lime, color = Ink), start, length)
+                        addStyle(SpanStyle(background = Lime, color = OnLime), start, length)
                         append("。")
                     }
                 }
@@ -445,18 +447,18 @@ fun CaptureScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(18.dp))
-                                    .background(LimeSoft.copy(alpha = 0.7f))
+                                    .background(TealSoft)
                                     .padding(horizontal = 13.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Rounded.Info, null, tint = Pine, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Rounded.Info, null, tint = Teal, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(7.dp))
                                 Text(
                                     "类型提示：会议偏沟通协作，作业偏学习交付，任务偏生活事务。判定依据写在每张卡片里。",
                                     fontFamily = Sans,
                                     fontSize = 11.sp,
                                     lineHeight = 17.sp,
-                                    color = Pine
+                                    color = Ink
                                 )
                             }
                         }
@@ -491,14 +493,14 @@ fun CaptureScreen(
                         .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.DoneAll, null, tint = OnLime, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.DoneAll, null, tint = Color(0xFF14231D), modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "全部上传到日程 · ${results.size} 项",
                         fontFamily = Sans,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = OnLime
+                        color = Color(0xFF14231D)
                     )
                     Spacer(Modifier.weight(1f))
                     Box(
@@ -643,7 +645,7 @@ private fun GateNode(
             fontFamily = Sans,
             fontSize = 11.sp,
             fontWeight = if (active || completed) FontWeight.Bold else FontWeight.Medium,
-            color = if (active || completed) InkSolid else InkFaint
+            color = if (active || completed) Ink else InkFaint
         )
         Text(hint, fontFamily = Sans, fontSize = 8.sp, color = InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -668,6 +670,11 @@ private fun ResultCard(
 ) {
     val shape = RoundedCornerShape(24.dp)
     val typeColor = item.type.color()
+    val lowConfidence = item.confidence < 70
+    val midConfidence = item.confidence in 70..84
+    val confBg = when { lowConfidence -> CoralSoft; midConfidence -> AmberSoft; else -> TealSoft }
+    val confBorder = when { lowConfidence -> Coral; midConfidence -> Amber; else -> Teal }
+    val confLabel = when { lowConfidence -> "置信 ${item.confidence}% · 请核对"; midConfidence -> "置信 ${item.confidence}% · 留意"; else -> "置信 ${item.confidence}%" }
     val date = remember(item.date) { runCatching { LocalDate.parse(item.date) }.getOrNull() ?: today }
     val timeText = when {
         item.time == null -> "全天"
@@ -680,7 +687,7 @@ private fun ResultCard(
             .shadow(7.dp, shape, clip = false, ambientColor = Ink.copy(alpha = 0.05f), spotColor = Ink.copy(alpha = 0.07f))
             .clip(shape)
             .background(CardWhite)
-            .border(1.dp, Line.copy(alpha = 0.8f), shape)
+            .border(if (lowConfidence) 1.5.dp else 1.dp, if (lowConfidence) Coral else Line.copy(alpha = 0.8f), shape)
             .padding(15.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -693,7 +700,16 @@ private fun ResultCard(
             Spacer(Modifier.width(8.dp))
             TypeBadge(item.type)
             Spacer(Modifier.width(7.dp))
-            PillTag("置信 ${item.confidence}%", Lime.copy(alpha = 0.5f), Ink)
+            Row(
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(confBg)
+                    .border(1.dp, confBorder.copy(alpha = 0.65f), RoundedCornerShape(50))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(confBorder))
+                Spacer(Modifier.width(5.dp))
+                Text(confLabel, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Ink)
+            }
             Spacer(Modifier.weight(1f))
             Box(
                 modifier = Modifier.size(30.dp).clip(CircleShape).background(PaperDeep).clickable(onClick = onEdit),

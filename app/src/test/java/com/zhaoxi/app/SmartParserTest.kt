@@ -118,7 +118,8 @@ class SmartParserTest {
 
     @Test fun thisWeekAndWeekend() {
         val weekend = SmartParser.parse("周末去超市采购", today)
-        assertEquals("2026-12-26", weekend[0].date)
+        // v2.9.1：周末 = 周日（原来按周六）
+        assertEquals("2026-12-27", weekend[0].date)
         val thisWeek = SmartParser.parse("这周内整理实验数据", today)
         assertEquals("2026-12-27", thisWeek[0].date)
     }

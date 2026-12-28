@@ -54,8 +54,8 @@
 
 | 端 | 方式 | 说明 |
 |---|---|---|
-| Android | [`zhaoxi-v2.9.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+，arm64-v8a，约 17.5 MB，内置离线 OCR |
-| Windows | `zhaoxi-pc-v2.9.0.exe`（Releases） | 双击运行，用 Edge / Chrome 应用窗口打开同一套网页版 |
+| Android | [`zhaoxi-v2.9.1.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+，arm64-v8a，约 17.5 MB，内置离线 OCR |
+| Windows | `zhaoxi-pc-v2.9.1.exe`（Releases） | 双击运行，用 Edge / Chrome 应用窗口打开同一套网页版 |
 | iPhone / iPad | [网页版](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Safari 分享 → 添加到主屏幕 | PWA，离线可用；需要原生壳可下载 iOS 源码包自行签名 |
 | 任意系统 | [浏览器打开网页版](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) | 跨端 PWA；同一 Wi-Fi 下可与 Android「一起专注」互通 |
 
@@ -77,7 +77,7 @@
 - **平台边界**：网页版强制专注受浏览器沙箱限制（会记录离开标签页）；iOS 为 PWA 或源码包自签；鸿蒙 NEXT 不兼容 Android APK。
 - **构建**：`./gradlew :app:testDebugUnitTest` 运行 206 项单元测试；`./gradlew :app:assembleRelease` 打包。网页版见 `zhaoxi-web/`（需要 Node 18+，`node server.mjs` 可开局域网房间）。
 - **技术栈**：JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose；minSdk 26，targetSdk 35。
-- **更新记录**：[CHANGELOG.md](CHANGELOG.md) 记录每个版本的详细改动；当前版本 v2.9.0。
+- **更新记录**：[CHANGELOG.md](CHANGELOG.md) 记录每个版本的详细改动；当前版本 v2.9.1。
 
 ---
 

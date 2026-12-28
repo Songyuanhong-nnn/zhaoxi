@@ -52,8 +52,8 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 
 | Platform | How | Notes |
 |---|---|---|
-| Android | [`zhaoxi-v2.9.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~17.5 MB, offline OCR included |
-| Windows | `zhaoxi-pc-v2.9.0.exe` (Releases) | Double-click; opens the same web app in an Edge / Chrome app window |
+| Android | [`zhaoxi-v2.9.1.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~17.5 MB, offline OCR included |
+| Windows | `zhaoxi-pc-v2.9.1.exe` (Releases) | Double-click; opens the same web app in an Edge / Chrome app window |
 | iPhone / iPad | Open the [web app](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Share → Add to Home Screen | PWA, works offline; build the iOS source package with Xcode for a native shell |
 | Any OS | Open the [web app](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) in a browser | Cross-platform PWA; shares the same Wi-Fi focus room with Android |
 
@@ -75,7 +75,7 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 - **Platform limits**: Enforced focus in the web app is limited by the browser sandbox (tab switches are logged). iOS is PWA or self-signed source. HarmonyOS NEXT cannot install Android APK.
 - **Build**: `./gradlew :app:testDebugUnitTest` runs 206 unit tests; `./gradlew :app:assembleRelease` builds the APK. Web app lives in `zhaoxi-web/` (Node 18+, `node server.mjs` starts a LAN room).
 - **Stack**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
-- **Changelog**: See [CHANGELOG.md](CHANGELOG.md) for every release. Current version: v2.9.0.
+- **Changelog**: See [CHANGELOG.md](CHANGELOG.md) for every release. Current version: v2.9.1.
 
 ---
 

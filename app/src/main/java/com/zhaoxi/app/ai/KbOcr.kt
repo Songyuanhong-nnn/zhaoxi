@@ -168,9 +168,95 @@ object KbOcr {
      * 支持「考试科目：大学英语 / 考试时间：2026年12月26日 上午 9:00-11:00 / 考试地点：教A302 / 座位号：12」
      * 以及折叠成一段的文字；准考证号、身份证号、考生号一律丢弃，不入库。
      */
+    /**
+     * v2.9.1：准考证 / 考试安排「表格行」解析（解决只认出时间、认不出科目 / 教室 / 座号）。
+     * 支持整行文本（ML Kit 把一行表格识别成一条 line）：
+     *   1 2026-12-21 10:20-12:20 大学物理C 崇文3-305 53
+     *   2026-12-22 10:20-12:20 生物化学（1） 弘文1-319 22
+     * 一页多行 / 多场考试一并拆出；自动去掉学号、姓名等个人信息。
+     */
+    private val EXAM_ROW_RE = Regex(
+        "(20\\d{2})\\s*[-/.年]\\s*(\\d{1,2})\\s*[-/.月]\\s*(\\d{1,2})\\s*[日号]?\\s+" +
+            "(?:周[一二三四五六日天]\\s*)?(\\d{1,2})\\s*[:：]\\s*(\\d{2})\\s*(?:[-~—–至到]|\\s+到\\s+)\\s*(\\d{1,2})\\s*[:：]\\s*(\\d{2})"
+    )
+    private val ROOM_RE = Regex("^(?:[\\u4e00-\\u9fa5]{1,5}[A-Za-z]?\\d+(?:[-－]\\d+)?|[A-Za-z]\\d+[A-Za-z0-9-]*|[\\u4e00-\\u9fa5]{1,8}(?:楼|室|馆|厅|场|教室)[A-Za-z0-9-]*)$")
+
+    /** 敏感信息去敏：学号 / 姓名 / 性别 / 班级 / 身份证 / 考生号 / 准考证号一律打码。 */
+    fun desensitize(raw: String): String {
+        var s = raw.replace("\r", "\n")
+        val labelRe = Regex("(学号|考生号|准考证号|考号|身份证号?|姓名|性别|班级)\\s*[:：]?\\s*([^\\s\\n,，;；]+)")
+        s = labelRe.replace(s) { m ->
+            val value = m.groupValues[2]
+            if (value.length <= 2 && m.groupValues[1] == "性别") m.value else "${m.groupValues[1]}：[已隐藏]"
+        }
+        // 18 位身份证 / 长考生编号（无标签时）
+        s = s.replace(Regex("(?<!\\d)\\d{17}[\\dXx](?!\\d)"), "[已隐藏]")
+        return s
+    }
+
+    fun parseExamRows(raw: String): List<ExamTicket> {
+        val text = desensitize(raw.replace("\r", "\n"))
+        val matches = EXAM_ROW_RE.findAll(text).toList()
+        if (matches.isEmpty()) return emptyList()
+        val out = mutableListOf<ExamTicket>()
+        for ((i, m) in matches.withIndex()) {
+            val y = m.groupValues[1].toInt(); val mo = m.groupValues[2].toInt(); val d = m.groupValues[3].toInt()
+            if (mo !in 1..12 || d !in 1..31) continue
+            val date = "%04d-%02d-%02d".format(y, mo, d)
+            val sh = m.groupValues[4].toInt(); val sm = m.groupValues[5].toInt()
+            val eh = m.groupValues[6].toInt(); val em = m.groupValues[7].toInt()
+            if (sh !in 0..23 || eh !in 0..23 || sm !in 0..59 || em !in 0..59) continue
+            val tailEnd = matches.getOrNull(i + 1)?.range?.first ?: text.length
+            val tail = text.substring(m.range.last + 1, tailEnd).trim()
+            // 按空白拆 token，过滤纯分隔符
+            val tokens = tail.split(Regex("[\\s|｜,，;；]+")).map { it.trim() }.filter { it.isNotEmpty() && !it.matches(Regex("^[-—–]+$")) }
+            var place = ""
+            var seat = ""
+            var subjectParts = mutableListOf<String>()
+            val roomIdx = tokens.indexOfFirst { ROOM_RE.matches(it) || (it.any { c -> c.isDigit() } && it.any { c -> c in "楼室馆厅场教" } && it.length >= 3) }
+            if (roomIdx >= 0) {
+                place = tokens[roomIdx]
+                subjectParts.addAll(tokens.subList(0, roomIdx))
+                val after = tokens.drop(roomIdx + 1)
+                seat = after.firstOrNull { it.matches(Regex("^\\d{1,4}$")) }
+                    ?: Regex("(?:座号?|座位号?)[:：]?\\s*(\\d{1,4})").find(tail)?.groupValues?.get(1).orEmpty()
+            } else {
+                // 没有独立教室 token：在尾串里正则找教室（如「大学物理C崇文3-305 53」）
+                val roomInTail = Regex("([\\u4e00-\\u9fa5]{1,5}[A-Za-z]?\\d+(?:[-－]\\d+)?|[\\u4e00-\\u9fa5]{1,8}(?:楼|室|馆|厅|场)[A-Za-z0-9-]*)").find(tail)
+                if (roomInTail != null) {
+                    place = roomInTail.groupValues[1]
+                    val before = tail.substring(0, roomInTail.range.first).trim().replace(Regex("\\s+"), "")
+                    val after = tail.substring(roomInTail.range.last + 1).trim()
+                    if (before.isNotBlank()) subjectParts.add(before)
+                    seat = Regex("(\\d{1,4})").find(after)?.groupValues?.get(1).orEmpty()
+                } else {
+                    subjectParts.addAll(tokens)
+                }
+            }
+            var subject = subjectParts.joinToString("").replace(Regex("^[\\s:：、,，]+|[\\s:：、,，]+$"), "")
+            // 去表头残留 / 序号
+            subject = subject.replace(Regex("^(?:序号|考试科目|科目名称|科目)\\s*[:：]?\\s*"), "").trim()
+            if (subject.matches(Regex("^(?:序号|考试科目|科目名称|科目|合计)$"))) subject = ""
+            if (place.matches(Regex("^(?:教室名称|教室|考场|考试地点|地点)$"))) place = ""
+            if (subject.isBlank() && place.isBlank()) continue
+            val rawRow = text.substring(m.range.first, tailEnd).trim().replace(Regex("\\s+"), " ")
+            out.add(
+                ExamTicket(
+                    id = TaskStore.newId("e"), subject = subject.take(24), date = date,
+                    startTime = "%02d:%02d".format(sh, sm), endTime = "%02d:%02d".format(eh, em),
+                    place = place.take(24), seatNo = seat.take(8), ticketNo = "", rawText = rawRow
+                )
+            )
+        }
+        return out.distinctBy { "${it.subject}|${it.date}|${it.startTime}|${it.place}|${it.seatNo}" }
+    }
+
     fun parseExams(raw: String): List<ExamTicket> {
         val text = raw.replace("\r", "\n")
         // 一份通知 / 一张安排表里可能连写多场考试：每个「科目：」领起一场，公共抬头（学校/考生信息）拼回去
+        // v2.9.1：优先按「日期 + 起止时间 + 科目 + 教室 + 座号」表格行解析
+        val rows = parseExamRows(text)
+        if (rows.isNotEmpty()) return rows
         val markers = Regex("(?:^|\\n)\\s*(?:考试)?科目\\s*[:：]").findAll(text).toList()
         if (markers.size >= 2) {
             val shared = text.substring(0, markers.first().range.first)
@@ -275,7 +361,7 @@ object KbOcr {
         if (subject.isBlank() && date.isBlank() && place.isNotBlank()) return null
         return ExamTicket(
             id = TaskStore.newId("e"), subject = subject, date = date,
-            startTime = startTime, endTime = endTime, place = place, seatNo = seat, ticketNo = "", rawText = raw
+            startTime = startTime, endTime = endTime, place = place, seatNo = seat, ticketNo = "", rawText = desensitize(raw)
         )
     }
 }

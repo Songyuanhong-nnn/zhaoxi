@@ -161,8 +161,8 @@ class ParserUpgradeTest {
         assertEquals("英语考试", t[1].title)
         assertTrue("应为 08:00–10:00，实际 ${t[1].note}", t[1].note.contains("08:00–10:00"))
 
-        // 这周末晚上 7 点 → 周六 19:00 组会
-        assertEquals("2026-12-26", t[2].date)
+        // 这周末晚上 7 点 → 周日 19:00 组会（v2.9.1：周末按周日）
+        assertEquals("2026-12-27", t[2].date)
         assertEquals("19:00", t[2].time)
         assertEquals(TaskType.MEETING, t[2].type)
         assertEquals("实验室组会", t[2].title)

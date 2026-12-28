@@ -1,7 +1,7 @@
 {
-  "version": "2.9.0",
+  "version": "2.9.1",
   "released": "2026-12-28",
-  "notes": "安卓端：暗色模式全站对比度修复、朝夕账号登录 + 云排行榜、引导精简、今日「重要日程」优先卡、每日英语新闻进今日并高亮重点生词、课表考试入口进日历、天气自动定位与三卡等高。网页版此版同步版本号。",
+  "notes": "智能拆解时间归属与标题清洗修复、置信度三档提示、准考证表格 OCR 补全科目/教室/座号并自动去敏、拆解页深色对比度修复。网页版同步版本号。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }

@@ -156,11 +156,11 @@ fun CourseScreen(
                 if (exams.isNotEmpty()) {
                     ocrRunning = false
                     if (exams.size == 1) {
-                        editingExam = exams[0].copy(ticketNo = "")
-                        onBanner(AppLang.t("离线识别：${exams[0].subject.ifBlank { "考试信息" }}（准考证号不保存，保存后同步到日历与今天）", "Offline OCR: ${exams[0].subject.ifBlank { "exam" }} (ID not kept; will sync to Calendar & Today once saved)"))
+                        editingExam = exams[0].copy(ticketNo = "", rawText = KbOcr.desensitize(exams[0].rawText))
+                        onBanner(AppLang.t("离线识别：${exams[0].subject.ifBlank { "考试信息" }} · ${exams[0].place.ifBlank { "考场待补" }} 座位 ${exams[0].seatNo.ifBlank { "待补" }}（学号 / 姓名已自动去敏，准考证号不保存）", "Offline OCR: ${exams[0].subject.ifBlank { "exam" }} · ${exams[0].place.ifBlank { "room TBD" }} seat ${exams[0].seatNo.ifBlank { "TBD" }} (student ID/name auto-masked; ticket no. not kept)"))
                     } else {
-                        exams.forEach { state.saveExam(it.copy(ticketNo = "")) }
-                        onBanner(AppLang.t("离线识别到 ${exams.size} 场考试，已同步到日历与今天，可逐条点开修改", "${exams.size} exams recognised — synced to Calendar & Today; tap any to edit"))
+                        exams.forEach { state.saveExam(it.copy(ticketNo = "", rawText = KbOcr.desensitize(it.rawText))) }
+                        onBanner(AppLang.t("离线识别到 ${exams.size} 场考试（科目 / 时间 / 教室 / 座号，学号姓名已去敏），已同步到日历与今天，可逐条点开修改", "${exams.size} exams recognised (subject / time / room / seat; personal info masked) — synced to Calendar & Today; tap any to edit"))
                     }
                     maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = ""
                     return@launch
@@ -218,10 +218,10 @@ fun CourseScreen(
             result.onSuccess { text ->
                 ocrText = text
                 if (maskPurpose == "exam") {
-                    val parsed = parseExamText(text) ?: KbOcr.parseExamFromKeywords(text)
+                    val parsed = parseExamText(text) ?: KbOcr.parseExamRows(text).firstOrNull() ?: KbOcr.parseExamFromKeywords(text)
                     if (parsed != null) {
-                        editingExam = parsed.copy(ticketNo = "", rawText = text)
-                        onBanner("AI 已提取：${parsed.subject.ifBlank { "考试信息" }}（准考证号不保存）")
+                        editingExam = parsed.copy(ticketNo = "", rawText = KbOcr.desensitize(text))
+                        onBanner("AI 已提取：${parsed.subject.ifBlank { "考试信息" }} · ${parsed.place.ifBlank { "考场待补" }} 座号 ${parsed.seatNo.ifBlank { "待补" }}（学号 / 姓名自动去敏，准考证号不保存）")
                     } else {
                         editingExam = ExamTicket(id = TaskStore.newId("e"), subject = "", date = "", rawText = text)
                         onBanner("AI 没能提取结构化信息，请手动补充")

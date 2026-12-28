@@ -143,6 +143,9 @@ object SmartParser {
         }
 
         val result = mutableListOf<TaskItem>()
+        // v2.9.1：口语转折「今天下午没什么事，但是…」——事件归属与时间都需要用户核对，压低置信度
+        val contrastIdle = Regex("(?:没有什么事|没什么事|没啥事|没有什么安排|没什么安排|没啥安排|没事|没有事|没有安排|没安排)[^。；;！!？?]*(?:但是|不过|可是)").containsMatchIn(original)
+        var contrastPenalized = false
         var inheritedDate: LocalDate? = null
         var currentSentence = -1
         // v2.6：同一时间节点的锚点钟点 —— 「记得提醒我带一下耳机」这类承接句沿用该节点的钟点
@@ -179,6 +182,15 @@ object SmartParser {
                     task = task.copy(time = anchorTime!!.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")))
                 }
                 task.time?.let { anchorTime = runCatching { LocalTime.parse(it) }.getOrNull() }
+                if (contrastIdle && !contrastPenalized) {
+                    contrastPenalized = true
+                    val lowered = minOf(task.confidence, 58)
+                    val extra = "口语转折句：已按后一句归类事件与时间，请核对"
+                    task = task.copy(
+                        confidence = lowered,
+                        note = if (task.note.isBlank()) extra else task.note + "；" + extra
+                    )
+                }
                 result.add(task)
             }
         }
@@ -190,7 +202,7 @@ object SmartParser {
     /** 语音输入常见的口水词：句首/句中填充、无意义语气词。整条去掉后若为空则放弃。 */
     private val SPEECH_FILLER = listOf(
         "嗯", "呃", "额", "啊", "哦", "噢", "唉", "诶", "欸", "呀", "哈", "嘿", "哎",
-        "那个", "这个那个", "就是说", "然后呢", "就是", "我说", "我想说", "对了",
+        "那个啥", "那个什么", "那个", "这个那个", "就是说", "然后呢", "就是", "我说", "我想说", "对了",
         "你知道吧", "你懂的", "怎么说呢", "反正", "其实吧", "总之", "嗯嗯", "对对",
         "稍微", "稍微那个", "顺便说一下", "顺便说一句"
     )
@@ -234,7 +246,7 @@ object SmartParser {
             .filter { it.isNotBlank() }
 
     /** 并列/顺承连接词，常见于口语转写：即使没有标点，也应当断开。 */
-    private val CONJUNCTIONS = listOf("然后", "接着", "随后", "另外")
+    private val CONJUNCTIONS = listOf("然后", "接着", "随后", "另外", "但是", "不过", "可是")
 
     /**
      * 子句分隔：逗号（中英文）、顿号、冒号、「然后」等连接词，以及「引号/括号外的空格」。
@@ -339,19 +351,26 @@ object SmartParser {
     // ---------------------------------------------------------------- 分句并句
 
     /** 「明天放假」「后天休息」「明天没什么事」这类只是陈述，不是待办。 */
-    private val STATE_WORDS = Regex("^(?:是|有|要|会|安排)?(?:放假|休息|没课|没有课|不上课|不用上课|不补课|不上班|休假|开学|调休|公休|没什么事|没啥事|没事|没什么安排|没有安排|没安排|空闲|空着|自由安排)(?:的|了|啦|呀|吧|呢|啊|哦|哈)*$")
+    private val STATE_WORDS = Regex("^(?:是|有|要|会|安排)?(?:放假|休息|没课|没有课|不上课|不用上课|不补课|不上班|休假|开学|调休|公休|没有什么事|没什么事|没啥事|没事|没有事|没有什么安排|没什么安排|没啥安排|没有安排|没安排|空闲|空着|自由安排|先?不用管(?:了)?|先?别管(?:了)?|先?不管(?:了)?|忽略)(?:的|了|啦|呀|吧|呢|啊|哦|哈)*$")
     // v2.6 词性库：提醒引导词 / 口水词与量词（与网页 parser.js 的 REMIND_RE / FILLER_IN_TITLE 同源）
     private val REMIND_RE = Regex("^(?:记得|请记得|要记得|别忘|别忘了|不要忘了|提醒我|提醒一下|顺便|对了|然后再?|还要)")
-    private val FILLER_IN_TITLE = Regex("的话|然后|接着|随后|另外|还有|以及|同时|所以|不过|但是|可是|并且|而且|就是|那个|这个|一下(?![午晚])|有一?场|有一?个|有一?次|一场|一个|一次|一项|一件|一门|一堂|每天|每日|天天|大概|大约|差不多|记得|提醒我|别忘了?|不要忘了|要记得|顺便|对了")
-    private val KAI_LEAD_RE = Regex("^开(?=[\\u4e00-\\u9fa5]{1,}(?:组会|会议|讲座|班会|例会|课|会)|(?:组会|会议|班会|例会))")
+    private val FILLER_IN_TITLE = Regex("的时候|时候|的话|然后|接着|随后|另外|还有|以及|同时|所以|不过|但是|可是|并且|而且|就是|那个|这个|一下(?![午晚])|有一?场|有一?个|有一?次|一场|一个|一次|一项|一件|一门|一堂|每天|每日|天天|大概|大约|差不多|记得|提醒我|别忘了?|不要忘了|要记得|顺便|对了")
+    private val KAI_LEAD_RE = Regex("^开\\s*(?=[\\u4e00-\\u9fa5]{1,}(?:组会|会议|讲座|班会|例会|课|会)|(?:组会|会议|班会|例会))")
+    // v2.9.1：相对 / 模糊日期表达 —— 需要提示用户核对
+    private val VAGUE_DATE_RE = Regex("周末|月底|月末|月初|月中|上旬|中旬|下旬|月内|(?:这周|本周|下周|下下周)(?![一二三四五六日天])|过几天|隔天|次日")
 
     /** 去掉句首的日期表达后，剩余部分只是「没什么事」之类的状态，整段丢弃。 */
     private fun isIdleStatement(frag: String, today: LocalDate): Boolean {
         var rest = frag.trim().trimEnd('。', '！', '!', '，', ',', '；', ';')
         val dm = parseDate(rest, today)
         if (dm != null) rest = rest.replaceFirst(dm.phrase, "").trim('，', ',', '、', ' ', '：', ':')
-        rest = rest.trim('。', '！', '!', '呢', '啊', '呀', '吧')
-        return STATE_WORDS.matches(rest)
+        // v2.9.1：「今天下午没有什么事」= 时间短语 + 空闲陈述，不是待办，也不能给下一件事当日期上下文
+        parseTimeRange(rest)?.let { rest = rest.replace(it.phrase, " ") }
+        parseTime(rest, TaskType.TASK, false).phrase?.let { rest = rest.replace(it, " ") }
+        rest = rest.replace(Regex("(?:凌晨|早上|早晨|清晨|上午|中午|下午|傍晚|晚上|夜里|晚间|今天|明天|后天|大后天|整天|全天|一整天|一个下午|一个上午|一个晚上)"), " ")
+        rest = rest.replace(Regex("[\\s，,、。；;：:！!？?]+"), "")
+        rest = rest.trim('。', '！', '!', '呢', '啊', '呀', '吧', '了', '的')
+        return rest.isNotEmpty() && STATE_WORDS.matches(rest)
     }
 
     private fun isStateStatement(frag: String): Boolean {
@@ -598,11 +617,12 @@ object SmartParser {
         Regex("(下下|下|本|这)?个?周末").findAll(text).forEach { m ->
             val prefix = m.groupValues[1]
             val offsetWeeks = when (prefix) { "下下" -> 2L; "下" -> 1L; else -> 0L }
-            val saturday = weekStart.plusWeeks(offsetWeeks).plusDays(5)
+            // v2.9.1：用户习惯里「这周末 / 周末」= 本周日（不是周六）；周日当天说「这周末」就是今天
+            val sunday = weekStart.plusWeeks(offsetWeeks).plusDays(6)
             val d = when {
-                prefix == "下" || prefix == "下下" -> saturday
-                saturday.isBefore(today) -> if (today.dayOfWeek == DayOfWeek.SUNDAY) today else saturday.plusWeeks(1)
-                else -> saturday
+                prefix == "下" || prefix == "下下" -> sunday
+                sunday.isBefore(today) -> sunday.plusWeeks(1)
+                else -> sunday
             }
             add(d, m.value, m.range.first)
         }
@@ -1011,11 +1031,15 @@ object SmartParser {
         s = s.replace(Regex("[，,\\s]*(?:是|从|在)?\\s*(?:就)?(?:开始|开考|开讲|开课|举行|进行)(?:考试|上课|开会)?[，,。.;；\\s]*$"), " ")
         s = s.replace(Regex("[，,\\s]*是[，,。.;；\\s]*$"), " ")
 
+        // v2.9.1：「跟室友去操场跑步」→「操场跑步」（同行人归入对象，不进标题）；「开个会」这种也按语气词剥离
+        s = s.replace(Regex("^\\s*(?:跟|和|与|同)[\\u4e00-\\u9fa5]{1,4}?(?:一起|去|来|到)\\s*"), " ")
+        s = s.replace(Regex("^\\s*[吧呀啊嘛哦哈啦]+\\s*"), " ")
+        s = s.replace(Regex("(?<=[\\s，,。；;：:])(?:吧|呀|啊|嘛|哦|哈|啦)(?=[\\s，,。；;：:]|$)"), " ")
         // 「把物理作业完成」「把英语作业写完」→ 去掉「把…完成」外壳，只留对象作标题；
         // 「把实验报告交给学委」这类保留「把」的交给对象句式不动。
         s = s.replace(Regex("^\\s*[把将]\\s*(.+?)\\s*(?:完成|做完|写完|做好|搞定|提交|上交|交掉|复习完|改完|背完|写|做|背)(?:一下|好|掉|了吧?)?\\s*$"), "$1 ")
         val leadRegex = Regex(
-            "^(?:请|麻烦你?|帮我|帮忙|我想要?|我需要去?|我要去?|需要|想要|要|得|必须|记得|别忘了?|不要忘了|提醒我|然后|接着|另外|还有|以及|顺便|先去|去|来|在家|在|于|到|截止到?|截至|关于|前|以内|内|后|把时间定在|时间定在|定在|安排在|的话|的|话|晚上|早上|上午|下午|中午|凌晨|我|有(?:一(?:个|场|次|节|项|件|份|门|堂)|[个场次节项件份门])|开(?:一个|一场|一次|个|场)(?=\\S)|举行|举办|参加|参与|完成|做完|写完|弄完|开(?:一个|一场|一次|个|场)(?=\\S)|考(?![研公雅思托福])(?=\\S{2,})|交(?:一下|掉)?(?=\\S{3,})|上交|提交|写|做|背|看|读|复习|预习|准备|一(?:篇|张|本|套|道|期)|关于|这个|那个|这些|那些|一下|呃|嗯|额|就是|那么|一(?:个|场|份|次|节|项|件|门|堂)|[个场份次节项件门堂篇张本套道](?=[\\u4e00-\\u9fa5A-Za-z]))+"
+            "^(?:请|麻烦你?|帮我|帮忙|我想要?|我需要去?|我要去?|需要|想要|要|得|必须|记得|别忘了?|不要忘了|提醒我|然后|接着|另外|还有|以及|顺便|先去|去|来|在家|在|于|到|截止到?|截至|关于|前|以内|内|后|把时间定在|时间定在|定在|安排在|的时候|时候|的话|的|话|晚上|早上|上午|下午|中午|凌晨|我|有(?:一(?:个|场|次|节|项|件|份|门|堂)|[个场次节项件份门])|开(?:一个|一场|一次|个|场)(?=\\S)|举行|举办|参加|参与|完成|做完|写完|弄完|开(?:一个|一场|一次|个|场)(?=\\S)|考(?![研公雅思托福])(?=\\S{2,})|交(?:一下|掉)?(?=\\S{3,})|上交|提交|写|做|背|看|读|复习|预习|准备|一(?:篇|张|本|套|道|期)|关于|这个|那个|这些|那些|一下|呃|嗯|额|就是|那么|一(?:个|场|份|次|节|项|件|门|堂)|[个场份次节项件门堂篇张本套道](?=[\\u4e00-\\u9fa5A-Za-z]))+"
         )
         var guard = 0
         while (guard++ < 16) {
@@ -1026,12 +1050,16 @@ object SmartParser {
         }
         // 主谓剥离后再处理一次「把…完成」外壳（前面可能还挂着「我需要」）
         s = s.replace(Regex("^\\s*[把将]\\s*(.+?)\\s*(?:完成|做完|写完|做好|搞定|提交|上交|交掉|复习完|改完|背完|写|做|背)(?:一下|好|掉|了吧?)?\\s*$"), "$1 ")
+        // v2.9.1：「把论文投出去」→「论文投出去」；但「把材料交给学委 / 把任务告知某人」保留「把」字句式
+        if (!Regex("交给|告知|通知|发给|转给|递给|送给|寄给|归还给|分给|留给|告诉|转告|汇报给").containsMatchIn(s)) {
+            s = s.replace(Regex("^\\s*[把将]\\s*(?=[\\u4e00-\\u9fa5A-Za-z0-9])"), " ")
+        }
         // 句尾动词残留：「物理作业完成」「物理作业做完」→「物理作业」
-        s = s.replace(Regex("(?:要写|要交|要背|要做|要完成|要复习|没写|没做|完成|做完|写完|做好|弄完|搞定|交掉|提交|上交|发掉|背完|看完|复习完|改完|处理完|准备好|全部|统统)(?:一下|好|掉|了吧?)?\\s*$"), " ")
+        s = s.replace(Regex("(?:(?:要写|要交|要背|要做|要完成|要复习|没写|没做|完成|做完|写完|做好|弄完|搞定|交掉|提交|上交|发掉|背完|看完|复习完|改完|处理完|准备好|全部|统统)(?:一下|好|掉|了吧?)?|改一下|改下|弄一下|搞一下|处理一下|整理一下|看一下|写一下|做一下|背一下)\\s*$"), " ")
         // 「开一个组会」去掉「开一个」后若只剩「会」则保留原词由 leadRegex 处理
         s = s.replace(Regex("^[，,、：:\\s]+|[，,、：:\\s]+$"), "")
         // 去口语词 / 量词 / 逗号，「实验室的会议」→「实验室会议」；标题里不该出现逗号
-        s = s.replace(Regex("([\\u4e00-\\u9fa5A-Za-z0-9])的(?=(?:最新|期末|期中|课后|课堂|会议|考试|作业|任务|组会|测验|课程|答辩|汇报|实验|讲座|论文|报告|综述|习题|练习|笔记))"), "$1")
+        s = s.replace(Regex("([\\u4e00-\\u9fa5A-Za-z0-9])的(?=(?:最新|期末|期中|课后|课堂|会议|考试|作业|任务|组会|测验|课程|答辩|汇报|实验|讲座|论文|报告|综述|习题|练习|笔记|PPT|ppt))"), "$1")
         s = s.replace(Regex("[，,]"), "、")
         s = s.replace(Regex("(?:呃|嗯|额|那个|这个|然后|就是|那么|一下)"), " ")
         s = s.replace(Regex("([把将])\\s+"), "$1")
@@ -1069,6 +1097,7 @@ object SmartParser {
         s = KAI_LEAD_RE.replaceFirst(s, "")
         repeat(4) { s = s.replace(Regex("([\\u4e00-\\u9fa5])\\s+([\\u4e00-\\u9fa5])"), "$1$2") }
         s = s.replace(Regex("\\s+"), " ").trim()
+        s = s.replace(Regex("[吧呀啊嘛哦哈啦]+$"), "").trim()
         repeat(6) { val n = s.replace(TITLE_HEAD, ""); if (n == s || n.isEmpty()) return@repeat; s = n }
         s = s.replace(Regex("^有(?![机关效趣用名利些点])(?=[\\u4e00-\\u9fa5]{2,})"), "")
         val max = 18
@@ -1108,23 +1137,42 @@ object SmartParser {
         val obj = extractObject(seg, title)
 
         val dateKnown = datePhrase != null
-        val timeConfidence = when {
-            dateKnown && timeMatch.clock -> 0.98
-            dateKnown -> 0.94
-            inherited -> 0.86
-            else -> 0.68
+        // v2.9.1：置信度按「日期 / 时刻 / 类型 / 标题干净度 / 时间模糊度」多项加减，不再一律 90+
+        var score = 45
+        score += when {
+            dateKnown && timeMatch.clock -> 34
+            dateKnown -> 28
+            inherited -> 15
+            else -> 0
         }
-        val typeConfidence = when {
-            typeResult.hits.size >= 2 -> 0.97
-            typeResult.hits.size == 1 -> 0.93
-            else -> 0.66
+        score += when {
+            typeResult.hits.size >= 2 -> 17
+            typeResult.hits.size == 1 -> 12
+            else -> 0
         }
-        val confidence = ((timeConfidence * 0.6 + typeConfidence * 0.4) * 100).roundToInt().coerceIn(55, 99)
+        val vagueDate = datePhrase != null && VAGUE_DATE_RE.containsMatchIn(datePhrase)
+        val recurring = Regex("每周|每星期|每月|每天|每日|每晚|每早").containsMatchIn(seg)
+        // 标题质量：像一句没洗完的话 / 只是空闲陈述 / 被原句兜底 → 大幅扣分
+        val residual = Regex("(?:没有什么事|没什么事|没啥事|没什么安排|没事|没有事|但是|不过|可是|然后|那个|这个|啥|弄一下|搞一下|不用管)").containsMatchIn(title)
+        val cleanEnough = title.length in 2..18 && !residual && !title.contains("，") && !title.contains(",")
+        score += if (cleanEnough) 10 else -24
+        if (vagueDate) score -= 12
+        if (recurring) score -= 12
+        if (seg.contains("，") || seg.contains(",")) score -= 6
+        // 句中夹带「记得带…」这类提醒子句，被并进标题 → 多意图，降低置信度提示核对
+        if (Regex("(?:记得|别忘了?|不要忘了|提醒我)").containsMatchIn(seg.trim().removePrefix("记得")) && !seg.trim().startsWith("记得提醒我")) score -= 26
+        if (title.isBlank() || title == seg) score -= 18
+        val confidence = score.coerceIn(32, 98)
 
         val note = buildString {
             when {
                 !dateKnown && !inherited -> append("未发现时间词，已默认排到今天，可点击调整")
                 inherited -> append("承接上一项的时间表达")
+                vagueDate -> append("时间表达较模糊（「").append(datePhrase).append("」），已按 ")
+                    .append("${date.monthValue}月${date.dayOfMonth}日").append(" 排期，请核对")
+            }
+            if (vagueDate && datePhrase != null && datePhrase.contains("周末")) {
+                append("；「周末」按周日安排，如指周六请点开修改")
             }
             // 终点保留在备注里，界面上显示为「08:00–10:00」
             if (endTime != null && timeMatch.time != null) {
@@ -1135,10 +1183,18 @@ object SmartParser {
                 if (isNotEmpty()) append("；")
                 append("共 ").append(dayDur).append(" 天（至 ").append(date.plusDays((dayDur - 1).toLong())).append("）")
             }
-            // 会议 / 考试未写具体时刻：不臆造时间，明确提示补充（多日行程除外）
-            if (timeMatch.time == null && !deadline && dayDur == 0 && typeResult.type in TIME_NEEDED) {
+            // v2.9.1：没有具体时刻 → 设为全天并提醒补充（所有类型都提示，不只会议/考试）
+            if (timeMatch.time == null && !deadline && dayDur == 0) {
                 if (isNotEmpty()) append("；")
-                append("未说明具体时间，请补充")
+                append("未说明具体时刻，已按全天安排，可点开补充")
+            }
+            if (recurring) {
+                if (isNotEmpty()) append("；")
+                append("重复安排暂按最近一次排期，请核对")
+            }
+            if (confidence < 70) {
+                if (isNotEmpty()) append("；")
+                append("置信度较低，请核对标题与时间")
             }
         }
         val remindMinutes = when (typeResult.type) {

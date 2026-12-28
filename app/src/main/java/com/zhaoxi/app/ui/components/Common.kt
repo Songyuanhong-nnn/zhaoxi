@@ -185,10 +185,13 @@ fun buildTrace(item: TaskItem): AnnotatedString {
     val base = item.rawSegment.ifBlank { item.raw }
     data class Token(val text: String, val bg: Color, val fg: Color)
     val tokens = mutableListOf<Token>()
-    item.datePhrase?.takeIf { it.isNotBlank() }?.let { tokens.add(Token(it, Color(0xFFE4F388), Ink)) }
-    item.timePhrase?.takeIf { it.isNotBlank() }?.let { tokens.add(Token(it, Color(0xFFFFE1A6), Ink)) }
-    item.typePhrase?.takeIf { it.isNotBlank() }?.let { tokens.add(Token(it, item.type.softColor(), item.type.color())) }
-    item.objectName?.takeIf { it.isNotBlank() }?.let { tokens.add(Token(it, TealSoft, Color(0xFF0B6C5B))) }
+    // v2.9.1：原文片段高亮底色固定为浅色，前景必须固定深色（不能跟着主题变白）；
+    // 类型 / 对象用主题软底 + Ink，深浅色都保证对比度。
+    val fixedDark = Color(0xFF14231D)
+    item.datePhrase?.takeIf { it.isNotBlank() }?.let { tokens.add(Token(it, Color(0xFFE4F388), fixedDark)) }
+    item.timePhrase?.takeIf { it.isNotBlank() && it != item.datePhrase }?.let { tokens.add(Token(it, Color(0xFFFFE1A6), fixedDark)) }
+    item.typePhrase?.takeIf { it.isNotBlank() }?.let { tokens.add(Token(it, item.type.softColor(), Ink)) }
+    item.objectName?.takeIf { it.isNotBlank() }?.let { tokens.add(Token(it, Color(0xFFCFEFE7), fixedDark)) }
 
     val used = BooleanArray(base.length)
     val accepted = mutableListOf<Triple<Int, Int, Token>>()
