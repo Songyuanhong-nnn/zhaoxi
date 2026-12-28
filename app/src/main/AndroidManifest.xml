@@ -174,6 +174,10 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <receiver android:name=".widget.DdlWidgetProvider" android:exported="false" android:label="DDL 截止日期漏斗">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ddl_info" />
+        </receiver>
     </application>
 
 </manifest>

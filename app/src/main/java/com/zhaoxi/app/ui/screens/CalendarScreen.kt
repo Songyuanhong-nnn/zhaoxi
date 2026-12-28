@@ -77,6 +77,8 @@ import com.zhaoxi.app.ui.components.ExamAgendaCard
 import com.zhaoxi.app.ui.components.TaskCard
 import com.zhaoxi.app.ui.theme.OnLime
 import com.zhaoxi.app.ui.theme.CardWhite
+import com.zhaoxi.app.ui.theme.Amber
+import com.zhaoxi.app.ui.theme.AmberSoft
 import com.zhaoxi.app.ui.theme.Coral
 import com.zhaoxi.app.ui.theme.CoralSoft
 import com.zhaoxi.app.ui.theme.Display
@@ -162,6 +164,9 @@ fun CalendarScreen(
     val selectedTasks = remember(tasks, selectedIso) {
         byDate[selectedIso].orEmpty().sortedWith(compareBy<TaskItem>({ it.done }, { it.time ?: "00:00" }, { it.createdAt }))
     }
+    // v2.12：手机系统日历（含生日）只读同步展示
+    val calCtx = androidx.compose.ui.platform.LocalContext.current
+    val deviceEvents = remember(selectedIso) { com.zhaoxi.app.data.DeviceCalendar.eventsOn(calCtx, selectedDate) }
     val selectedTotal = selectedTasks.size + selectedFixed
 
     fun moveMonth(delta: Long) {
@@ -469,6 +474,37 @@ fun CalendarScreen(
                                         fadeOutSpec = tween(160)
                                     )
                                 )
+                            }
+                        }
+                        if (deviceEvents.isNotEmpty()) {
+                            item(key = "device_cal_header") {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
+                                    Text(AppLang.t("来自手机日历", "From phone calendar"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                    Spacer(Modifier.weight(1f))
+                                    Text(AppLang.t("只读同步", "read-only"), fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
+                                }
+                            }
+                            items(items = deviceEvents, key = { "dev_${it.date}_${it.title}_${it.time}" }) { ev ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                        .background(if (ev.birthday) AmberSoft else CardWhite)
+                                        .border(1.dp, if (ev.birthday) Amber.copy(alpha = 0.6f) else Line.copy(alpha = 0.8f), RoundedCornerShape(18.dp))
+                                        .padding(horizontal = 13.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(if (ev.birthday) "🎂" else "📅", fontFamily = Sans, fontSize = 16.sp)
+                                    Spacer(Modifier.width(9.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(ev.title, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+                                        Text(
+                                            (if (ev.time != null) ev.time else AppLang.t("全天", "All day")) + " · " + AppLang.t("手机日历", "Phone calendar"),
+                                            fontFamily = Sans, fontSize = 10.sp, color = InkSoft
+                                        )
+                                    }
+                                    if (ev.birthday) Box(Modifier.clip(RoundedCornerShape(50)).background(Amber).padding(horizontal = 7.dp, vertical = 3.dp)) {
+                                        Text(AppLang.t("生日", "Birthday"), fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF14231D))
+                                    }
+                                }
                             }
                         }
                         // 按 section 分组：作业 / 考试 / 会议 / 任务

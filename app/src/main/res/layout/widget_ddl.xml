@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ddl_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="#FFFBF6E6" android:padding="10dp">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="DDL 漏斗 · 临近清单" android:textSize="12sp" android:textStyle="bold" android:textColor="#FF14231D" android:paddingBottom="4dp"/>
+    <TextView android:id="@+id/ddl_row_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FF14231D" android:textSize="10sp" android:paddingVertical="2dp"/>
+    <TextView android:id="@+id/ddl_row_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FF14231D" android:textSize="10sp" android:paddingVertical="2dp"/>
+    <TextView android:id="@+id/ddl_row_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FF14231D" android:textSize="10sp" android:paddingVertical="2dp"/>
+    <TextView android:id="@+id/ddl_row_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FF14231D" android:textSize="10sp" android:paddingVertical="2dp"/>
+    <TextView android:id="@+id/ddl_row_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FF14231D" android:textSize="10sp" android:paddingVertical="2dp"/>
+</LinearLayout>

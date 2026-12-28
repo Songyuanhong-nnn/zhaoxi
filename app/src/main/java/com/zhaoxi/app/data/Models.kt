@@ -54,7 +54,9 @@ data class TaskItem(
     /** v2.5.3：最后修改时间（毫秒），MCP / 跨端同步时按它取新的一方；0 表示旧数据。 */
     val updatedAt: Long = 0L,
     /** v2.7：作业附件本地路径（图片 / 文件复制到应用私有目录）。 */
-    val attachments: List<String> = emptyList()
+    val attachments: List<String> = emptyList(),
+    /** v2.12：线下参与地点（会议室 / 场馆 / 城市或具体地址）；线上会议把会议号写入 note。 */
+    val place: String = ""
 ) {
     fun localDate(): LocalDate = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
 

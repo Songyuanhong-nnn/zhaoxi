@@ -52,8 +52,8 @@ Zhaoxi ist eine **local-first** Planungs- und Fokus-App. Ein Satz genügt: vier 
 
 | Plattform | Weg | Hinweis |
 |---|---|---|
-| Android | [`zhaoxi-v2.11.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ca. 17,5 MB, Offline-OCR enthalten |
-| Windows | `zhaoxi-pc-v2.11.0.exe` (Releases) | Doppelklick startet dieselbe Web-App im Edge-/Chrome-App-Fenster |
+| Android | [`zhaoxi-v2.12.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ca. 17,5 MB, Offline-OCR enthalten |
+| Windows | `zhaoxi-pc-v2.12.0.exe` (Releases) | Doppelklick startet dieselbe Web-App im Edge-/Chrome-App-Fenster |
 | iPhone / iPad | Web-App öffnen → Teilen → Zum Home-Bildschirm | PWA, offline nutzbar; natives Gehäuse via iOS-Quellpaket in Xcode signieren |
 | Beliebiges System | Web-App im Browser öffnen | Plattformübergreifende PWA; teilt den WLAN-Fokusraum mit Android |
 
@@ -75,7 +75,7 @@ Zhaoxi ist eine **local-first** Planungs- und Fokus-App. Ein Satz genügt: vier 
 - **Plattformgrenzen**: Erzwungener Fokus im Web ist durch die Browser-Sandbox begrenzt (Tab-Wechsel wird protokolliert). iOS ist PWA oder selbst signierte Quelle. HarmonyOS NEXT kann kein Android-APK installieren.
 - **Build**: `./gradlew :app:testDebugUnitTest` führt 206 Unit-Tests aus; `./gradlew :app:assembleRelease` baut das APK. Web-App in `zhaoxi-web/` (Node 18+, `node server.mjs` startet einen LAN-Raum).
 - **Stack**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
-- **Changelog**: Alle Änderungen in [CHANGELOG.md](CHANGELOG.md). Aktuelle Version: v2.11.0.
+- **Changelog**: Alle Änderungen in [CHANGELOG.md](CHANGELOG.md). Aktuelle Version: v2.12.0.
 
 ---
 

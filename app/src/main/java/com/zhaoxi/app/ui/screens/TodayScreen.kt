@@ -335,6 +335,10 @@ fun TodayScreen(
             DinnerTonightCard()
         }
 
+        item(key = "assistant_tools") {
+            AssistantToolsCard(state = state)
+        }
+
         item(key = "section") {
             Column {
                 Row(verticalAlignment = Alignment.Bottom) {

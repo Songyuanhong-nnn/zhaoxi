@@ -115,6 +115,7 @@ object TaskStore {
                 put("time", t.time ?: JSONObject.NULL)
                 put("isDeadline", t.isDeadline)
                 put("important", t.important)
+                put("place", t.place)
                 put("objectName", t.objectName ?: JSONObject.NULL)
                 put("raw", t.raw)
                 put("rawSegment", t.rawSegment)
@@ -275,6 +276,7 @@ object TaskStore {
                     time = o.optStringOrNull("time"),
                     isDeadline = o.optBoolean("isDeadline", false),
                     important = o.optBoolean("important", false),
+                    place = o.optString("place", ""),
                     objectName = o.optStringOrNull("objectName"),
                     raw = o.optString("raw", ""),
                     rawSegment = o.optString("rawSegment", ""),

@@ -140,6 +140,8 @@ object CloudAuth {
     fun email(ctx: Context): String = prefs(ctx).getString(K_EMAIL, "").orEmpty()
 
     fun skipped(ctx: Context): Boolean = prefs(ctx).getBoolean(K_SKIP, false)
+    fun avatarEmoji(ctx: Context): String = prefs(ctx).getString("avatar_emoji", "") ?: ""
+    fun setAvatarEmoji(ctx: Context, e: String) { prefs(ctx).edit().putString("avatar_emoji", e.take(4)).apply() }
     fun setSkipped(ctx: Context, v: Boolean) { prefs(ctx).edit().putBoolean(K_SKIP, v).apply() }
 
     fun clearSession(ctx: Context) {
@@ -319,20 +321,21 @@ object CloudAuth {
     /* ---------------- 排行榜同步 ---------------- */
 
     /** 把累计工分 / 使用时长 / 专注分钟写进 rank_scores（只增不减；失败静默返回 false）。 */
-    suspend fun syncScore(ctx: Context, name: String, points: Long, usageSec: Long, focusMin: Long, stage: String = ""): Boolean = withContext(Dispatchers.IO) {
+    suspend fun syncScore(ctx: Context, name: String, points: Long, usageSec: Long, focusMin: Long, stage: String = "", avatar: String = prefs(ctx).getString("avatar_emoji", "").orEmpty()): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             readSession(ctx) ?: return@runCatching false
             val token = validToken(ctx) ?: return@runCatching false
             val uid = readSession(ctx)?.userId.orEmpty()
             if (uid.isBlank()) return@runCatching false
             val encUid = URLEncoder.encode(uid, "UTF-8")
-            val got = req("GET", "$DB/$TABLE?select=name,points,usage_sec,focus_min,stage&owner_id=eq.$encUid&limit=1", token, null)
+            val got = req("GET", "$DB/$TABLE?select=name,points,usage_sec,focus_min,stage,avatar&owner_id=eq.$encUid&limit=1", token, null)
             if (got.code !in 200..299) return@runCatching false
             val arr = runCatching { JSONArray(got.body) }.getOrNull() ?: JSONArray()
             val row = arr.optJSONObject(0)
             val merged = JSONObject().apply {
                 put("name", sanitizeNickname(name).ifBlank { row?.optString("name") ?: "同学" })
                 put("stage", stage.trim().take(12).ifBlank { row?.optString("stage") ?: "" })
+                put("avatar", avatar.trim().take(8).ifBlank { row?.optString("avatar") ?: "" })
                 put("points", maxOf(points, row?.optLong("points") ?: 0L))
                 put("usage_sec", maxOf(usageSec, row?.optLong("usage_sec") ?: 0L))
                 put("focus_min", maxOf(focusMin, row?.optLong("focus_min") ?: 0L))
@@ -386,6 +389,75 @@ object CloudAuth {
             val token = validToken(ctx) ?: return@runCatching false
             val body = JSONObject().apply { put("dish", dish); put("score", score.coerceIn(1, 5)) }
             val r = req("POST", "$DB/food_picks?select=id", token, body, mapOf("Prefer" to "return=representation"))
+            r.code in 200..299
+        }.getOrDefault(false)
+    }
+
+    data class GroupItem(val id: String, val code: String, val title: String, val author: String, val done: Boolean)
+    data class FriendHit(val code: String, val name: String)
+
+    fun myShareCode(ctx: Context): String {
+        val p = prefs(ctx)
+        var c = p.getString("share_code", null)
+        if (c.isNullOrBlank()) {
+            val uid = readSession(ctx)?.userId?.take(8)?.uppercase()
+            c = (if (!uid.isNullOrBlank() && uid.length >= 6) uid else "ZX${(10000..99999).random()}")
+            p.edit().putString("share_code", c).apply()
+        }
+        return c
+    }
+
+    private fun safeCode(raw: String): String = raw.uppercase().filter { it.isLetterOrDigit() }.take(12)
+
+    suspend fun publishFriendCode(ctx: Context, name: String) = withContext(Dispatchers.IO) {
+        runCatching {
+            val token = validToken(ctx) ?: return@withContext false
+            val code = myShareCode(ctx)
+            val body = JSONObject().apply { put("code", code); put("name", sanitizeNickname(name).ifBlank { "同学" }); put("updated_at", isoNow()) }
+            val r = req("POST", "$DB/friend_codes?on_conflict=code&select=code", token, body, mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"))
+            r.code in 200..299
+        }.getOrDefault(false)
+    }
+
+    suspend fun lookupFriend(ctx: Context, codeRaw: String): FriendHit? = withContext(Dispatchers.IO) {
+        val code = safeCode(codeRaw)
+        if (code.length < 4) return@withContext null
+        runCatching {
+            val r = req("GET", "$DB/friend_codes?select=code,name&code=eq.${URLEncoder.encode(code, "UTF-8")}&limit=1", null, null)
+            if (r.code !in 200..299) return@runCatching null
+            val o = JSONArray(r.body).optJSONObject(0) ?: return@runCatching null
+            FriendHit(o.optString("code"), o.optString("name", "同学"))
+        }.getOrNull()
+    }
+
+    suspend fun groupList(ctx: Context, roomRaw: String): List<GroupItem> = withContext(Dispatchers.IO) {
+        val code = safeCode(roomRaw)
+        if (code.length < 4) return@withContext emptyList()
+        runCatching {
+            val r = req("GET", "$DB/group_tasks?select=id,code,title,author,done&code=eq.${URLEncoder.encode(code, "UTF-8")}&order=done.asc,created_at.asc&limit=100", null, null)
+            if (r.code !in 200..299) return@runCatching emptyList()
+            val arr = JSONArray(r.body)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                GroupItem(o.optString("id"), o.optString("code"), o.optString("title"), o.optString("author"), o.optBoolean("done"))
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun groupAdd(ctx: Context, roomRaw: String, titleRaw: String, author: String): Boolean = withContext(Dispatchers.IO) {
+        val code = safeCode(roomRaw); val title = titleRaw.trim().filter { !it.isISOControl() }.take(60)
+        if (code.length < 4 || title.isBlank()) return@withContext false
+        runCatching {
+            val token = validToken(ctx) ?: return@withContext false
+            val body = JSONObject().apply { put("code", code); put("title", title); put("author", sanitizeNickname(author).ifBlank { "成员" }); put("done", false) }
+            req("POST", "$DB/group_tasks?select=id", token, body, mapOf("Prefer" to "return=minimal")).code in 200..299
+        }.getOrDefault(false)
+    }
+
+    suspend fun groupToggle(ctx: Context, id: String, done: Boolean): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val token = validToken(ctx) ?: return@withContext false
+            val r = req("PATCH", "$DB/group_tasks?id=eq.${URLEncoder.encode(id, "UTF-8")}", token, JSONObject().apply { put("done", done) })
             r.code in 200..299
         }.getOrDefault(false)
     }

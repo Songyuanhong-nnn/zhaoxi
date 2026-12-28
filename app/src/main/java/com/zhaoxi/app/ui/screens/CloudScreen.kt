@@ -325,6 +325,23 @@ fun CloudScreen(
                         }
                     }
                     Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        var avatarSel by remember { mutableStateOf(CloudAuth.avatarEmoji(ctx)) }
+                        listOf("🐰", "🦊", "🐼", "🐨", "🦁", "🐸", "🐱", "🐥").forEach { e ->
+                            Box(Modifier.size(28.dp).clip(CircleShape).background(if (avatarSel == e) LimeSoft else PaperDeep).clickable {
+                                avatarSel = e; CloudAuth.setAvatarEmoji(ctx, e); scope.launch { syncNow() }
+                            }, contentAlignment = Alignment.Center) { Text(e, fontFamily = Sans, fontSize = 15.sp) }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable {
+                        val prefs = ctx.getSharedPreferences("zhaoxi_cloud", android.content.Context.MODE_PRIVATE)
+                        if (prefs.getBoolean("star_claimed", false)) onBanner("Star 工分已领取过了")
+                        else { prefs.edit().putBoolean("star_claimed", true).apply(); state.addTownCoins(20); onBanner("感谢 Star！已加 +20 工分（可先在 GitHub 点 Star）") }
+                    }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text(AppLang.t("⭐ Star 支持项目 · 领 +20 工分（限一次）", "Star us on GitHub · +20 coins (once)"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CloudStat("累计工分", myPoints().toString(), Modifier.weight(1f))
                         CloudStat("专注分钟", myFocusMin().toString(), Modifier.weight(1f))

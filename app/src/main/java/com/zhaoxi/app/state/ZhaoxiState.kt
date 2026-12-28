@@ -123,6 +123,9 @@ class ZhaoxiState(private val appContext: Context) {
         commit(data.copy(tasks = data.tasks.map { if (it.id == task.id) task.copy(updatedAt = System.currentTimeMillis()) else it }))
     }
 
+    /** v2.12：批量替换任务（请假调休平移用）。 */
+    fun replaceTasks(updated: List<TaskItem>) { commit(data.copy(tasks = updated)) }
+
     /** v2.9.0：切换「重要日程」标记（今日优先卡 / 日历星标用）。 */
     fun toggleImportant(id: String) {
         commit(data.copy(tasks = data.tasks.map {

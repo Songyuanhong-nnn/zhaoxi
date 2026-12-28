@@ -597,6 +597,7 @@ fun TaskEditContent(
     var dateText by remember(task.id) { mutableStateOf(task.date) }
     var timeText by remember(task.id) { mutableStateOf(task.time ?: "") }
     var objectText by remember(task.id) { mutableStateOf(task.objectName ?: "") }
+    var placeText by remember { mutableStateOf(task.place) }
     var noteText by remember(task.id) { mutableStateOf(task.note) }
     var error by remember(task.id) { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
@@ -700,6 +701,14 @@ fun TaskEditContent(
             placeholder = { Text("人、小组或交付物", fontFamily = Sans, fontSize = 14.sp, color = InkFaint) }
         )
         Spacer(Modifier.height(14.dp))
+        Text(AppLang.t("地点（线下参与 / 出行目的地，可空）", "Place (offline event / trip, optional)"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = placeText, onValueChange = { placeText = it.take(40) },
+            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), singleLine = true,
+            colors = fieldColors(), placeholder = { Text("如 崇文楼 305 / 南京南站 / 人民广场", fontFamily = Sans, fontSize = 13.sp, color = InkFaint) }
+        )
+        Spacer(Modifier.height(14.dp))
         Text("备注（可空）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
@@ -751,6 +760,7 @@ fun TaskEditContent(
                                 onSave(
                                     task.copy(
                                         title = title.trim(),
+                                        place = placeText.trim(),
                                         type = type,
                                         typePhrase = if (type != task.type) null else task.typePhrase,
                                         typeReason = if (type != task.type) "手动调整为「${type.label}」" else task.typeReason,

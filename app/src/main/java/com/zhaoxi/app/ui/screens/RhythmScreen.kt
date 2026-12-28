@@ -204,6 +204,7 @@ fun RhythmScreen(
     var allApps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
     var showStartConfirm by remember { mutableStateOf(false) }
     var showArcade by remember { mutableStateOf(false) }
+    var noiseMode by remember { mutableStateOf("off") }
     var countdown by remember { mutableIntStateOf(0) }
 
     DisposableEffect(lifecycleOwner) {
@@ -308,6 +309,20 @@ fun RhythmScreen(
                         fontFamily = Sans, fontSize = 11.sp, color = InkSoft
                     )
                 }
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(if (noiseMode != "off") TealSoft else CardWhite).border(1.dp, Line, RoundedCornerShape(50))
+                        .clickable {
+                            val next = when (noiseMode) { "off" -> "rain"; "rain" -> "white"; "white" -> "brown"; else -> "off" }
+                            if (next == "off") com.zhaoxi.app.focus.WhiteNoise.stop() else com.zhaoxi.app.focus.WhiteNoise.start(next)
+                            noiseMode = next
+                        }.padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (noiseMode == "off") "🔇" else "🔊", fontFamily = Sans, fontSize = 12.sp)
+                    Spacer(Modifier.width(2.dp))
+                    Text(when (noiseMode) { "off" -> AppLang.t("白噪音", "Noise"); "rain" -> "雨声"; "white" -> "白噪"; else -> "低频" }, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                }
+                Spacer(Modifier.width(6.dp))
                 Row(
                     Modifier.clip(RoundedCornerShape(50)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(50))
                         .clickable { showArcade = true }.padding(horizontal = 10.dp, vertical = 7.dp),
