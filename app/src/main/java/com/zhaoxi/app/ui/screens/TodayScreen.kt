@@ -330,6 +330,11 @@ fun TodayScreen(
             TodayNewsCard(onOpen = onOpenNews)
         }
 
+        item(key = "dinner") {
+            // v2.11：今晚吃什么（随机一道 + 云端大家评分 + 可选高德附近餐厅）
+            DinnerTonightCard()
+        }
+
         item(key = "section") {
             Column {
                 Row(verticalAlignment = Alignment.Bottom) {

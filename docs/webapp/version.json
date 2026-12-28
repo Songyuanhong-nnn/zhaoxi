@@ -1,7 +1,7 @@
 {
-  "version": "2.10.0",
+  "version": "2.11.0",
   "released": "2026-12-28",
-  "notes": "回忆录、升级版日记本、一周复盘、专注游戏厅（2048/舒尔特/色词干扰）、小镇游戏厅与装饰、远控光标自动隐藏。网页版同步版本号。",
+  "notes": "账号安全与找回密码、今晚吃什么云端评分、CET4/CET6 词库、每日新闻官网同步与在线翻译、屏幕使用提醒设置。网页版同步版本号。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }

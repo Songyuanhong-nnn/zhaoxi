@@ -22,11 +22,23 @@ import java.util.Calendar
 object UsageGuard {
     private const val PREFS = "zhaoxi_usage_guard"
     const val THRESHOLD_MIN = 30
-    private const val REPEAT_MS = 15 * 60_000L
+    private const val REPEAT_MS = 10 * 60_000L
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun isEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean("on", false)
     fun setEnabled(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("on", on).apply() }
+
+    // v2.11：可配置 —— 每段娱乐阈值（分钟）/ 两次提醒冷却（分钟）/ 每日娱乐上限（分钟，0=关闭）
+    fun thresholdMin(ctx: Context): Int = prefs(ctx).getInt("threshold_min", 30).coerceIn(5, 240)
+    fun setThresholdMin(ctx: Context, v: Int) { prefs(ctx).edit().putInt("threshold_min", v.coerceIn(5, 240)).apply() }
+    fun cooldownMin(ctx: Context): Int = prefs(ctx).getInt("cooldown_min", 120).coerceIn(15, 480)
+    fun setCooldownMin(ctx: Context, v: Int) { prefs(ctx).edit().putInt("cooldown_min", v.coerceIn(15, 480)).apply() }
+    fun dailyLimitMin(ctx: Context): Int = prefs(ctx).getInt("daily_limit_min", 0).coerceIn(0, 720)
+    fun setDailyLimitMin(ctx: Context, v: Int) { prefs(ctx).edit().putInt("daily_limit_min", v.coerceIn(0, 720)).apply() }
+    fun summary(ctx: Context): String {
+        val th = thresholdMin(ctx); val cd = cooldownMin(ctx); val dl = dailyLimitMin(ctx)
+        return "阈值 ${th} 分钟 · 冷却 ${cd} 分钟" + if (dl > 0) " · 每日上限 ${dl} 分钟" else " · 每日上限关闭"
+    }
 
     fun hasPermission(ctx: Context): Boolean = runCatching {
         val ops = ctx.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
@@ -49,7 +61,9 @@ object UsageGuard {
         if (!isEnabled(ctx) || !hasPermission(ctx)) return null
         val usm = ctx.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val end = System.currentTimeMillis()
-        val start = end - 60 * 60_000L
+        val thMin = thresholdMin(ctx)
+        val windowMin = maxOf(60, thMin)
+        val start = end - windowMin * 60_000L
         val events = runCatching { usm.queryEvents(start, end) }.getOrNull() ?: return null
         val perPkg = HashMap<String, Long>()
         var lastPkg: String? = null
@@ -85,13 +99,15 @@ object UsageGuard {
             total += ms
             if (ms > topMs) { topMs = ms; topPkg = pkg }
         }
-        if (total < THRESHOLD_MIN * 60_000L || topPkg.isBlank()) return null
+        if (total < thMin * 60_000L || topPkg.isBlank()) return null
         val lastNotify = prefs(ctx).getLong("last_notify_$topPkg", 0L)
-        if (end - lastNotify < 2 * 3600_000L) return null
+        if (end - lastNotify < cooldownMin(ctx) * 60_000L) return null
         val appName = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(topPkg, 0)).toString() }.getOrNull() ?: "娱乐应用"
         prefs(ctx).edit().putLong("last_notify_$topPkg", end).apply()
         val mins = (total / 60_000L).toInt()
-        return "过去 1 小时里，你在「${appName}」等娱乐类应用上花了 $mins 分钟。起来走两步、喝口水，把注意力拉回来。"
+        val dl = dailyLimitMin(ctx)
+        return "过去 $windowMin 分钟里，你在「${appName}」等娱乐类应用上花了 $mins 分钟（阈值 $thMin 分钟）。起来走两步、喝口水，把注意力拉回来。" +
+            if (dl > 0) "今日娱乐上限：$dl 分钟。" else ""
     }
 }
 

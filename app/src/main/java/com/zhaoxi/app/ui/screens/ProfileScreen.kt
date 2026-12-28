@@ -14,6 +14,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -196,6 +198,7 @@ fun ProfileScreen(
     var showDiary by remember { mutableStateOf(false) }
     var showMemories by remember { mutableStateOf(false) }
     var showReview by remember { mutableStateOf(false) }
+    var showGuardSettings by remember { mutableStateOf(false) }
     // v2.7.1：从首次导览的「去设置开启」跳过来时，直接打开设置页并弹出 MCP 对话框
     androidx.compose.runtime.LaunchedEffect(openMcpRequest) {
         if (openMcpRequest) {
@@ -626,18 +629,18 @@ fun ProfileScreen(
                         subtitle = when {
                             !guardPerm -> AppLang.t("先授予「使用情况访问」权限：进入系统页面打开「朝夕」开关后回来", "Grant Usage Access first: turn on Zhaoxi in system settings, then come back")
                             !guardEnabled -> AppLang.t("已授权，点一下开启：娱乐应用超 30 分钟会弹通知提醒休息", "Permission granted — tap to enable: notify when entertainment apps exceed 30 min/hour")
-                            else -> AppLang.t("已开启：每 15 分钟检查，游戏 / 视频 / 社交类用时超 30 分钟/小时会提醒休息", "On: checked every 15 min; games / video / social over 30 min/hour trigger a break reminder")
+                            else -> AppLang.t(
+                                "已开启：${com.zhaoxi.app.notify.UsageGuard.summary(context)} · 点开可改阈值 / 冷却 / 每日上限",
+                                "On: ${com.zhaoxi.app.notify.UsageGuard.summary(context)} · tap to change threshold / cooldown / daily cap"
+                            )
                         },
                         onClick = {
                             if (!guardPerm) {
                                 runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
                                 guardTick++
+                                onBanner("打开「朝夕」的使用情况访问权限后回来，可设置阈值 / 冷却 / 每日上限")
                             } else {
-                                val next = !guardEnabled
-                                com.zhaoxi.app.notify.UsageGuard.setEnabled(context, next)
-                                com.zhaoxi.app.notify.UsageGuard.schedule(context)
-                                guardTick++
-                                onBanner(if (next) "屏幕使用提醒已开启" else "屏幕使用提醒已关闭")
+                                showGuardSettings = true
                             }
                         },
                         trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
@@ -993,6 +996,7 @@ fun ProfileScreen(
 
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.11.0" to "账号安全升级：注册二次确认密码、显示/隐藏密码、找回密码（邮箱验证码重置）；最小化云端同步昵称/学段/工分/时长并在本地保留；新增「今晚吃什么」（随机抽一道、想吃清单、云端共享与集体评分、可选高德附近餐厅）；CET-4 / CET-6 本地词库（2,607 + 2,345 词）；每日英语新闻从官网同步、点词在线翻译；屏幕使用提醒支持阈值 / 冷却 / 每日上限设置；更新失败提示换时段重试；修复底部导航与朝夕账号浮层冲突；远控光标闲置自动隐藏（v2.10）。",
             "v2.10.0" to "新增回忆录（电影/旅行/聚餐等标签 + 拍照/相册照片 + 详情预览 + 导出分享）；日记本升级（心情、天气、标签、照片、小确幸、纸上预览与分享，深色适配）；一周复盘（完成/专注/签到/回忆统计 + 下周重点，可导出为周报）；专注游戏厅（2048、舒尔特方格 3×3–6×6、色词干扰 4/6 色，难度可选、最佳成绩本机保存）；小镇新增游戏厅建筑与彩旗/气球/喷泉装饰；远控光标闲置 2.2 秒自动隐藏；验证码邮件品牌模板与提示。",
             "v2.9.1" to "智能拆解：修复深色模式下「倒出来」、底部「全部上传到日程」、类型提示条与原文片段高亮对比度；口语时间归属修复（「今天下午没什么事，但是明天要交论文」不再被今天吞掉）；标题清洗（「1月10号的时候需要开一下实验室大组会」→「实验室大组会」）；没写时刻统一按全天并提示补充；「这周末」按周日；置信度分档显示（青绿 ≥85 / 琥珀 70–84 / 珊瑚红 <70 并提示核对）；准考证表格 OCR 补全科目 / 教室 / 座号并自动去敏学号姓名。",
             "v2.9.0" to "暗色模式全站对比度修复（周概览与月历选中日、今日已签到勾号、坚持徽章图标与计数、设置与弹窗等）；首次进入先登录朝夕账号（邮箱登录 / 验证码注册，可先离线使用），新增云排行榜（工分榜 / 使用时长榜）；首启引导精简为学生与上班族三件事；今日页顶部新增「重要日程」优先卡（只显示最近一个，进行中显示进度，截止日期不进入），日历与列表可点星标标记重要；每日英语新闻移到今日页，文章内高亮 3–6 个重点生词可点；课表与考试入口移到日历右上角；天气修复城市名重复、支持自动定位与任意城市搜索、三张结果卡等高。",
@@ -1162,6 +1166,9 @@ fun ProfileScreen(
     }
     if (showReview) {
         WeeklyReviewScreen(state = state, onClose = { showReview = false })
+    }
+    if (showGuardSettings) {
+        GuardSettingsDialog(context = context, onDismiss = { showGuardSettings = false }, onChanged = { guardTick++ })
     }
 
     if (showNameDialog) {
@@ -1618,5 +1625,95 @@ private fun ToolGridCell(
         Text(title, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(1.dp))
         Text(hint, fontFamily = Sans, fontSize = 8.5.sp, color = InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+
+/** v2.11：屏幕使用提醒设置 —— 开关、娱乐阈值、提醒冷却、每日上限。 */
+@Composable
+private fun GuardSettingsDialog(context: android.content.Context, onDismiss: () -> Unit, onChanged: () -> Unit) {
+    val ug = com.zhaoxi.app.notify.UsageGuard
+    var enabled by remember { mutableStateOf(ug.isEnabled(context)) }
+    var threshold by remember { mutableIntStateOf(ug.thresholdMin(context)) }
+    var cooldown by remember { mutableIntStateOf(ug.cooldownMin(context)) }
+    var daily by remember { mutableIntStateOf(ug.dailyLimitMin(context)) }
+    fun save() {
+        ug.setEnabled(context, enabled)
+        ug.setThresholdMin(context, threshold)
+        ug.setCooldownMin(context, cooldown)
+        ug.setDailyLimitMin(context, daily)
+        ug.schedule(context)
+        onChanged()
+        onDismiss()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardWhite,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text(AppLang.t("屏幕使用提醒设置", "Screen-time guard settings"), fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(AppLang.t("开启提醒", "Enable guard"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text(AppLang.t("只统计游戏 / 视频 / 社交 / 音频类应用", "Counts games / video / social / audio apps only"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                    }
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(if (enabled) Lime else PaperDeep)
+                            .clickable { enabled = !enabled }.padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) { Text(if (enabled) AppLang.t("已开启", "On") else AppLang.t("已关闭", "Off"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (enabled) OnLime else InkSoft) }
+                }
+                GuardChoiceRow(
+                    title = AppLang.t("娱乐时长阈值", "Entertainment threshold"),
+                    options = listOf(15 to "15 分钟", 30 to "30 分钟", 45 to "45 分钟", 60 to "60 分钟"),
+                    selected = threshold,
+                    onSelect = { threshold = it }
+                )
+                GuardChoiceRow(
+                    title = AppLang.t("再次提醒冷却", "Reminder cooldown"),
+                    options = listOf(30 to "30 分钟", 60 to "1 小时", 120 to "2 小时", 180 to "3 小时"),
+                    selected = cooldown,
+                    onSelect = { cooldown = it }
+                )
+                GuardChoiceRow(
+                    title = AppLang.t("每日娱乐上限（0 为不限制）", "Daily cap (0 = off)"),
+                    options = listOf(0 to "不限", 60 to "1 小时", 120 to "2 小时", 180 to "3 小时", 240 to "4 小时"),
+                    selected = daily,
+                    onSelect = { daily = it }
+                )
+                Text(
+                    AppLang.t("仅在超过阈值时发一条通知，不封禁应用、不读取具体内容；每 10 分钟检查一次。", "Sends one notification after crossing a threshold; no blocking, no content reading; checked every 10 min."),
+                    fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkFaint
+                )
+            }
+        },
+        confirmButton = {
+            Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { save() }.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(AppLang.t("保存设置", "Save"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
+            }
+        },
+        dismissButton = {
+            Box(Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onDismiss).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text(AppLang.t("取消", "Cancel"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+            }
+        }
+    )
+}
+
+@Composable
+private fun GuardChoiceRow(title: String, options: List<Pair<Int, String>>, selected: Int, onSelect: (Int) -> Unit) {
+    Column {
+        Text(title, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+        Spacer(Modifier.height(5.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            options.forEach { (v, label) ->
+                val on = selected == v
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(if (on) InkSolid else Paper)
+                        .border(1.dp, if (on) InkSolid else Line, RoundedCornerShape(50))
+                        .clickable { onSelect(v) }.padding(horizontal = 10.dp, vertical = 6.dp)
+                ) { Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) Lime else Ink) }
+            }
+        }
     }
 }

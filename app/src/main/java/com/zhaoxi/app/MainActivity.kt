@@ -486,6 +486,11 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     }
 
     // v2.9.0：前台每 15 秒累计一次使用时长；每 60 秒把工分 / 时长 / 专注分钟同步到云端榜单
+    // v2.11：启动时后台从官网同步每日英语新闻（失败静默，用本机缓存 / 内置短文）
+    LaunchedEffect(Unit) {
+        runCatching { com.zhaoxi.app.data.NewsStore.refreshFromSite(context) }
+    }
+
     LaunchedEffect(cloudLoggedIn, cloudTick) {
         if (!cloudLoggedIn) return@LaunchedEffect
         var n = 0
@@ -499,7 +504,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     com.zhaoxi.app.sync.CloudAuth.boardName(context).ifBlank { state.data.name },
                     state.data.focus.earned.toLong(),
                     com.zhaoxi.app.sync.CloudAuth.usageSec(context),
-                    state.data.focus.minutes.toLong()
+                    state.data.focus.minutes.toLong(),
+                    stage = state.data.profile.stage
                 )
             }
         }
@@ -689,8 +695,16 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         }
         BottomDock(
             selected = tab,
-            onSelect = { tab = it },
-            onCapture = { showCapture = true },
+            onSelect = {
+                // v2.11：底部导航永远优先——先收起账号浮层，避免「点别的 section 还停在朝夕账号」
+                if (showCloud) {
+                    showCloud = false
+                    cloudLoggedIn = com.zhaoxi.app.sync.CloudAuth.hasSession(context)
+                    cloudTick++
+                }
+                tab = it
+            },
+            onCapture = { showCloud = false; showCapture = true },
             modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer {
                 alpha = gateAlpha
                 translationY = (1f - gateAlpha) * 36.dp.toPx()

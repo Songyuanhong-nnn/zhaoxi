@@ -52,8 +52,8 @@
 
 | 플랫폼 | 방법 | 설명 |
 |---|---|---|
-| Android | [`zhaoxi-v2.10.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, 약 17.5 MB, 오프라인 OCR 포함 |
-| Windows | `zhaoxi-pc-v2.10.0.exe` (Releases) | 더블 클릭 실행, Edge / Chrome 앱 창으로 같은 웹 버전을 엽니다 |
+| Android | [`zhaoxi-v2.11.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, 약 17.5 MB, 오프라인 OCR 포함 |
+| Windows | `zhaoxi-pc-v2.11.0.exe` (Releases) | 더블 클릭 실행, Edge / Chrome 앱 창으로 같은 웹 버전을 엽니다 |
 | iPhone / iPad | 웹 버전 열기 → Safari 공유 → 홈 화면에 추가 | PWA, 오프라인 사용 가능; 네이티브 셸은 iOS 소스를 Xcode로 서명 |
 | 기타 OS | 브라우저에서 웹 버전 열기 | 크로스 플랫폼 PWA; 같은 Wi-Fi에서 Android 함께 집중과 연결 |
 
@@ -75,7 +75,7 @@
 - **플랫폼 한계**: 웹 버전의 강제 집중은 브라우저 샌드박스 제약을 받습니다(탭 이탈 기록). iOS는 PWA 또는 소스 서명. HarmonyOS NEXT는 Android APK 미지원.
 - **빌드**: `./gradlew :app:testDebugUnitTest`로 206개 단위 테스트, `./gradlew :app:assembleRelease`로 APK. 웹 버전은 `zhaoxi-web/`(Node 18+, `node server.mjs`로 LAN 방).
 - **기술 스택**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
-- **변경 기록**: 버전별 변경은 [CHANGELOG.md](CHANGELOG.md). 현재 v2.10.0.
+- **변경 기록**: 버전별 변경은 [CHANGELOG.md](CHANGELOG.md). 현재 v2.11.0.
 
 ---
 

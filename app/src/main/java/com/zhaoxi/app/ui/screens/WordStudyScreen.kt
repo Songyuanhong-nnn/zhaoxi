@@ -43,17 +43,26 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 内置 7,412 词（29 个 Unit：1–5 为原 247 词，6 起为词光 Word Atlas 雅思核心词，CC BY 4.0），assets 只读一次。 */
-private fun loadSeedVocab(context: Context): List<WordCard> = runCatching {
-    val text = context.assets.open("vocab_seed.json").bufferedReader().use { it.readText() }
-    val arr = org.json.JSONArray(text)
+/**
+ * 内置词库（assets 只读一次）：
+ *  - vocab_seed.json：7,412 词 / 29 个 Unit（雅思核心等）；
+ *  - vocab_cet4.json：CET-4 2,607 词（qwerty-learner 开源词库，MIT）；
+ *  - vocab_cet6.json：CET-6 2,345 词。
+ */
+private fun loadSeedVocab(context: Context): List<WordCard> {
     val out = mutableListOf<WordCard>()
-    for (i in 0 until arr.length()) {
-        val o = arr.optJSONObject(i) ?: continue
-        out.add(WordCard(o.optInt("u", 1), "", o.optString("w", ""), o.optString("ipa", ""), o.optString("pos", ""), o.optString("cn", "")))
+    for (asset in listOf("vocab_seed.json", "vocab_cet4.json", "vocab_cet6.json")) {
+        runCatching {
+            val text = context.assets.open(asset).bufferedReader().use { it.readText() }
+            val arr = org.json.JSONArray(text)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                out.add(WordCard(o.optInt("u", 1), o.optString("deck", ""), o.optString("w", ""), o.optString("ipa", ""), o.optString("pos", ""), o.optString("cn", "")))
+            }
+        }
     }
-    out
-}.getOrDefault(emptyList())
+    return out
+}
 
 private data class Passage(val id: String, val title: String, val cn: String, val text: String)
 
@@ -111,10 +120,11 @@ fun WordStudyScreen(
     val allWords = remember(seed, custom) { seed + custom }
     val customDecks = remember(custom) { custom.map { it.deck }.filter { it.isNotBlank() }.distinct() }
     val unitCount = remember(allWords) { maxOf(5, allWords.maxOfOrNull { it.u } ?: 5) }
-    val deckNames = remember(customDecks, unitCount) { (1..unitCount).map { "Unit $it" } + customDecks }
+    val cetDecks = remember(seed) { seed.map { it.deck }.filter { it.startsWith("CET-") }.distinct().sorted() }
+    val deckNames = remember(customDecks, unitCount, cetDecks) { cetDecks + (1..unitCount).map { "Unit $it" } + customDecks }
 
-    var selected by rememberSaveable { mutableStateOf(setOf("Unit 1")) }
-    // 清洗已不存在的自定义关卡选择
+    var selected by rememberSaveable { mutableStateOf(setOf("CET-4")) }
+    // 清洗已不存在的自定义关卡选择；至少保留一个有效关卡
     val selDecks = remember(selected, deckNames) { selected.filter { it in deckNames }.ifEmpty { setOf(deckNames.first()) }.toSet() }
     val pool = remember(allWords, selDecks) {
         allWords.filter { c ->

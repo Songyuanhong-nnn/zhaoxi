@@ -1,4 +1,5 @@
 package com.zhaoxi.app.data
+import kotlinx.coroutines.withContext
 
 import android.content.Context
 import androidx.compose.runtime.getValue
@@ -79,13 +80,17 @@ object NewsStore {
         return NewsWord(raw, miss = true)
     }
 
-    private fun load(ctx: Context) {
-        if (cached != null) return
+    /** 官网每日英语新闻地址：与网页版共用同一份 news_seed.json，网站更新后 App 启动自动跟上。 */
+    const val SITE_NEWS_URL = "https://songyuanhong-nnn.github.io/zhaoxi/webapp/news_seed.json"
+    private const val NEWSPREFS = "zhaoxi_news"
+
+    private fun parsePayload(text: String): List<NewsArticle>? {
         val list = ArrayList<NewsArticle>()
         runCatching {
-            val text = ctx.assets.open("news_seed.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val root = org.json.JSONObject(text)
-            cachedSource = root.optString("source", "")
+            val body = text.trim().removePrefix("window.NEWS_SEED=").trim().trimEnd(';')
+            val root = org.json.JSONObject(body)
+            val src = root.optString("source", "")
+            if (src.isNotBlank()) cachedSource = src
             val arr = root.optJSONArray("articles") ?: org.json.JSONArray()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
@@ -114,19 +119,80 @@ object NewsStore {
                 )
             }
         }
-        if (list.isNotEmpty()) cached = list
+        return list.ifEmpty { null }
+    }
+
+    private fun load(ctx: Context) {
+        if (cached != null) return
+        val saved = runCatching { ctx.getSharedPreferences(NEWSPREFS, Context.MODE_PRIVATE).getString("remote_json", null) }.getOrNull()
+        if (!saved.isNullOrBlank()) {
+            parsePayload(saved)?.let { cached = it; return }
+        }
+        runCatching {
+            val text = ctx.assets.open("news_seed.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            parsePayload(text)?.let { cached = it }
+        }
+    }
+
+    /** v2.11：从官网拉取最新短文并缓存到本机；成功返回 true。失败保留旧缓存 / 内置短文。 */
+    suspend fun refreshFromSite(ctx: Context): Boolean = withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val conn = (java.net.URL(SITE_NEWS_URL).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 7000; readTimeout = 8000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "Zhaoxi/2.11")
+            }
+            val code = conn.responseCode
+            val text = if (code in 200..299) conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } else ""
+            conn.disconnect()
+            if (code !in 200..299 || text.length < 200) return@runCatching false
+            val parsed = parsePayload(text) ?: return@runCatching false
+            ctx.applicationContext.getSharedPreferences(NEWSPREFS, Context.MODE_PRIVATE).edit()
+                .putString("remote_json", text).putLong("synced_at", System.currentTimeMillis()).apply()
+            cached = parsed
+            true
+        }.getOrDefault(false)
+    }
+
+    fun syncedAt(ctx: Context): Long = runCatching { ctx.getSharedPreferences(NEWSPREFS, Context.MODE_PRIVATE).getLong("synced_at", 0L) }.getOrDefault(0L)
+
+    /** v2.11：本地词库查不到时，联网查中文释义（MyMemory 免费接口，结果本机缓存）。 */
+    suspend fun lookupOnline(ctx: Context, raw: String): NewsWord? = withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val word = raw.trim()
+        if (!Regex("[A-Za-z][A-Za-z'’-]{1,30}").matches(word)) return@withContext null
+        val key = normalize(word)
+        val prefs = ctx.applicationContext.getSharedPreferences("zhaoxi_news_dict", Context.MODE_PRIVATE)
+        runCatching { prefs.getString(key, null) }.getOrNull()?.let { return@withContext NewsWord(word, cn = it) }
+        runCatching {
+            val q = java.net.URLEncoder.encode(word.lowercase(), "UTF-8")
+            val url = "https://api.mymemory.translated.net/get?q=$q&langpair=en|zh-CN"
+            val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 7000; readTimeout = 8000
+                setRequestProperty("User-Agent", "Zhaoxi/2.11")
+            }
+            val code = conn.responseCode
+            val text = if (code in 200..299) conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } else ""
+            conn.disconnect()
+            if (code !in 200..299 || text.isBlank()) return@runCatching null
+            val o = org.json.JSONObject(text)
+            val tr = o.optJSONObject("responseData")?.optString("translatedText", "").orEmpty().trim()
+            if (tr.isBlank() || tr.contains("MYMEMORY WARNING", true) || tr.length > 60) return@runCatching null
+            val cn = tr.replace(Regex("<[^>]+>"), "")
+            prefs.edit().putString(key, cn).apply()
+            NewsWord(word, cn = "在线翻译：$cn")
+        }.getOrNull()
     }
 
     private fun dictMap(ctx: Context): Map<String, NewsWord> {
         dict?.let { return it }
         val m = HashMap<String, NewsWord>(8192)
-        runCatching {
-            val text = ctx.assets.open("vocab_seed.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        for (asset in listOf("vocab_seed.json", "vocab_cet4.json", "vocab_cet6.json")) runCatching {
+            val text = ctx.assets.open(asset).bufferedReader(Charsets.UTF_8).use { it.readText() }
             val arr = org.json.JSONArray(text)
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 val w = o.optString("w", "")
-                if (w.isNotBlank()) m[w.lowercase()] = NewsWord(w, o.optString("ipa", ""), o.optString("pos", ""), o.optString("cn", ""))
+                if (w.isNotBlank() && !m.containsKey(w.lowercase())) m[w.lowercase()] = NewsWord(w, o.optString("ipa", ""), o.optString("pos", ""), o.optString("cn", ""))
             }
         }
         dict = m

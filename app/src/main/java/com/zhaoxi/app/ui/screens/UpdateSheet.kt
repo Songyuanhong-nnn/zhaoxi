@@ -87,7 +87,8 @@ fun UpdateSheet(
     var isError by remember { mutableStateOf(false) }
     fun locError(e: Throwable?): String = when (e) {
         is com.zhaoxi.app.update.UpdateException -> AppLang.t(e.zh, e.en)
-        else -> e?.message ?: AppLang.t("请检查网络后重试", "Check your connection and try again")
+        else -> (e?.message ?: AppLang.t("请检查网络后重试", "Check your connection and try again")) +
+            AppLang.t(" · 更新失败别着急，推荐换个时间段（清晨 6–8 点或深夜 23 点后）再试一次", " · If it fails, try again in a quieter time slot (6–8 am or after 11 pm)")
     }
 
     fun startOrInstall() {
@@ -122,7 +123,7 @@ fun UpdateSheet(
                 progress = -1f
                 isError = true
                 val detail = locError(e)
-                message = AppLang.t("下载失败：$detail", "Download failed: $detail")
+                message = AppLang.t("下载失败：$detail。可能是网络高峰或镜像波动，推荐换个时间段（清晨 / 深夜）再试一次。", "Download failed: $detail. It may be network congestion — try again in a quieter time slot (early morning / late night).")
             }
         }
     }

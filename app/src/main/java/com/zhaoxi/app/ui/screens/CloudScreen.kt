@@ -91,9 +91,10 @@ fun CloudScreen(
     var email by remember { mutableStateOf(CloudAuth.email(ctx)) }
 
     // 登录 / 注册表单
-    var tab by remember { mutableIntStateOf(0) } // 0 登录 1 注册
+    var tab by remember { mutableIntStateOf(0) } // 0 登录 1 注册 2 找回密码
     var emailIn by remember { mutableStateOf("") }
     var passIn by remember { mutableStateOf("") }
+    var pass2In by remember { mutableStateOf("") }
     var codeIn by remember { mutableStateOf("") }
     var verifyId by remember { mutableStateOf("") }
     var cooldown by remember { mutableIntStateOf(0) }
@@ -117,7 +118,9 @@ fun CloudScreen(
     fun myUsage(): Long = CloudAuth.usageSec(ctx)
     fun boardDisplayName(): String = CloudAuth.boardName(ctx).ifBlank { state.data.name }.ifBlank { "同学" }
 
-    suspend fun syncNow(): Boolean = CloudAuth.syncScore(ctx, boardDisplayName(), myPoints(), myUsage(), myFocusMin())
+    suspend fun syncNow(): Boolean = CloudAuth.syncScore(
+        ctx, boardDisplayName(), myPoints(), myUsage(), myFocusMin(), stage = state.data.profile.stage
+    )
 
     fun loadBoard() {
         if (boardLoading) return
@@ -136,7 +139,20 @@ fun CloudScreen(
     LaunchedEffect(loggedIn, boardTab) {
         if (loggedIn) {
             if (boardName.isBlank()) boardName = boardDisplayName()
-            scope.launch { syncNow() }
+            scope.launch {
+                syncNow()
+                // v2.11：把云端保存的最小资料（昵称 / 学段）回填到本机；本机已有数据不覆盖
+                val remote = CloudAuth.pullProfile(ctx)
+                if (remote != null) {
+                    val (rn, rs) = remote
+                    if (rn.isNotBlank() && (state.data.name.isBlank() || boardName.isBlank())) {
+                        state.setName(CloudAuth.sanitizeNickname(rn)); boardName = state.data.name
+                    }
+                    if (rs.isNotBlank() && state.data.profile.stage.isBlank()) {
+                        state.saveProfile(state.data.profile.copy(stage = rs.take(12)))
+                    }
+                }
+            }
             loadBoard()
         }
     }
@@ -162,7 +178,7 @@ fun CloudScreen(
                     fontFamily = Sans, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink
                 )
                 Text(
-                    AppLang.t("云端只存昵称、累计工分与使用时长，用于排行榜", "Cloud stores only nickname, coins and usage time for the leaderboard"),
+                    AppLang.t("云端只存昵称、学段、累计工分与使用时长（最小化同步）；日程 / 日记 / 回忆录只保存在本机", "Cloud keeps only nickname, stage, coins and usage time (minimal sync); schedules, diary and memories stay on-device"),
                     fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft
                 )
             }
@@ -175,7 +191,7 @@ fun CloudScreen(
             if (!loggedIn) {
                 // 登录 / 注册切换
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(PaperDeep).padding(3.dp)) {
-                    listOf(AppLang.t("登录", "Sign in"), AppLang.t("注册", "Register")).forEachIndexed { i, label ->
+                    listOf(AppLang.t("登录", "Sign in"), AppLang.t("注册", "Register"), AppLang.t("找回密码", "Reset")).forEachIndexed { i, label ->
                         val on = tab == i
                         Box(
                             Modifier.weight(1f).clip(RoundedCornerShape(15.dp)).background(if (on) InkSolid else Color.Transparent)
@@ -190,9 +206,22 @@ fun CloudScreen(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    CloudField(value = emailIn, onChange = { emailIn = it.take(60) }, label = AppLang.t("邮箱", "Email"), hint = "name@example.com", keyboard = KeyboardType.Email)
-                    CloudField(value = passIn, onChange = { passIn = it.take(72) }, label = AppLang.t("密码（8–72 位，含字母和数字）", "Password (8–72, letters + digits)"), hint = "••••••••", password = true)
-                    if (tab == 1) {
+                    CloudField(value = emailIn, onChange = { emailIn = it.filter { c -> !c.isWhitespace() && !c.isISOControl() }.take(80) }, label = AppLang.t("邮箱", "Email"), hint = "name@example.com", keyboard = KeyboardType.Email)
+                    if (tab == 0) {
+                        CloudField(value = passIn, onChange = { passIn = it.take(72) }, label = AppLang.t("密码（8–72 位，含字母和数字）", "Password (8–72, letters + digits)"), hint = "••••••••", password = true)
+                    }
+                    if (tab == 1 || tab == 2) {
+                        CloudField(
+                            value = passIn, onChange = { passIn = it.take(72) },
+                            label = if (tab == 1) AppLang.t("设置密码（8–72 位，含字母和数字）", "Password (8–72, letters + digits)") else AppLang.t("新密码（8–72 位，含字母和数字）", "New password (8–72, letters + digits)"),
+                            hint = "••••••••", password = true
+                        )
+                        CloudField(
+                            value = pass2In, onChange = { pass2In = it.take(72) },
+                            label = AppLang.t("再次输入密码", "Confirm password"), hint = "••••••••", password = true
+                        )
+                    }
+                    if (tab == 1 || tab == 2) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CloudField(
                                 value = codeIn, onChange = { codeIn = it.filter { c -> c.isDigit() }.take(6) },
@@ -206,11 +235,14 @@ fun CloudScreen(
                                         busy = true
                                         scope.launch {
                                             try {
-                                                val r = CloudAuth.sendOtp(ctx, emailIn, "email")
+                                                val r = CloudAuth.sendOtp(ctx, emailIn, if (tab == 2) "PASSWORD_RESET" else "email")
                                                 verifyId = r.verificationId
                                                 cooldown = 60
-                                                hint = if (r.isExisting) AppLang.t("这个邮箱已注册：填验证码和密码后可直接登录", "This email is registered — enter the code and password to sign in")
-                                                else AppLang.t("验证码已发送到邮箱（发件人可能显示 WorkBuddy / 腾讯云，属正常；没收到请看垃圾箱）", "Code sent — sender may show as WorkBuddy / Tencent Cloud; check spam if missing")
+                                                hint = when {
+                                                    tab == 2 -> AppLang.t("如果该邮箱已注册，验证码已发送；没收到请看垃圾箱或稍后重试", "If registered, the code is on its way; check spam or retry later")
+                                                    r.isExisting -> AppLang.t("这个邮箱已注册：填验证码和密码后可直接登录", "This email is registered — enter the code and password to sign in")
+                                                    else -> AppLang.t("验证码已发送到邮箱（发件人可能显示 WorkBuddy / 腾讯云，属正常；没收到请看垃圾箱）", "Code sent — sender may show as WorkBuddy / Tencent Cloud; check spam if missing")
+                                                }
                                             } catch (e: Exception) { error = e.message ?: "发送失败" }
                                             busy = false
                                         }
@@ -232,15 +264,23 @@ fun CloudScreen(
                             .clickable(enabled = !busy) {
                                 error = ""; hint = ""
                                 if (emailIn.isBlank() || passIn.isBlank()) { error = AppLang.t("请填写邮箱和密码", "Enter email and password"); return@clickable }
-                                if (tab == 1 && (verifyId.isBlank() || codeIn.isBlank())) { error = AppLang.t("请先获取并填写邮箱验证码", "Send and enter the email code first"); return@clickable }
+                                if (tab != 0 && passIn != pass2In) { error = AppLang.t("两次输入的密码不一致，请重新确认", "Passwords do not match"); return@clickable }
+                                if (passIn.length < 8 || !Regex("[A-Za-z]").containsMatchIn(passIn) || !Regex("\\d").containsMatchIn(passIn)) {
+                                    error = AppLang.t("密码需 8–72 位且同时包含字母和数字", "Password must be 8–72 chars with letters and digits"); return@clickable
+                                }
+                                if (tab != 0 && (verifyId.isBlank() || codeIn.length != 6)) { error = AppLang.t("请先获取并填写 6 位邮箱验证码", "Send and enter the 6-digit email code first"); return@clickable }
                                 busy = true
                                 scope.launch {
                                     try {
-                                        if (tab == 0) CloudAuth.signIn(ctx, emailIn, passIn)
-                                        else CloudAuth.register(ctx, emailIn, codeIn, passIn, verifyId)
+                                        when (tab) {
+                                            0 -> CloudAuth.signIn(ctx, emailIn, passIn)
+                                            1 -> CloudAuth.register(ctx, emailIn, codeIn, passIn, verifyId)
+                                            else -> CloudAuth.resetPassword(ctx, emailIn, codeIn, verifyId, passIn)
+                                        }
                                         email = CloudAuth.email(ctx)
                                         loggedIn = true
-                                        onBanner(AppLang.t("已登录：${email}", "Signed in: $email"))
+                                        passIn = ""; pass2In = ""; codeIn = ""
+                                        onBanner(if (tab == 2) AppLang.t("密码已重置并登录：${email}", "Password reset & signed in: $email") else AppLang.t("已登录：${email}", "Signed in: $email"))
                                     } catch (e: Exception) { error = e.message ?: "操作失败" }
                                     busy = false
                                 }
@@ -251,7 +291,8 @@ fun CloudScreen(
                             when {
                                 busy -> AppLang.t("请稍候…", "Please wait…")
                                 tab == 0 -> AppLang.t("登录", "Sign in")
-                                else -> AppLang.t("注册并登录", "Register & sign in")
+                                tab == 1 -> AppLang.t("注册并登录", "Register & sign in")
+                                else -> AppLang.t("重置密码并登录", "Reset password & sign in")
                             },
                             fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (busy) InkFaint else Lime
                         )
@@ -463,6 +504,7 @@ private fun CloudField(
     value: String, onChange: (String) -> Unit, label: String, hint: String,
     keyboard: KeyboardType = KeyboardType.Text, password: Boolean = false, modifier: Modifier = Modifier
 ) {
+    var visible by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = value, onValueChange = onChange, singleLine = true, modifier = modifier.fillMaxWidth(),
         label = { Text(label, fontFamily = Sans, fontSize = 11.sp) },
@@ -470,7 +512,15 @@ private fun CloudField(
         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink),
         shape = RoundedCornerShape(14.dp),
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-        visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        visualTransformation = if (password && !visible) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        trailingIcon = if (password) {
+            {
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).clickable { visible = !visible }.padding(horizontal = 9.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text(if (visible) AppLang.t("隐藏", "Hide") else AppLang.t("显示", "Show"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+            }
+        } else null,
         colors = cloudFieldColors()
     )
 }

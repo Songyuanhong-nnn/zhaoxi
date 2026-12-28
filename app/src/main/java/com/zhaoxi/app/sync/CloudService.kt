@@ -28,9 +28,14 @@ data class CloudSession(
 data class OtpStart(val verificationId: String, val isExisting: Boolean)
 data class BoardRow(val rank: Int, val name: String, val value: Long, val isMe: Boolean)
 data class BoardData(val rows: List<BoardRow>, val total: Int, val myRank: Int, val myValue: Long)
+data class FoodStat(val dish: String, val avg: Double, val count: Int)
 
 object CloudAuth {
+    // 仅允许 HTTPS，固定官方域名；任何明文或第三方域名都拒绝（防中间人降级）
     private const val ENDPOINT = "https://zhaoxi-rank.app.workbuddy.host"
+    init {
+        require(ENDPOINT.startsWith("https://") && ENDPOINT.endsWith("workbuddy.host")) { "Cloud endpoint must be HTTPS" }
+    }
     private const val KEY = "wbpk_g9yriTgGrA7Jtb3x2ceIq6_ohio1IeMhkQ46C8obOrVqrSxm8BTEoGX"
     private const val AUTH = "$ENDPOINT/.cloud/auth"
     private const val DB = "$ENDPOINT/.cloud/database/rest"
@@ -198,10 +203,51 @@ object CloudAuth {
         s
     }
 
+    /** v2.11：输入净化 —— 防止控制字符 / 超长 / 注入式输入进入云端与本地。 */
+    private fun cleanEmail(raw: String): String {
+        val e = raw.trim().lowercase(Locale.US)
+        if (e.length > 80 || !Regex("^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$").matches(e)) throw CloudException("请填写正确的邮箱地址")
+        return e
+    }
+
+    private fun checkPassword(password: String) {
+        if (password.length < 8 || password.length > 72) throw CloudException("密码需要 8–72 位")
+        if (password.any { it.isISOControl() || it.isWhitespace() }) throw CloudException("密码不能包含空格或控制字符")
+        if (!Regex("[A-Za-z]").containsMatchIn(password) || !Regex("\\d").containsMatchIn(password)) throw CloudException("密码要同时包含字母和数字")
+    }
+
+    fun sanitizeNickname(raw: String): String = raw.trim().replace(Regex("<[^>]*>"), "").filter { !it.isISOControl() }.replace(Regex("[<>\\u0000-\\u001f]"), "").take(16)
+
+    /** v2.11：邮箱验证码重置密码：验证码 → 设置新密码 → 自动登录新密码。 */
+    suspend fun resetPassword(ctx: Context, email: String, code: String, vid: String, newPassword: String): CloudSession = withContext(Dispatchers.IO) {
+        val e = cleanEmail(email)
+        checkPassword(newPassword)
+        if (code.trim().length != 6 || !code.trim().all { it.isDigit() }) throw CloudException("验证码应为 6 位数字")
+        val vToken = verifyCode(ctx, vid, code)
+        val r = runCatching {
+            req("POST", "$AUTH/v1/reset", null, JSONObject().apply {
+                put("email", e); put("new_password", newPassword); put("verification_token", vToken)
+            })
+        }.getOrElse { throw CloudException("连不上云服务，检查网络后再试") }
+        if (r.code !in 200..299) throw CloudException(errText(r))
+        signIn(ctx, e, newPassword)
+    }
+
+    /** 登录后拉取云端保存的最小个人资料（昵称 / 学段），用于同步到本机。 */
+    suspend fun pullProfile(ctx: Context): Pair<String, String>? = withContext(Dispatchers.IO) {
+        runCatching {
+            val token = validToken(ctx) ?: return@runCatching null
+            val uid = readSession(ctx)?.userId.orEmpty().ifBlank { return@runCatching null }
+            val r = req("GET", "$DB/$TABLE?select=name,stage&owner_id=eq.${URLEncoder.encode(uid, "UTF-8")}&limit=1", token, null)
+            if (r.code !in 200..299) return@runCatching null
+            val o = JSONArray(r.body).optJSONObject(0) ?: return@runCatching null
+            o.optString("name", "") to o.optString("stage", "")
+        }.getOrNull()
+    }
+
     /** 发送邮箱验证码；usage = "email"（注册/登录）或 "PASSWORD_RESET"。 */
     suspend fun sendOtp(ctx: Context, email: String, usage: String = "email"): OtpStart = withContext(Dispatchers.IO) {
-        val e = email.trim().lowercase(Locale.US)
-        if (!Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$").matches(e)) throw CloudException("请填写正确的邮箱地址")
+        val e = cleanEmail(email)
         val body = if (usage == "PASSWORD_RESET") JSONObject().apply {
             put("email", e); put("usage", "PASSWORD_RESET"); put("target", "USER")
         } else JSONObject().apply { put("email", e); put("usage", "email") }
@@ -228,9 +274,9 @@ object CloudAuth {
 
     /** 注册：验证码 → 校验拿 verification_token → signup（返回会话并自动登录）。 */
     suspend fun register(ctx: Context, email: String, code: String, password: String, vid: String): CloudSession = withContext(Dispatchers.IO) {
-        val e = email.trim().lowercase(Locale.US)
-        if (password.length < 8 || password.length > 72) throw CloudException("密码需要 8–72 位")
-        if (!Regex("[A-Za-z]").containsMatchIn(password) || !Regex("\\d").containsMatchIn(password)) throw CloudException("密码要同时包含字母和数字")
+        val e = cleanEmail(email)
+        checkPassword(password)
+        if (code.trim().length != 6 || !code.trim().all { it.isDigit() }) throw CloudException("验证码应为 6 位数字")
         val vToken = verifyCode(ctx, vid, code)
         val r = runCatching {
             req("POST", "$AUTH/v1/signup", null, JSONObject().apply {
@@ -247,7 +293,7 @@ object CloudAuth {
 
     /** 已有账号但想用邮箱验证码登录：signin {username, verification_token}。 */
     suspend fun signInWithOtp(ctx: Context, email: String, code: String, vid: String): CloudSession = withContext(Dispatchers.IO) {
-        val e = email.trim().lowercase(Locale.US)
+        val e = cleanEmail(email)
         val vToken = verifyCode(ctx, vid, code)
         val r = runCatching {
             req("POST", "$AUTH/v1/signin", null, JSONObject().apply {
@@ -273,19 +319,20 @@ object CloudAuth {
     /* ---------------- 排行榜同步 ---------------- */
 
     /** 把累计工分 / 使用时长 / 专注分钟写进 rank_scores（只增不减；失败静默返回 false）。 */
-    suspend fun syncScore(ctx: Context, name: String, points: Long, usageSec: Long, focusMin: Long): Boolean = withContext(Dispatchers.IO) {
+    suspend fun syncScore(ctx: Context, name: String, points: Long, usageSec: Long, focusMin: Long, stage: String = ""): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             readSession(ctx) ?: return@runCatching false
             val token = validToken(ctx) ?: return@runCatching false
             val uid = readSession(ctx)?.userId.orEmpty()
             if (uid.isBlank()) return@runCatching false
             val encUid = URLEncoder.encode(uid, "UTF-8")
-            val got = req("GET", "$DB/$TABLE?select=name,points,usage_sec,focus_min&owner_id=eq.$encUid&limit=1", token, null)
+            val got = req("GET", "$DB/$TABLE?select=name,points,usage_sec,focus_min,stage&owner_id=eq.$encUid&limit=1", token, null)
             if (got.code !in 200..299) return@runCatching false
             val arr = runCatching { JSONArray(got.body) }.getOrNull() ?: JSONArray()
             val row = arr.optJSONObject(0)
             val merged = JSONObject().apply {
-                put("name", name.trim().take(16).ifBlank { row?.optString("name") ?: "同学" })
+                put("name", sanitizeNickname(name).ifBlank { row?.optString("name") ?: "同学" })
+                put("stage", stage.trim().take(12).ifBlank { row?.optString("stage") ?: "" })
                 put("points", maxOf(points, row?.optLong("points") ?: 0L))
                 put("usage_sec", maxOf(usageSec, row?.optLong("usage_sec") ?: 0L))
                 put("focus_min", maxOf(focusMin, row?.optLong("focus_min") ?: 0L))
@@ -302,6 +349,44 @@ object CloudAuth {
                 if (r.code !in 200..299) return@runCatching false
             }
             true
+        }.getOrDefault(false)
+    }
+
+    /* ---------------- 今晚吃什么：云端共享 · 集体评分 ---------------- */
+
+    /** 读取云端大家抽过 / 吃过的菜与评分（公开只读，匿名也能看）。 */
+    suspend fun foodBoard(ctx: Context): List<FoodStat> = withContext(Dispatchers.IO) {
+        runCatching {
+            val r = req("GET", "$DB/food_picks?select=dish,score&order=created_at.desc&limit=500", null, null)
+            if (r.code !in 200..299) return@runCatching emptyList()
+            val arr = JSONArray(r.body)
+            val agg = HashMap<String, Pair<Int, Int>>() // dish -> (sum, count)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val dish = sanitizeDish(o.optString("dish", "")) ?: continue
+                val score = o.optInt("score", 5).coerceIn(1, 5)
+                val prev = agg[dish] ?: (0 to 0)
+                agg[dish] = (prev.first + score) to (prev.second + 1)
+            }
+            agg.map { (dish, v) -> FoodStat(dish, v.first.toDouble() / v.second, v.second) }
+                .sortedWith(compareByDescending<FoodStat> { it.count >= 3 }.thenByDescending { it.avg }.thenByDescending { it.count })
+                .take(60)
+        }.getOrDefault(emptyList())
+    }
+
+    private fun sanitizeDish(raw: String): String? {
+        val d = raw.trim().filter { !it.isISOControl() }.replace(Regex("[<>{}]"), "").take(24)
+        return d.takeIf { it.length in 1..24 }
+    }
+
+    /** 上报一次「想吃 / 抽到」或「吃过并评分（1–5）」。需要登录；失败静默返回 false。 */
+    suspend fun submitFood(ctx: Context, dishRaw: String, score: Int = 5): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val dish = sanitizeDish(dishRaw) ?: return@runCatching false
+            val token = validToken(ctx) ?: return@runCatching false
+            val body = JSONObject().apply { put("dish", dish); put("score", score.coerceIn(1, 5)) }
+            val r = req("POST", "$DB/food_picks?select=id", token, body, mapOf("Prefer" to "return=representation"))
+            r.code in 200..299
         }.getOrDefault(false)
     }
 

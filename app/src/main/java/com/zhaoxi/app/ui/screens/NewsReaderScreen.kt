@@ -1,6 +1,7 @@
 package com.zhaoxi.app.ui.screens
 import com.zhaoxi.app.ui.theme.AmberSoft
 import com.zhaoxi.app.ui.theme.InkSolid
+import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -111,6 +112,8 @@ fun NewsReaderScreen(
     var startAt by remember(art.id) { mutableLongStateOf(System.currentTimeMillis()) }
     var scrolledEnd by remember(art.id) { mutableStateOf(false) }
     var selected by remember(art.id) { mutableStateOf<Pair<String, NewsWord>?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val scroll = rememberScrollState()
 
     LaunchedEffect(art.id) { runCatching { scroll.scrollTo(0) } }
@@ -135,6 +138,18 @@ fun NewsReaderScreen(
         if (!info.miss) {
             looked = looked + NewsStore.normalize(raw)
             Sfx.play(ctx, "click")
+            return
+        }
+        // v2.11：本地词典未收录 → 在线翻译（MyMemory），成功即缓存并记入查词
+        checking = true
+        scope.launch {
+            val online = NewsStore.lookupOnline(ctx, raw)
+            checking = false
+            if (online != null && !online.miss) {
+                if (selected?.first == raw) selected = raw to online
+                looked = looked + NewsStore.normalize(raw)
+                Sfx.play(ctx, "click")
+            }
         }
     }
 
@@ -161,7 +176,7 @@ fun NewsReaderScreen(
             Column(Modifier.weight(1f)) {
                 Text(AppLang.t("每日英语新闻", "Daily English News"), fontFamily = Sans, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = Ink)
                 Text(
-                    AppLang.t("${art.level} · 约 ${art.minutes} 分钟 · 内置短文", "${art.level} · about ${art.minutes} min · built in"),
+                    AppLang.t("${art.level} · 约 ${art.minutes} 分钟 · 官网同步", "${art.level} · about ${art.minutes} min · synced from site"),
                     fontFamily = Sans, fontSize = 10.sp, color = InkSoft
                 )
             }
@@ -265,7 +280,10 @@ fun NewsReaderScreen(
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    if (info.miss) AppLang.t("词库暂未收录，换一个词试试（末尾生词都带释义）", "Not in the dictionary — try another word (key words all have meanings)")
+                    if (info.miss) {
+                        if (checking) AppLang.t("本地词库暂未收录，正在在线查词…", "Not in local dictionary — looking it up online…")
+                        else AppLang.t("词库暂未收录，换一个词试试（末尾生词都带释义）", "Not in the dictionary — try another word (key words all have meanings)")
+                    }
                     else info.cn + if (info.base.isNotBlank()) AppLang.t("（原形：${info.base}）", " (base: ${info.base})") else "",
                     fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = Ink
                 )
