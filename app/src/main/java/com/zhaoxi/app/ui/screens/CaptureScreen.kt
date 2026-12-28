@@ -316,7 +316,7 @@ fun CaptureScreen(
                         .height(58.dp)
                         .shadow(10.dp, RoundedCornerShape(22.dp), clip = false, ambientColor = Ink.copy(alpha = 0.18f), spotColor = Ink.copy(alpha = 0.20f))
                         .clip(RoundedCornerShape(22.dp))
-                        .background(if (canAnalyze || phase == 1) InkSolid else Ink.copy(alpha = 0.32f))
+                        .background(if (canAnalyze || phase == 1) InkSolid else InkSolid.copy(alpha = 0.38f))
                         .clickable(enabled = canAnalyze) { analyze() }
                         .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -491,14 +491,14 @@ fun CaptureScreen(
                         .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.DoneAll, null, tint = Ink, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.DoneAll, null, tint = OnLime, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "全部上传到日程 · ${results.size} 项",
                         fontFamily = Sans,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Ink
+                        color = OnLime
                     )
                     Spacer(Modifier.weight(1f))
                     Box(

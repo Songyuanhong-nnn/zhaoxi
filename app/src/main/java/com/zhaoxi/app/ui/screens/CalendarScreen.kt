@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import androidx.compose.material.icons.rounded.CalendarMonth
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -74,6 +75,7 @@ import com.zhaoxi.app.ui.components.CircleIconButton
 import com.zhaoxi.app.ui.components.CourseAgendaCard
 import com.zhaoxi.app.ui.components.ExamAgendaCard
 import com.zhaoxi.app.ui.components.TaskCard
+import com.zhaoxi.app.ui.theme.OnLime
 import com.zhaoxi.app.ui.theme.CardWhite
 import com.zhaoxi.app.ui.theme.Coral
 import com.zhaoxi.app.ui.theme.CoralSoft
@@ -109,6 +111,7 @@ fun CalendarScreen(
     onSmartPlan: () -> Unit,
     onOpenHabits: () -> Unit = {},
     onOpenCourses: () -> Unit = {},
+    onToggleImportant: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val today = remember { LocalDate.now() }
@@ -203,7 +206,19 @@ fun CalendarScreen(
                         }
                         Spacer(Modifier.width(8.dp))
                     }
-                    // 右上角按钮不再是无用的装饰 icon：点开直接进「习惯日历」（打卡和徽章）
+                    // v2.9.0：课表与考试并入日历右上角；旁边仍是习惯日历
+                    com.zhaoxi.app.ui.components.PressBox(
+                        onClick = onOpenCourses,
+                        modifier = Modifier.size(40.dp).clip(CircleShape).background(InkSolid)
+                    ) {
+                        Icon(
+                            Icons.Rounded.CalendarMonth,
+                            AppLang.t("打开课表与考试", "Open timetable & exams"),
+                            tint = Lime,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
                     com.zhaoxi.app.ui.components.PressBox(
                         onClick = onOpenHabits,
                         modifier = Modifier.size(40.dp).clip(CircleShape).background(InkSolid)
@@ -460,6 +475,7 @@ fun CalendarScreen(
                         val orderedTypes = listOf(TaskType.HOMEWORK, TaskType.EXAM, TaskType.MEETING, TaskType.TASK)
                         orderedTypes.forEach { type ->
                             val group = selectedTasks.filter { it.type == type }
+                                .sortedWith(compareBy<TaskItem>({ !it.important }, { it.done }, { it.time ?: "99:99" }, { it.createdAt }))
                             if (group.isNotEmpty()) {
                                 item(key = "sec_${type.name}") {
                                     AgendaSectionHeader(type = type, count = group.size, done = group.count { it.done })
@@ -469,6 +485,7 @@ fun CalendarScreen(
                                         task = task,
                                         onClick = { onOpenTask(task) },
                                         onToggle = { state.toggleTask(task.id) },
+                                        onToggleImportant = { onToggleImportant(task.id) },
                                         modifier = Modifier.animateItem(
                                             fadeInSpec = tween(220),
                                             placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
@@ -778,7 +795,7 @@ private fun DateChip(label: String, active: Boolean, onClick: () -> Unit) {
         Modifier.clip(RoundedCornerShape(50)).background(if (active) Lime else PaperDeep)
             .clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 7.dp)
     ) {
-        Text(label, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text(label, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (active) OnLime else Ink)
     }
 }
 
@@ -836,7 +853,7 @@ private fun MonthGrid(
                     val overdue = date.isBefore(today) && dayTasks.any { !it.done }
                     val bg by animateColorAsState(
                         when {
-                            isSelected -> Ink
+                            isSelected -> InkSolid
                             isToday -> Lime
                             else -> Color.Transparent
                         },

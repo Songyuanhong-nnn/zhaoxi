@@ -1,4 +1,6 @@
 package com.zhaoxi.app.ui.components
+import androidx.compose.material.icons.rounded.Star
+import com.zhaoxi.app.ui.theme.AmberSoft
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -99,7 +101,8 @@ fun TaskCard(
     task: TaskItem,
     onClick: () -> Unit,
     onToggle: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onToggleImportant: (() -> Unit)? = null
 ) {
     val ctx = LocalContext.current
     val typeColor = task.type.color()
@@ -150,6 +153,14 @@ fun TaskCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (task.important && !task.done) {
+                    Spacer(Modifier.height(3.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Star, null, tint = Amber, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text(AppLang.t("重要日程", "Important"), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Amber)
+                    }
+                }
                 Spacer(Modifier.height(5.dp))
                 val metaColor = if (task.done) InkFaint else if (task.isDeadline) Coral else typeColor
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -189,6 +200,19 @@ fun TaskCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+            }
+            if (!task.done && onToggleImportant != null) {
+                Box(
+                    modifier = Modifier.size(34.dp).clip(CircleShape).clickable { onToggleImportant() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Star,
+                        contentDescription = AppLang.t("标记为重要日程", "Mark important"),
+                        tint = if (task.important) Amber else InkFaint,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
@@ -324,6 +348,25 @@ private fun TaskDetailContent(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
+                    .background(if (task.important) AmberSoft else CardWhite)
+                    .border(1.dp, if (task.important) Amber else Line, CircleShape)
+                    .clickable {
+                        onUpdate(task.copy(important = !task.important, updatedAt = System.currentTimeMillis()))
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.Star,
+                    contentDescription = AppLang.t("标记为重要日程", "Mark important"),
+                    tint = if (task.important) Amber else InkSoft,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
                     .background(CardWhite)
                     .border(1.dp, Line, CircleShape)
                     .clickable(onClick = onEdit),
@@ -454,7 +497,7 @@ private fun TaskDetailContent(
                     .weight(1f)
                     .height(52.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(if (task.done) PaperDeep else Ink)
+                    .background(if (task.done) PaperDeep else InkSolid)
                     .clickable(onClick = onToggle)
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,

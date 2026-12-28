@@ -314,6 +314,11 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     var showAiConfig by remember { mutableStateOf(false) }
     var aiRequest by remember { mutableStateOf<Pair<TaskItem, AiMode>?>(null) }
     var showSplash by remember { mutableStateOf(true) }
+    // v2.9.0：初次进入先登录朝夕账号（可先离线使用）；云端只存昵称 / 工分 / 使用时长
+    var cloudLoggedIn by remember { mutableStateOf(com.zhaoxi.app.sync.CloudAuth.hasSession(context)) }
+    var cloudSkipped by remember { mutableStateOf(com.zhaoxi.app.sync.CloudAuth.skipped(context)) }
+    var showCloud by remember { mutableStateOf(false) }
+    var cloudTick by remember { mutableIntStateOf(0) }
     var updateRelease by remember { mutableStateOf<UpdateRelease?>(null) }
     var updateChecking by remember { mutableStateOf(false) }
     var foregroundTick by remember { mutableIntStateOf(0) }
@@ -480,12 +485,33 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         textRequest.value = null
     }
 
+    // v2.9.0：前台每 15 秒累计一次使用时长；每 60 秒把工分 / 时长 / 专注分钟同步到云端榜单
+    LaunchedEffect(cloudLoggedIn, cloudTick) {
+        if (!cloudLoggedIn) return@LaunchedEffect
+        var n = 0
+        while (true) {
+            delay(15_000)
+            com.zhaoxi.app.sync.CloudAuth.addUsage(context, 15)
+            n++
+            if (n % 4 == 0) {
+                com.zhaoxi.app.sync.CloudAuth.syncScore(
+                    context,
+                    com.zhaoxi.app.sync.CloudAuth.boardName(context).ifBlank { state.data.name },
+                    state.data.focus.earned.toLong(),
+                    com.zhaoxi.app.sync.CloudAuth.usageSec(context),
+                    state.data.focus.minutes.toLong()
+                )
+            }
+        }
+    }
+
     BackHandler(
         enabled = showCapture || showWidget || showHabits || showPermissionCheck ||
             showCourses || showRemote || showProfileEdit || showWordStudy || embedProject != null ||
-            showNews || (onboardingDone && !introDone)
+            showNews || showCloud || (onboardingDone && !introDone)
     ) {
         when {
+            showCloud -> { showCloud = false; cloudLoggedIn = com.zhaoxi.app.sync.CloudAuth.hasSession(context); cloudTick++ }
             showNews -> showNews = false
             showRemote -> showRemote = false
             onboardingDone && !introDone -> setIntroDone(true)
@@ -585,7 +611,9 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onOpenTask = { detailTaskId = it.id },
                     onOpenTool = { openTool(it) },
                     onCheckIn = { handleCheckIn() },
-                    onOpenCourses = { showCourses = true }
+                    onOpenCourses = { showCourses = true },
+                    onOpenNews = { showNews = true },
+                    onToggleImportant = { state.toggleImportant(it) }
                 )
                 "calendar" -> CalendarScreen(
                     state = state,
@@ -598,7 +626,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                         banner = result.message
                     },
                     onOpenHabits = { showHabits = true },
-                    onOpenCourses = { showCourses = true }
+                    onOpenCourses = { showCourses = true },
+                    onToggleImportant = { state.toggleImportant(it) }
                 )
                 "rhythm" -> RhythmScreen(state = state, onBanner = { banner = it })
                 else -> ProfileScreen(
@@ -631,10 +660,32 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onOpenSponsor = {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(sponsorUrl))) }
                     },
-                    onBanner = { banner = it }
+                    onBanner = { banner = it },
+                    cloudEmail = if (cloudLoggedIn) com.zhaoxi.app.sync.CloudAuth.email(context) else "",
+                    cloudLoggedIn = cloudLoggedIn,
+                    onOpenCloud = { showCloud = true }
                 )
             }
         }
+        }
+        AnimatedVisibility(
+            visible = showCloud,
+            modifier = Modifier.fillMaxSize(),
+            enter = slideInVertically(tween(320)) { it } + fadeIn(tween(220)),
+            exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(200))
+        ) {
+            com.zhaoxi.app.ui.screens.CloudScreen(
+                state = state,
+                firstRun = false,
+                onDone = { showCloud = false },
+                onSkip = {},
+                onClose = {
+                    showCloud = false
+                    cloudLoggedIn = com.zhaoxi.app.sync.CloudAuth.hasSession(context)
+                    cloudTick++
+                },
+                onBanner = { banner = it }
+            )
         }
         BottomDock(
             selected = tab,
@@ -817,6 +868,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         // 首启流程：权限引导 → 填档案（无返回键）→ 平滑过渡到首页；
         // 整段用淡入 + 轻微放大衔接，保存档案后主界面同时淡入，不再「刷」地一下闪过去。
         val gateStage = when {
+            !cloudLoggedIn && !cloudSkipped -> -1
             !onboardingDone -> 0
             !state.data.profile.filled -> 1
             else -> 2
@@ -831,6 +883,14 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             label = "gateFlow"
         ) { stage ->
             when (stage) {
+                -1 -> com.zhaoxi.app.ui.screens.CloudScreen(
+                    state = state,
+                    firstRun = true,
+                    onDone = { cloudLoggedIn = true; cloudSkipped = false; cloudTick++ },
+                    onSkip = { com.zhaoxi.app.sync.CloudAuth.setSkipped(context, true); cloudSkipped = true; cloudTick++ },
+                    onClose = {},
+                    onBanner = { banner = it }
+                )
                 0 -> OnboardingScreen(
                     permissionState = permissionState,
                     onRequestNotifications = { askNotificationPermission() },
@@ -1089,7 +1149,7 @@ private fun PermissionCheckSheet(
                 Row(
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(if (permissionState.allReady) Lime else CardWhite).border(1.dp, Line, RoundedCornerShape(50)).padding(horizontal = 11.dp, vertical = 6.dp)
                 ) {
-                    Text("${permissionState.readyCount} / 3 已就绪", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("${permissionState.readyCount} / 3 已就绪", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (permissionState.allReady) OnLime else Ink)
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -1146,12 +1206,12 @@ private fun PermissionSheetRow(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(if (granted) Lime else Ink)
+                .background(if (granted) Lime else InkSolid)
                 .clickable(enabled = !granted, onClick = onAction)
                 .padding(horizontal = 11.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(if (granted) grantedLabel else "去开启", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (granted) InkSolid else Color.White)
+            Text(if (granted) grantedLabel else "去开启", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (granted) OnLime else Color.White)
         }
     }
 }

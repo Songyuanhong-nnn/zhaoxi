@@ -1,0 +1,487 @@
+package com.zhaoxi.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.zhaoxi.app.state.ZhaoxiState
+import com.zhaoxi.app.sync.BoardData
+import com.zhaoxi.app.sync.CloudAuth
+import com.zhaoxi.app.ui.AppLang
+import com.zhaoxi.app.ui.components.Text
+import com.zhaoxi.app.ui.theme.Amber
+import com.zhaoxi.app.ui.theme.AmberSoft
+import com.zhaoxi.app.ui.theme.CardWhite
+import com.zhaoxi.app.ui.theme.Coral
+import com.zhaoxi.app.ui.theme.Display
+import com.zhaoxi.app.ui.theme.Ink
+import com.zhaoxi.app.ui.theme.InkFaint
+import com.zhaoxi.app.ui.theme.InkSoft
+import com.zhaoxi.app.ui.theme.InkSolid
+import com.zhaoxi.app.ui.theme.Lime
+import com.zhaoxi.app.ui.theme.LimeSoft
+import com.zhaoxi.app.ui.theme.Line
+import com.zhaoxi.app.ui.theme.OnLime
+import com.zhaoxi.app.ui.theme.Paper
+import com.zhaoxi.app.ui.theme.PaperDeep
+import com.zhaoxi.app.ui.theme.Sans
+import com.zhaoxi.app.ui.theme.Teal
+import com.zhaoxi.app.ui.theme.TealSoft
+import com.zhaoxi.app.ui.theme.Violet
+import com.zhaoxi.app.ui.theme.VioletSoft
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** v2.9.0：朝夕账号（邮箱登录 / 注册）+ 云排行榜（工分榜 / 使用时长榜）。 */
+@Composable
+fun CloudScreen(
+    state: ZhaoxiState,
+    firstRun: Boolean,
+    onDone: () -> Unit,
+    onSkip: () -> Unit,
+    onClose: () -> Unit,
+    onBanner: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var loggedIn by remember { mutableStateOf(CloudAuth.hasSession(ctx)) }
+    var email by remember { mutableStateOf(CloudAuth.email(ctx)) }
+
+    // 登录 / 注册表单
+    var tab by remember { mutableIntStateOf(0) } // 0 登录 1 注册
+    var emailIn by remember { mutableStateOf("") }
+    var passIn by remember { mutableStateOf("") }
+    var codeIn by remember { mutableStateOf("") }
+    var verifyId by remember { mutableStateOf("") }
+    var cooldown by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var hint by remember { mutableStateOf("") }
+
+    // 已登录：账号 + 榜单
+    var boardTab by remember { mutableIntStateOf(0) } // 0 工分榜 1 时长榜
+    var board by remember { mutableStateOf<BoardData?>(null) }
+    var boardLoading by remember { mutableStateOf(false) }
+    var boardError by remember { mutableStateOf("") }
+    var boardName by remember { mutableStateOf("") }
+
+    LaunchedEffect(cooldown) {
+        if (cooldown > 0) { delay(1000); cooldown -= 1 }
+    }
+
+    fun myPoints(): Long = maxOf(state.data.focus.earned.toLong(), 0L)
+    fun myFocusMin(): Long = maxOf(state.data.focus.minutes.toLong(), 0L)
+    fun myUsage(): Long = CloudAuth.usageSec(ctx)
+    fun boardDisplayName(): String = CloudAuth.boardName(ctx).ifBlank { state.data.name }.ifBlank { "同学" }
+
+    suspend fun syncNow(): Boolean = CloudAuth.syncScore(ctx, boardDisplayName(), myPoints(), myUsage(), myFocusMin())
+
+    fun loadBoard() {
+        if (boardLoading) return
+        boardLoading = true
+        boardError = ""
+        scope.launch {
+            try {
+                board = CloudAuth.leaderboard(ctx, boardTab == 0, if (boardTab == 0) myPoints() else myUsage())
+            } catch (e: Exception) {
+                boardError = e.message ?: "排行榜加载失败"
+            }
+            boardLoading = false
+        }
+    }
+
+    LaunchedEffect(loggedIn, boardTab) {
+        if (loggedIn) {
+            if (boardName.isBlank()) boardName = boardDisplayName()
+            scope.launch { syncNow() }
+            loadBoard()
+        }
+    }
+
+    Column(
+        modifier = modifier.fillMaxSize().background(Paper).statusBarsPadding().navigationBarsPadding()
+    ) {
+        // 顶栏
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (!firstRun) {
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(CardWhite).border(1.dp, Line, CircleShape).clickable { onClose() },
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Rounded.ArrowBack, "返回", tint = Ink, modifier = Modifier.size(18.dp)) }
+                Spacer(Modifier.width(10.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (loggedIn) AppLang.t("朝夕账号", "Zhaoxi account") else AppLang.t("登录朝夕账号", "Sign in to Zhaoxi"),
+                    fontFamily = Sans, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink
+                )
+                Text(
+                    AppLang.t("云端只存昵称、累计工分与使用时长，用于排行榜", "Cloud stores only nickname, coins and usage time for the leaderboard"),
+                    fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (!loggedIn) {
+                // 登录 / 注册切换
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(PaperDeep).padding(3.dp)) {
+                    listOf(AppLang.t("登录", "Sign in"), AppLang.t("注册", "Register")).forEachIndexed { i, label ->
+                        val on = tab == i
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(15.dp)).background(if (on) InkSolid else Color.Transparent)
+                                .clickable { tab = i; error = ""; hint = "" }.padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(label, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft)
+                        }
+                    }
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    CloudField(value = emailIn, onChange = { emailIn = it.take(60) }, label = AppLang.t("邮箱", "Email"), hint = "name@example.com", keyboard = KeyboardType.Email)
+                    CloudField(value = passIn, onChange = { passIn = it.take(72) }, label = AppLang.t("密码（8–72 位，含字母和数字）", "Password (8–72, letters + digits)"), hint = "••••••••", password = true)
+                    if (tab == 1) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CloudField(
+                                value = codeIn, onChange = { codeIn = it.filter { c -> c.isDigit() }.take(6) },
+                                label = AppLang.t("邮箱验证码", "Email code"), hint = "6 位数字", keyboard = KeyboardType.Number, modifier = Modifier.weight(1f)
+                            )
+                            Box(
+                                modifier = Modifier.clip(RoundedCornerShape(50))
+                                    .background(if (busy || cooldown > 0) PaperDeep else InkSolid)
+                                    .clickable(enabled = !busy && cooldown == 0) {
+                                        error = ""; hint = ""
+                                        busy = true
+                                        scope.launch {
+                                            try {
+                                                val r = CloudAuth.sendOtp(ctx, emailIn, "email")
+                                                verifyId = r.verificationId
+                                                cooldown = 60
+                                                hint = if (r.isExisting) AppLang.t("这个邮箱已注册：填验证码和密码后可直接登录", "This email is registered — enter the code and password to sign in")
+                                                else AppLang.t("验证码已发送，请查收邮箱", "Code sent — check your inbox")
+                                            } catch (e: Exception) { error = e.message ?: "发送失败" }
+                                            busy = false
+                                        }
+                                    }.padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    if (cooldown > 0) AppLang.t("${cooldown}s", "${cooldown}s") else AppLang.t("发验证码", "Send code"),
+                                    fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                    color = if (busy || cooldown > 0) InkFaint else Lime
+                                )
+                            }
+                        }
+                    }
+                    if (error.isNotBlank()) Text(error, fontFamily = Sans, fontSize = 11.5.sp, color = Coral)
+                    if (hint.isNotBlank()) Text(hint, fontFamily = Sans, fontSize = 11.sp, color = Teal)
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(18.dp))
+                            .background(if (busy) PaperDeep else InkSolid)
+                            .clickable(enabled = !busy) {
+                                error = ""; hint = ""
+                                if (emailIn.isBlank() || passIn.isBlank()) { error = AppLang.t("请填写邮箱和密码", "Enter email and password"); return@clickable }
+                                if (tab == 1 && (verifyId.isBlank() || codeIn.isBlank())) { error = AppLang.t("请先获取并填写邮箱验证码", "Send and enter the email code first"); return@clickable }
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        if (tab == 0) CloudAuth.signIn(ctx, emailIn, passIn)
+                                        else CloudAuth.register(ctx, emailIn, codeIn, passIn, verifyId)
+                                        email = CloudAuth.email(ctx)
+                                        loggedIn = true
+                                        onBanner(AppLang.t("已登录：${email}", "Signed in: $email"))
+                                    } catch (e: Exception) { error = e.message ?: "操作失败" }
+                                    busy = false
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            when {
+                                busy -> AppLang.t("请稍候…", "Please wait…")
+                                tab == 0 -> AppLang.t("登录", "Sign in")
+                                else -> AppLang.t("注册并登录", "Register & sign in")
+                            },
+                            fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (busy) InkFaint else Lime
+                        )
+                    }
+                }
+                if (firstRun) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).clickable { onSkip() }.padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            AppLang.t("先离线使用（稍后可在「我的 → 朝夕账号」登录）", "Use offline for now (sign in later in Me → Account)"),
+                            fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSoft
+                        )
+                    }
+                }
+            } else {
+                // 账号卡
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(TealSoft), contentAlignment = Alignment.Center) {
+                            Text("☁", fontFamily = Display, fontSize = 20.sp, color = Teal)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(email.ifBlank { AppLang.t("已登录", "Signed in") }, fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(AppLang.t("已同步到朝夕云端排行榜", "Synced to the Zhaoxi cloud board"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CloudStat("累计工分", myPoints().toString(), Modifier.weight(1f))
+                        CloudStat("专注分钟", myFocusMin().toString(), Modifier.weight(1f))
+                        CloudStat("使用时长", fmtUsage(myUsage()), Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = boardName, onValueChange = { boardName = it.take(16) }, singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text(AppLang.t("榜单昵称（最多 16 字）", "Board nickname (16 chars)"), fontFamily = Sans, fontSize = 11.sp, color = InkFaint) },
+                            textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 12.5.sp, color = Ink),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = cloudFieldColors()
+                        )
+                        Box(
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (busy) PaperDeep else InkSolid).clickable(enabled = !busy) {
+                                CloudAuth.setBoardName(ctx, boardName)
+                                busy = true
+                                scope.launch {
+                                    val ok = syncNow()
+                                    if (ok) onBanner(AppLang.t("昵称与成绩已同步", "Nickname & scores synced"))
+                                    loadBoard()
+                                    busy = false
+                                }
+                            }.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(AppLang.t("保存昵称", "Save"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (busy) InkFaint else Lime)
+                        }
+                    }
+                }
+
+                // 榜单切换
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(PaperDeep).padding(3.dp)) {
+                    listOf(AppLang.t("工分榜", "Coins"), AppLang.t("使用时长榜", "Usage time")).forEachIndexed { i, label ->
+                        val on = boardTab == i
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(15.dp)).background(if (on) InkSolid else Color.Transparent)
+                                .clickable { boardTab = i; board = null; loadBoard() }.padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(label, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft)
+                        }
+                    }
+                }
+
+                // 榜单卡片
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            AppLang.t(if (boardTab == 0) "工分榜" else "使用时长榜", if (boardTab == 0) "Coins leaderboard" else "Usage leaderboard"),
+                            fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f)
+                        )
+                        Box(Modifier.clip(CircleShape).background(PaperDeep).clickable { loadBoard() }.padding(7.dp)) {
+                            Icon(Icons.Rounded.Refresh, AppLang.t("刷新榜单", "Refresh"), tint = InkSoft, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    if (boardLoading && board == null) {
+                        Spacer(Modifier.height(14.dp))
+                        Text(AppLang.t("正在加载榜单…", "Loading…"), fontFamily = Sans, fontSize = 12.sp, color = InkSoft)
+                    }
+                    if (boardError.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(boardError, fontFamily = Sans, fontSize = 11.5.sp, color = Coral)
+                    }
+                    val b = board
+                    if (b != null) {
+                        Spacer(Modifier.height(6.dp))
+                        if (b.rows.isEmpty()) {
+                            Text(
+                                AppLang.t("还没有人上榜——完成一次专注或登入后就会出现在这里。", "No one on the board yet — earn some coins and you'll be the first."),
+                                fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft, modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        }
+                        b.rows.forEach { row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (row.isMe) LimeSoft else Color.Transparent)
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    Modifier.size(26.dp).clip(CircleShape)
+                                        .background(when (row.rank) { 1 -> AmberSoft; 2 -> PaperDeep; 3 -> VioletSoft; else -> Paper }),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        row.rank.toString(), fontFamily = Display, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+                                        color = when (row.rank) { 1 -> Amber; 2 -> InkSoft; 3 -> Violet; else -> InkFaint }
+                                    )
+                                }
+                                Spacer(Modifier.width(9.dp))
+                                Text(
+                                    row.name + if (row.isMe) AppLang.t("（我）", " (me)") else "",
+                                    fontFamily = Sans, fontSize = 12.5.sp, fontWeight = if (row.isMe) FontWeight.Bold else FontWeight.Medium, color = Ink,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    if (boardTab == 0) AppLang.t("${row.value} 工分", "${row.value} coins") else fmtUsage(row.value),
+                                    fontFamily = Display, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (row.isMe) Teal else InkSoft
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            AppLang.t(
+                                "共 ${b.total} 人 · 我的名次：${if (b.myRank > 0) "#${b.myRank}" else "未上榜（先专注赚工分）"}",
+                                "${b.total} people · My rank: ${if (b.myRank > 0) "#${b.myRank}" else "not ranked yet"}"
+                            ),
+                            fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft
+                        )
+                    }
+                }
+
+                // 操作按钮
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(16.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(16.dp))
+                            .clickable {
+                                busy = true
+                                scope.launch {
+                                    syncNow()
+                                    loadBoard()
+                                    onBanner(AppLang.t("已刷新并同步", "Refreshed & synced"))
+                                    busy = false
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) { Text(AppLang.t("刷新并同步", "Refresh & sync"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                    Box(
+                        Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(16.dp)).background(PaperDeep)
+                            .clickable(enabled = !busy) {
+                                scope.launch {
+                                    CloudAuth.signOut(ctx)
+                                    loggedIn = false; board = null; error = ""; hint = ""; passIn = ""; codeIn = ""
+                                    onBanner(AppLang.t("已退出登录（本地数据不受影响）", "Signed out — local data untouched"))
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) { Text(AppLang.t("退出登录", "Sign out"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Coral) }
+                }
+                if (firstRun) {
+                    Box(
+                        Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(18.dp)).background(InkSolid).clickable { onDone() },
+                        contentAlignment = Alignment.Center
+                    ) { Text(AppLang.t("进入朝夕", "Enter Zhaoxi"), fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Lime) }
+                }
+            }
+        }
+    }
+}
+
+private fun fmtUsage(sec: Long): String {
+    val s = maxOf(0L, sec)
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    return when {
+        h > 0 -> "${h}h${m}m"
+        m > 0 -> "${m}m"
+        else -> "${s}s"
+    }
+}
+
+@Composable
+private fun cloudFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = Ink, unfocusedTextColor = Ink,
+    focusedContainerColor = Paper, unfocusedContainerColor = Paper,
+    focusedBorderColor = Ink, unfocusedBorderColor = Line,
+    cursorColor = Coral, focusedLabelColor = Ink, unfocusedLabelColor = InkSoft
+)
+
+@Composable
+private fun CloudField(
+    value: String, onChange: (String) -> Unit, label: String, hint: String,
+    keyboard: KeyboardType = KeyboardType.Text, password: Boolean = false, modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value, onValueChange = onChange, singleLine = true, modifier = modifier.fillMaxWidth(),
+        label = { Text(label, fontFamily = Sans, fontSize = 11.sp) },
+        placeholder = { Text(hint, fontFamily = Sans, fontSize = 11.5.sp, color = InkFaint) },
+        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink),
+        shape = RoundedCornerShape(14.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        colors = cloudFieldColors()
+    )
+}
+
+@Composable
+private fun CloudStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.clip(RoundedCornerShape(14.dp)).background(Paper).padding(vertical = 8.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(value, fontFamily = Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+        Text(label, fontFamily = Sans, fontSize = 9.sp, color = InkFaint, maxLines = 1)
+    }
+}

@@ -1,4 +1,6 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.ui.theme.AmberSoft
+import com.zhaoxi.app.ui.theme.InkSolid
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,7 +93,7 @@ fun NewsReaderScreen(
             Spacer(Modifier.height(8.dp))
             Text("短文数据缺失，请更新到最新版后重试。", fontFamily = Sans, fontSize = 13.sp, color = InkSoft)
             Spacer(Modifier.height(14.dp))
-            Box(Modifier.clip(RoundedCornerShape(50)).background(Ink).clickable { onClose() }.padding(horizontal = 16.dp, vertical = 9.dp)) {
+            Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { onClose() }.padding(horizontal = 16.dp, vertical = 9.dp)) {
                 Text("返回", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
             }
         }
@@ -188,17 +190,20 @@ fun NewsReaderScreen(
                 Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).padding(horizontal = 8.dp, vertical = 3.dp)) {
                     Text(art.level, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Teal)
                 }
-                Text(AppLang.t("点生词看中文释义", "Tap a word for Chinese"), fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
+                Text(AppLang.t("点高亮生词看中文释义（本篇 ${art.vocab.size} 个重点词）", "Tap a highlighted word for Chinese (${art.vocab.size} key words)"), fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
             }
             Spacer(Modifier.height(8.dp))
             Text(art.title, fontFamily = FontFamily.Serif, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink, lineHeight = 29.sp)
             Spacer(Modifier.height(3.dp))
             Text(art.titleZh, fontFamily = Sans, fontSize = 12.sp, color = InkSoft)
             Spacer(Modifier.height(10.dp))
+            val vocabNorm = remember(art.id) { art.vocab.map { NewsStore.normalize(it.w) }.toSet() }
             art.paras.forEach { p ->
                 ArticleParagraph(
                     en = p.en,
                     selectedNorm = selected?.takeIf { !it.second.miss }?.let { NewsStore.normalize(it.first) },
+                    vocabNorm = vocabNorm,
+                    looked = looked,
                     onWord = { pickWord(it) }
                 )
                 Spacer(Modifier.height(6.dp))
@@ -321,16 +326,20 @@ private fun StatusChip(on: Boolean, label: String) {
 }
 
 @Composable
-private fun ArticleParagraph(en: String, selectedNorm: String?, onWord: (String) -> Unit) {
+private fun ArticleParagraph(en: String, selectedNorm: String?, vocabNorm: Set<String>, looked: Set<String>, onWord: (String) -> Unit) {
     val pieces = remember(en) { NewsStore.pieces(en) }
-    val annotated = remember(pieces, selectedNorm) {
+    val annotated = remember(pieces, selectedNorm, vocabNorm, looked) {
         buildAnnotatedString {
             for (p in pieces) {
                 if (p.word) {
                     val start = length
                     append(p.text)
-                    if (selectedNorm != null && NewsStore.normalize(p.text) == selectedNorm) {
-                        addStyle(SpanStyle(background = Lime, color = OnLime, fontWeight = FontWeight.Bold), start, length)
+                    val norm = NewsStore.normalize(p.text)
+                    when {
+                        selectedNorm != null && norm == selectedNorm ->
+                            addStyle(SpanStyle(background = Lime, color = OnLime, fontWeight = FontWeight.Bold), start, length)
+                        norm in vocabNorm ->
+                            addStyle(SpanStyle(background = if (norm in looked) TealSoft else AmberSoft, color = if (norm in looked) Teal else Ink, fontWeight = FontWeight.Bold), start, length)
                     }
                 } else append(p.text)
             }

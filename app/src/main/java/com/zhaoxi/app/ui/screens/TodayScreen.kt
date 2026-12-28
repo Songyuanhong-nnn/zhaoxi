@@ -1,4 +1,12 @@
 package com.zhaoxi.app.ui.screens
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.zhaoxi.app.data.NewsStore
+import com.zhaoxi.app.data.ReadingStore
+import java.time.LocalDateTime
+import java.time.Duration
+import androidx.compose.material.icons.rounded.Star
+import com.zhaoxi.app.ui.theme.AmberSoft
+import com.zhaoxi.app.ui.theme.TealSoft
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -139,6 +147,8 @@ fun TodayScreen(
     onOpenTool: (com.zhaoxi.app.data.ProjectItem) -> Unit,
     onCheckIn: () -> Unit,
     onOpenCourses: () -> Unit = {},
+    onOpenNews: () -> Unit = {},
+    onToggleImportant: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val today = remember { LocalDate.now() }
@@ -182,6 +192,7 @@ fun TodayScreen(
         selectedTasks.sortedWith(
             compareBy<TaskItem>(
                 { it.done },
+                { !it.important },
                 { t ->
                     // 逾期项优先（0 最紧急）
                     when {
@@ -311,6 +322,14 @@ fun TodayScreen(
             }
         }
 
+        item(key = "important") {
+            ImportantScheduleCard(tasks = tasks, onOpenTask = onOpenTask)
+        }
+
+        item(key = "news") {
+            TodayNewsCard(onOpen = onOpenNews)
+        }
+
         item(key = "section") {
             Column {
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -429,6 +448,7 @@ fun TodayScreen(
                             task = task,
                             onClick = { onOpenTask(task) },
                             onToggle = { state.toggleTask(task.id) },
+                            onToggleImportant = { onToggleImportant(task.id) },
                             modifier = Modifier.animateItem(
                                 fadeInSpec = tween(220),
                                 placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
@@ -447,6 +467,119 @@ fun TodayScreen(
 
         item(key = "health") {
             HealthCard(state = state)
+        }
+    }
+}
+
+@Composable
+private fun ImportantScheduleCard(tasks: List<TaskItem>, onOpenTask: (TaskItem) -> Unit) {
+    val now = LocalDateTime.now()
+    val cur = com.zhaoxi.app.data.SchedulePriority.current(tasks, now) ?: return
+    val items = com.zhaoxi.app.data.SchedulePriority.candidates(tasks, now)
+    val t = cur.task
+    val start = cur.start
+    val end = cur.end
+    val remainMin = Duration.between(now, start).toMinutes()
+    val elapsedMin = Duration.between(start, now).toMinutes().coerceIn(0L, 60L)
+    val countdownText = when {
+        remainMin >= 24 * 60 -> AppLang.t("还有 ${remainMin / (24 * 60)} 天", "${remainMin / (24 * 60)} days left")
+        remainMin >= 60 -> AppLang.t("还有 ${remainMin / 60} 小时", "${remainMin / 60} h left")
+        else -> AppLang.t("还有 ${maxOf(1L, remainMin)} 分钟", "${maxOf(1L, remainMin)} min left")
+    }
+    val ongoingNow = cur.ongoing
+    val fraction = if (ongoingNow) (elapsedMin / 60f).coerceIn(0f, 1f)
+        else (1f - remainMin / (7f * 24f * 60f)).coerceIn(0f, 1f)
+    val shape = RoundedCornerShape(26.dp)
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(shape).background(CardWhite)
+            .border(1.dp, Amber.copy(alpha = 0.55f), shape)
+            .clickable { onOpenTask(t) }
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(AmberSoft).padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Star, null, tint = Amber, modifier = Modifier.size(12.dp))
+                Spacer(Modifier.width(3.dp))
+                Text(AppLang.t("重要日程", "Important"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+            }
+            Spacer(Modifier.weight(1f))
+            Text(AppLang.t("共 ${items.size} 项 · 优先显示 1 项", "${items.size} total · showing 1"), fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(t.title, fontFamily = Sans, fontSize = 16.5.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "${t.localDate().longLabel()} · ${t.time ?: AppLang.t("全天", "All day")}",
+                    fontFamily = Sans, fontSize = 11.sp, color = InkSoft
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    if (ongoingNow) AppLang.t("进行中", "Ongoing") else countdownText,
+                    fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                    color = if (ongoingNow) Teal else Amber
+                )
+                if (ongoingNow) {
+                    Text(
+                        AppLang.t("还剩 ${60 - elapsedMin} 分钟", "${60 - elapsedMin} min to go"),
+                        fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
+            Box(
+                Modifier.fillMaxWidth(fraction).height(7.dp).clip(RoundedCornerShape(50))
+                    .background(if (ongoingNow) Teal else Amber)
+            )
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            if (ongoingNow) AppLang.t("已进行 ${elapsedMin * 100 / 60}% · 预计 ${end.toLocalTime().toString().take(5)} 结束", "${elapsedMin * 100 / 60}% done · ends ${end.toLocalTime().toString().take(5)}")
+            else AppLang.t("距开始还有 ${if (remainMin >= 60) "${remainMin / 60} 小时 ${remainMin % 60} 分" else "${maxOf(1L, remainMin)} 分钟"} · 点开查看或修改", "Starts in ${remainMin / 60}h ${remainMin % 60}m · tap to view or edit"),
+            fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun TodayNewsCard(onOpen: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val day = ReadingStore.day(ctx)
+    val art = remember { NewsStore.today(ctx) }
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(shape).background(CardWhite)
+            .border(1.dp, Line.copy(alpha = 0.8f), shape)
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 13.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(PaperDeep), contentAlignment = Alignment.Center) {
+            Text("📰", fontFamily = Sans, fontSize = 18.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(AppLang.t("每日英语新闻", "Daily English News"), fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text(
+                art?.let { "${it.level} · ${it.title} · 本篇 ${it.vocab.size} 个生词可点" } ?: AppLang.t("今日短文", "Today's story"),
+                fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Box(Modifier.clip(RoundedCornerShape(50)).background(if (day.news) TealSoft else PaperDeep).padding(horizontal = 9.dp, vertical = 5.dp)) {
+            Text(
+                if (day.news) AppLang.t("已打卡 ✓", "Done ✓") else AppLang.t("读 +5 工分", "+5 coins"),
+                fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold,
+                color = if (day.news) Teal else InkSoft
+            )
         }
     }
 }
@@ -535,30 +668,7 @@ private fun WeatherCard() {
                 }
             }
             Spacer(Modifier.height(11.dp))
-            // 今天穿什么
-            Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paper).padding(11.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("今天穿什么", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = InkFaint)
-                    Spacer(Modifier.height(2.dp))
-                    Text(advice.headline, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (advice.umbrellaNeeded) Coral.copy(alpha = 0.14f) else Teal.copy(alpha = 0.12f))
-                        .padding(horizontal = 9.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        if (advice.umbrellaNeeded) "带伞" else "不用伞",
-                        fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
-                        color = if (advice.umbrellaNeeded) Coral else Teal
-                    )
-                }
-            }
-            // 只保留「结果判断」：穿搭 / 带伞 / 坐垫，不再展开湿度、露点、逐小时等细节
+            // v2.9.0：三张结果卡统一高度，且去掉重复的「今天穿什么」单行（穿搭与带伞只出现一次）
             val cushion = remember(b) { com.zhaoxi.app.weather.WeatherService.cushion(b) }
             val cushionTint = when (cushion.level) {
                 com.zhaoxi.app.weather.CushionLevel.DAMP -> Coral
@@ -566,7 +676,7 @@ private fun WeatherCard() {
                 else -> Teal
             }
             Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
                     Triple(AppLang.t("穿搭", "Outfit"), advice.headline, Ink),
                     Triple(AppLang.t("带伞", "Umbrella"), if (advice.umbrellaNeeded) AppLang.t("要带伞", "Take one") else AppLang.t("不用带", "Not needed"), if (advice.umbrellaNeeded) Coral else Teal),
@@ -577,11 +687,12 @@ private fun WeatherCard() {
                     }), cushionTint)
                 ).forEach { (label, value, tint) ->
                     Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Paper).padding(horizontal = 8.dp, vertical = 7.dp)
+                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Paper).padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.Center
                     ) {
                         Text(label, fontFamily = Sans, fontSize = 9.sp, color = InkFaint)
-                        Spacer(Modifier.height(2.dp))
-                        Text(value, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tint, lineHeight = 15.sp, maxLines = 2)
+                        Spacer(Modifier.height(3.dp))
+                        Text(value, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tint, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -601,11 +712,31 @@ private fun WeatherCard() {
             title = { Text(AppLang.t("选择城市（国内 / 国外）", "City (China / worldwide)"), fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
             text = {
                 Column {
+                    var locating by remember { mutableStateOf(false) }
+                    // v2.9.0：自动定位（IP 定位到城市后再用 Open-Meteo 补坐标，覆盖全国城市）
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable(enabled = !locating) {
+                            locating = true
+                            scope.launch {
+                                val ci = com.zhaoxi.app.weather.WeatherService.locateByIp()
+                                locating = false
+                                if (ci != null) {
+                                    com.zhaoxi.app.weather.WeatherService.saveCityInfo(context, ci)
+                                    showCityPicker = false; bundle = null; failed = false; retry++
+                                } else msg = AppLang.t("自动定位失败，请直接搜索城市名", "Auto-locate failed — search the city instead")
+                            }
+                        }.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(if (locating) AppLang.t("正在定位…", "Locating…") else AppLang.t("📍 自动定位到我的城市", "📍 Auto-locate my city"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         androidx.compose.material3.OutlinedTextField(
                             value = query, onValueChange = { query = it.take(28) }, singleLine = true,
                             modifier = Modifier.weight(1f),
-                            placeholder = { Text(AppLang.t("如 Paris / 东京 / 北京", "e.g. Paris / Tokyo / Huai'an"), fontFamily = Sans, fontSize = 11.sp, color = InkFaint) },
+                            placeholder = { Text(AppLang.t("任意城市 / 县，如 淮安 / 苏州 / Paris", "Any city, e.g. Huai'an / Suzhou / Paris"), fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint) },
                             textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 12.5.sp, color = Ink),
                             shape = RoundedCornerShape(14.dp),
                             colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
@@ -1109,7 +1240,7 @@ private fun WeekStrip(
                 val dotColors = (dayTasks.map { it.type }.distinct().take(3).map { it.color() } + fixedDots[date.iso()].orEmpty()).distinct().take(4)
                 val bg by animateColorAsState(
                     when {
-                        isSelected -> Ink
+                        isSelected -> InkSolid
                         isToday -> Lime
                         isPast -> PastBg
                         else -> Color.Transparent
@@ -1331,7 +1462,7 @@ private fun HealthCard(state: ZhaoxiState) {
                         Text(AppLang.t("喝水提醒（每 ${h.waterEvery} 分钟）", "Water reminder (every ${h.waterEvery} min)"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkSoft)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.clip(RoundedCornerShape(50)).background(if (h.remindWater) Lime else PaperDeep).clickable { state.toggleWaterReminder() }.padding(horizontal = 11.dp, vertical = 6.dp)) {
-                                Text(if (h.remindWater) AppLang.t("已开启", "On") else AppLang.t("未开启", "Off"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Text(if (h.remindWater) AppLang.t("已开启", "On") else AppLang.t("未开启", "Off"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (h.remindWater) OnLime else Ink)
                             }
                             listOf(30, 60, 90).forEach { m ->
                                 Box(Modifier.clip(RoundedCornerShape(50)).background(if (h.waterEvery == m) InkSolid else PaperDeep).clickable { state.setWaterEvery(m) }.padding(horizontal = 9.dp, vertical = 6.dp)) {

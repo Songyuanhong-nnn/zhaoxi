@@ -104,6 +104,13 @@ class ZhaoxiState(private val appContext: Context) {
         commit(data.copy(tasks = data.tasks.map { if (it.id == task.id) task.copy(updatedAt = System.currentTimeMillis()) else it }))
     }
 
+    /** v2.9.0：切换「重要日程」标记（今日优先卡 / 日历星标用）。 */
+    fun toggleImportant(id: String) {
+        commit(data.copy(tasks = data.tasks.map {
+            if (it.id == id) it.copy(important = !it.important, updatedAt = System.currentTimeMillis()) else it
+        }))
+    }
+
     fun deleteTask(id: String) {
         McpSync.rememberDeleted(appContext, id, System.currentTimeMillis())
         commit(data.copy(tasks = data.tasks.filterNot { it.id == id }))
@@ -361,7 +368,8 @@ class ZhaoxiState(private val appContext: Context) {
             sessions = data.focus.sessions + if (abandoned) 0 else 1,
             abandoned = data.focus.abandoned + if (abandoned) 1 else 0,
             dayMinutes = dayMap.apply { put(today, (this[today] ?: 0) + (if (abandoned) 0 else minutes)) },
-            coins = (data.focus.coins + delta).coerceAtLeast(0)
+            coins = (data.focus.coins + delta).coerceAtLeast(0),
+            earned = data.focus.earned + if (delta > 0) delta else 0
         )
         commit(data.copy(focus = focus))
         return delta
@@ -379,6 +387,7 @@ class ZhaoxiState(private val appContext: Context) {
         if (todayFocusMinutes() < quest.targetMinutes) return 0
         commit(data.copy(focus = data.focus.copy(
             coins = data.focus.coins + quest.reward,
+            earned = data.focus.earned + quest.reward,
             questClaims = data.focus.questClaims + key
         )))
         return quest.reward
@@ -387,7 +396,10 @@ class ZhaoxiState(private val appContext: Context) {
     /** 小镇委托 / 居民回礼等发放的工分（可为负，用于买咖啡等小额消费）。 */
     fun addTownCoins(delta: Int) {
         if (delta == 0) return
-        commit(data.copy(focus = data.focus.copy(coins = (data.focus.coins + delta).coerceAtLeast(0))))
+        commit(data.copy(focus = data.focus.copy(
+            coins = (data.focus.coins + delta).coerceAtLeast(0),
+            earned = data.focus.earned + if (delta > 0) delta else 0
+        )))
     }
 
     /** 尝试花费工分：余额足够才扣。 */

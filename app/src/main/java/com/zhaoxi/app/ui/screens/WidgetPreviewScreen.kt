@@ -283,7 +283,7 @@ fun WidgetPreviewScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.size(34.dp).clip(CircleShape).background(Lime), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.AddToHomeScreen, null, tint = Ink, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.AddToHomeScreen, null, tint = OnLime, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) {
@@ -352,7 +352,7 @@ fun WidgetPreviewScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.size(34.dp).clip(CircleShape).background(Lime), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Widgets, null, tint = Ink, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Rounded.Widgets, null, tint = OnLime, modifier = Modifier.size(17.dp))
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(
@@ -594,7 +594,7 @@ private fun SpecCell(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(CardWhite), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = Pine, modifier = Modifier.size(16.dp))
+            Icon(icon, null, tint = Ink, modifier = Modifier.size(16.dp))
         }
         Spacer(Modifier.width(8.dp))
         Column {

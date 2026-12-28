@@ -1,0 +1,341 @@
+package com.zhaoxi.app.sync
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/** v2.9.0：朝夕云服务（WorkBuddy Cloud Service）客户端 —— 邮箱账号 + 工分榜 / 使用时长榜。 */
+class CloudException(message: String) : Exception(message)
+
+data class CloudSession(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresAt: Long,
+    val userId: String,
+    val email: String,
+    val name: String
+)
+
+data class OtpStart(val verificationId: String, val isExisting: Boolean)
+data class BoardRow(val rank: Int, val name: String, val value: Long, val isMe: Boolean)
+data class BoardData(val rows: List<BoardRow>, val total: Int, val myRank: Int, val myValue: Long)
+
+object CloudAuth {
+    private const val ENDPOINT = "https://zhaoxi-rank.app.workbuddy.host"
+    private const val KEY = "wbpk_g9yriTgGrA7Jtb3x2ceIq6_ohio1IeMhkQ46C8obOrVqrSxm8BTEoGX"
+    private const val AUTH = "$ENDPOINT/.cloud/auth"
+    private const val DB = "$ENDPOINT/.cloud/database/rest"
+    private const val TABLE = "rank_scores"
+    private const val PREFS = "zhaoxi_cloud"
+    private const val K_AT = "access_token"
+    private const val K_RT = "refresh_token"
+    private const val K_EXP = "expires_at"
+    private const val K_UID = "user_id"
+    private const val K_EMAIL = "email"
+    private const val K_NAME = "user_name"
+    private const val K_SKIP = "login_skipped"
+    private const val K_USAGE = "usage_sec"
+    private const val K_BOARD_NAME = "board_name"
+
+    private class Resp(val code: Int, val body: String, val headers: Map<String, String>)
+
+    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun req(
+        method: String, url: String, token: String?, body: JSONObject?,
+        extra: Map<String, String> = emptyMap()
+    ): Resp {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 12_000
+            readTimeout = 15_000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("x-wb-webapp-access-key", KEY)
+            if (!token.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            extra.forEach { (k, v) -> setRequestProperty(k, v) }
+        }
+        try {
+            if (body != null) conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val headers = HashMap<String, String>()
+            conn.headerFields?.forEach { (k, v) -> if (k != null) headers[k.lowercase(Locale.US)] = v.joinToString(",") }
+            return Resp(code, text, headers)
+        } finally {
+            runCatching { conn.disconnect() }
+        }
+    }
+
+    private fun isoNow(): String {
+        val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+        fmt.timeZone = TimeZone.getTimeZone("UTC")
+        return fmt.format(Date())
+    }
+
+    private fun errText(r: Resp): String {
+        val body = runCatching { JSONObject(r.body) }.getOrNull()
+        val code = body?.optString("error").orEmpty() + " " + body?.optString("code").orEmpty()
+        val desc = body?.optString("error_description").orEmpty().ifBlank { body?.optString("message").orEmpty() }.ifBlank { body?.optString("msg").orEmpty() }
+        val all = (code + " " + desc).lowercase(Locale.US)
+        return when {
+            r.code == 401 || "unauthenticated" in all -> "登录已过期，请重新登录"
+            "invalid_username_or_password" in all || "invalid_grant" in all || "invalid_credentials" in all -> "邮箱或密码不对"
+            "verification" in all && ("invalid" in all || "expired" in all || "incorrect" in all) -> "验证码不对或已过期"
+            "rate" in all || "too many" in all || "frequen" in all -> "操作太频繁了，稍后再试"
+            "already" in all && "exist" in all -> "这个邮箱已经注册过，直接登录即可"
+            desc.isNotBlank() -> desc
+            else -> "云服务开小差了（HTTP ${r.code}）"
+        }
+    }
+
+    private fun parseSession(o: JSONObject, emailFallback: String = ""): CloudSession {
+        val at = o.optString("access_token").ifBlank { o.optString("accessToken") }
+        if (at.isBlank()) throw CloudException("云服务返回不完整，请重试")
+        val rt = o.optString("refresh_token").ifBlank { o.optString("refreshToken") }
+        val expIn = if (o.has("expires_in")) o.optLong("expires_in", 3600) else 3600L
+        val meta = o.optJSONObject("user_metadata")
+        val uid = o.optString("sub").ifBlank { o.optString("uid") }.ifBlank { o.optString("id") }
+        val email = o.optString("email").ifBlank { meta?.optString("email").orEmpty() }.ifBlank { emailFallback }
+        val name = o.optString("name").ifBlank { meta?.optString("name").orEmpty() }
+        return CloudSession(at, rt, System.currentTimeMillis() + expIn * 1000, uid, email, name)
+    }
+
+    private fun save(ctx: Context, s: CloudSession) {
+        prefs(ctx).edit()
+            .putString(K_AT, s.accessToken).putString(K_RT, s.refreshToken).putLong(K_EXP, s.expiresAt)
+            .putString(K_UID, s.userId).putString(K_EMAIL, s.email).putString(K_NAME, s.name)
+            .apply()
+    }
+
+    fun readSession(ctx: Context): CloudSession? {
+        val p = prefs(ctx)
+        val at = p.getString(K_AT, null) ?: return null
+        if (at.isBlank()) return null
+        return CloudSession(
+            at, p.getString(K_RT, "").orEmpty(), p.getLong(K_EXP, 0L),
+            p.getString(K_UID, "").orEmpty(), p.getString(K_EMAIL, "").orEmpty(), p.getString(K_NAME, "").orEmpty()
+        )
+    }
+
+    fun hasSession(ctx: Context): Boolean = !readSession(ctx)?.accessToken.isNullOrBlank()
+    fun email(ctx: Context): String = prefs(ctx).getString(K_EMAIL, "").orEmpty()
+
+    fun skipped(ctx: Context): Boolean = prefs(ctx).getBoolean(K_SKIP, false)
+    fun setSkipped(ctx: Context, v: Boolean) { prefs(ctx).edit().putBoolean(K_SKIP, v).apply() }
+
+    fun clearSession(ctx: Context) {
+        prefs(ctx).edit().remove(K_AT).remove(K_RT).remove(K_EXP).remove(K_UID).remove(K_EMAIL).remove(K_NAME).apply()
+    }
+
+    fun boardName(ctx: Context): String = prefs(ctx).getString(K_BOARD_NAME, "").orEmpty()
+    fun setBoardName(ctx: Context, name: String) { prefs(ctx).edit().putString(K_BOARD_NAME, name.trim().take(16)).apply() }
+
+    fun usageSec(ctx: Context): Long = prefs(ctx).getLong(K_USAGE, 0L)
+    fun addUsage(ctx: Context, sec: Long) {
+        if (sec <= 0) return
+        val p = prefs(ctx)
+        p.edit().putLong(K_USAGE, p.getLong(K_USAGE, 0L) + sec).apply()
+    }
+
+    /** 取可用 access token；快过期 / 已过期时用 refresh token 续期（同步、须在 IO 线程）。 */
+    private fun validToken(ctx: Context): String? {
+        val s = readSession(ctx) ?: return null
+        if (s.expiresAt - System.currentTimeMillis() > 90_000L) return s.accessToken
+        if (s.refreshToken.isBlank()) return s.accessToken
+        val r = runCatching {
+            req("POST", "$AUTH/v1/token", null, JSONObject().apply {
+                put("grant_type", "refresh_token"); put("refresh_token", s.refreshToken)
+            })
+        }.getOrNull() ?: return s.accessToken
+        if (r.code !in 200..299) return s.accessToken
+        val fresh = runCatching { parseSession(JSONObject(r.body), s.email) }.getOrNull() ?: return s.accessToken
+        save(ctx, fresh)
+        return fresh.accessToken
+    }
+
+    private fun userMe(ctx: Context, token: String): CloudSession? = runCatching {
+        val r = req("GET", "$AUTH/v1/user/me", token, null)
+        if (r.code !in 200..299) return@runCatching null
+        val o = JSONObject(r.body)
+        val cur = readSession(ctx)
+        val meta = o.optJSONObject("user_metadata")
+        cur?.copy(
+            userId = o.optString("sub").ifBlank { o.optString("uid") }.ifBlank { o.optString("id") }.ifBlank { cur.userId },
+            email = o.optString("email").ifBlank { meta?.optString("email").orEmpty() }.ifBlank { cur.email },
+            name = o.optString("name").ifBlank { meta?.optString("name").orEmpty() }.ifBlank { cur.name }
+        )?.also { save(ctx, it) }
+    }.getOrNull()
+
+    /* ---------------- 登录 / 注册（邮箱 + 密码 + 邮箱验证码） ---------------- */
+
+    suspend fun signIn(ctx: Context, email: String, password: String): CloudSession = withContext(Dispatchers.IO) {
+        val e = email.trim().lowercase(Locale.US)
+        if (!Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$").matches(e)) throw CloudException("请填写正确的邮箱地址")
+        if (password.length < 8 || password.length > 72) throw CloudException("密码需要 8–72 位")
+        val r = runCatching {
+            req("POST", "$AUTH/v1/signin", null, JSONObject().apply { put("username", e); put("password", password) })
+        }.getOrElse { throw CloudException("连不上云服务，检查网络后再试") }
+        if (r.code !in 200..299) throw CloudException(errText(r))
+        var s = parseSession(JSONObject(r.body), e)
+        save(ctx, s)
+        userMe(ctx, s.accessToken)?.let { s = it }
+        if (s.email.isBlank()) save(ctx, s.copy(email = e))
+        prefs(ctx).edit().putBoolean(K_SKIP, false).apply()
+        s
+    }
+
+    /** 发送邮箱验证码；usage = "email"（注册/登录）或 "PASSWORD_RESET"。 */
+    suspend fun sendOtp(ctx: Context, email: String, usage: String = "email"): OtpStart = withContext(Dispatchers.IO) {
+        val e = email.trim().lowercase(Locale.US)
+        if (!Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$").matches(e)) throw CloudException("请填写正确的邮箱地址")
+        val body = if (usage == "PASSWORD_RESET") JSONObject().apply {
+            put("email", e); put("usage", "PASSWORD_RESET"); put("target", "USER")
+        } else JSONObject().apply { put("email", e); put("usage", "email") }
+        val r = runCatching { req("POST", "$AUTH/v1/verification", null, body) }
+            .getOrElse { throw CloudException("连不上云服务，检查网络后再试") }
+        if (r.code !in 200..299) throw CloudException(errText(r))
+        val o = JSONObject(r.body)
+        val vid = o.optString("verification_id")
+        if (vid.isBlank()) throw CloudException("验证码发送失败，请稍后再试")
+        OtpStart(vid, o.optBoolean("is_user", false))
+    }
+
+    private fun verifyCode(ctx: Context, vid: String, code: String): String {
+        val r = runCatching {
+            req("POST", "$AUTH/v1/verification/verify", null, JSONObject().apply {
+                put("verification_id", vid); put("verification_code", code.trim())
+            })
+        }.getOrElse { throw CloudException("连不上云服务，检查网络后再试") }
+        if (r.code !in 200..299) throw CloudException(errText(r))
+        val t = JSONObject(r.body).optString("verification_token")
+        if (t.isBlank()) throw CloudException("验证码核验失败，请重试")
+        return t
+    }
+
+    /** 注册：验证码 → 校验拿 verification_token → signup（返回会话并自动登录）。 */
+    suspend fun register(ctx: Context, email: String, code: String, password: String, vid: String): CloudSession = withContext(Dispatchers.IO) {
+        val e = email.trim().lowercase(Locale.US)
+        if (password.length < 8 || password.length > 72) throw CloudException("密码需要 8–72 位")
+        if (!Regex("[A-Za-z]").containsMatchIn(password) || !Regex("\\d").containsMatchIn(password)) throw CloudException("密码要同时包含字母和数字")
+        val vToken = verifyCode(ctx, vid, code)
+        val r = runCatching {
+            req("POST", "$AUTH/v1/signup", null, JSONObject().apply {
+                put("verification_token", vToken); put("email", e); put("password", password)
+            })
+        }.getOrElse { throw CloudException("连不上云服务，检查网络后再试") }
+        if (r.code !in 200..299) throw CloudException(errText(r))
+        var s = parseSession(JSONObject(r.body), e)
+        save(ctx, s)
+        userMe(ctx, s.accessToken)?.let { s = it }
+        prefs(ctx).edit().putBoolean(K_SKIP, false).apply()
+        s
+    }
+
+    /** 已有账号但想用邮箱验证码登录：signin {username, verification_token}。 */
+    suspend fun signInWithOtp(ctx: Context, email: String, code: String, vid: String): CloudSession = withContext(Dispatchers.IO) {
+        val e = email.trim().lowercase(Locale.US)
+        val vToken = verifyCode(ctx, vid, code)
+        val r = runCatching {
+            req("POST", "$AUTH/v1/signin", null, JSONObject().apply {
+                put("username", e); put("verification_token", vToken)
+            })
+        }.getOrElse { throw CloudException("连不上云服务，检查网络后再试") }
+        if (r.code !in 200..299) throw CloudException(errText(r))
+        var s = parseSession(JSONObject(r.body), e)
+        save(ctx, s)
+        userMe(ctx, s.accessToken)?.let { s = it }
+        prefs(ctx).edit().putBoolean(K_SKIP, false).apply()
+        s
+    }
+
+    suspend fun signOut(ctx: Context) = withContext(Dispatchers.IO) {
+        val s = readSession(ctx)
+        if (s != null && s.accessToken.isNotBlank()) {
+            runCatching { req("POST", "$AUTH/v1/user/signout", validToken(ctx), JSONObject()) }
+        }
+        clearSession(ctx)
+    }
+
+    /* ---------------- 排行榜同步 ---------------- */
+
+    /** 把累计工分 / 使用时长 / 专注分钟写进 rank_scores（只增不减；失败静默返回 false）。 */
+    suspend fun syncScore(ctx: Context, name: String, points: Long, usageSec: Long, focusMin: Long): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            readSession(ctx) ?: return@runCatching false
+            val token = validToken(ctx) ?: return@runCatching false
+            val uid = readSession(ctx)?.userId.orEmpty()
+            if (uid.isBlank()) return@runCatching false
+            val encUid = URLEncoder.encode(uid, "UTF-8")
+            val got = req("GET", "$DB/$TABLE?select=name,points,usage_sec,focus_min&owner_id=eq.$encUid&limit=1", token, null)
+            if (got.code !in 200..299) return@runCatching false
+            val arr = runCatching { JSONArray(got.body) }.getOrNull() ?: JSONArray()
+            val row = arr.optJSONObject(0)
+            val merged = JSONObject().apply {
+                put("name", name.trim().take(16).ifBlank { row?.optString("name") ?: "同学" })
+                put("points", maxOf(points, row?.optLong("points") ?: 0L))
+                put("usage_sec", maxOf(usageSec, row?.optLong("usage_sec") ?: 0L))
+                put("focus_min", maxOf(focusMin, row?.optLong("focus_min") ?: 0L))
+                put("updated_at", isoNow())
+            }
+            if (row == null) {
+                var r = req("POST", "$DB/$TABLE?select=*", token, merged, mapOf("Prefer" to "return=representation"))
+                if (r.code == 409 || r.body.contains("23505")) {
+                    r = req("PATCH", "$DB/$TABLE?owner_id=eq.$encUid&select=*", token, merged, mapOf("Prefer" to "return=representation"))
+                }
+                if (r.code !in 200..299) return@runCatching false
+            } else {
+                val r = req("PATCH", "$DB/$TABLE?owner_id=eq.$encUid&select=*", token, merged, mapOf("Prefer" to "return=representation"))
+                if (r.code !in 200..299) return@runCatching false
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    suspend fun leaderboard(ctx: Context, byPoints: Boolean, myValue: Long): BoardData = withContext(Dispatchers.IO) {
+        val col = if (byPoints) "points" else "usage_sec"
+        val token = if (hasSession(ctx)) validToken(ctx) else null
+        val cols = if (token != null) "owner_id,name,points,usage_sec" else "name,points,usage_sec"
+        val r = runCatching {
+            req("GET", "$DB/$TABLE?select=$cols&$col=gt.0&order=$col.desc,updated_at.asc&limit=50", token, null,
+                mapOf("Prefer" to "count=exact"))
+        }.getOrElse { throw CloudException("连不上云服务，检查网络后再试") }
+        if (r.code !in 200..299) throw CloudException(errText(r))
+        val myId = readSession(ctx)?.userId.orEmpty()
+        val arr = JSONArray(r.body)
+        val rows = ArrayList<BoardRow>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val nm = o.optString("name").trim().ifBlank { "同学" }
+            rows.add(BoardRow(i + 1, nm, if (byPoints) o.optLong("points", 0) else o.optLong("usage_sec", 0), myId.isNotBlank() && o.optString("owner_id") == myId))
+        }
+        val total = parseCount(r) ?: rows.size
+        var myRank = 0
+        if (token != null && myValue > 0) {
+            val c = runCatching {
+                req("GET", "$DB/$TABLE?select=owner_id&$col=gt.$myValue&limit=1", token, null, mapOf("Prefer" to "count=exact"))
+            }.getOrNull()
+            if (c != null && c.code in 200..299) myRank = (parseCount(c) ?: 0) + 1
+        }
+        BoardData(rows, total, myRank, myValue)
+    }
+
+    private fun parseCount(r: Resp): Int? {
+        val cr = r.headers["content-range"] ?: return null
+        val after = cr.substringAfter('/', "").trim()
+        return after.toIntOrNull()
+    }
+}

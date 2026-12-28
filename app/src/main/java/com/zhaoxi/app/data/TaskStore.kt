@@ -114,6 +114,7 @@ object TaskStore {
                 put("date", t.date)
                 put("time", t.time ?: JSONObject.NULL)
                 put("isDeadline", t.isDeadline)
+                put("important", t.important)
                 put("objectName", t.objectName ?: JSONObject.NULL)
                 put("raw", t.raw)
                 put("rawSegment", t.rawSegment)
@@ -200,6 +201,7 @@ object TaskStore {
             put("sessions", data.focus.sessions); put("abandoned", data.focus.abandoned)
             put("bestStreakDays", data.focus.bestStreakDays); put("enforced", data.focus.enforced)
             put("coins", data.focus.coins)
+            put("earned", data.focus.earned)
             put("owned", JSONArray(data.focus.owned.sorted()))
             put("questClaims", JSONArray(data.focus.questClaims.sorted()))
             put("dayMinutes", JSONObject().apply {
@@ -261,6 +263,7 @@ object TaskStore {
                     date = o.optString("date", LocalDate.now().iso()),
                     time = o.optStringOrNull("time"),
                     isDeadline = o.optBoolean("isDeadline", false),
+                    important = o.optBoolean("important", false),
                     objectName = o.optStringOrNull("objectName"),
                     raw = o.optString("raw", ""),
                     rawSegment = o.optString("rawSegment", ""),
@@ -394,6 +397,7 @@ object TaskStore {
             dayMinutes = dayMinutes,
             enforced = focusObj?.optBoolean("enforced", false) ?: false,
             coins = focusObj?.optInt("coins", 0) ?: 0,
+            earned = focusObj?.optInt("earned", focusObj?.optInt("coins", 0) ?: 0) ?: 0,
             owned = owned,
             questClaims = questClaims
         )

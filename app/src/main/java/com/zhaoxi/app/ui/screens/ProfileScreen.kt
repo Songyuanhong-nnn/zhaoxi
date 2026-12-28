@@ -150,6 +150,9 @@ fun ProfileScreen(
     onOpenRepo: () -> Unit,
     onOpenSponsor: () -> Unit,
     onBanner: (String) -> Unit,
+    cloudEmail: String = "",
+    cloudLoggedIn: Boolean = false,
+    onOpenCloud: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -321,7 +324,7 @@ fun ProfileScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             if (checked) {
-                                Icon(Icons.Rounded.Check, null, tint = Ink, modifier = Modifier.size(12.dp))
+                                Icon(Icons.Rounded.Check, null, tint = OnLime, modifier = Modifier.size(12.dp))
                             } else {
                                 Box(Modifier.size(6.dp).clip(CircleShape).background(Coral))
                             }
@@ -340,6 +343,33 @@ fun ProfileScreen(
                         ProfileStat("习惯打卡", data.habits.sumOf { it.records.size }.toString(), "次", Modifier.weight(1f), Color.White)
                     }
                 }
+            }
+        }
+
+        item(key = "cloudAccount") {
+            val shapeC = RoundedCornerShape(24.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(shapeC).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shapeC)
+                    .clickable(onClick = onOpenCloud).padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(TealSoft), contentAlignment = Alignment.Center) {
+                    Text("☁", fontFamily = Display, fontSize = 18.sp, color = Teal)
+                }
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (cloudLoggedIn) AppLang.t("朝夕账号 · 已登录", "Zhaoxi account · signed in")
+                        else AppLang.t("朝夕账号 · 未登录", "Zhaoxi account · signed out"),
+                        fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink
+                    )
+                    Text(
+                        if (cloudLoggedIn) "$cloudEmail · ${AppLang.t("工分榜 / 使用时长榜", "coins & usage board")}"
+                        else AppLang.t("登录后同步工分榜与使用时长榜（日程仍只存本机）", "Sign in to sync the coins & usage boards (schedules stay on-device)"),
+                        fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp))
             }
         }
 
@@ -362,7 +392,7 @@ fun ProfileScreen(
                             modifier = Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(if (unlockedCount > 0) Lime else PaperDeep),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(badgeIcon("medal"), contentDescription = null, tint = Ink, modifier = Modifier.size(19.dp))
+                            Icon(badgeIcon("medal"), contentDescription = null, tint = if (unlockedCount > 0) OnLime else Ink, modifier = Modifier.size(19.dp))
                         }
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
@@ -370,7 +400,7 @@ fun ProfileScreen(
                                 Text("坚持徽章", fontFamily = Sans, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = Ink)
                                 Spacer(Modifier.width(7.dp))
                                 Box(Modifier.clip(RoundedCornerShape(50)).background(if (unlockedCount > 0) Lime else PaperDeep).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                                    Text("$unlockedCount / ${Badges.all.size}", fontFamily = Display, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                    Text("$unlockedCount / ${Badges.all.size}", fontFamily = Display, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (unlockedCount > 0) OnLime else Ink)
                                 }
                             }
                             Spacer(Modifier.height(3.dp))
@@ -489,13 +519,11 @@ fun ProfileScreen(
                 val shapeT = RoundedCornerShape(28.dp)
                 val cells = buildList {
                     add(ToolCellData("remote", "远控互传", "Remote & share", "翻页 · 传文件", "Clicker · files", Icons.Rounded.TouchApp, Teal, TealSoft) { onOpenRemote() })
-                    add(ToolCellData("courses", "课表考试", "Timetable", "课表 · 准考证", "OCR timetable", Icons.Rounded.CalendarMonth, Violet, VioletSoft) { onOpenCourses() })
                     add(ToolCellData("habits", "习惯日历", "Habits", "标签打卡", "Habit tags", Icons.Rounded.TrackChanges, Teal, TealSoft) { onOpenHabits() })
                     add(ToolCellData("diary", "日记本", "Diary", "每天一页", "One page a day", Icons.Rounded.Edit, Amber, AmberSoft) { showDiary = true })
                     add(ToolCellData("widget", "桌面组件", "Widget", "4×4 日历", "4×4 calendar", Icons.Rounded.Widgets, Violet, VioletSoft) { onOpenWidget() })
                     val catalog = com.zhaoxi.app.data.ProjectCatalog
                     catalog.byId("word")?.let { add(ToolCellData("word", it.name, it.nameEn, it.tagline, it.taglineEn, Icons.Rounded.School, Coral, CoralSoft) { onOpenWord() }) }
-                    catalog.byId("news")?.let { add(ToolCellData("news", it.name, it.nameEn, "每日一篇", "One a day", Icons.Rounded.MenuBook, Amber, AmberSoft) { onOpenTool(it) }) }
                     catalog.byId("matrix")?.let { add(ToolCellData("matrix", it.name, it.nameEn, it.tagline, it.taglineEn, Icons.Rounded.AutoAwesome, Violet, VioletSoft) { onOpenTool(it) }) }
                     catalog.byId("float")?.let { add(ToolCellData("float", it.name, it.nameEn, "屏幕取词", "Screen reading", Icons.Rounded.Translate, Teal, TealSoft) { onOpenTool(it) }) }
                 }
@@ -775,7 +803,7 @@ fun ProfileScreen(
                                 modifier = Modifier.clip(RoundedCornerShape(50)).background(if (updateChecking) PaperDeep else Lime).padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(if (updateChecking) "检查中…" else "检查", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Text(if (updateChecking) "检查中…" else "检查", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (updateChecking) Ink else OnLime)
                             }
                         }
                     )
@@ -910,7 +938,7 @@ fun ProfileScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(Icons.Rounded.Star, null, tint = Amber, modifier = Modifier.size(12.dp))
-                                Text("Star", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Amber)
+                                Text("Star", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
                             }
                         }
                     )
@@ -959,6 +987,7 @@ fun ProfileScreen(
 
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.9.0" to "暗色模式全站对比度修复（周概览与月历选中日、今日已签到勾号、坚持徽章图标与计数、设置与弹窗等）；首次进入先登录朝夕账号（邮箱登录 / 验证码注册，可先离线使用），新增云排行榜（工分榜 / 使用时长榜）；首启引导精简为学生与上班族三件事；今日页顶部新增「重要日程」优先卡（只显示最近一个，进行中显示进度，截止日期不进入），日历与列表可点星标标记重要；每日英语新闻移到今日页，文章内高亮 3–6 个重点生词可点；课表与考试入口移到日历右上角；天气修复城市名重复、支持自动定位与任意城市搜索、三张结果卡等高。",
             "v2.8.1" to "界面精简：零散入口合并成一个「小工具」宫格（远控互传 / 课表考试 / 习惯日历 / 日记本 / 桌面组件 / 英语背诵 / 英语新闻 / 矩阵化简器 / 悬浮译），「我的」页不再分学习、设备协作、学习工具三块；习惯日历与桌面组件从设置页移到小工具，不再重复出现；专注页移除重复的英语新闻大卡；今日页把今日安排提到最前，天气与健康移到事项之后。",
             "v2.8.0" to "双端文件互传 + 跨形态远控加固：新增「传文件」页——同一配对码、同一 Wi-Fi / 热点或蓝牙下两台设备互传照片、视频、文档（独立文件通道 47812 / 蓝牙 ZhaoxiFile，2 GB 上限、定长二进制、SHA-256 校验、失败自动清半成品），收到的照片进相册、视频进 Movies/Zhaoxi、文档进 Download/Zhaoxi；来源仿打印店：手机相册、手机文档、微信文件 / 相册、QQ 文件 / 相册，支持从微信 / QQ / WPS 等「分享 → 朝夕」缓存后一键发送；加固华为平板作控制端时被控手机没反应——控制指令优先队列、move 单槽合并 + 24ms 节流、2.5s 心跳 / 9s 超时明确提示、横屏统一缩放、外接鼠标 / 电脑模式滚轮与拖动，被控端屏幕尺寸随旋转刷新、手势被拒绝自动重试一次、连接期间唤醒屏幕。",
             "v2.7.9" to "配置向导：自动识别手机系统（小米 HyperOS / MIUI、华为 HarmonyOS / EMUI、荣耀 MagicOS、OPPO·一加·realme ColorOS、vivo·iQOO OriginOS、三星 One UI、原生 Android），把通知、后台运行、自启动、精确闹钟、无障碍、悬浮窗、使用情况访问、安装未知应用和 AI 接口（API 配置）、MCP 日程同步做成清单；点任意一步自动跳到这台机器对应的设置页（厂商页面直跳不到就依次换下一个），并在屏幕上方浮出可拖动的引导卡——写清这一步在这台机器上点哪里，开启后自动识别、振动提示并把你带回朝夕（系统设置页用无障碍受信任浮层，普通悬浮窗之上也能显示）。",

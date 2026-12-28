@@ -72,10 +72,14 @@ data class CityInfo(
     val lon: Double
 ) {
     val label: String
-        get() = when {
-            country.isNotBlank() && country != "中国" -> name + " · " + country
-            admin1.isNotBlank() -> name + " · " + admin1
-            else -> name
+        get() {
+            val prov = admin1.trim()
+            val sameProv = prov.isBlank() || prov == name || name.startsWith(prov) || prov.startsWith(name)
+            return when {
+                country.isNotBlank() && country != "中国" && country != name -> if (sameProv) name + " · " + country else name + " · " + prov + " · " + country
+                !sameProv -> name + " · " + prov
+                else -> name
+            }
         }
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -382,21 +386,48 @@ object WeatherService {
             }
         }
 
-    /** IP 定位兜底：国内库更准，失败再给北京默认值。 */
-    private fun ipLocate(): CityInfo {
-        val fallback = CityInfo(name = "北京", admin1 = "北京", country = "中国", timezone = "Asia/Shanghai", lat = 33.59, lon = 119.02)
-        return runCatching {
-            val conn = (URL("https://myip.ipip.net/json").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 6000
-                readTimeout = 6000
+    /**
+     * v2.9.0：自动定位（IP 定位城市 → Open-Meteo 补坐标）。不申请定位权限，不采集 GPS。
+     * 先试国内 IP 库，再试国际 IP 库；得到城市名后用地理编码查到坐标，覆盖全国地级市 / 县。
+     */
+    suspend fun locateByIp(): CityInfo? = withContext(Dispatchers.IO) {
+        fun fetchText(u: String): String? = runCatching {
+            val conn = (URL(u).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6000; readTimeout = 6000
+                setRequestProperty("User-Agent", "Zhaoxi/2.9")
             }
-            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            val t = conn.inputStream.bufferedReader().use { it.readText() }
             conn.disconnect()
-            val loc = JSONObject(text).optJSONObject("data")?.optJSONArray("location")
-            val cityName = loc?.optString(2).orEmpty().removeSuffix("市")
-            val coords = CITIES[cityName]
-            if (coords != null) CityInfo(name = cityName, country = "中国", timezone = "Asia/Shanghai", lat = coords.first, lon = coords.second) else fallback
-        }.getOrDefault(fallback)
+            t
+        }.getOrNull()
+
+        val candidates = ArrayList<String>()
+        // 1) ipip.net（国内城市）
+        fetchText("https://myip.ipip.net/json")?.let { t ->
+            val loc = runCatching { JSONObject(t).optJSONObject("data")?.optJSONArray("location") }.getOrNull()
+            val city = loc?.optString(2).orEmpty().removeSuffix("市").trim()
+            val prov = loc?.optString(1).orEmpty().removeSuffix("省").trim()
+            if (city.isNotBlank()) candidates.add(city)
+            if (prov.isNotBlank() && prov != city) candidates.add(prov)
+            loc?.optString(0).orEmpty().trim().let { if (it.isNotBlank()) candidates.add(it) }
+        }
+        // 2) ipwho.is（国际）
+        fetchText("https://ipwho.is/")?.let { t ->
+            val o = runCatching { JSONObject(t) }.getOrNull()
+            if (o != null && o.optBoolean("success", true)) {
+                o.optString("city").trim().takeIf { it.isNotBlank() }?.let { candidates.add(it) }
+                o.optString("region").trim().takeIf { it.isNotBlank() }?.let { candidates.add(it) }
+                o.optString("country").trim().takeIf { it.isNotBlank() }?.let { candidates.add(it) }
+            }
+        }
+        for (name in candidates) {
+            CITIES[name]?.let { c ->
+                return@withContext CityInfo(name = name, country = if (name in CITIES) "中国" else "", lat = c.first, lon = c.second)
+            }
+            val searched = searchCity(name).firstOrNull()
+            if (searched != null) return@withContext searched
+        }
+        null
     }
 
     // ---------------------------------------------------------- 穿搭建议

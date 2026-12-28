@@ -52,8 +52,8 @@ Zhaoxi est une application de planning et de concentration **local-first**. Une 
 
 | Plateforme | Comment | Remarque |
 |---|---|---|
-| Android | [`zhaoxi-v2.8.1.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~17,5 Mo, OCR hors ligne inclus |
-| Windows | `zhaoxi-pc-v2.8.1.exe` (Releases) | Double-clic : ouvre la même app web dans une fenêtre Edge / Chrome |
+| Android | [`zhaoxi-v2.9.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~17,5 Mo, OCR hors ligne inclus |
+| Windows | `zhaoxi-pc-v2.9.0.exe` (Releases) | Double-clic : ouvre la même app web dans une fenêtre Edge / Chrome |
 | iPhone / iPad | Ouvrir l’[app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Partager → Sur l’écran d’accueil | PWA, hors ligne ; coque native via le paquet source iOS signé dans Xcode |
 | Tout OS | Ouvrir l’[app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) dans un navigateur | PWA multiplateforme ; partage la salle de concentration Wi-Fi avec Android |
 
@@ -75,7 +75,7 @@ Zhaoxi est une application de planning et de concentration **local-first**. Une 
 - **Limites des plateformes**: La concentration forcée du web dépend du bac à sable du navigateur (les changements d’onglet sont journalisés). iOS : PWA ou source auto-signée. HarmonyOS NEXT n’installe pas les APK Android.
 - **Compilation**: `./gradlew :app:testDebugUnitTest` exécute 206 tests unitaires ; `./gradlew :app:assembleRelease` construit l’APK. App web dans `zhaoxi-web/` (Node 18+, `node server.mjs` ouvre une salle LAN).
 - **Pile technique**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose ; minSdk 26, targetSdk 35.
-- **Journal**: Détails par version dans [CHANGELOG.md](CHANGELOG.md). Version actuelle : v2.8.1.
+- **Journal**: Détails par version dans [CHANGELOG.md](CHANGELOG.md). Version actuelle : v2.9.0.
 
 ---
 

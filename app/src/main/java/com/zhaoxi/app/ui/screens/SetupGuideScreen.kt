@@ -57,6 +57,7 @@ import com.zhaoxi.app.guide.GuideStepSpec
 import com.zhaoxi.app.ui.AppLang
 import com.zhaoxi.app.ui.components.Text
 import com.zhaoxi.app.ui.components.blockTouches
+import com.zhaoxi.app.ui.theme.OnLime
 import com.zhaoxi.app.ui.theme.Amber
 import com.zhaoxi.app.ui.theme.AmberSoft
 import com.zhaoxi.app.ui.theme.CardWhite
@@ -129,7 +130,7 @@ fun SetupGuideScreen(
                 Modifier.clip(RoundedCornerShape(50)).background(if (done == steps.size) Lime else CardWhite)
                     .border(1.dp, Line, RoundedCornerShape(50)).padding(horizontal = 11.dp, vertical = 6.dp)
             ) {
-                Text("$done / ${steps.size}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("$done / ${steps.size}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (done == steps.size) OnLime else Ink)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -234,7 +235,7 @@ private fun GuideStepRow(
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             Box(
-                Modifier.clip(RoundedCornerShape(50)).background(if (done) LimeSoft else Ink).padding(horizontal = 11.dp, vertical = 7.dp)
+                Modifier.clip(RoundedCornerShape(50)).background(if (done) LimeSoft else InkSolid).padding(horizontal = 11.dp, vertical = 7.dp)
             ) {
                 Text(
                     if (done) AppLang.t("已就绪", "Ready") else AppLang.t("去开启", "Open"),

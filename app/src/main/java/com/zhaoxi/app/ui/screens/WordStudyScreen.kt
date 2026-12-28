@@ -383,7 +383,7 @@ fun WordStudyScreen(
                                     }
                                 }
                             } else {
-                                Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(if (result == true) Lime else Ink).clickable {
+                                Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(if (result == true) Lime else InkSolid).clickable {
                                     answer = ""; hint = ""; result = null; qIdx += 1
                                 }, contentAlignment = Alignment.Center) {
                                     Text(if (qIdx + 1 >= queue.size) AppLang.t("查看结算", "See result") else AppLang.t("下一题", "Next"), fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = if (result == true) InkSolid else Lime)
@@ -722,7 +722,7 @@ fun WordStudyScreen(
                 }
             },
             confirmButton = {
-                Box(Modifier.clip(RoundedCornerShape(50)).background(if (aiRunning || topic.isBlank()) PaperDeep else Ink).clickable(enabled = !aiRunning && topic.isNotBlank()) {
+                Box(Modifier.clip(RoundedCornerShape(50)).background(if (aiRunning || topic.isBlank()) PaperDeep else InkSolid).clickable(enabled = !aiRunning && topic.isNotBlank()) {
                     aiRunning = true
                     scope.launch {
                         val res = WordGen.generate(aiConfig, topic.trim(), aiCount)

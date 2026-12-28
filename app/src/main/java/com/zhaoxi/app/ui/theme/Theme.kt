@@ -153,11 +153,12 @@ fun greeting(hour: Int): String = when {
     else -> com.zhaoxi.app.ui.AppLang.t("晚上好", "Good evening")
 }
 
-private val ZhaoxiColors = lightColorScheme(
-    primary = Ink,
+private val ZhaoxiColors: androidx.compose.material3.ColorScheme
+    get() = lightColorScheme(
+    primary = InkSolid,
     onPrimary = Color.White,
     primaryContainer = Lime,
-    onPrimaryContainer = Ink,
+    onPrimaryContainer = OnLime,
     secondary = Coral,
     onSecondary = Color.White,
     secondaryContainer = CoralSoft,
@@ -182,7 +183,8 @@ private val ZhaoxiShapes = Shapes(
     extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(34.dp)
 )
 
-private val ZhaoxiTypography = Typography(
+private val ZhaoxiTypography: Typography
+    get() = Typography(
     bodyLarge = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 23.sp, color = Ink),
     bodyMedium = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 20.sp, color = Ink),
     bodySmall = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Normal, fontSize = 11.5.sp, lineHeight = 16.sp, color = InkSoft),

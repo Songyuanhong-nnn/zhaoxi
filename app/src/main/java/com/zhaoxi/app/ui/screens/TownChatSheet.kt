@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.ui.theme.TealSoft
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -307,7 +308,7 @@ fun TownChatSheet(agents: TownAgents, agentId: String, onDismiss: () -> Unit) {
                             } else {
                                 reflections.forEach { r ->
                                     Column(
-                                        Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFE9F6F1)).padding(horizontal = 11.dp, vertical = 9.dp)
+                                        Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(RoundedCornerShape(14.dp)).background(TealSoft).padding(horizontal = 11.dp, vertical = 9.dp)
                                     ) {
                                         Text(AppLang.t(r.zh, r.en), fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 16.5.sp, color = Ink)
                                         Spacer(Modifier.height(3.dp))

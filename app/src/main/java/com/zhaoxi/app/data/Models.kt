@@ -35,6 +35,8 @@ data class TaskItem(
     val date: String,
     val time: String? = null,
     val isDeadline: Boolean = false,
+    /** v2.9.0：重要日程标记（今日页优先卡、日历星标与排序用；截止日期类不参与优先卡）。 */
+    val important: Boolean = false,
     val objectName: String? = null,
     val raw: String = "",
     val rawSegment: String = "",
@@ -150,6 +152,8 @@ data class FocusProgress(
     val enforced: Boolean = false,
     /** 作坊工分：专注时长兑换，不充值、不联网交易。 */
     val coins: Int = 0,
+    /** v2.9.0：累计获得的工分（只增不减，排行榜「工分榜」用；与余额 coins 分开）。 */
+    val earned: Int = 0,
     /** 已兑换的作坊器物 id。 */
     val owned: Set<String> = emptySet(),
     /** 已领取的每日订单：key = "yyyy-MM-dd|q1"。 */

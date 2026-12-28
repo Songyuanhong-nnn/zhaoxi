@@ -97,6 +97,7 @@ object McpSync {
     fun taskToJson(t: TaskItem): JSONObject = JSONObject().apply {
         put("id", t.id); put("title", t.title); put("type", t.type.name); put("date", t.date)
         put("time", t.time ?: JSONObject.NULL)
+        put("important", t.important); put("isDeadline", t.isDeadline)
         put("note", t.note); put("done", t.done); put("createdAt", t.createdAt)
         put("remindMinutes", t.remindMinutes); put("source", t.source)
         put("updatedAt", t.updatedAt)
@@ -108,6 +109,8 @@ object McpSync {
         type = TaskType.fromName(o.optString("type", "TASK")),
         date = o.optString("date", LocalDate.now().toString()).take(10),
         time = o.optString("time", "").takeIf { it.isNotBlank() && it != "null" },
+        important = o.optBoolean("important", false),
+        isDeadline = o.optBoolean("isDeadline", false),
         done = o.optBoolean("done", false),
         createdAt = o.optLong("createdAt", System.currentTimeMillis()),
         remindMinutes = o.optInt("remindMinutes", 30),

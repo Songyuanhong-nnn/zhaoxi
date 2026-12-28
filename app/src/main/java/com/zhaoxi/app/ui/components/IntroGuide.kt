@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.components
+import com.zhaoxi.app.ui.theme.InkSolid
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -86,34 +87,25 @@ fun IntroTour(
             "capture", "today",
             AppLang.t("点这里说一句话", "Say it here"),
             AppLang.t(
-                "橙色「＋」就是「拆解」：把口语原样打进去，例如「明天上午 8 点英语考试，记得带耳机」，朝夕会拆成两条并排好日期、时间，口水词自动去掉。",
-                "Orange + is Capture: type “English exam at 8 tomorrow, bring earphones” — it splits into two scheduled items and drops filler words."
+                "橙色「＋」就是「拆解」：把口语原样打进去，例如「明天上午 8 点英语考试，记得带耳机」，朝夕会拆成两条并排好日期、时间。",
+                "Orange + is Capture: type “English exam at 8 tomorrow, bring earphones” — it splits into two scheduled items."
             )
         ),
         TourStep(
             "week", "today",
-            AppLang.t("周概览：左右滑着看", "Week strip"),
+            AppLang.t("周概览与今日安排", "Week strip & today"),
             AppLang.t(
-                "左右滑动换周、点某一天，下面就显示那天的安排；过去的日期用浅灰显示，深色模式也看得清。",
-                "Swipe to change weeks; tap a day to see its plan below. Past days stay readable in soft grey, even in dark mode."
-            )
-        ),
-        TourStep(
-            "focus", "rhythm",
-            AppLang.t("专注 · 像素小镇", "Focus · Pixel Town"),
-            AppLang.t(
-                "走进作坊选时长开始专注，完成得工分；小镇 8 位居民各有日程，会记住你说过的话。英语新闻、英语背诵等小工具都在「我的 → 小工具」里。",
-                "Walk into the workshop, pick a length and focus for coins; 8 residents live by their own schedules and remember you. English news, spelling and other tools live in Me → Tools."
+                "左右滑动换周、点某一天看那天的安排；重要日程会置顶成一张卡片，只显示最近的一个（进行中 / 还有几天）。",
+                "Swipe to change weeks, tap a day to see its plan. Important events are pinned in one card showing only the nearest one."
             )
         ),
         TourStep(
             "settings", "me",
-            AppLang.t("设置里的手机 AI 助手", "Your phone AI assistant"),
+            AppLang.t("小工具与设置", "Tools & settings"),
             AppLang.t(
-                "「我的 → 设置」里能调音效、深浅色、备份；重点是「AI 智能体 · MCP 日程同步」——手机 AI 助手（小爱同学 / 小布 / Bixby 等）连上后，对它说一句话就能记进朝夕。现在开启吗？",
-                "Settings holds sound, theme and backups — and AI agent · MCP sync: once your phone assistant (Xiao Ai etc.) is linked, one sentence logs a schedule. Turn it on now?"
-            ),
-            ask = true
+                "常用功能都在「我的 → 小工具」：手机远控与互传、习惯日历、桌面组件、英语背诵等；点「设置」可改外观、提醒、AI 接口与备份。课表与考试在日历右上角。",
+                "Everyday tools live in Me → Tools: phone remote & file transfer, habit calendar, widget, English spelling and more. Settings holds theme, reminders, AI and backup; Timetable sits at the top of Calendar."
+            )
         )
     )
     val cur = steps[step.coerceIn(0, steps.size - 1)]
@@ -233,7 +225,7 @@ fun IntroTour(
                     }
                     PressBox(
                         onClick = { step += 1 },
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Ink).padding(horizontal = 14.dp, vertical = 7.dp)
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).padding(horizontal = 14.dp, vertical = 7.dp)
                     ) {
                         Text(
                             if (step == steps.size - 2) AppLang.t("下一步 · 设置", "Next — Settings") else AppLang.t("下一步", "Next"),

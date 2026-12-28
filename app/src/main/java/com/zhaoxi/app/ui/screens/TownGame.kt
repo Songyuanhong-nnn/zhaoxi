@@ -694,7 +694,7 @@ fun TownGame(
                         .background(if (near != null) Lime else Color(0xFF6E7F79))
                         .border(4.dp, Color.White.copy(alpha = 0.85f), CircleShape)
                 ) {
-                    Text(AppLang.t("互动", "Act"), fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(AppLang.t("互动", "Act"), fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (near != null) OnLime else Color.White)
                 }
             }
             // 退出全屏

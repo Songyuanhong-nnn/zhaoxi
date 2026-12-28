@@ -1358,7 +1358,7 @@ private fun StudyRoom(state: ZhaoxiState, onBanner: (String) -> Unit, onPeers: (
                         Text(AppLang.t("Lv.${p.level} · 累计 ${p.minutes} 分钟", "Lv.${p.level} · ${p.minutes} min total") + if (p.taskTitle.isNotBlank()) " · ${p.taskTitle}" else "", fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 1)
                     }
                     Box(Modifier.clip(RoundedCornerShape(50)).background(if (p.focusing) Lime else PaperDeep).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        Text(if (p.focusing) AppLang.t("专注中", "Focusing") else AppLang.t("在线", "Online"), fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text(if (p.focusing) AppLang.t("专注中", "Focusing") else AppLang.t("在线", "Online"), fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = if (p.focusing) OnLime else InkSoft)
                     }
                 }
             }
