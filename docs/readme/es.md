@@ -14,7 +14,7 @@ App de planificación, hábitos y concentración local-first: Android nativo + P
 **Idiomas / Languages:**
 [简体中文](../../README.md) · [English](../../README.en.md) · [日本語](../../README.ja.md) · [한국어](../../README.ko.md) · [Deutsch](de.md) · [Français](fr.md) · **Español** · [Русский](ru.md)
 
-[Descargar APK](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) · [Abrir versión web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) · [Sitio web](https://songyuanhong-nnn.github.io/zhaoxi/) · [Cambios](CHANGELOG.md)
+[Descargar APK](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) · [Abrir versión web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) · [Sitio web](https://songyuanhong-nnn.github.io/zhaoxi/) · [Cambios](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md)
 
 </div>
 
@@ -46,14 +46,21 @@ Zhaoxi es una app de planificación y concentración **local-first**. Escribe un
 | Transferencia | Canal propio (TCP 47812 / Bluetooth), hasta 2 GB, SHA-256, bidireccional |
 | Actualización y copia | Comprobación e instalación de GitHub Release en la app; exportar / importar JSON |
 
+## Novedades de v2.13.0
+
+- **Pueblo píxel compartido en Android, Web y PC**: crea o únete a un mundo LAN (el móvil, el navegador o un PC Windows pueden ser anfitrión) o a una sala en la nube. Cada usuario controla su propio NPC en un mapa 1280×820 con 12 huertos detallados, 58 puntos interactivos, NPC de cumpleaños y fechas festivas exactas. En la web, pulsa «进入共享世界».
+- **Verificación real de Star en GitHub**: consulta pública de la lista de estrellas (solo consulta) y verificación personal con token temporal (no se guarda), con deduplicación en servidor por ID de GitHub y cuenta antes de dar +20 monedas.
+- **Concentración y pulido**: 12 ruidos blancos mezclables con temporizador, 2048 animado (deslizamiento, fusión y aparición), variantes Schulte y clasificación, página Hoy reorganizada, secretario integrado en detalles/mapa/contabilidad/captura, inicio puro sin tareas de ejemplo, tareas pasadas en Historial y animaciones de transición en toda la app.
+- **Guía de API Key de Amap para principiantes**: 5 pasos ilustrados para una clave de Web Service con prueba real y traducción de códigos de error.
+
 ## Descarga y uso
 
 ### Descarga
 
 | Plataforma | Cómo | Nota |
 |---|---|---|
-| Android | [`zhaoxi-v2.12.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~17,5 MB, OCR sin conexión incluido |
-| Windows | `zhaoxi-pc-v2.12.0.exe` (Releases) | Doble clic: abre la misma app web en una ventana de Edge / Chrome |
+| Android | [`zhaoxi-v2.13.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~18.9 MB, OCR sin conexión incluido |
+| Windows | `zhaoxi-pc-v2.13.0.exe` (Releases) | Doble clic: abre la misma app web en una ventana de Edge / Chrome |
 | iPhone / iPad | Abrir la [app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Compartir → Añadir a inicio | PWA, funciona sin conexión; carcasa nativa con el código iOS firmado en Xcode |
 | Cualquier sistema | Abrir la [app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) en el navegador | PWA multiplataforma; comparte sala de concentración Wi-Fi con Android |
 
@@ -73,9 +80,9 @@ Zhaoxi es una app de planificación y concentración **local-first**. Escribe un
 
 - **Datos y privacidad**: Todo se guarda en el dispositivo por defecto. IA y MCP son opcionales; la copia JSON permite cambiar de dispositivo.
 - **Límites de plataforma**: La concentración forzada en web depende del navegador (se registran cambios de pestaña). iOS es PWA o código autofirmado. HarmonyOS NEXT no instala APK de Android.
-- **Compilación**: `./gradlew :app:testDebugUnitTest` ejecuta 206 pruebas unitarias; `./gradlew :app:assembleRelease` genera el APK. App web en `zhaoxi-web/` (Node 18+, `node server.mjs` abre una sala LAN).
+- **Compilación**: `gradle :app:testDebugUnitTest` ejecuta 250 pruebas unitarias; `gradle :app:assembleRelease` genera el APK. App web en `webapp/` (Node 18+, `node webapp/server.mjs` abre una sala LAN).
 - **Stack**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
-- **Cambios**: Detalle por versión en [CHANGELOG.md](CHANGELOG.md). Versión actual: v2.12.0.
+- **Cambios**: Detalle por versión en [CHANGELOG.md](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md). Versión actual: v2.13.0.
 
 ---
 

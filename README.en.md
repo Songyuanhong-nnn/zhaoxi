@@ -46,14 +46,21 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 | File transfer | Separate file channel (TCP 47812 / Bluetooth), up to 2 GB, SHA-256 checked, both directions |
 | Update & backup | In-app GitHub Release check and install; JSON export / import backup |
 
+## What's new in v2.13.0
+
+- **Shared pixel town across Android, Web & PC**: host or join a LAN world (Android, browser or Windows PC can all host), or join a cloud room code. Every user controls an own NPC on a 1280×820 map with 12 detailed farms, 58 interactive hotspots, birthday NPCs and exact festival dates. Open "进入共享世界" on the web to play.
+- **Real GitHub Star verification**: public lookup of a user's starred repos (query only), plus personal verification via a temporary GitHub token (never persisted) and server-side deduplication per GitHub ID and account before granting +20 coins.
+- **Focus & polish**: 12 mixable white-noise timbres with timer; animated 2048 tile slides/merges/pop-ins, Schulte variants and leaderboards; flatter Today header, moved-up courses/weather/tasks, English & dinner side by side; assistant features embedded into task details, map picker, ledger and capture; pure zero-sample onboarding for new users and past tasks filed as history; animated dialogs and screen transitions.
+- **Beginner Amap (Gaode) API key guide**: 5-step illustrated walkthrough for a Web Service key with live connection test and error-code hints.
+
 ## Download & usage
 
 ### Download
 
 | Platform | How | Notes |
 |---|---|---|
-| Android | [`zhaoxi-v2.12.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~17.5 MB, offline OCR included |
-| Windows | `zhaoxi-pc-v2.12.0.exe` (Releases) | Double-click; opens the same web app in an Edge / Chrome app window |
+| Android | [`zhaoxi-v2.13.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~18.9 MB, offline OCR included |
+| Windows | `zhaoxi-pc-v2.13.0.exe` (Releases) | Double-click; opens the same web app in an Edge / Chrome app window |
 | iPhone / iPad | Open the [web app](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Share → Add to Home Screen | PWA, works offline; build the iOS source package with Xcode for a native shell |
 | Any OS | Open the [web app](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) in a browser | Cross-platform PWA; shares the same Wi-Fi focus room with Android |
 
@@ -73,9 +80,9 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 
 - **Data & privacy**: Everything is stored on-device by default. AI and MCP are optional. Export a JSON backup to move devices.
 - **Platform limits**: Enforced focus in the web app is limited by the browser sandbox (tab switches are logged). iOS is PWA or self-signed source. HarmonyOS NEXT cannot install Android APK.
-- **Build**: `./gradlew :app:testDebugUnitTest` runs 206 unit tests; `./gradlew :app:assembleRelease` builds the APK. Web app lives in `zhaoxi-web/` (Node 18+, `node server.mjs` starts a LAN room).
+- **Build**: `gradle :app:testDebugUnitTest` runs 250 unit tests; `gradle :app:assembleRelease` builds the APK. Web app lives in `webapp/` (Node 18+, `node webapp/server.mjs` starts a LAN room).
 - **Stack**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
-- **Changelog**: See [CHANGELOG.md](CHANGELOG.md) for every release. Current version: v2.12.0.
+- **Changelog**: See [CHANGELOG.md](CHANGELOG.md) for every release. Current version: v2.13.0.
 
 ---
 

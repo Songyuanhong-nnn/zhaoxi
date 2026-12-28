@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.ui.components.AnimatedAppDialog
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -76,7 +77,7 @@ fun WeeklyReviewScreen(state: ZhaoxiState, onClose: () -> Unit) {
     val dayLabels = if (en) listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun") else listOf("一", "二", "三", "四", "五", "六", "日")
     val maxFocus = (s.focusByDay.maxOrNull() ?: 0).coerceAtLeast(30)
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    AnimatedAppDialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Paper)) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

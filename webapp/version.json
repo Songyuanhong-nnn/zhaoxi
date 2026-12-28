@@ -1,7 +1,7 @@
 {
-  "version": "2.12.0",
+  "version": "2.13.0",
   "released": "2026-12-28",
-  "notes": "小镇扩建、手机日历同步、小组与好友、会议识别、行程秘书、DDL 小组件、调休平移、账单导入、白噪音。",
+  "notes": "App 与网页共用服主小镇（云端/局域网/PC 开服），1280×820 大地图精细农场与生日寿星 NPC、精确节日；Star 双层核验、12 音色混音白噪音、2048 动画、今日重排、Pure 纯净初始化与全局过渡动画。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }

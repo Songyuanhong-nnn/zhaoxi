@@ -26,7 +26,14 @@ data class WorldPeer(
     val minutes: Int,
     val focusing: Boolean,
     val taskTitle: String,
-    val source: String = "app"
+    val source: String = "app",
+    val id: String = "",
+    val x: Float = 236f,
+    val y: Float = 182f,
+    val dir: Int = 1,
+    val moving: Boolean = false,
+    val action: String = "",
+    val color: String = "#5B7F8A"
 )
 
 /** 一次房间快照：给 App 端渲染列表用。 */
@@ -59,6 +66,21 @@ object WorldService {
     private val pool = Executors.newCachedThreadPool()
     private val room = ConcurrentHashMap<String, WorldPeer>()
     private val seen = ConcurrentHashMap<String, Long>()
+
+    /** 实时位置表：key = 玩家设备/会话 id，过期 18 秒自动剔除；所有玩家（App、局域网网页、云端网页）都有独立 NPC。 */
+    private val avatars = ConcurrentHashMap<String, WorldPeer>()
+    private val avatarSeen = ConcurrentHashMap<String, Long>()
+    private const val AVATAR_TIMEOUT_MS = 18_000L
+
+    fun playerKey(ctx: Context): String {
+        val p = ctx.applicationContext.getSharedPreferences("zhaoxi_world_player", Context.MODE_PRIVATE)
+        var k = p.getString("device_key", "").orEmpty()
+        if (k.length < 8) {
+            k = java.util.UUID.randomUUID().toString().replace("-", "").take(20)
+            p.edit().putString("device_key", k).apply()
+        }
+        return k
+    }
 
     /** 共享世界状态：小镇皮肤 / 小朝资料与成长 / 互动记录，由房主合并所有加入者的快照。 */
     @Volatile private var world: WorldState = WorldState.blank()
@@ -102,6 +124,8 @@ object WorldService {
         running = true
         room.clear()
         seen.clear()
+        avatars.clear()
+        avatarSeen.clear()
         world = WorldState.blank()
         pool.execute {
             while (running) {
@@ -118,6 +142,8 @@ object WorldService {
         server = null
         room.clear()
         seen.clear()
+        avatars.clear()
+        avatarSeen.clear()
         world = WorldState.blank()
     }
 
@@ -149,10 +175,46 @@ object WorldService {
                 val path = parts.getOrNull(1).orEmpty()
                 val route = path.substringBefore('?')
                 val query = parseQuery(path.substringAfter('?', ""))
+                if (method == "OPTIONS") {
+                    val empty = ByteArray(0)
+                    val head = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Allow-Private-Network: true\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    c.getOutputStream().write(head.toByteArray(Charsets.UTF_8))
+                    c.getOutputStream().flush()
+                    return
+                }
 
                 val body: String
                 val mime: String
-                if (route == "/api/world") {
+                if (route == "/town_map.js" || route == "/online_town.js") {
+                    val asset = route.removePrefix("/")
+                    body = runCatching { context.assets.open(asset).bufferedReader(Charsets.UTF_8).use { it.readText() } }.getOrDefault("console.error('missing $asset')")
+                    mime = "application/javascript; charset=utf-8"
+                } else if (route == "/api/avatar") {
+                    val now = System.currentTimeMillis()
+                    val nm = (query["name"] ?: "同学").trim().take(16).ifBlank { "同学" }
+                    val id = (query["id"] ?: "").filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(40).ifBlank { "web_" + Integer.toHexString(nm.hashCode()) }
+                    val x = (query["x"]?.toFloatOrNull() ?: 236f).coerceIn(10f, 1270f)
+                    val y = (query["y"]?.toFloatOrNull() ?: 182f).coerceIn(40f, 810f)
+                    val dir = if ((query["dir"]?.toIntOrNull() ?: 1) < 0) -1 else 1
+                    val color = (query["color"] ?: "#2F8F83").takeIf { it.matches(Regex("^#[0-9A-Fa-f]{6}$")) } ?: "#2F8F83"
+                    val source = if (query["source"] == "web") "web" else "app"
+                    avatars[id] = WorldPeer(
+                        name = nm, level = (query["level"]?.toIntOrNull() ?: 1).coerceIn(1, 999),
+                        minutes = (query["minutes"]?.toIntOrNull() ?: 0).coerceAtLeast(0),
+                        focusing = query["focus"] == "1", taskTitle = (query["task"] ?: "").take(16),
+                        source = source, id = id, x = x, y = y, dir = dir,
+                        moving = query["moving"] == "1", action = (query["action"] ?: "").take(8), color = color
+                    )
+                    avatarSeen[id] = now
+                    // 同步到旧版自习室成员列表，保证只刷新成员列表的客户端也能看到人
+                    room[nm] = avatars[id]!!
+                    seen[nm] = now
+                    body = JSONObject().apply {
+                        put("ok", true); put("ts", now)
+                        put("players", avatarsJson(now)); put("birthdays", birthdaysJson(context))
+                    }.toString()
+                    mime = "application/json; charset=utf-8"
+                } else if (route == "/api/world") {
                     if (method == "POST" && contentLength > 0) {
                         val buf = CharArray(contentLength.coerceAtMost(512 * 1024))
                         var read = 0
@@ -168,6 +230,7 @@ object WorldService {
                     mime = "application/json; charset=utf-8"
                 } else when (route) {
                     "/", "/index.html" -> { body = ROOM_HTML; mime = "text/html; charset=utf-8" }
+                    "/api/ping" -> { body = "{\"ok\":true,\"app\":\"zhaoxi-android-host\",\"avatar\":true}"; mime = "application/json; charset=utf-8" }
                     "/state" -> { body = buildRoomJson(context); mime = "application/json; charset=utf-8" }
                     "/api/join" -> {
                         val name = (query["name"] ?: "同学").trim().take(8).ifBlank { "同学" }
@@ -186,13 +249,19 @@ object WorldService {
                             source = "web"
                         )
                         seen[name] = System.currentTimeMillis()
+                        if (query["gx"] != null && query["gy"] != null) {
+                            val id = "legacy_" + name
+                            avatars[id] = WorldPeer(name, 1, 0, focus, (query["task"] ?: "").take(16), "web", id,
+                                (query["gx"]?.toFloatOrNull() ?: 236f).coerceIn(10f, 1270f), (query["gy"]?.toFloatOrNull() ?: 182f).coerceIn(40f, 810f))
+                            avatarSeen[id] = System.currentTimeMillis()
+                        }
                         body = buildRoomJson(context); mime = "application/json; charset=utf-8"
                     }
                     else -> { body = """{"error":"not found"}"""; mime = "application/json; charset=utf-8" }
                 }
                 val bytes = body.toByteArray(Charsets.UTF_8)
                 val header = "HTTP/1.1 200 OK\r\nContent-Type: $mime\r\nContent-Length: ${bytes.size}\r\n" +
-                    "Cache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n"
+                    "Cache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Private-Network: true\r\nConnection: close\r\n\r\n"
                 c.getOutputStream().write(header.toByteArray(Charsets.UTF_8))
                 c.getOutputStream().write(bytes)
                 c.getOutputStream().flush()
@@ -239,8 +308,77 @@ object WorldService {
             put("enforced", FocusEngine.enforced)
             put("taskTitle", FocusEngine.taskTitle)
             put("world", world.toJson())
+            put("avatars", avatarsJson(now))
+            put("birthdays", birthdaysJson(context))
             put("participants", arr)
         }.toString()
+    }
+
+    private fun avatarsJson(now: Long): JSONArray {
+        avatarSeen.entries.removeIf { now - it.value > AVATAR_TIMEOUT_MS }
+        avatars.keys.retainAll(avatarSeen.keys)
+        val arr = JSONArray()
+        avatars.values.sortedBy { it.id }.take(80).forEach { p ->
+            arr.put(JSONObject().apply {
+                put("id", p.id); put("name", p.name); put("level", p.level); put("minutes", p.minutes)
+                put("x", p.x.toDouble()); put("y", p.y.toDouble()); put("dir", p.dir)
+                put("moving", p.moving); put("action", p.action); put("color", p.color)
+                put("focusing", p.focusing); put("focus", if (p.focusing) 1 else 0); put("task", p.taskTitle); put("source", p.source)
+            })
+        }
+        return arr
+    }
+
+    private fun birthdaysJson(context: Context): JSONArray {
+        val arr = JSONArray()
+        runCatching {
+            com.zhaoxi.app.data.DeviceCalendar.birthdaysWithin(context, 3).forEach { b ->
+                arr.put(JSONObject().put("name", b.name).put("date", b.date))
+            }
+        }
+        return arr
+    }
+
+    /** App 作为加入者向服主上报位置并拉回同房其他小人（过滤掉自己 id）。 */
+    suspend fun avatarBeat(
+        url: String, id: String, name: String, x: Float, y: Float, dir: Int, moving: Boolean,
+        action: String, color: String, focusing: Boolean, level: Int = 1, minutes: Int = 0, source: String = "app"
+    ): Result<List<WorldPeer>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = baseUrl(url)
+            fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+            val q = "id=${enc(id)}&name=${enc(name)}&x=${x.toInt()}&y=${y.toInt()}&dir=$dir&moving=${if (moving) 1 else 0}" +
+                "&action=${enc(action)}&color=${enc(color)}&focus=${if (focusing) 1 else 0}&level=$level&minutes=$minutes&source=$source"
+            val text = get("$base/api/avatar?$q")
+            parseAvatarArray(JSONObject(text).optJSONArray("players"), id)
+        }
+    }
+
+    private fun parseAvatarArray(arr: JSONArray?, selfId: String): List<WorldPeer> {
+        val out = ArrayList<WorldPeer>()
+        if (arr == null) return out
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val pid = o.optString("id", "")
+            if (selfId.isNotBlank() && pid == selfId) continue
+            val x = o.optDouble("x", 236.0).toFloat()
+            val y = o.optDouble("y", 182.0).toFloat()
+            out.add(WorldPeer(
+                name = o.optString("name", "同学").take(16), level = o.optInt("level", 1), minutes = o.optInt("minutes", 0),
+                focusing = o.optBoolean("focusing", o.optInt("focus", 0) == 1), taskTitle = o.optString("task", ""),
+                source = o.optString("source", "web"), id = pid, x = x, y = y, dir = o.optInt("dir", 1),
+                moving = o.optBoolean("moving", false), action = o.optString("action", ""), color = o.optString("color", "#5B7F8A")
+            ))
+        }
+        return out
+    }
+
+    /** 本机开服时：把自己的位置写进内存服并直接读同房玩家（零网络开销）。 */
+    fun localAvatarBeat(ctx: Context, id: String, name: String, x: Float, y: Float, dir: Int, moving: Boolean, action: String, color: String, focusing: Boolean, level: Int = 1, minutes: Int = 0): List<WorldPeer> {
+        val now = System.currentTimeMillis()
+        avatars[id] = WorldPeer(name, level, minutes, focusing, "", "app", id, x, y, dir, moving, action, color)
+        avatarSeen[id] = now
+        return parseAvatarArray(avatarsJson(now), id)
     }
 
     // ------------------------------------------------------------ App 客户端
@@ -364,67 +502,15 @@ object WorldService {
     private val ROOM_HTML = """
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>朝夕 · 局域网自习室</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>朝夕小镇 · 服主世界</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#F7F4EC;color:#14231D;font-family:"Times New Roman","Microsoft YaHei",sans-serif;padding:18px}
-.wrap{max-width:560px;margin:0 auto}
-.k{font-size:11px;letter-spacing:.14em;color:#6C7A74}
-h1{font-size:28px;line-height:1.2;margin:6px 0 4px}
-h1 mark{background:#DDF26B;padding:0 6px;border-radius:5px}
-.card{background:#FFFDF7;border:1px solid #E4DECF;border-radius:22px;padding:16px;margin-top:14px}
-.clock{font-size:54px;font-weight:800;line-height:1;color:#14231D}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-input{flex:1;min-width:120px;border:1px solid #E4DECF;border-radius:14px;padding:10px 12px;font-size:14px;background:#F7F4EC;color:#14231D}
-button{border:0;border-radius:999px;padding:10px 16px;font-size:13px;font-weight:700;cursor:pointer;background:#14231D;color:#fff}
-button.lime{background:#DDF26B;color:#14231D}
-button.ghost{background:#EFEAD9;color:#14231D}
-.bar{height:8px;border-radius:99px;background:#EFEAD9;overflow:hidden;margin-top:10px}
-.bar i{display:block;height:100%;background:#FF6B4A;width:0}
-ul{list-style:none;padding:0;margin:8px 0 0}
-li{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px dashed #E4DECF;font-size:13px}
-li:first-child{border-top:0}
-.av{width:28px;height:28px;border-radius:50%;background:#EFEAD9;display:grid;place-items:center;font-weight:700;font-size:12px;flex:none}
-.tag{margin-left:auto;font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:99px;background:#EFEAD9;color:#4A5A54}
-.tag.on{background:#DDF26B;color:#14231D}
-.note{font-size:11.5px;color:#8A948F;line-height:1.65;margin-top:10px}
-</style></head><body><div class="wrap">
-<div class="k">ZHAOXI · LAN STUDY ROOM</div>
-<h1>一起专注，<mark>在同一张桌上</mark></h1>
-<div class="card">
-  <div class="row"><input id="name" maxlength="8" placeholder="输入你的昵称"><button onclick="join()">加入</button></div>
-  <div class="note">同一 WiFi 或热点下打开本页即可加入；只显示昵称、等级与是否在专注，不同步你的任何事项内容。</div>
-</div>
-<div class="card">
-  <div class="k">房主专注倒计时</div>
-  <div class="clock" id="clock">--:--</div>
-  <div class="bar"><i id="bar"></i></div>
-  <div class="note" id="hostline">等待房主开始专注…</div>
-</div>
-<div class="card">
-  <div class="row">
-    <strong style="flex:1">自习室伙伴</strong>
-    <button id="me" class="lime" onclick="toggleFocus()">我也专注 25 分钟</button>
-  </div>
-  <ul id="list"></ul>
-</div>
-<div class="note">本页面由朝夕 App 在本机提供，关闭 App 内的「一起专注」后地址即失效。</div>
-</div>
-<script>
-var me={name:localStorage.getItem('zx_name')||'',focus:false,left:0,timer:null};
-function join(){var n=document.getElementById('name').value.trim();if(!n){alert('先填昵称');return}me.name=n;localStorage.setItem('zx_name',n);beat();}
-function beat(){if(!me.name)return;fetch('/api/heartbeat?name='+encodeURIComponent(me.name)+'&focus='+(me.focus?1:0)+'&task='+(me.focus?'网页自习':'')).then(r=>r.json()).then(render).catch(function(){});}
-function toggleFocus(){if(!me.name){var n=document.getElementById('name').value.trim();if(!n){alert('先填昵称');return}join();}me.focus=!me.focus;me.left=me.focus?1500:0;var b=document.getElementById('me');b.textContent=me.focus?'停止我的专注':'我也专注 25 分钟';b.className=me.focus?'ghost':'lime';if(me.focus){if(me.timer)clearInterval(me.timer);me.timer=setInterval(function(){if(!me.focus)return;me.left--;if(me.left<=0){me.focus=false;me.left=0;clearInterval(me.timer);b.textContent='我也专注 25 分钟';b.className='lime';beat();}},1000);}beat();}
-function render(d){
-  var c=document.getElementById('clock'),bar=document.getElementById('bar'),hl=document.getElementById('hostline');
-  if(d.focusing||d.paused){var s=Math.max(0,d.remainSec);c.textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');bar.style.width=(d.totalSec?Math.round((1-s/d.totalSec)*100):0)+'%';hl.textContent=(d.name||'房主')+' · '+(d.taskTitle||'自由专注')+(d.enforced?' · 强制模式':' · 普通模式');}else{c.textContent='--:--';bar.style.width='0';hl.textContent='房主暂时没在专注，你可以先开始自己的 25 分钟。';}
-  var ul=document.getElementById('list');ul.innerHTML='';
-  (d.participants||[]).forEach(function(p){var li=document.createElement('li');var av=document.createElement('div');av.className='av';av.textContent=(p.name||'?').slice(0,1);var nm=document.createElement('div');nm.innerHTML='<b>'+escapeHtml(p.name)+'</b><div style="font-size:11px;color:#8A948F">Lv.'+p.level+' · 累计 '+p.minutes+' 分钟</div>';var tg=document.createElement('span');tg.className='tag'+(p.focusing?' on':'');tg.textContent=p.focusing?'专注中':(p.source==='web'?'网页在线':'在线');li.appendChild(av);li.appendChild(nm);li.appendChild(tg);ul.appendChild(li);});
-}
-function escapeHtml(s){return String(s||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]});}
-document.getElementById('name').value=me.name;
-setInterval(beat,3000);beat();
-</script></body></html>
+*{box-sizing:border-box}html,body{margin:0;padding:0;width:100%;height:100%;background:#14231D;color:#14231D;font-family:"Times New Roman","Microsoft YaHei",sans-serif;overflow:hidden}
+#zxTownRoot{width:100vw;height:100vh;height:100dvh}
+</style></head><body><div id="zxTownRoot"></div>
+<script>window.ZX_ONLINE_CONFIG={mode:"lan_page"};</script>
+<script src="/town_map.js"></script>
+<script src="/online_town.js"></script>
+</body></html>
     """.trimIndent()
 }

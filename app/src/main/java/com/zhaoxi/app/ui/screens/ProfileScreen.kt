@@ -83,6 +83,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -229,8 +230,13 @@ fun ProfileScreen(
         }.onFailure { onBanner("没有可用的文件选择器") }
     }
 
+    val pageAnim = remember { androidx.compose.animation.core.Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(page) {
+        pageAnim.snapTo(0.35f)
+        pageAnim.animateTo(1f, androidx.compose.animation.core.tween(280))
+    }
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(Paper),
+        modifier = modifier.fillMaxSize().background(Paper).graphicsLayer { alpha = 0.45f + 0.55f * pageAnim.value; translationX = (1f - pageAnim.value) * 36.dp.toPx() },
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 158.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -996,6 +1002,7 @@ fun ProfileScreen(
 
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.13.0" to "Star 真实核验（公开名单查询 + 临时 Token 本人核验 + 云端防重，未登录也可先查）；白噪音扩至 12 种音色可任意混音与定时；2048 方块移动/合并/弹出动画、舒尔特变种与游戏排行；今日页扁平签到栏、课程/天气/安排上移、英语与今晚吃什么同行，小秘书融入详情/地图/账单等场景；历史任务自动归入「历史」，新用户纯净 0 示例；手机日历改用 Instances 展开重复生日，生日蛋糕气球与专属生日帽寿星 NPC；小镇地图扩至 1280×820、12 块精细农场、58 个交互热区、居民闲逛动画、精确节日日期与公告栏；App 与网页共用同一服主世界（局域网服主/加入、云端房间码、PC 也能开服）；作坊手册与小镇生活合并；高德 Key 零基础 5 步教程与真实测试；全局弹窗与页面切换过渡动画。",
             "v2.12.0" to "小镇扩建为 760×460 大地图（新增东操场/风车丘/东菜园与互动）、节日与生日装饰、修复喷泉造型与钓鱼误点；接入手机系统日历（含生日标记）；新增小组任务与好友码、会议通知/截图 OCR 识别会议号、任务地点与行程秘书（高德通勤 + 碎片时间 + 饭点餐厅）、DDL 截止日期漏斗桌面小组件、请假调休整体平移、微信/支付宝 CSV 账单导入、专注白噪音（雨声/白噪/低频）；头像与 Star 奖励；智能拆解休息句不再并入标题。",
             "v2.11.0" to "账号安全升级：注册二次确认密码、显示/隐藏密码、找回密码（邮箱验证码重置）；最小化云端同步昵称/学段/工分/时长并在本地保留；新增「今晚吃什么」（随机抽一道、想吃清单、云端共享与集体评分、可选高德附近餐厅）；CET-4 / CET-6 本地词库（2,607 + 2,345 词）；每日英语新闻从官网同步、点词在线翻译；屏幕使用提醒支持阈值 / 冷却 / 每日上限设置；更新失败提示换时段重试；修复底部导航与朝夕账号浮层冲突；远控光标闲置自动隐藏（v2.10）。",
             "v2.10.0" to "新增回忆录（电影/旅行/聚餐等标签 + 拍照/相册照片 + 详情预览 + 导出分享）；日记本升级（心情、天气、标签、照片、小确幸、纸上预览与分享，深色适配）；一周复盘（完成/专注/签到/回忆统计 + 下周重点，可导出为周报）；专注游戏厅（2048、舒尔特方格 3×3–6×6、色词干扰 4/6 色，难度可选、最佳成绩本机保存）；小镇新增游戏厅建筑与彩旗/气球/喷泉装饰；远控光标闲置 2.2 秒自动隐藏；验证码邮件品牌模板与提示。",

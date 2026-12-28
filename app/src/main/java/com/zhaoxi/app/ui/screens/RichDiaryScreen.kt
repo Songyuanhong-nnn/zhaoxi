@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.ui.components.AnimatedAppDialog
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -168,7 +169,7 @@ fun RichDiaryScreen(state: ZhaoxiState, onClose: () -> Unit) {
         }
     }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    AnimatedAppDialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Paper)) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 // 顶部栏

@@ -90,6 +90,10 @@ class Person(val def: AgentDef, val index: Int) {
     var giftLevel: Int = 0
     var followUntil: Long = 0L
     var nextGreetAt: Long = 0L
+    /** 原地微散步目标与下次散步时刻：到了日程地点后也会每隔几秒走两步、看看四周，不再傻站着。 */
+    internal var wanderX: Float? = null
+    internal var wanderY: Float? = null
+    var nextWanderAt: Long = 0L
 
     val isAsleep: Boolean get() = actZh.contains("睡")
 }
@@ -140,7 +144,13 @@ val TOWN_ITEMS: List<TownItem> = listOf(
     TownItem("mushroom_tofu", "香菇豆腐汤", "Mushroom tofu soup", "🍲"),
     TownItem("veggie_stir", "清炒时蔬", "Stir-fried greens", "🥬"),
     TownItem("fish_soup", "鲫鱼汤", "Crucian carp soup", "🍲"),
-    TownItem("home_cooked", "家常菜", "Home-style dish", "🥘")
+    TownItem("home_cooked", "家常菜", "Home-style dish", "🥘"),
+    // v2.13：大农场与果园新增物产
+    TownItem("strawberry", "草莓", "Strawberry", "🍓"),
+    TownItem("pumpkin", "南瓜", "Pumpkin", "🎃"),
+    TownItem("apple", "苹果", "Apple", "🍎"),
+    TownItem("honey", "百花蜂蜜", "Wildflower honey", "🍯"),
+    TownItem("bread", "蜂蜜小面包", "Honey bread roll", "🍞")
 )
 
 fun itemOf(id: String): TownItem = TOWN_ITEMS.firstOrNull { it.id == id } ?: TownItem(id, id, id, "•")
@@ -196,7 +206,10 @@ val TOWN_EAT: Map<String, TownEatMeta> = mapOf(
     "latte" to TownEatMeta(8, 10, "奶泡绵密，咖啡的苦被温柔地包住。", "Velvety foam softens the coffee bite."),
     "mocha" to TownEatMeta(10, 10, "可可和咖啡混在一起，甜得很踏实。", "Cocoa meets coffee — grounding sweetness."),
     "cocoa" to TownEatMeta(10, 8, "热可可捧在手里，整个人都暖了。", "A cup of hot cocoa warms you through."),
-    "coffee_cup" to TownEatMeta(3, 6, "纸杯外带，边走边喝，脚步都快了些。", "A takeaway cup — you walk a little faster.")
+    "coffee_cup" to TownEatMeta(3, 6, "纸杯外带，边走边喝，脚步都快了些。", "A takeaway cup — you walk a little faster."),
+    "bread" to TownEatMeta(22, 10, "麦香混着蜂蜜甜味，外皮微脆里面松软。", "Warm crust with soft honey-sweet crumb."),
+    "apple" to TownEatMeta(12, 6, "咔嚓一口脆响，汁水很足。", "Crisp and juicy."),
+    "strawberry" to TownEatMeta(10, 7, "酸甜刚好，一口一颗停不下来。", "Sweet and tart, one after another.")
 )
 
 /** 每位居民的礼物偏好、回礼与「手艺小课」。 */
@@ -637,6 +650,51 @@ class TownAgents(
         return def.blocks.firstOrNull()
     }
 
+    /** 微散步避开池塘、喷泉与边界。 */
+    private fun ambientSafe(x: Float, y: Float): Boolean {
+        if (x < 16f || x > 1250f || y < 108f || y > 785f) return false
+        val pdx = (x - 72f) / 52f; val pdy = (y - 193f) / 33f
+        if (pdx * pdx + pdy * pdy < 1f) return false
+        val fdx = x - 256f; val fdy = y - 187f
+        if (fdx * fdx + fdy * fdy < 28f * 28f) return false
+        return true
+    }
+
+    private fun tickAmbientWander(p: Person, nowMs: Long, dt: Float, indoor: Boolean) {
+        if (indoor || p.locId == "dorm" || p.isAsleep || p.chatBusyUntil > nowMs) {
+            p.wanderX = null; p.wanderY = null; p.walking = false; p.arrived = true
+            return
+        }
+        var tx = p.wanderX; var ty = p.wanderY
+        if (tx == null || ty == null) {
+            if (p.nextWanderAt == 0L) p.nextWanderAt = nowMs + 900L + p.index * 420L
+            if (nowMs < p.nextWanderAt) { p.walking = false; p.arrived = true; return }
+            val home = anchorOf(p.locId, p.index)
+            for (attempt in 0..5) {
+                val seed = ((nowMs / 1000L) + p.index * 37L + attempt * 17L)
+                val ox = ((seed * 13L + p.index * 11L) % 45L - 22L).toFloat()
+                val oy = ((seed * 7L + p.index * 5L) % 15L - 7L).toFloat()
+                val candX = if (p.locId == "pond") (home.first + kotlin.math.abs(ox)).coerceAtMost(138f) else (home.first + ox)
+                val candY = if (p.locId in listOf("cafe", "canteen", "dorm")) (home.second + oy * 0.45f) else (home.second + oy)
+                if (ambientSafe(candX, candY)) { tx = candX; ty = candY; break }
+            }
+            if (tx == null || ty == null) { p.nextWanderAt = nowMs + 2500L; p.walking = false; return }
+            p.wanderX = tx; p.wanderY = ty
+        }
+        val dx = tx - p.x; val dy = ty - p.y
+        val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+        val step = SPEED * 0.58f * dt
+        if (dist <= kotlin.math.max(1.4f, step)) {
+            p.x = tx; p.y = ty; p.wanderX = null; p.wanderY = null
+            p.nextWanderAt = nowMs + 5200L + ((p.index * 1731L + nowMs / 100L) % 5800L)
+            p.walking = false; p.arrived = true
+        } else if (step > 0f) {
+            p.x += dx / dist * step; p.y += dy / dist * step
+            if (kotlin.math.abs(dx) > 0.2f) p.facing = if (dx > 0) 1 else -1
+            p.walking = true; p.arrived = false
+        }
+    }
+
     private fun anchorOf(locId: String, index: Int): Pair<Float, Float> {
         val s = spotOf(locId)
         val dx = ((index % 5) - 2f) * 20f
@@ -656,6 +714,7 @@ class TownAgents(
             p.x = a.first; p.y = a.second
             p.arrived = true; p.walking = false
             p.path.clear()
+            p.wanderX = null; p.wanderY = null; p.nextWanderAt = 0L
         }
     }
 
@@ -759,6 +818,8 @@ class TownAgents(
             }
             p.arrived = p.path.isEmpty()
             p.walking = !p.arrived
+            // v2.13：日程地点内的「微散步」——每隔 5–11 秒在周边走几步，动作与朝向持续变化
+            if (p.path.isEmpty() && p.followUntil <= nowMs) tickAmbientWander(p, nowMs, dt, indoor)
             // 投放排队的发言
             val head = p.queue.firstOrNull()
             if (head != null && nowMs >= head.at) {

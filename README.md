@@ -48,14 +48,21 @@
 | 双端互传 | 独立文件通道（TCP 47812 / 蓝牙），2 GB 上限，SHA-256 校验，双向发送 |
 | 更新 & 备份 | 应用内检查 GitHub Release 并下载安装；JSON 导出 / 导入备份 |
 
+## v2.13.0 重点更新
+
+- **共享小镇跨端同服**：App、网页、PC 都能开局域网服或加入服主世界，也能用云端房间码跨网络同房；每位玩家有独立可操控 NPC，地图扩至 1280×820（12 块精细农场、58 个交互热区、生日帽寿星 NPC、精确节日日期）。网页版直接点「进入共享世界」即可游玩。
+- **Star 真实核验**：公开查询读取用户公开 Star 列表（只查不发奖），本人核验用临时 Token 向 GitHub 验证身份与 Star 状态（Token 不落盘），云端对 GitHub ID 和朝夕账号双重去重后发 +20 工分。
+- **专注与体验**：12 种白噪音音色自由混音与定时；2048 滑动/合并/弹出动画、舒尔特变种与排行；今日页扁平签到栏、课程/天气/安排上移、英语与晚餐同行；「小秘书」融入任务详情、地图搜点、记账与速记；新用户纯净 0 示例，历史任务归入过去；全部弹窗与页面切换带过渡动画。
+- **高德 Key 零基础教程**：5 步图文引导申请 Web Service Key，附真实连通测试与错误码翻译。
+
 ## 下载与使用
 
 ### 下载
 
 | 端 | 方式 | 说明 |
 |---|---|---|
-| Android | [`zhaoxi-v2.12.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+，arm64-v8a，约 17.5 MB，内置离线 OCR |
-| Windows | `zhaoxi-pc-v2.12.0.exe`（Releases） | 双击运行，用 Edge / Chrome 应用窗口打开同一套网页版 |
+| Android | [`zhaoxi-v2.13.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+，arm64-v8a，约 18.9 MB，内置离线 OCR |
+| Windows | `zhaoxi-pc-v2.13.0.exe`（Releases） | 双击运行，用 Edge / Chrome 应用窗口打开同一套网页版 |
 | iPhone / iPad | [网页版](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Safari 分享 → 添加到主屏幕 | PWA，离线可用；需要原生壳可下载 iOS 源码包自行签名 |
 | 任意系统 | [浏览器打开网页版](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) | 跨端 PWA；同一 Wi-Fi 下可与 Android「一起专注」互通 |
 
@@ -75,9 +82,9 @@
 
 - **数据与隐私**：默认全部存本机；AI 与 MCP 都是可选，不填也能用；导出 JSON 备份可换机恢复。
 - **平台边界**：网页版强制专注受浏览器沙箱限制（会记录离开标签页）；iOS 为 PWA 或源码包自签；鸿蒙 NEXT 不兼容 Android APK。
-- **构建**：`./gradlew :app:testDebugUnitTest` 运行 206 项单元测试；`./gradlew :app:assembleRelease` 打包。网页版见 `zhaoxi-web/`（需要 Node 18+，`node server.mjs` 可开局域网房间）。
+- **构建**：`gradle :app:testDebugUnitTest` 运行 250 项单元测试；`gradle :app:assembleRelease` 打包。网页版见 `webapp/`（即 `zhaoxi-web`；需要 Node 18+，`node webapp/server.mjs` 可开局域网房间）。
 - **技术栈**：JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose；minSdk 26，targetSdk 35。
-- **更新记录**：[CHANGELOG.md](CHANGELOG.md) 记录每个版本的详细改动；当前版本 v2.12.0。
+- **更新记录**：[CHANGELOG.md](CHANGELOG.md) 记录每个版本的详细改动；当前版本 v2.13.0。
 
 ---
 

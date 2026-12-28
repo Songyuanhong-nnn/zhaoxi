@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.ui.components.AnimatedAppDialog
 
 import android.content.Context
 import androidx.compose.foundation.background
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -99,23 +101,44 @@ private fun saveWishlist(ctx: Context, list: List<String>) {
 
 /** v2.11：今晚吃什么 —— 随机抽一道 + 我的想吃清单 + 云端大家抽过 / 吃过的菜与集体评分 + 可选高德附近餐厅。 */
 @Composable
-fun DinnerTonightCard() {
+fun DinnerTonightCard(modifier: Modifier = Modifier, compact: Boolean = false) {
     var open by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(22.dp))
-            .clickable { open = true }.padding(horizontal = 13.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(AmberSoft), contentAlignment = Alignment.Center) {
-            Text("🍜", fontFamily = Sans, fontSize = 19.sp)
+    if (compact) {
+        Column(
+            modifier.fillMaxWidth().heightIn(min = 96.dp).clip(RoundedCornerShape(20.dp)).background(CardWhite)
+                .border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(20.dp))
+                .clickable { open = true }.padding(11.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🍜", fontFamily = Sans, fontSize = 18.sp)
+                Spacer(Modifier.width(5.dp))
+                Text(AppLang.t("今晚吃什么", "Dinner"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(5.dp))
+            Text(AppLang.t("随机抽 · 附近性价比", "Draw & nearby deals"), fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).padding(horizontal = 9.dp, vertical = 4.dp)) {
+                Text(AppLang.t("抽一道", "Draw"), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Lime)
+            }
         }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(AppLang.t("今晚吃什么", "What's for dinner?"), fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-            Text(AppLang.t("选择困难时抽一道 · 看看大家评分 · 附近餐厅", "Can't decide? Draw one · community ratings · nearby spots"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).padding(horizontal = 11.dp, vertical = 6.dp)) {
-            Text(AppLang.t("抽一道", "Draw"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Lime)
+    } else {
+        Row(
+            modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(22.dp))
+                .clickable { open = true }.padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(AmberSoft), contentAlignment = Alignment.Center) {
+                Text("🍜", fontFamily = Sans, fontSize = 19.sp)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(AppLang.t("今晚吃什么", "What's for dinner?"), fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text(AppLang.t("选择困难时抽一道 · 附近性价比餐厅", "Draw one · nearby deals"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).padding(horizontal = 11.dp, vertical = 6.dp)) {
+                Text(AppLang.t("抽一道", "Draw"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Lime)
+            }
         }
     }
     if (open) FoodPickerDialog(onClose = { open = false })
@@ -138,6 +161,8 @@ private fun FoodPickerDialog(onClose: () -> Unit) {
     var amapPois by remember { mutableStateOf<List<String>>(emptyList()) }
     var amapBusy by remember { mutableStateOf(false) }
     var amapMsg by remember { mutableStateOf("") }
+    var amapDetails by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showAmapGuide by remember { mutableStateOf(false) }
 
     fun refreshCloud() {
         loading = true; error = ""
@@ -199,20 +224,42 @@ private fun FoodPickerDialog(onClose: () -> Unit) {
                     }
                     val text = conn.inputStream.bufferedReader().use { it.readText() }; conn.disconnect()
                     val o = JSONObject(text)
-                    if (o.optString("status") != "1") return@runCatching emptyList<String>()
+                    if (o.optString("status") != "1") throw IllegalStateException("${o.optString("infocode")} ${o.optString("info")}")
                     val pois = o.optJSONArray("pois") ?: JSONArray()
-                    (0 until pois.length()).mapNotNull { i -> pois.optJSONObject(i)?.optString("name", "")?.takeIf { it.isNotBlank() } }
-                }.getOrDefault(emptyList())
+                    val triples = (0 until pois.length()).mapNotNull { i ->
+                        val p = pois.optJSONObject(i) ?: return@mapNotNull null
+                        val name = p.optString("name", "").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        val be = p.optJSONObject("biz_ext")
+                        val cost = be?.optString("cost")?.toDoubleOrNull() ?: -1.0
+                        val rating = be?.optString("rating")?.toDoubleOrNull() ?: -1.0
+                        Triple(name, cost, rating)
+                    }
+                    // 性价比排序：有评分优先看评分，人均更低的排前面；不带价格的排最后。
+                    triples.sortedWith(compareByDescending<Triple<String, Double, Double>> { it.third >= 4.2 }.thenBy { if (it.second < 0) 999.0 else it.second }).let { sorted ->
+                        Pair(sorted.map { it.first }.distinct().take(12), sorted.take(5).map { (n, c, r) ->
+                            buildString { append(n); if (c >= 0) append(" · 人均 ¥${if (c % 1.0 == 0.0) c.toInt().toString() else "%.1f".format(c)}"); if (r >= 0) append(" · ★${"%.1f".format(r)}") }
+                        })
+                    }
+                }.getOrElse {
+                    val m = it.message.orEmpty()
+                    val hint = when {
+                        "10001" in m -> "Key 无效或平台选错（10001）：Key 的服务平台必须是 Web服务。"
+                        "10003" in m || "10044" in m -> "今日免费额度已用完（${m.take(8)}），明天重置。"
+                        "10002" in m -> "IP 白名单拦截（10002）：回控制台清空 IP 白名单。"
+                        else -> m.take(50).ifBlank { "网络异常" }
+                    }
+                    Pair(emptyList(), listOf("高德返回错误：$hint（点下方教程对照解决）"))
+                }
             }
             amapBusy = false
-            amapPois = res
-            amapMsg = if (res.isEmpty()) AppLang.t("没查到附近餐厅：检查 Key / 城市 / 网络", "No restaurants found — check key / city / network")
-            else AppLang.t("已获取 ${res.size} 家附近餐厅，可点「抽一道」随机选", "Found ${res.size} nearby spots — tap Draw to pick one")
-            if (res.isNotEmpty() && current == null) current = res.first()
+            amapPois = res.first
+            amapDetails = res.second.filter { !it.startsWith("高德返回错误") }
+            amapMsg = if (amapDetails.isNotEmpty()) AppLang.t("找到 ${res.first.size} 家，下面按性价比整理：", "Found ${res.first.size} places, sorted by value:")
+            else res.second.firstOrNull().orEmpty()
         }
     }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    AnimatedAppDialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Paper)) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -241,7 +288,16 @@ private fun FoodPickerDialog(onClose: () -> Unit) {
                             Text(AppLang.t("抽一道 / 换一个", "Draw / Another"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                         if (current != null) {
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable {
+                                    val kw = URLEncoder.encode(current ?: "", "UTF-8")
+                                    ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://uri.amap.com/search?keyword=$kw")))
+                                }.padding(horizontal = 12.dp, vertical = 7.dp)) {
+                                    Text("🧭 地图导航去这家", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
                             Text(AppLang.t("吃这个？给它打个分（上传后大家都能看到平均分）", "Rate it — everyone sees the average once shared"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, textAlign = TextAlign.Center)
                             Spacer(Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -330,6 +386,10 @@ private fun FoodPickerDialog(onClose: () -> Unit) {
                         Text(AppLang.t("附近餐厅推荐（可选 · 高德 API）", "Nearby restaurants (optional · AMap API)"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
                         Spacer(Modifier.height(4.dp))
                         Text(AppLang.t("填入高德开放平台的 Web 服务 Key 与城市，按附近餐厅随机抽；Key 只存本机。", "Paste an AMap Web Service key + city to draw from nearby restaurants; the key stays on-device."), fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkSoft)
+                        Spacer(Modifier.height(6.dp))
+                        Box(Modifier.clip(RoundedCornerShape(50)).background(AmberSoft).clickable { showAmapGuide = true }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                            Text("📖 不知道 API / Key 是什么？5 步手把手申请", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        }
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedTextField(
@@ -352,7 +412,12 @@ private fun FoodPickerDialog(onClose: () -> Unit) {
                             Text(if (amapBusy) AppLang.t("查询中…", "Searching…") else AppLang.t("查附近餐厅", "Search nearby"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (amapBusy) InkFaint else Lime)
                         }
                         if (amapMsg.isNotBlank()) { Spacer(Modifier.height(6.dp)); Text(amapMsg, fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft) }
-                        if (amapPois.isNotEmpty()) {
+                        if (amapDetails.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            amapDetails.forEach { d ->
+                                Text("· $d", fontFamily = Sans, fontSize = 11.sp, lineHeight = 17.sp, color = Ink, modifier = Modifier.clickable { current = d.substringBefore(" ·"); myScore = 5 })
+                            }
+                        } else if (amapPois.isNotEmpty()) {
                             Spacer(Modifier.height(6.dp))
                             Text(amapPois.take(6).joinToString(" · "), fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = Ink)
                         }
@@ -361,5 +426,8 @@ private fun FoodPickerDialog(onClose: () -> Unit) {
                 }
             }
         }
+    }
+    if (showAmapGuide) {
+        AmapGuideDialog(onClose = { showAmapGuide = false }, onKeySaved = { newKey -> amapKey = newKey })
     }
 }

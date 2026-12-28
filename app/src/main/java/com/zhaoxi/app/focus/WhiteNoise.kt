@@ -1,67 +1,131 @@
 package com.zhaoxi.app.focus
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import kotlin.math.min
-import kotlin.random.Random
 
-/** v2.12：专注白噪音（纯本地合成：白噪 / 粉噪雨声 / 棕色低频，不用下载音频文件）。 */
+/**
+ * 多音色可选 + 自由混音白噪音：
+ * - 12 种本地合成音色，可同时勾选多种叠加（无需下载音频文件）；
+ * - 切换勾选与音量不重启 AudioTrack，声音平滑变化；
+ * - 支持 15/25/45/60 分钟自动关闭定时。
+ */
 object WhiteNoise {
     private var track: AudioTrack? = null
     @Volatile private var playing = false
     private var thread: Thread? = null
-    @Volatile var mode: String = "rain" // white / rain / brown
-        private set
+    private val lock = Any()
 
+    @Volatile var selected: Set<String> = setOf("rain")
+        private set
+    @Volatile var volume: Float = 0.55f
+        private set
+    @Volatile private var stopAtMs: Long = 0L
+
+    val mode: String get() = selected.firstOrNull() ?: "rain"
     val playingNow: Boolean get() = playing
 
-    fun toggle(target: String = mode): Boolean {
-        if (playing && mode == target) { stop(); return false }
-        mode = target; start(); return true
+    fun remainingMs(): Long = if (!playing || stopAtMs <= 0L) 0L else (stopAtMs - System.currentTimeMillis()).coerceAtLeast(0L)
+
+    fun restorePrefs(ctx: Context) {
+        val p = ctx.applicationContext.getSharedPreferences("zhaoxi_noise", Context.MODE_PRIVATE)
+        val saved = p.getString("selected", "rain").orEmpty().split(',').filter { s -> NOISE_PRESETS.any { it.id == s } }.toSet()
+        selected = if (saved.isEmpty()) setOf("rain") else saved
+        volume = p.getFloat("volume", 0.55f).coerceIn(0.05f, 1f)
     }
 
-    fun start(modeName: String) { mode = modeName; startInternal(modeName) }
-    fun start() { startInternal(mode) }
+    fun savePrefs(ctx: Context) {
+        ctx.applicationContext.getSharedPreferences("zhaoxi_noise", Context.MODE_PRIVATE).edit()
+            .putString("selected", selected.sorted().joinToString(","))
+            .putFloat("volume", volume).apply()
+    }
 
-    private fun startInternal(targetMode: String) {
-        stop()
+    fun setSelected(ids: Set<String>) {
+        val clean = ids.filter { id -> NOISE_PRESETS.any { it.id == id } }.toSet()
+        selected = if (clean.isEmpty()) setOf("rain") else clean
+    }
+
+    fun toggleSound(id: String): Set<String> {
+        val next = if (id in selected) selected - id else selected + id
+        setSelected(next)
+        return selected
+    }
+
+    fun setVolume(v: Float) { volume = v.coerceIn(0.02f, 1f) }
+
+    /** 0 表示关闭定时；正在播放时立即生效。 */
+    fun setTimerMinutes(minutes: Int) {
+        stopAtMs = if (minutes <= 0) 0L else System.currentTimeMillis() + minutes * 60_000L
+    }
+
+    fun startPreset(presetId: String) {
+        setSelected(setOf(presetId))
+        start()
+    }
+
+    fun toggle(target: String = mode): Boolean {
+        if (playing && selected == setOf(target)) { stop(); return false }
+        setSelected(setOf(target)); start(); return true
+    }
+
+    fun start(modeName: String) { setSelected(setOf(modeName)); start() }
+
+    fun start() = startInternal()
+
+    private fun startInternal() = synchronized(lock) {
+        if (playing) return@synchronized
+        stopLocked()
+        stopAtMs = 0L
         playing = true
-        mode = targetMode
         val rate = 22050
         val minBuf = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096)
         val t = AudioTrack.Builder().setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        ).setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setBufferSizeInBytes(minBuf * 2).setTransferMode(AudioTrack.MODE_STREAM).build()
+        ).setAudioFormat(
+            AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
+        ).setBufferSizeInBytes(minBuf * 2).setTransferMode(AudioTrack.MODE_STREAM).build()
         track = t
         t.play()
         thread = Thread {
-            var b0 = 0.0; var b1 = 0.0; var b2 = 0.0; var brown = 0.0
-            val buf = ShortArray(2048)
-            while (playing) {
-                for (i in buf.indices) {
-                    val r = Random.nextDouble(-1.0, 1.0)
-                    val s = when (mode) {
-                        "white" -> r * 0.22
-                        "brown" -> { brown = (brown + r * 0.06).coerceIn(-0.9, 0.9); brown * 0.3 }
-                        else -> { // rain = 简易粉噪（Paul Kellet 近似）
-                            b0 = 0.99765 * b0 + r * 0.099046
-                            b1 = 0.963 * b1 + r * 0.2965164
-                            b2 = 0.57 * b2 + r * 1.0526913
-                            (b0 + b1 + b2 + r * 0.1848) * 0.075
-                        }
+            val dsp = NoiseDsp(rate)
+            val buf = ShortArray(1024)
+            var tickCount = 0
+            try {
+                while (playing) {
+                    if (stopAtMs > 0L && System.currentTimeMillis() >= stopAtMs) break
+                    val curSel = selected
+                    val curVol = volume
+                    for (i in buf.indices) {
+                        buf[i] = (dsp.nextSample(curSel, curVol) * Short.MAX_VALUE).toInt().toShort()
                     }
-                    buf[i] = (s.coerceIn(-1.0, 1.0) * Short.MAX_VALUE * 0.55).toInt().toShort()
+                    runCatching { if (playing) t.write(buf, 0, buf.size) }
+                    if (++tickCount % 4 == 0) Thread.sleep(2)
                 }
-                runCatching { track?.write(buf, 0, min(buf.size, 2048)) }
+            } finally {
+                synchronized(lock) {
+                    if (track === t) {
+                        playing = false
+                        runCatching { t.stop() }
+                        runCatching { t.release() }
+                        track = null
+                    }
+                }
             }
-        }.also { it.start() }
+        }.also { it.name = "zhaoxi-whitenoise"; it.isDaemon = true; it.start() }
     }
 
-    fun stop() {
+    fun stop() = synchronized(lock) { stopLocked() }
+
+    private fun stopLocked() {
         playing = false
-        runCatching { thread?.interrupt() }; thread = null
-        runCatching { track?.stop() }; runCatching { track?.release() }; track = null
+        stopAtMs = 0L
+        val oldThread = thread
+        if (oldThread != Thread.currentThread()) runCatching { oldThread?.interrupt() }
+        thread = null
+        val old = track
+        track = null
+        runCatching { old?.stop() }
+        runCatching { old?.release() }
     }
 }

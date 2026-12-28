@@ -46,14 +46,21 @@
 | ファイル転送 | 専用ファイル経路（TCP 47812 / Bluetooth）、上限 2 GB、SHA-256 検証、双方向 |
 | 更新 & バックアップ | アプリ内で GitHub Release を確認・インストール；JSON のエクスポート / インポート |
 
+## v2.13.0 の主な更新
+
+- **Android・Web・PC で共有ピクセルタウン**：LAN サーバーの開設・参加（スマホ／ブラウザ／Windows PC がサーバー可）やクラウドのルームコードで同じ町に入場。各自の NPC を操作でき、1280×820 マップには畑 12 区画・58 のインタラクション地点・誕生日 NPC・正確な季節行事が登場。Web 版の「进入共享世界」から直接遊べます。
+- **GitHub Star の実検証**：公開 Star 一覧での照会（確認のみ）に加え、一時トークンで本人と Star 状態を検証（保存しない）し、GitHub ID とアカウントの二重で重複防止して +20 コインを付与。
+- **集中と UI の磨き込み**：12 種のホワイトノイズを自由にミックス・タイマー付き；2048 の移動・合体・出現アニメーション、シュルテ表バリエーションとランキング；今日ページの圧縮・並び替え、秘書機能を詳細・地図・家計簿・速記へ統合；新規ユーザーは初期タスク 0 件、過去タスクは履歴へ；画面遷移とダイアログにアニメーション。
+- **高德（Amap）API Key 初心者ガイド**：Web サービス Key の取得を 5 ステップで図解し、接続テストとエラーコード翻訳つき。
+
 ## ダウンロードと使い方
 
 ### ダウンロード
 
 | 端末 | 方法 | 説明 |
 |---|---|---|
-| Android | [`zhaoxi-v2.12.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+、arm64-v8a、約 17.5 MB、オフライン OCR 内蔵 |
-| Windows | `zhaoxi-pc-v2.12.0.exe`（Releases） | ダブルクリックで起動。Edge / Chrome のアプリウィンドウで同じ Web 版を開く |
+| Android | [`zhaoxi-v2.13.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+、arm64-v8a、約 18.9 MB、オフライン OCR 内蔵 |
+| Windows | `zhaoxi-pc-v2.13.0.exe`（Releases） | ダブルクリックで起動。Edge / Chrome のアプリウィンドウで同じ Web 版を開く |
 | iPhone / iPad | Web 版を開く → Safari の共有 → ホーム画面に追加 | PWA でオフライン対応。ネイティブ化は iOS ソースを Xcode で署名 |
 | その他 | ブラウザで Web 版を開く | クロスプラットフォーム PWA。同じ Wi-Fi で Android の「一緒に集中」と接続 |
 
@@ -73,9 +80,9 @@
 
 - **データとプライバシー**：既定ではすべて端末内に保存。AI と MCP は任意。JSON バックアップで機種変更も可能。
 - **プラットフォームの制限**：Web 版の強制集中はブラウザの制限を受けます（タブ離脱を記録）。iOS は PWA またはソースから署名。HarmonyOS NEXT は Android APK 非対応。
-- **ビルド**：`./gradlew :app:testDebugUnitTest` で 206 件の単体テスト、`./gradlew :app:assembleRelease` で APK。Web 版は `zhaoxi-web/`（Node 18+、`node server.mjs` で LAN ルーム）。
+- **ビルド**：`gradle :app:testDebugUnitTest` で 250 件の単体テスト、`gradle :app:assembleRelease` で APK。Web 版は `webapp/`（Node 18+、`node webapp/server.mjs` で LAN ルーム）。
 - **技術スタック**：JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose；minSdk 26、targetSdk 35。
-- **更新履歴**：各版の詳細は [CHANGELOG.md](CHANGELOG.md)。現在 v2.12.0。
+- **更新履歴**：各版の詳細は [CHANGELOG.md](CHANGELOG.md)。現在 v2.13.0。
 
 ---
 

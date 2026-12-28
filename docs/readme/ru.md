@@ -14,7 +14,7 @@
 **Языки / Languages:**
 [简体中文](../../README.md) · [English](../../README.en.md) · [日本語](../../README.ja.md) · [한국어](../../README.ko.md) · [Deutsch](de.md) · [Français](fr.md) · [Español](es.md) · **Русский**
 
-[Скачать APK](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) · [Открыть веб-версию](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) · [Сайт](https://songyuanhong-nnn.github.io/zhaoxi/) · [История изменений](CHANGELOG.md)
+[Скачать APK](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) · [Открыть веб-версию](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) · [Сайт](https://songyuanhong-nnn.github.io/zhaoxi/) · [История изменений](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md)
 
 </div>
 
@@ -46,14 +46,21 @@ Zhaoxi — приложение для планов и концентрации 
 | Передача файлов | Отдельный канал (TCP 47812 / Bluetooth), до 2 ГБ, проверка SHA-256, в обе стороны |
 | Обновление и резервная копия | Проверка и установка GitHub Release внутри приложения; экспорт / импорт JSON |
 
+## Что нового в v2.13.0
+
+- **Общий пиксельный город на Android, вебе и ПК**: создавайте или присоединяйтесь к LAN-миру (хостом может быть телефон, браузер или ПК на Windows) либо к комнате по коду в облаке. Каждый управляет своим NPC на карте 1280×820: 12 подробных грядок, 58 точек взаимодействия, именинник в праздничной шапке и точные даты праздников. На сайте нажмите «进入共享世界».
+- **Настоящая проверка GitHub Star**: открытый запрос списка звёзд пользователя (только проверка) и проверка личности временным токеном (не сохраняется); сервер проверяет уникальность GitHub ID и аккаунта перед начислением +20 монет.
+- **Фокус и интерфейс**: 12 смешиваемых звуков белого шума с таймером, анимированный 2048 (сдвиг, слияние, появление), варианты таблицы Шульте и рейтинг, обновлённый экран «Сегодня», помощник встроен в детали задачи, карту, учёт расходов и быструю запись, чистый старт без примеров, прошлые задачи в «Истории», плавные анимации переходов.
+- **Пошаговый гайд Amap API Key**: 5 иллюстрированных шагов для ключа Web Service с реальным тестом подключения и объяснением кодов ошибок.
+
 ## Загрузка и использование
 
 ### Загрузка
 
 | Платформа | Способ | Примечание |
 |---|---|---|
-| Android | [`zhaoxi-v2.12.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~17,5 МБ, офлайн-OCR внутри |
-| Windows | `zhaoxi-pc-v2.12.0.exe` (Releases) | Двойной клик — то же веб-приложение в окне Edge / Chrome |
+| Android | [`zhaoxi-v2.13.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~18.9 MB, офлайн-OCR внутри |
+| Windows | `zhaoxi-pc-v2.13.0.exe` (Releases) | Двойной клик — то же веб-приложение в окне Edge / Chrome |
 | iPhone / iPad | Открыть [веб-версию](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Поделиться → На экран «Домой» | PWA, работает офлайн; нативную оболочку соберите из iOS-исходников в Xcode |
 | Любая ОС | Открыть [веб-версию](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) в браузере | Кроссплатформенная PWA; общая Wi-Fi комната фокуса с Android |
 
@@ -73,9 +80,9 @@ Zhaoxi — приложение для планов и концентрации 
 
 - **Данные и приватность**: По умолчанию всё хранится на устройстве. ИИ и MCP необязательны; резервная копия JSON переносит данные.
 - **Ограничения платформ**: Жёсткий фокус в веб-версии ограничен песочницей браузера (переходы по вкладкам записываются). iOS — PWA или самоподписанные исходники. HarmonyOS NEXT не ставит Android APK.
-- **Сборка**: `./gradlew :app:testDebugUnitTest` — 206 модульных тестов; `./gradlew :app:assembleRelease` — APK. Веб-версия в `zhaoxi-web/` (Node 18+, `node server.mjs` открывает LAN-комнату).
+- **Сборка**: `gradle :app:testDebugUnitTest` — 250 модульных тестов; `gradle :app:assembleRelease` — APK. Веб-версия в `webapp/` (Node 18+, `node webapp/server.mjs` открывает LAN-комнату).
 - **Стек**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
-- **История**: Подробности по версиям в [CHANGELOG.md](CHANGELOG.md). Текущая версия: v2.12.0.
+- **История**: Подробности по версиям в [CHANGELOG.md](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md). Текущая версия: v2.13.0.
 
 ---
 

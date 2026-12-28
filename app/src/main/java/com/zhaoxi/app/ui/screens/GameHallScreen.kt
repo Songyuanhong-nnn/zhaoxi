@@ -1,6 +1,24 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.ui.components.AnimatedAppDialog
 
-import android.content.Context
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +33,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -34,22 +54,31 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.zhaoxi.app.focus.FocusGames
+import com.zhaoxi.app.sync.CloudAuth
 import com.zhaoxi.app.ui.AppLang
+import com.zhaoxi.app.ui.components.PressBox
 import com.zhaoxi.app.ui.components.Text
 import com.zhaoxi.app.ui.theme.Amber
 import com.zhaoxi.app.ui.theme.AmberSoft
@@ -72,39 +101,59 @@ import com.zhaoxi.app.ui.theme.TealSoft
 import com.zhaoxi.app.ui.theme.Violet
 import com.zhaoxi.app.ui.theme.VioletSoft
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 private object GamePrefs {
-    private fun p(ctx: Context) = ctx.getSharedPreferences("zhaoxi_games", Context.MODE_PRIVATE)
-    fun best2048(ctx: Context): Int = p(ctx).getInt("best_2048", 0)
-    fun putBest2048(ctx: Context, v: Int) { if (v > best2048(ctx)) p(ctx).edit().putInt("best_2048", v).apply() }
-    fun bestSchulte(ctx: Context, size: Int): Long = p(ctx).getLong("best_schulte_$size", 0L)
-    fun putBestSchulte(ctx: Context, size: Int, ms: Long) {
-        val old = bestSchulte(ctx, size)
-        if (old == 0L || ms < old) p(ctx).edit().putLong("best_schulte_$size", ms).apply()
+    private fun p(ctx: android.content.Context) = ctx.getSharedPreferences("zhaoxi_games", android.content.Context.MODE_PRIVATE)
+    fun best2048(ctx: android.content.Context): Int = p(ctx).getInt("best_2048", 0)
+    fun putBest2048(ctx: android.content.Context, v: Int) { if (v > best2048(ctx)) p(ctx).edit().putInt("best_2048", v).apply() }
+    fun bestSchulte(ctx: android.content.Context, size: Int, variant: Int = 0): Long =
+        p(ctx).getLong("best_schulte_${size}_v$variant", p(ctx).getLong("best_schulte_$size", 0L).takeIf { variant == 0 } ?: 0L)
+    fun putBestSchulte(ctx: android.content.Context, size: Int, variant: Int, ms: Long) {
+        val old = bestSchulte(ctx, size, variant)
+        if (old == 0L || ms < old) p(ctx).edit().putLong("best_schulte_${size}_v$variant", ms).apply()
     }
-    fun bestStroop(ctx: Context, n: Int): Int = p(ctx).getInt("best_stroop_$n", 0)
-    fun putBestStroop(ctx: Context, n: Int, v: Int) { if (v > bestStroop(ctx, n)) p(ctx).edit().putInt("best_stroop_$n", v).apply() }
+    fun bestStroop(ctx: android.content.Context, n: Int): Int = p(ctx).getInt("best_stroop_$n", 0)
+    fun putBestStroop(ctx: android.content.Context, n: Int, v: Int) { if (v > bestStroop(ctx, n)) p(ctx).edit().putInt("best_stroop_$n", v).apply() }
+    fun dailyBonusClaimed(ctx: android.content.Context, key: String): Boolean {
+        val today = java.time.LocalDate.now().toString()
+        return p(ctx).getString("bonus_$key", "") == today
+    }
+    fun markDailyBonus(ctx: android.content.Context, key: String) {
+        p(ctx).edit().putString("bonus_$key", java.time.LocalDate.now().toString()).apply()
+    }
 }
 
-/** v2.10：专注游戏厅 —— 2048 / 舒尔特方格 / 色词干扰，可设难度，最佳成绩本地保存。 */
+/** 专注游戏厅：2048 位移/合并/生成动画、舒尔特正倒序与奇偶变种、色词过渡、工分榜。 */
 @Composable
-fun GameHallScreen(onClose: () -> Unit) {
+fun GameHallScreen(onClose: () -> Unit, onRewardCoins: (Int, String) -> Unit = { _, _ -> }) {
     var game by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    AnimatedAppDialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Paper)) {
-            when (game) {
-                "2048" -> Game2048(onBack = { game = null })
-                "schulte" -> GameSchulte(onBack = { game = null })
-                "stroop" -> GameStroop(onBack = { game = null })
-                else -> GameHub(
-                    onClose = onClose,
-                    best2048 = GamePrefs.best2048(ctx),
-                    bestSchulte4 = GamePrefs.bestSchulte(ctx, 4),
-                    bestStroop = GamePrefs.bestStroop(ctx, 4),
-                    onOpen = { game = it }
-                )
+            AnimatedContent(
+                targetState = game,
+                transitionSpec = {
+                    (slideInHorizontally(tween(280)) { if (targetState != null) it / 3 else -it / 3 } + fadeIn(tween(220)) + scaleIn(tween(280), 0.97f)) togetherWith
+                        (slideOutHorizontally(tween(220)) { if (targetState != null) -it / 4 else it / 4 } + fadeOut(tween(160)) + scaleOut(tween(220), 0.98f))
+                },
+                label = "arcadePage"
+            ) { current ->
+                when (current) {
+                    "2048" -> Game2048(onBack = { game = null }, onReward = onRewardCoins)
+                    "schulte" -> GameSchulte(onBack = { game = null }, onReward = onRewardCoins)
+                    "stroop" -> GameStroop(onBack = { game = null }, onReward = onRewardCoins)
+                    else -> GameHub(
+                        onClose = onClose,
+                        best2048 = GamePrefs.best2048(ctx),
+                        bestSchulte4 = GamePrefs.bestSchulte(ctx, 4),
+                        bestStroop = GamePrefs.bestStroop(ctx, 4),
+                        onOpen = { game = it }
+                    )
+                }
             }
         }
     }
@@ -112,6 +161,24 @@ fun GameHallScreen(onClose: () -> Unit) {
 
 @Composable
 private fun GameHub(onClose: () -> Unit, best2048: Int, bestSchulte4: Long, bestStroop: Int, onOpen: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var boardTab by remember { mutableIntStateOf(0) }
+    var boardRows by remember { mutableStateOf<List<com.zhaoxi.app.sync.BoardRow>>(emptyList()) }
+    var loadingBoard by remember { mutableStateOf(false) }
+    var boardMsg by remember { mutableStateOf("") }
+
+    fun loadBoard(points: Boolean) {
+        loadingBoard = true
+        scope.launch {
+            val data = runCatching { CloudAuth.leaderboard(ctx, points, 0L) }.getOrNull()
+            boardRows = data?.rows.orEmpty()
+            boardMsg = if (boardRows.isEmpty()) "榜单暂时没拉到，检查网络后再试" else ""
+            loadingBoard = false
+        }
+    }
+    LaunchedEffect(Unit) { loadBoard(true) }
+
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(CardWhite).border(1.dp, Line, CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
@@ -120,39 +187,56 @@ private fun GameHub(onClose: () -> Unit, best2048: Int, bestSchulte4: Long, best
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
                 Text(AppLang.t("专注游戏厅", "Focus Arcade"), fontFamily = Display, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text(AppLang.t("学累了来玩 5 分钟：练注意力、反应力和工作记忆", "A 5-minute break to train attention, reflexes and working memory"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                Text(AppLang.t("滑块位移、合并弹跳、点击回弹都有完整动画；成绩还能上榜", "Animated tiles & taps, local bests and global rankings"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TealSoft).padding(horizontal = 13.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("🎯", fontFamily = Sans, fontSize = 18.sp)
-            Spacer(Modifier.width(9.dp))
-            Text(
-                AppLang.t("每个小游戏都可以选难度；成绩只存在本机。玩完记得回小镇继续专注。", "Each game has difficulty levels; scores stay on-device. Head back to town and keep focusing."),
-                fontFamily = Sans, fontSize = 11.sp, lineHeight = 17.sp, color = Ink
-            )
-        }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(6.dp))
         GameEntryCard(
-            emoji = "🔢", title = "2048", subtitle = AppLang.t("滑动合并数字，练规划与空间感", "Slide and merge tiles — planning & spatial sense"),
+            emoji = "🔢", title = "2048", subtitle = AppLang.t("滑动合并数字，练规划与空间感", "Slide and merge tiles"),
             badge = if (best2048 > 0) AppLang.t("最高 $best2048 分", "Best $best2048") else AppLang.t("4×4 经典", "4×4 classic"),
             tint = Amber, soft = AmberSoft, onClick = { onOpen("2048") }
         )
         Spacer(Modifier.height(11.dp))
         GameEntryCard(
-            emoji = "🧮", title = AppLang.t("舒尔特方格", "Schulte Grid"), subtitle = AppLang.t("按 1→N 顺序点数字，练视觉搜索与专注", "Tap 1→N in order — visual search & attention"),
-            badge = if (bestSchulte4 > 0) AppLang.t("4×4 最佳 ${FocusGames.fmtSec(bestSchulte4)} 秒", "4×4 best ${FocusGames.fmtSec(bestSchulte4)}s") else AppLang.t("3×3 – 6×6 四档难度", "3×3 – 6×6 levels"),
+            emoji = "🧮", title = AppLang.t("舒尔特方格 · 变种", "Schulte Variants"), subtitle = AppLang.t("正序 / 倒序 / 先奇后偶，3×3–6×6 四档", "Forward, reverse, odd-then-even"),
+            badge = if (bestSchulte4 > 0) AppLang.t("4×4 最佳 ${FocusGames.fmtSec(bestSchulte4)} 秒", "Best ${FocusGames.fmtSec(bestSchulte4)}s") else AppLang.t("3 种玩法", "3 modes"),
             tint = Teal, soft = TealSoft, onClick = { onOpen("schulte") }
         )
         Spacer(Modifier.height(11.dp))
         GameEntryCard(
-            emoji = "🎨", title = AppLang.t("色词干扰", "Stroop Test"), subtitle = AppLang.t("说出字的颜色而不是字义，练抑制控制", "Name the ink colour, not the word — inhibition control"),
-            badge = if (bestStroop > 0) AppLang.t("30 秒最佳 $bestStroop 分", "30s best $bestStroop") else AppLang.t("30 秒挑战", "30s challenge"),
+            emoji = "🎨", title = AppLang.t("色词干扰", "Stroop Test"), subtitle = AppLang.t("看墨水颜色而不是字义，练抑制控制", "Name the ink colour"),
+            badge = if (bestStroop > 0) AppLang.t("30 秒最佳 $bestStroop 分", "Best $bestStroop") else AppLang.t("30 秒挑战", "30s challenge"),
             tint = Violet, soft = VioletSoft, onClick = { onOpen("stroop") }
         )
+        Spacer(Modifier.height(14.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🏆 排行榜", fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                Text(if (loadingBoard) "加载中…" else "刷新", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
+                    modifier = Modifier.clickable(enabled = !loadingBoard) { loadBoard(boardTab == 0) }.padding(6.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PaperDeep).padding(3.dp)) {
+                listOf("工分总榜", "使用时长榜").forEachIndexed { i, label ->
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (boardTab == i) InkSolid else Color.Transparent)
+                        .clickable { boardTab = i; loadBoard(i == 0) }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                        Text(label, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (boardTab == i) Lime else InkSoft)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (boardRows.isEmpty()) Text(boardMsg.ifBlank { "还没有上榜数据，登录朝夕账号并同步即可参与。" }, fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+            boardRows.take(8).forEach { r ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${r.rank}", fontFamily = Display, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (r.rank <= 3) Amber else InkSoft, modifier = Modifier.width(24.dp))
+                    Text(r.name + if (r.isMe) "（我）" else "", fontFamily = Sans, fontSize = 12.sp, fontWeight = if (r.isMe) FontWeight.Bold else FontWeight.Normal, color = Ink, modifier = Modifier.weight(1f))
+                    Text(if (boardTab == 0) "${r.value} 工分" else "${r.value / 60} 分钟", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("本机纪录：2048 最高 $best2048 · 舒尔特 4×4 ${if (bestSchulte4 > 0) FocusGames.fmtSec(bestSchulte4) + "s" else "—"} · 色词最高 $bestStroop。刷新个人纪录可领少量工分（每项每天一次）。",
+                fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 14.sp, color = InkFaint)
+        }
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -193,30 +277,78 @@ private fun GameTopBar(title: String, onBack: () -> Unit, trailing: @Composable 
     }
 }
 
-// ---------------------------------------------------------------- 2048
+// ---------------------------------------------------------------- 2048（逐帧位移 + 合并弹跳 + 新块弹出）
+
+private fun tileColors(v: Int): Pair<Color, Color> = when {
+    v == 0 -> Color(0xFFCDC1B4) to Color.Transparent
+    v == 2 -> Color(0xFFEEE4DA) to Color(0xFF14231D)
+    v == 4 -> Color(0xFFEDE0C8) to Color(0xFF14231D)
+    v == 8 -> Color(0xFFF2B179) to Color.White
+    v == 16 -> Color(0xFFF59563) to Color.White
+    v == 32 -> Color(0xFFF67C5F) to Color.White
+    v == 64 -> Color(0xFFF65E3B) to Color.White
+    v == 128 -> Color(0xFFEDCF72) to Color.White
+    v == 256 -> Color(0xFFEDCC61) to Color.White
+    v == 512 -> Color(0xFFEDC850) to Color.White
+    v == 1024 -> Color(0xFFEDC53F) to Color.White
+    else -> Color(0xFF3C3A32) to Color(0xFFF5E9D9)
+}
 
 @Composable
-private fun Game2048(onBack: () -> Unit) {
+private fun Game2048(onBack: () -> Unit, onReward: (Int, String) -> Unit) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val size = 4
     var board by remember { mutableStateOf(FocusGames.newBoard(size)) }
     var score by remember { mutableIntStateOf(0) }
     var best by remember { mutableIntStateOf(GamePrefs.best2048(ctx)) }
-    var gainedFlash by remember { mutableStateOf<Int?>(null) }
+    var gainedFlash by remember { mutableIntStateOf(0) }
     var over by remember { mutableStateOf(false) }
-    fun reset() { board = FocusGames.newBoard(size); score = 0; over = false; gainedFlash = null }
+    var animating by remember { mutableStateOf(false) }
+    var trace by remember { mutableStateOf<FocusGames.AnimSlideResult?>(null) }
+    var popCells by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var rewardFloor by remember { mutableIntStateOf(500) }
+    val slideP = remember { Animatable(1f) }
+    val popScale = remember { Animatable(1f) }
+
+    fun reset() {
+        if (animating) return
+        board = FocusGames.newBoard(size); score = 0; over = false; gainedFlash = 0; trace = null; popCells = emptySet(); rewardFloor = 500
+    }
     fun move(dir: Int) {
-        if (over) return
-        val res = FocusGames.slide(board, size, dir)
+        if (over || animating) return
+        val res = FocusGames.slideAnimated(board, size, dir)
         if (!res.moved) return
-        val nb = FocusGames.spawn(res.board, size)
-        board = nb
-        score += res.gained
-        if (res.gained > 0) gainedFlash = res.gained
-        if (score > best) { best = score; GamePrefs.putBest2048(ctx, score) }
-        over = !FocusGames.canMove(nb, size)
+        animating = true
+        trace = res
+        scope.launch {
+            slideP.snapTo(0f)
+            slideP.animateTo(1f, tween(155, easing = LinearOutSlowInEasing))
+            val spawned = FocusGames.spawn(res.board, size)
+            val spawnedAt = spawned.indices.firstOrNull { spawned[it] != res.board[it] } ?: -1
+            board = spawned
+            trace = null
+            popCells = (if (spawnedAt >= 0) setOf(spawnedAt) else emptySet()) + res.mergedCells
+            score += res.gained
+            if (res.gained > 0) gainedFlash = res.gained
+            if (score > best) {
+                best = score
+                GamePrefs.putBest2048(ctx, score)
+                if (best >= rewardFloor) {
+                    rewardFloor += 500
+                    onReward(10, "2048 突破 $best 分 · 工分 +10")
+                }
+            }
+            over = !FocusGames.canMove(spawned, size)
+            animating = false
+            popScale.snapTo(if (spawnedAt >= 0) 0.25f else 0.88f)
+            popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
+        }
     }
     var drag by remember { mutableStateOf(Offset.Zero) }
+    val scorePulse by animateFloatAsState(if (gainedFlash > 0) 1.08f else 1f, spring(dampingRatio = 0.4f), label = "scorePulse")
+    LaunchedEffect(gainedFlash) { if (gainedFlash > 0) { delay(900); gainedFlash = 0 } }
+
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         GameTopBar(AppLang.t("2048", "2048"), onBack) {
             Row(
@@ -230,42 +362,85 @@ private fun Game2048(onBack: () -> Unit) {
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).verticalScroll(rememberScrollState())) {
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
-                ScorePill(AppLang.t("得分", "Score"), "$score", Modifier.weight(1f))
+                ScorePill(AppLang.t("得分", "Score"), "$score", Modifier.weight(1f).graphicsLayer { scaleX = scorePulse; scaleY = scorePulse })
                 ScorePill(AppLang.t("最高", "Best"), "$best", Modifier.weight(1f))
-                gainedFlash?.let { g -> ScorePill(AppLang.t("本次合并", "Last merge"), "+$g", Modifier.weight(1f)) }
+                ScorePill(AppLang.t("本次合并", "Merge"), if (gainedFlash > 0) "+$gainedFlash" else "—", Modifier.weight(1f))
             }
             Spacer(Modifier.height(12.dp))
             Box(
                 Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(22.dp)).background(Color(0xFFBBADA0))
-                    .pointerInput(board, over) {
+                    .pointerInput(over) {
                         detectDragGestures(
                             onDragStart = { drag = Offset.Zero },
                             onDrag = { change, d -> change.consume(); drag += d },
                             onDragEnd = {
-                                if (kotlin.math.abs(drag.x) > 28f || kotlin.math.abs(drag.y) > 28f) {
-                                    if (kotlin.math.abs(drag.x) > kotlin.math.abs(drag.y)) move(if (drag.x > 0) 2 else 0)
+                                if (abs(drag.x) > 24f || abs(drag.y) > 24f) {
+                                    if (abs(drag.x) > abs(drag.y)) move(if (drag.x > 0) 2 else 0)
                                     else move(if (drag.y > 0) 3 else 1)
                                 }
                                 drag = Offset.Zero
                             }
                         )
-                    }.padding(8.dp)
+                    }
             ) {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (r in 0 until size) {
-                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for (c in 0 until size) {
-                                Tile2048(board[r * size + c], Modifier.weight(1f).fillMaxHeight())
+                val padPx = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
+                val gapPx = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
+                val p = slideP.value
+                val pop = popScale.value
+                val tList = trace
+                val bNow = board
+                Canvas(Modifier.fillMaxSize()) {
+                    val cell = (this.size.width - padPx * 2 - gapPx * (sizeCount - 1)) / sizeCount
+                    fun drawTileAt(x: Float, y: Float, value: Int, scale: Float, alpha: Float = 1f) {
+                        if (value <= 0 || alpha <= 0.01f) return
+                        val cx = x + cell / 2; val cy = y + cell / 2
+                        val half = (cell / 2) * scale
+                        val (bg, fg) = tileColors(value)
+                        drawRoundRect(bg.copy(alpha = alpha), Offset(cx - half, cy - half), Size(half * 2, half * 2), CornerRadius(12.dp.toPx() * scale))
+                        val paint = android.graphics.Paint().apply {
+                            color = fg.copy(alpha = alpha).toArgb()
+                            textSize = (when { value >= 1024 -> 20.sp; value >= 128 -> 24.sp; else -> 28.sp }).toPx() * scale
+                            isFakeBoldText = true
+                            textAlign = android.graphics.Paint.Align.CENTER
+                            isAntiAlias = true
+                        }
+                        drawContext.canvas.nativeCanvas.drawText(value.toString(), cx, cy - (paint.descent() + paint.ascent()) / 2, paint)
+                    }
+                    for (i in 0 until sizeCount * sizeCount) {
+                        val x = padPx + (i % sizeCount) * (cell + gapPx)
+                        val y = padPx + (i / sizeCount) * (cell + gapPx)
+                        drawRoundRect(Color(0xFFCDC1B4), Offset(x, y), Size(cell, cell), CornerRadius(12.dp.toPx()))
+                    }
+                    if (tList != null) {
+                        // 位移过程中画旧方块轨迹，被消耗的一块在末段淡出，重叠处自然交给新合并块
+                        tList.motions.filter { it.consumed }.forEach { m ->
+                            val fr = m.from / sizeCount; val fc = m.from % sizeCount
+                            val tr = m.to / sizeCount; val tc = m.to % sizeCount
+                            drawTileAt(padPx + (fc + (tc - fc) * p) * (cell + gapPx), padPx + (fr + (tr - fr) * p) * (cell + gapPx), m.value, 1f, 1f - p * 0.8f)
+                        }
+                        tList.motions.filter { !it.consumed }.forEach { m ->
+                            val fr = m.from / sizeCount; val fc = m.from % sizeCount
+                            val tr = m.to / sizeCount; val tc = m.to % sizeCount
+                            drawTileAt(padPx + (fc + (tc - fc) * p) * (cell + gapPx), padPx + (fr + (tr - fr) * p) * (cell + gapPx), m.value, 1f, 1f)
+                        }
+                    } else {
+                        for (i in bNow.indices) {
+                            val v = bNow[i]
+                            if (v > 0) {
+                                val x = padPx + (i % sizeCount) * (cell + gapPx)
+                                val y = padPx + (i / sizeCount) * (cell + gapPx)
+                                val s = if (i in popCells) pop else 1f
+                                drawTileAt(x, y, v, s)
                             }
                         }
                     }
                 }
                 if (over) {
-                    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(Color(0xB314231D)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize().background(Color(0xB314231D)), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(AppLang.t("没有可移动的方向了", "No moves left"), fontFamily = Display, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
                             Spacer(Modifier.height(5.dp))
-                            Text(AppLang.t("本局得分 $score · 最高 $best", "Score $score · best $best"), fontFamily = Sans, fontSize = 12.sp, color = Color(0xFFDDF26B))
+                            Text(AppLang.t("本局得分 $score · 最高 $best", "Score $score · best $best"), fontFamily = Sans, fontSize = 12.sp, color = Lime)
                             Spacer(Modifier.height(12.dp))
                             Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable { reset() }.padding(horizontal = 18.dp, vertical = 9.dp)) {
                                 Text(AppLang.t("再来一局", "Play again"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
@@ -284,43 +459,18 @@ private fun Game2048(onBack: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text(
-                AppLang.t("在棋盘上滑动，或点方向键；相同数字合并，目标 2048。", "Swipe the board or tap arrows; equal tiles merge — aim for 2048."),
-                fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center
-            )
+            Text(AppLang.t("在棋盘上滑动或点方向键：方块先滑到位，再合并弹开，新数字从格子里长出来。", "Tiles slide, merge and pop with live motion."), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             Spacer(Modifier.height(20.dp))
         }
     }
 }
-
-@Composable
-private fun Tile2048(v: Int, modifier: Modifier = Modifier) {
-    val (bg, fg) = when {
-        v == 0 -> Color(0xFFCDC1B4) to Color.Transparent
-        v == 2 -> Color(0xFFEEE4DA) to Color(0xFF14231D)
-        v == 4 -> Color(0xFFEDE0C8) to Color(0xFF14231D)
-        v == 8 -> Color(0xFFF2B179) to Color.White
-        v == 16 -> Color(0xFFF59563) to Color.White
-        v == 32 -> Color(0xFFF67C5F) to Color.White
-        v == 64 -> Color(0xFFF65E3B) to Color.White
-        v == 128 -> Color(0xFFEDCF72) to Color.White
-        v == 256 -> Color(0xFFEDCC61) to Color.White
-        v == 512 -> Color(0xFFEDC850) to Color.White
-        v == 1024 -> Color(0xFFEDC53F) to Color.White
-        else -> Color(0xFF3C3A32) to Color(0xFFF5E9D9)
-    }
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(bg), contentAlignment = Alignment.Center) {
-        if (v > 0) Text(
-            "$v", fontFamily = Display, fontWeight = FontWeight.Bold, color = fg,
-            fontSize = when { v >= 1024 -> 20.sp; v >= 128 -> 24.sp; else -> 28.sp }
-        )
-    }
-}
+private const val sizeCount = 4
 
 @Composable
 private fun DirButton(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(14.dp)).clickable(onClick = onClick),
+    PressBox(
+        onClick = onClick,
+        modifier = Modifier.padding(3.dp).size(46.dp).clip(RoundedCornerShape(14.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(14.dp)),
         contentAlignment = Alignment.Center
     ) { Text(label, fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) }
 }
@@ -333,54 +483,71 @@ private fun ScorePill(title: String, value: String, modifier: Modifier = Modifie
     }
 }
 
-// ---------------------------------------------------------------- 舒尔特方格
+// ---------------------------------------------------------------- 舒尔特（正序 / 倒序 / 奇偶变种 + 缩放与抖动动画）
 
 @Composable
-private fun GameSchulte(onBack: () -> Unit) {
+private fun GameSchulte(onBack: () -> Unit, onReward: (Int, String) -> Unit) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val shake = remember { Animatable(0f) }
     var size by remember { mutableIntStateOf(4) }
+    var variant by remember { mutableIntStateOf(0) }
     var numbers by remember { mutableStateOf<List<Int>>(emptyList()) }
-    var next by remember { mutableIntStateOf(1) }
+    var doneSet by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var running by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
     var startAt by remember { mutableLongStateOf(0L) }
     var elapsed by remember { mutableLongStateOf(0L) }
     var errors by remember { mutableIntStateOf(0) }
     var wrongCell by remember { mutableIntStateOf(-1) }
-    var best by remember { mutableLongStateOf(GamePrefs.bestSchulte(ctx, size)) }
+    var tapCell by remember { mutableIntStateOf(-1) }
+    var tapTick by remember { mutableIntStateOf(0) }
+    var best by remember { mutableLongStateOf(GamePrefs.bestSchulte(ctx, size, variant)) }
+    val order = remember(size, variant) { FocusGames.schulteOrder(size, variant) }
+    val expected: Int? = order.getOrNull(doneSet.size)
+
     LaunchedEffect(running, startAt) {
-        while (running) {
-            elapsed = System.currentTimeMillis() - startAt
-            delay(50)
-        }
+        while (running) { elapsed = System.currentTimeMillis() - startAt; delay(45) }
     }
-    fun start(grid: Int = size) {
-        size = grid
+    LaunchedEffect(tapTick) {
+        if (tapCell >= 0) { delay(220); tapCell = -1 }
+    }
+    fun start(grid: Int = size, v: Int = variant) {
+        size = grid; variant = v
         numbers = FocusGames.schulte(grid)
-        next = 1; errors = 0; finished = false; wrongCell = -1
-        best = GamePrefs.bestSchulte(ctx, grid)
+        doneSet = emptySet(); errors = 0; finished = false; wrongCell = -1
+        best = GamePrefs.bestSchulte(ctx, grid, v)
         startAt = System.currentTimeMillis(); elapsed = 0L; running = true
     }
+    val vName = listOf("正序 1→N", "倒序 N→1", "先奇后偶")[variant]
+
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         GameTopBar(AppLang.t("舒尔特方格", "Schulte Grid"), onBack) {
-            Text(AppLang.t("下一个 ${if (next > size * size) "—" else next}", "Next ${if (next > size * size) "—" else next}"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+            Text(if (expected != null) AppLang.t("下一个 $expected", "Next $expected") else AppLang.t("完成", "Done"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).verticalScroll(rememberScrollState())) {
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 listOf(3, 4, 5, 6).forEach { n ->
                     val on = size == n
-                    Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) InkSolid else CardWhite)
-                            .border(1.dp, if (on) InkSolid else Line, RoundedCornerShape(14.dp)).clickable(enabled = !running) { size = n; best = GamePrefs.bestSchulte(ctx, n); numbers = emptyList() }
-                            .padding(vertical = 9.dp), contentAlignment = Alignment.Center
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) InkSolid else CardWhite)
+                        .border(1.dp, if (on) InkSolid else Line, RoundedCornerShape(14.dp)).clickable(enabled = !running) { size = n; best = GamePrefs.bestSchulte(ctx, n, variant); numbers = emptyList(); finished = false }
+                        .padding(vertical = 9.dp), contentAlignment = Alignment.Center
                     ) { Text("${n}×${n}", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink) }
                 }
             }
+            Spacer(Modifier.height(7.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("正序 1→N", "倒序 N→1", "先奇后偶").forEachIndexed { i, label ->
+                    val on = variant == i
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) Teal else PaperDeep)
+                        .clickable(enabled = !running) { variant = i; best = GamePrefs.bestSchulte(ctx, size, i); numbers = emptyList(); finished = false }
+                        .padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                        Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Ink)
+                    }
+                }
+            }
             Spacer(Modifier.height(6.dp))
-            Text(
-                AppLang.t("3×3 入门 · 4×4 常用 · 5×5 进阶 · 6×6 挑战；按 1→${size * size} 顺序点，点错加 1 次失误。", "3×3 warm-up · 4×4 standard · 5×5 advanced · 6×6 hard; tap 1→${size * size} in order."),
-                fontFamily = Sans, fontSize = 10.sp, color = InkSoft
-            )
+            Text(AppLang.t("$vName · 每点对一格就会染上青绿并弹一下，点错整盘轻抖。", "$vName · springy correct tap, shake on mistake"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
                 ScorePill(AppLang.t("用时", "Time"), "${FocusGames.fmtSec(elapsed)}s", Modifier.weight(1f))
@@ -388,69 +555,82 @@ private fun GameSchulte(onBack: () -> Unit) {
                 ScorePill(AppLang.t("最佳", "Best"), if (best > 0) "${FocusGames.fmtSec(best)}s" else "—", Modifier.weight(1f))
             }
             Spacer(Modifier.height(12.dp))
-            if (numbers.isEmpty() || (!running && !finished)) {
-                Box(
-                    Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(24.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("🧮", fontFamily = Sans, fontSize = 40.sp)
-                        Spacer(Modifier.height(8.dp))
-                        Text(AppLang.t("${size}×${size} 舒尔特方格", "${size}×${size} Schulte grid"), fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Spacer(Modifier.height(4.dp))
-                        Text(AppLang.t("准备好后点开始，计时马上开始", "Tap start when ready — timer begins at once"), fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
-                        Spacer(Modifier.height(14.dp))
-                        Row(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { start() }.padding(horizontal = 22.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(AppLang.t("开始", "Start"), fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        }
-                    }
-                }
-            } else {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(22.dp)).padding(8.dp)) {
-                    val n = size
-                    for (r in 0 until n) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            for (c in 0 until n) {
-                                val idx = r * n + c
-                                val v = numbers[idx]
-                                val done = v < next
-                                val isWrong = wrongCell == idx
-                                Box(
-                                    Modifier.weight(1f).aspectRatio(1f).padding(vertical = 2.dp).clip(RoundedCornerShape(12.dp))
-                                        .background(if (done) TealSoft else if (isWrong) CoralSoft else Paper)
-                                        .border(1.dp, if (isWrong) Coral else if (done) Teal.copy(alpha = 0.5f) else Line, RoundedCornerShape(12.dp))
-                                        .clickable(enabled = running) {
-                                            if (v == next) {
-                                                wrongCell = -1
-                                                if (next == n * n) {
-                                                    running = false; finished = true
-                                                    elapsed = System.currentTimeMillis() - startAt
-                                                    GamePrefs.putBestSchulte(ctx, n, elapsed)
-                                                    best = GamePrefs.bestSchulte(ctx, n)
-                                                } else next += 1
-                                            } else { errors += 1; wrongCell = idx }
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "$v", fontFamily = Display, fontWeight = FontWeight.Bold,
-                                        fontSize = if (n <= 4) 22.sp else if (n == 5) 18.sp else 14.sp,
-                                        color = if (done) Teal else if (isWrong) Coral else Ink
-                                    )
-                                }
+            AnimatedContent(targetState = numbers.isNotEmpty() && (running || finished), label = "schulteStage") { active ->
+                if (!active) {
+                    Box(Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("🧮", fontFamily = Sans, fontSize = 40.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text("${size}×${size} · $vName", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            Spacer(Modifier.height(4.dp))
+                            Text(AppLang.t("顺序：" + order.take(8).joinToString("→") + "…", order.take(8).joinToString("→")), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                            Spacer(Modifier.height(14.dp))
+                            PressBox(onClick = { start() }, modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).padding(horizontal = 22.dp, vertical = 11.dp)) {
+                                Text(AppLang.t("开始", "Start"), fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                             }
                         }
                     }
-                }
-                if (finished) {
-                    Spacer(Modifier.height(12.dp))
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(TealSoft).padding(15.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(AppLang.t("完成！用时 ${FocusGames.fmtSec(elapsed)} 秒 · 失误 $errors 次", "Done! ${FocusGames.fmtSec(elapsed)}s · $errors misses"), fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Spacer(Modifier.height(4.dp))
-                        Text(AppLang.t("最佳 ${FocusGames.fmtSec(best)} 秒 · 试试更大难度或更快一点", "Best ${FocusGames.fmtSec(best)}s — try a bigger grid or go faster"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
-                        Spacer(Modifier.height(10.dp))
-                        Row(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { start(size) }.padding(horizontal = 20.dp, vertical = 9.dp)) {
-                            Text(AppLang.t("再来一次", "Again"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                } else {
+                    Column {
+                        Column(
+                            Modifier.fillMaxWidth().offset { IntOffset(shake.value.roundToInt(), 0) }
+                                .clip(RoundedCornerShape(22.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(22.dp)).padding(8.dp)
+                        ) {
+                            val n = size
+                            for (r in 0 until n) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    for (c in 0 until n) {
+                                        val idx = r * n + c
+                                        val v = numbers[idx]
+                                        val done = v in doneSet
+                                        val isWrong = wrongCell == idx
+                                        val sc by animateFloatAsState(if (tapCell == idx) 0.86f else if (done) 0.94f else 1f, spring(dampingRatio = 0.45f, stiffness = 600f), label = "cellScale$idx")
+                                        val bg by animateColorAsState(if (done) TealSoft else if (isWrong) CoralSoft else Paper, tween(160), label = "cellBg$idx")
+                                        Box(
+                                            Modifier.weight(1f).aspectRatio(1f).padding(vertical = 2.dp).graphicsLayer { scaleX = sc; scaleY = sc }
+                                                .clip(RoundedCornerShape(12.dp)).background(bg)
+                                                .border(1.dp, if (isWrong) Coral else if (done) Teal.copy(alpha = 0.5f) else Line, RoundedCornerShape(12.dp))
+                                                .clickable(enabled = running) {
+                                                    if (v == expected) {
+                                                        wrongCell = -1; tapCell = idx; tapTick++; doneSet = doneSet + v
+                                                        if (doneSet.size == n * n) {
+                                                            running = false; finished = true
+                                                            elapsed = System.currentTimeMillis() - startAt
+                                                            GamePrefs.putBestSchulte(ctx, n, variant, elapsed)
+                                                            best = GamePrefs.bestSchulte(ctx, n, variant)
+                                                            val bonusKey = "sch_${n}_$variant"
+                                                            if (!GamePrefs.dailyBonusClaimed(ctx, bonusKey)) {
+                                                                GamePrefs.markDailyBonus(ctx, bonusKey)
+                                                                onReward(8, "舒尔特完成 $vName ${n}×${n} · 工分 +8")
+                                                            }
+                                                        }
+                                                    } else {
+                                                        errors += 1; wrongCell = idx
+                                                        scope.launch {
+                                                            shake.stop(); shake.snapTo(-9f)
+                                                            shake.animateTo(0f, spring(dampingRatio = 0.28f, stiffness = 700f))
+                                                        }
+                                                    }
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text("$v", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = if (n <= 4) 22.sp else if (n == 5) 18.sp else 14.sp, color = if (done) Teal else if (isWrong) Coral else Ink)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (finished) {
+                            Spacer(Modifier.height(12.dp))
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(TealSoft).padding(15.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(AppLang.t("完成！用时 ${FocusGames.fmtSec(elapsed)} 秒 · 失误 $errors 次", "Done! ${FocusGames.fmtSec(elapsed)}s"), fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Spacer(Modifier.height(4.dp))
+                                Text(AppLang.t("最佳 ${FocusGames.fmtSec(best)} 秒 · $vName", "Best ${FocusGames.fmtSec(best)}s"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                                Spacer(Modifier.height(10.dp))
+                                PressBox(onClick = { start(size, variant) }, modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).padding(horizontal = 20.dp, vertical = 9.dp)) {
+                                    Text(AppLang.t("再来一次", "Again"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+                            }
                         }
                     }
                 }
@@ -460,7 +640,7 @@ private fun GameSchulte(onBack: () -> Unit) {
     }
 }
 
-// ---------------------------------------------------------------- 色词干扰 Stroop
+// ---------------------------------------------------------------- 色词干扰（换题滑动淡入 + 对错闪光）
 
 private val STROOP_COLORS = listOf(
     "红" to Color(0xFFE0563A), "黄" to Color(0xFFE0A100), "蓝" to Color(0xFF2F6FED),
@@ -468,7 +648,7 @@ private val STROOP_COLORS = listOf(
 )
 
 @Composable
-private fun GameStroop(onBack: () -> Unit) {
+private fun GameStroop(onBack: () -> Unit, onReward: (Int, String) -> Unit) {
     val ctx = LocalContext.current
     var level by remember { mutableIntStateOf(4) }
     var running by remember { mutableStateOf(false) }
@@ -481,10 +661,8 @@ private fun GameStroop(onBack: () -> Unit) {
     var endAt by remember { mutableLongStateOf(0L) }
     var rngTick by remember { mutableIntStateOf(0) }
     val names = remember(level) { STROOP_COLORS.take(level).map { it.first } }
-    fun nextQuestion(): FocusGames.StroopQuestion {
-        rngTick++
-        return FocusGames.stroopQuestion(names, Random(System.nanoTime() + rngTick))
-    }
+
+    fun nextQuestion(): FocusGames.StroopQuestion { rngTick++; return FocusGames.stroopQuestion(names, Random(System.nanoTime() + rngTick)) }
     fun start(lv: Int = level) {
         level = lv; score = 0; timeLeft = 30; finished = false; lastOk = null
         q = nextQuestion(); endAt = System.currentTimeMillis() + 30_000; running = true
@@ -505,32 +683,32 @@ private fun GameStroop(onBack: () -> Unit) {
                 running = false; finished = true
                 GamePrefs.putBestStroop(ctx, level, score)
                 best = GamePrefs.bestStroop(ctx, level)
+                if (score >= 8 && !GamePrefs.dailyBonusClaimed(ctx, "stroop_$level")) {
+                    GamePrefs.markDailyBonus(ctx, "stroop_$level")
+                    onReward(8, "色词干扰拿到 $score 分 · 工分 +8")
+                }
                 break
             }
             delay(100)
         }
     }
+    val flashBorder by animateColorAsState(when (lastOk) { true -> Teal; false -> Coral; null -> Line }, tween(180), label = "stroopFlash")
+
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         GameTopBar(AppLang.t("色词干扰", "Stroop Test"), onBack) {
             Text(if (running) AppLang.t("剩余 ${timeLeft}s", "${timeLeft}s left") else AppLang.t("30 秒", "30s"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Coral)
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).verticalScroll(rememberScrollState())) {
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf(4 to AppLang.t("4 色 · 入门", "4 colours · easy"), 6 to AppLang.t("6 色 · 挑战", "6 colours · hard")).forEach { (lv, label) ->
+                listOf(4 to AppLang.t("4 色 · 入门", "4 colours"), 6 to AppLang.t("6 色 · 挑战", "6 colours")).forEach { (lv, label) ->
                     val on = level == lv
-                    Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) InkSolid else CardWhite)
-                            .border(1.dp, if (on) InkSolid else Line, RoundedCornerShape(14.dp))
-                            .clickable(enabled = !running) { level = lv; best = GamePrefs.bestStroop(ctx, lv); finished = false; q = null }
-                            .padding(vertical = 9.dp), contentAlignment = Alignment.Center
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) InkSolid else CardWhite)
+                        .border(1.dp, if (on) InkSolid else Line, RoundedCornerShape(14.dp))
+                        .clickable(enabled = !running) { level = lv; best = GamePrefs.bestStroop(ctx, lv); finished = false; q = null }
+                        .padding(vertical = 9.dp), contentAlignment = Alignment.Center
                     ) { Text(label, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink) }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                AppLang.t("看字的「墨水颜色」，点下面对应的颜色；不要念出字本身。答对 +1，答错 −1。", "Tap the INK COLOUR of the word — ignore what it says. +1 correct, −1 wrong."),
-                fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft
-            )
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
                 ScorePill(AppLang.t("得分", "Score"), "$score", Modifier.weight(1f))
@@ -538,64 +716,69 @@ private fun GameStroop(onBack: () -> Unit) {
                 ScorePill(AppLang.t("时间", "Time"), "${timeLeft}s", Modifier.weight(1f))
             }
             Spacer(Modifier.height(14.dp))
-            if (!running && !finished) {
-                Box(
-                    Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(24.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("🎨", fontFamily = Sans, fontSize = 40.sp)
-                        Spacer(Modifier.height(8.dp))
-                        Text(AppLang.t("色词干扰挑战", "Stroop Challenge"), fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Spacer(Modifier.height(4.dp))
-                        Text(AppLang.t("30 秒内尽量多答对，练抗干扰与专注", "30 seconds — resist interference and stay focused"), fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
-                        Spacer(Modifier.height(14.dp))
-                        Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { start() }.padding(horizontal = 22.dp, vertical = 11.dp)) {
-                            Text(AppLang.t("开始", "Start"), fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        }
-                    }
-                }
-            } else {
-                val cur = q
-                val ink = STROOP_COLORS.firstOrNull { it.first == cur?.ink }?.second ?: Ink
-                Box(
-                    Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(24.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (cur != null) Text(cur.word, fontFamily = Display, fontSize = 72.sp, fontWeight = FontWeight.Black, color = ink)
-                    if (lastOk != null && running) {
-                        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).clip(RoundedCornerShape(50)).background(if (lastOk == true) TealSoft else CoralSoft).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                            Text(if (lastOk == true) AppLang.t("对 +1", "Correct +1") else AppLang.t("错 −1", "Wrong −1"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (lastOk == true) Teal else Coral)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                val active = STROOP_COLORS.take(level)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    active.chunked(2).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            row.forEach { (name, color) ->
-                                Row(
-                                    Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(16.dp)).background(CardWhite)
-                                        .border(1.5.dp, color, RoundedCornerShape(16.dp))
-                                        .clickable(enabled = running) { answer(name) },
-                                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(Modifier.size(13.dp).clip(CircleShape).background(color))
-                                    Spacer(Modifier.width(7.dp))
-                                    Text(name, fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                }
+            AnimatedContent(targetState = running || finished, label = "stroopStage") { active ->
+                if (!active) {
+                    Box(Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("🎨", fontFamily = Sans, fontSize = 40.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text(AppLang.t("色词干扰挑战", "Stroop Challenge"), fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            Spacer(Modifier.height(4.dp))
+                            Text(AppLang.t("看墨水颜色而不是字义；答对 +1，答错 −1。", "Ink colour, not word meaning."), fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+                            Spacer(Modifier.height(14.dp))
+                            PressBox(onClick = { start() }, modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).padding(horizontal = 22.dp, vertical = 11.dp)) {
+                                Text(AppLang.t("开始", "Start"), fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                             }
                         }
                     }
-                }
-                if (finished) {
-                    Spacer(Modifier.height(12.dp))
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(VioletSoft).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(AppLang.t("时间到！得分 $score · 最高 $best", "Time! Score $score · best $best"), fontFamily = Display, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { start(level) }.padding(horizontal = 20.dp, vertical = 9.dp)) {
-                            Text(AppLang.t("再来一次", "Again"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                } else {
+                    Column {
+                        Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(24.dp)).background(CardWhite).border(2.dp, flashBorder, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+                            val cur = q
+                            AnimatedContent(
+                                targetState = cur to rngTick,
+                                transitionSpec = { (slideInVertically(tween(170)) { -it / 3 } + fadeIn(tween(150)) + scaleIn(tween(170), 0.88f)) togetherWith (slideOutVertically(tween(130)) { it / 3 } + fadeOut(tween(110))) },
+                                label = "stroopWord"
+                            ) { pair ->
+                                val w = pair.first
+                                val ink = STROOP_COLORS.firstOrNull { it.first == w?.ink }?.second ?: Ink
+                                Text(w?.word.orEmpty(), fontFamily = Display, fontSize = 72.sp, fontWeight = FontWeight.Black, color = ink)
+                            }
+                            if (lastOk != null && running) {
+                                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).clip(RoundedCornerShape(50)).background(if (lastOk == true) TealSoft else CoralSoft).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                                    Text(if (lastOk == true) AppLang.t("对 +1", "Correct +1") else AppLang.t("错 −1", "Wrong −1"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (lastOk == true) Teal else Coral)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        val activeColors = STROOP_COLORS.take(level)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            activeColors.chunked(2).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    row.forEach { (name, color) ->
+                                        PressBox(onClick = { answer(name) }, enabled = running,
+                                            modifier = Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(16.dp)).background(CardWhite).border(1.5.dp, color, RoundedCornerShape(16.dp)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Box(Modifier.size(13.dp).clip(CircleShape).background(color))
+                                                Spacer(Modifier.width(7.dp))
+                                                Text(name, fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (finished) {
+                            Spacer(Modifier.height(12.dp))
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(VioletSoft).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(AppLang.t("时间到！得分 $score · 最高 $best", "Time! Score $score"), fontFamily = Display, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Spacer(Modifier.height(8.dp))
+                                PressBox(onClick = { start(level) }, modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).padding(horizontal = 20.dp, vertical = 9.dp)) {
+                                    Text(AppLang.t("再来一次", "Again"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+                            }
                         }
                     }
                 }

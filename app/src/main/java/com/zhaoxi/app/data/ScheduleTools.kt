@@ -121,6 +121,21 @@ object ScheduleTools {
         else -> "其他"
     }
 
+    /** 往期任务（日期早于今天）：集中放进「历史」分区，不删除用户数据。 */
+    fun pastTasks(tasks: List<TaskItem>, today: LocalDate = LocalDate.now()): List<TaskItem> = tasks
+        .filter { t -> runCatching { LocalDate.parse(t.date).isBefore(today) }.getOrDefault(false) }
+        .sortedWith(compareByDescending<TaskItem> { it.date }.thenBy { it.time ?: "99:99" })
+
+    /** 把往期未完成事项批量移到今天，保持原时刻与标题。 */
+    fun movePastToToday(tasks: List<TaskItem>, today: LocalDate = LocalDate.now()): Pair<List<TaskItem>, Int> {
+        var moved = 0
+        val out = tasks.map { t ->
+            val past = runCatching { !t.done && LocalDate.parse(t.date).isBefore(today) }.getOrDefault(false)
+            if (past) { moved++; t.copy(date = today.toString(), updatedAt = System.currentTimeMillis()) } else t
+        }
+        return out to moved
+    }
+
     /** DDL 倒计时文案：距截止 X 天 / X 小时。 */
     fun ddlRemainText(now: LocalDateTime, date: String, time: String?): String {
         val d = runCatching { LocalDate.parse(date) }.getOrNull() ?: return date

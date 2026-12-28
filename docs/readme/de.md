@@ -14,7 +14,7 @@ Local-first App für Planung, Gewohnheiten und Fokus: natives Android + Web-PWA 
 **Sprachen / Languages:**
 [简体中文](../../README.md) · [English](../../README.en.md) · [日本語](../../README.ja.md) · [한국어](../../README.ko.md) · **Deutsch** · [Français](fr.md) · [Español](es.md) · [Русский](ru.md)
 
-[APK herunterladen](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) · [Web-App öffnen](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) · [Website](https://songyuanhong-nnn.github.io/zhaoxi/) · [Changelog](CHANGELOG.md)
+[APK herunterladen](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) · [Web-App öffnen](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) · [Website](https://songyuanhong-nnn.github.io/zhaoxi/) · [Changelog](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md)
 
 </div>
 
@@ -46,14 +46,21 @@ Zhaoxi ist eine **local-first** Planungs- und Fokus-App. Ein Satz genügt: vier 
 | Dateitransfer | Eigener Kanal (TCP 47812 / Bluetooth), bis 2 GB, SHA-256 geprüft, in beide Richtungen |
 | Update & Backup | GitHub-Release-Prüfung und Installation in der App; JSON-Export / -Import |
 
+## Neu in v2.13.0
+
+- **Gemeinsame Pixel-Stadt auf Android, Web und PC**: LAN-Welt hosten oder beitreten (Handy, Browser oder Windows-PC können hosten) sowie Cloud-Raumcodes. Jede Person steuert einen eigenen NPC auf einer 1280×820-Karte mit 12 Ackerfeldern, 58 Interaktionspunkten, Geburtstags-NPCs und exakten Festtagsterminen. Im Web „进入共享世界“ öffnen.
+- **Echte GitHub-Star-Prüfung**: öffentliche Abfrage der Star-Liste (nur Lesezugriff) und Identitätsprüfung per temporärem Token (wird nicht gespeichert), serverseitige Doppelprüfung von GitHub-ID und Konto vor +20 Münzen.
+- **Fokus & Bedienung**: 12 mischbare Weißrausch-Klänge mit Timer, animiertes 2048 inkl. Gleit-/Merge-Animation, Schulte-Varianten und Ranglisten, neu geordnete Heute-Ansicht, Assistent in Aufgabendetails/Karte/Kasse integriert, sauberer Start ohne Beispielaufgaben, Vergangenheit unter „Verlauf“, Übergangsanimationen überall.
+- **Amap-Key-Anleitung für Einsteiger**: 5-Schritte-Anleitung für einen Web-Service-Key mit Live-Test und Fehlercode-Erklärung.
+
 ## Download & Nutzung
 
 ### Download
 
 | Plattform | Weg | Hinweis |
 |---|---|---|
-| Android | [`zhaoxi-v2.12.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ca. 17,5 MB, Offline-OCR enthalten |
-| Windows | `zhaoxi-pc-v2.12.0.exe` (Releases) | Doppelklick startet dieselbe Web-App im Edge-/Chrome-App-Fenster |
+| Android | [`zhaoxi-v2.13.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ca. 18.9 MB, Offline-OCR enthalten |
+| Windows | `zhaoxi-pc-v2.13.0.exe` (Releases) | Doppelklick startet dieselbe Web-App im Edge-/Chrome-App-Fenster |
 | iPhone / iPad | Web-App öffnen → Teilen → Zum Home-Bildschirm | PWA, offline nutzbar; natives Gehäuse via iOS-Quellpaket in Xcode signieren |
 | Beliebiges System | Web-App im Browser öffnen | Plattformübergreifende PWA; teilt den WLAN-Fokusraum mit Android |
 
@@ -73,9 +80,9 @@ Zhaoxi ist eine **local-first** Planungs- und Fokus-App. Ein Satz genügt: vier 
 
 - **Daten & Datenschutz**: Standardmäßig bleibt alles auf dem Gerät. KI und MCP sind optional; JSON-Backup für Gerätewechsel.
 - **Plattformgrenzen**: Erzwungener Fokus im Web ist durch die Browser-Sandbox begrenzt (Tab-Wechsel wird protokolliert). iOS ist PWA oder selbst signierte Quelle. HarmonyOS NEXT kann kein Android-APK installieren.
-- **Build**: `./gradlew :app:testDebugUnitTest` führt 206 Unit-Tests aus; `./gradlew :app:assembleRelease` baut das APK. Web-App in `zhaoxi-web/` (Node 18+, `node server.mjs` startet einen LAN-Raum).
+- **Build**: `gradle :app:testDebugUnitTest` führt 250 Unit-Tests aus; `gradle :app:assembleRelease` baut das APK. Web-App in `webapp/` (Node 18+, `node webapp/server.mjs` startet einen LAN-Raum).
 - **Stack**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
-- **Changelog**: Alle Änderungen in [CHANGELOG.md](CHANGELOG.md). Aktuelle Version: v2.12.0.
+- **Changelog**: Alle Änderungen in [CHANGELOG.md](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md). Aktuelle Version: v2.13.0.
 
 ---
 

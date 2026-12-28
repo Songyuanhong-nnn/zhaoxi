@@ -14,7 +14,7 @@ App de planning, d’habitudes et de concentration local-first : Android natif +
 **Langues / Languages:**
 [简体中文](../../README.md) · [English](../../README.en.md) · [日本語](../../README.ja.md) · [한국어](../../README.ko.md) · [Deutsch](de.md) · **Français** · [Español](es.md) · [Русский](ru.md)
 
-[Télécharger l’APK](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) · [Ouvrir la version web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) · [Site](https://songyuanhong-nnn.github.io/zhaoxi/) · [Journal des modifications](CHANGELOG.md)
+[Télécharger l’APK](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) · [Ouvrir la version web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) · [Site](https://songyuanhong-nnn.github.io/zhaoxi/) · [Journal des modifications](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md)
 
 </div>
 
@@ -46,14 +46,21 @@ Zhaoxi est une application de planning et de concentration **local-first**. Une 
 | Transfert de fichiers | Canal dédié (TCP 47812 / Bluetooth), jusqu’à 2 Go, SHA-256, bidirectionnel |
 | Mise à jour & sauvegarde | Vérification et installation GitHub Release dans l’app ; export / import JSON |
 
+## Nouveautés de la v2.13.0
+
+- **Village pixel partagé Android · Web · PC** : hébergez ou rejoignez un monde LAN (téléphone, navigateur ou PC Windows peuvent héberger) ou une salle cloud. Chacun pilote son propre PNJ sur une carte 1280×820 avec 12 parcelles détaillées, 58 points d'interaction, PNJ anniversaire et dates de fêtes exactes. Sur le Web, cliquez sur « 进入共享世界 ».
+- **Vérification réelle du Star GitHub** : consultation publique de la liste des étoiles (sans récompense) et vérification personnelle par jeton temporaire (jamais enregistré), avec déduplication serveur par ID GitHub et compte avant d'accorder +20 pièces.
+- **Concentration et interface** : 12 bruits blancs à mixer avec minuteur, 2048 animé (glissement, fusion, apparition), variantes Schulte et classements, page Aujourd'hui réorganisée, assistant intégré aux détails, à la carte, au carnet de comptes et à la saisie, initialisation vierge sans exemple pour les nouveaux comptes, tâches passées archivées et transitions animées partout.
+- **Guide Amap pour débutants** : 5 étapes illustrées pour obtenir une clé Web Service avec test réel et explication des codes d'erreur.
+
 ## Téléchargement & utilisation
 
 ### Téléchargement
 
 | Plateforme | Comment | Remarque |
 |---|---|---|
-| Android | [`zhaoxi-v2.12.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~17,5 Mo, OCR hors ligne inclus |
-| Windows | `zhaoxi-pc-v2.12.0.exe` (Releases) | Double-clic : ouvre la même app web dans une fenêtre Edge / Chrome |
+| Android | [`zhaoxi-v2.13.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~18.9 Mo, OCR hors ligne inclus |
+| Windows | `zhaoxi-pc-v2.13.0.exe` (Releases) | Double-clic : ouvre la même app web dans une fenêtre Edge / Chrome |
 | iPhone / iPad | Ouvrir l’[app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Partager → Sur l’écran d’accueil | PWA, hors ligne ; coque native via le paquet source iOS signé dans Xcode |
 | Tout OS | Ouvrir l’[app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) dans un navigateur | PWA multiplateforme ; partage la salle de concentration Wi-Fi avec Android |
 
@@ -73,9 +80,9 @@ Zhaoxi est une application de planning et de concentration **local-first**. Une 
 
 - **Données & confidentialité**: Tout reste sur l’appareil par défaut. L’IA et MCP sont facultatifs ; une sauvegarde JSON permet de changer d’appareil.
 - **Limites des plateformes**: La concentration forcée du web dépend du bac à sable du navigateur (les changements d’onglet sont journalisés). iOS : PWA ou source auto-signée. HarmonyOS NEXT n’installe pas les APK Android.
-- **Compilation**: `./gradlew :app:testDebugUnitTest` exécute 206 tests unitaires ; `./gradlew :app:assembleRelease` construit l’APK. App web dans `zhaoxi-web/` (Node 18+, `node server.mjs` ouvre une salle LAN).
+- **Compilation**: `gradle :app:testDebugUnitTest` exécute 250 tests unitaires ; `gradle :app:assembleRelease` construit l’APK. App web dans `webapp/` (Node 18+, `node webapp/server.mjs` ouvre une salle LAN).
 - **Pile technique**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose ; minSdk 26, targetSdk 35.
-- **Journal**: Détails par version dans [CHANGELOG.md](CHANGELOG.md). Version actuelle : v2.12.0.
+- **Journal**: Détails par version dans [CHANGELOG.md](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md). Version actuelle : v2.13.0.
 
 ---
 

@@ -16,10 +16,13 @@ data class PrioritySlot(
 
 object SchedulePriority {
     /** 参与优先卡的日程：重要、未完成、不是截止日期。全天事项按 09:00 起算，默认持续 60 分钟。 */
-    fun candidates(tasks: List<TaskItem>, now: LocalDateTime): List<Pair<TaskItem, Pair<LocalDateTime, LocalDateTime>>> =
-        tasks.filter { it.important && !it.done && !it.isDeadline }
+    fun candidates(tasks: List<TaskItem>, now: LocalDateTime): List<Pair<TaskItem, Pair<LocalDateTime, LocalDateTime>>> {
+        val today = now.toLocalDate()
+        return tasks.filter { it.important && !it.done && !it.isDeadline }
             .mapNotNull { t ->
                 val d = runCatching { LocalDate.parse(t.date) }.getOrNull() ?: return@mapNotNull null
+                // 往期事项统一归入「历史」，不再挤进今日重点。
+                if (d.isBefore(today)) return@mapNotNull null
                 val tm = t.time?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: LocalTime.of(9, 0)
                 val start = LocalDateTime.of(d, tm)
                 val end = start.plusHours(1)
@@ -27,6 +30,7 @@ object SchedulePriority {
                 if (now.isAfter(end.plusDays(1))) null else t to (start to end)
             }
             .sortedBy { it.second.first }
+    }
 
     /** 只取一个：优先「进行中」，否则最近的「未开始」；没有则 null。 */
     fun current(tasks: List<TaskItem>, now: LocalDateTime): PrioritySlot? {

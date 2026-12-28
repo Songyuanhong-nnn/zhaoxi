@@ -495,4 +495,72 @@ object CloudAuth {
         val after = cr.substringAfter('/', "").trim()
         return after.toIntOrNull()
     }
+
+    /* ---------------- v2.13：共享小镇心跳与 Star 防重复领取（RPC 服务端绑定 auth.uid()） ---------------- */
+
+    data class StarClaimResult(val granted: Boolean, val reason: String, val login: String = "", val githubId: Long = 0L)
+
+    private suspend fun rpc(ctx: Context, name: String, body: JSONObject): Pair<Int, String> = withContext(Dispatchers.IO) {
+        val token = validToken(ctx)
+        val r = req("POST", "$DB/rpc/$name", token, body, mapOf("Prefer" to "return=representation"))
+        r.code to r.body
+    }
+
+    /** 一次 RPC 同时完成位置心跳与拉取同房在线小人；未登录返回空表，不伪造假在线用户。 */
+    suspend fun townBeat(
+        ctx: Context, room: String, deviceKey: String, name: String,
+        x: Float, y: Float, dir: Int, moving: Boolean, action: String, color: String, focusing: Boolean
+    ): List<com.zhaoxi.app.world.WorldPeer> {
+        if (!hasSession(ctx)) return emptyList()
+        val cleanRoom = room.uppercase().filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(24).ifBlank { "LOBBY" }
+        val body = JSONObject().apply {
+            put("p_room", cleanRoom); put("p_device", deviceKey); put("p_name", sanitizeNickname(name).ifBlank { "同学" })
+            put("p_x", x.toDouble()); put("p_y", y.toDouble()); put("p_dir", if (dir < 0) -1 else 1)
+            put("p_moving", moving); put("p_action", action.take(8)); put("p_color", color); put("p_focusing", focusing)
+        }
+        val (code, text) = runCatching { rpc(ctx, "beat_town_player", body) }.getOrDefault(0 to "")
+        if (code !in 200..299) return emptyList()
+        return runCatching {
+            val arr = JSONArray(text)
+            val out = ArrayList<com.zhaoxi.app.world.WorldPeer>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (o.optBoolean("me", false)) continue
+                out.add(
+                    com.zhaoxi.app.world.WorldPeer(
+                        name = o.optString("name", "同学"), level = 1, minutes = 0,
+                        focusing = o.optBoolean("focusing", false), taskTitle = "",
+                        source = "cloud", id = o.optString("id"), x = o.optDouble("x", 236.0).toFloat(),
+                        y = o.optDouble("y", 182.0).toFloat(), dir = o.optInt("dir", 1),
+                        moving = o.optBoolean("moving", false), action = o.optString("action", ""),
+                        color = o.optString("color", "#5B7F8A")
+                    )
+                )
+            }
+            out
+        }.getOrDefault(emptyList())
+    }
+
+    /** 只有通过 GitHub API 核验后才调用；服务端按 github_id 与 owner_id 双唯一约束防重复领。 */
+    suspend fun claimStarReward(ctx: Context, githubId: Long, login: String): StarClaimResult {
+        if (!hasSession(ctx)) return StarClaimResult(false, "not_logged_in")
+        val body = JSONObject().put("p_github_id", githubId).put("p_login", login)
+        val (code, text) = runCatching { rpc(ctx, "claim_star_verified", body) }.getOrDefault(0 to "")
+        if (code !in 200..299) return StarClaimResult(false, "network_$code")
+        return runCatching {
+            val o = JSONObject(text)
+            StarClaimResult(o.optBoolean("granted"), o.optString("reason"), login, githubId)
+        }.getOrDefault(StarClaimResult(false, "parse_error"))
+    }
+
+    suspend fun myStarClaim(ctx: Context): StarClaimResult? {
+        if (!hasSession(ctx)) return null
+        val (code, text) = runCatching { rpc(ctx, "my_star_claim", JSONObject()) }.getOrDefault(0 to "")
+        if (code !in 200..299) return null
+        return runCatching {
+            val o = JSONObject(text)
+            val id = o.optLong("github_id", 0L)
+            if (id > 0) StarClaimResult(true, "already_yours", o.optString("login"), id) else null
+        }.getOrNull()
+    }
 }

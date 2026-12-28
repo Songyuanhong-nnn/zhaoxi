@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.ui.components.AnimatedAppDialog
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -66,11 +67,12 @@ import com.zhaoxi.app.ui.theme.InkSolid
 
 /** 小镇生活口袋卡：今日委托 · 背包 · 居民好感。 */
 @Composable
-fun TownLifeCard(agents: TownAgents, state: ZhaoxiState, version: Int, onBanner: (String) -> Unit, onChanged: () -> Unit) {
+fun TownLifeCard(agents: TownAgents, state: ZhaoxiState, version: Int, onBanner: (String) -> Unit, onChanged: () -> Unit, section: String = "all") {
     val now = System.currentTimeMillis()
     val quests = remember(version) { agents.quests(now) }
     val bag = remember(version) { agents.bagList() }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      if (section == "all" || section == "quest_bag") {
         Text(AppLang.t("今日委托 · 每天 3 条", "Today's orders · 3 a day"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
         quests.forEach { q ->
             Row(
@@ -125,6 +127,8 @@ fun TownLifeCard(agents: TownAgents, state: ZhaoxiState, version: Int, onBanner:
             }
         }
 
+      }
+      if (section == "all" || section == "affinity") {
         Spacer(Modifier.height(4.dp))
         Text(AppLang.t("居民好感", "Residents"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
         agents.people.chunked(4).forEach { row ->
@@ -147,6 +151,7 @@ fun TownLifeCard(agents: TownAgents, state: ZhaoxiState, version: Int, onBanner:
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+      }
     }
 }
 
@@ -197,7 +202,7 @@ fun TownFishPanel(agents: TownAgents, onDismiss: () -> Unit, onCaught: () -> Uni
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    AnimatedAppDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(28.dp)).padding(18.dp),

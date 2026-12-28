@@ -1,6 +1,6 @@
-# 朝夕 Zhaoxi · 跨端版 v2.7.2（Web / PWA + 局域网主机）
+# 朝夕 Zhaoxi · 跨端版 v2.11.0（Web / PWA + 局域网主机）
 
-同一份代码运行在 **iPhone / iPad（Safari）、Android、Windows、macOS、Linux** 的现代浏览器里；支持 **中文 / English** 全界面切换，功能与 Android v2.7.2 对齐，并通过内置 `server.mjs` 与 Android 版「一起专注」在同一 WiFi 下互通。
+同一份代码运行在 **iPhone / iPad（Safari）、Android、Windows、macOS、Linux** 的现代浏览器里；支持 **中文 / English** 全界面切换，功能与 Android v2.11.0 对齐，并通过内置 `server.mjs` 与 Android 版「一起专注」在同一 WiFi 下互通。
 
 ## 一分钟开始
 

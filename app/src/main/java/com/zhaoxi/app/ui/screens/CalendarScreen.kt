@@ -91,6 +91,7 @@ import com.zhaoxi.app.ui.theme.Paper
 import com.zhaoxi.app.ui.theme.PaperDeep
 import com.zhaoxi.app.ui.theme.Sans
 import com.zhaoxi.app.ui.theme.Teal
+import com.zhaoxi.app.ui.theme.TealSoft
 import com.zhaoxi.app.ui.theme.Violet
 import com.zhaoxi.app.ui.theme.longLabel
 import com.zhaoxi.app.ui.theme.color
@@ -122,7 +123,33 @@ fun CalendarScreen(
     val byDate = remember(tasks) { tasks.groupBy { it.date } }
     var month by remember { mutableStateOf(YearMonth.from(today)) }
     var selectedIso by rememberSaveable { mutableStateOf(todayIso) }
-    var sub by rememberSaveable { mutableIntStateOf(0) }   // 0 = 日历，1 = 记账
+    var sub by rememberSaveable { mutableIntStateOf(0) }   // 0 = 日历，1 = 历史，2 = 记账
+    val calCtx = androidx.compose.ui.platform.LocalContext.current
+    var calPermTick by remember { mutableIntStateOf(0) }
+    val calGranted = remember(calPermTick) { com.zhaoxi.app.data.DeviceCalendar.hasPermission(calCtx) }
+    val calPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted -> calPermTick++ }
+    LaunchedEffect(Unit) {
+        if (!com.zhaoxi.app.data.DeviceCalendar.hasPermission(calCtx)) {
+            calPermLauncher.launch(android.Manifest.permission.READ_CALENDAR)
+        }
+    }
+    var selectedDeviceEvents by remember { mutableStateOf<List<com.zhaoxi.app.data.DeviceEvent>>(emptyList()) }
+    var monthBirthdayDates by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showLeaveShift by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedIso, calPermTick, month) {
+        selectedDeviceEvents = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.zhaoxi.app.data.DeviceCalendar.eventsOn(calCtx, runCatching { LocalDate.parse(selectedIso) }.getOrDefault(today))
+        }
+    }
+    LaunchedEffect(month, calPermTick) {
+        val s = month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.zhaoxi.app.data.DeviceCalendar.eventsBetween(calCtx, s, s.plusDays(41))
+        }
+        monthBirthdayDates = list.filter { it.birthday }.map { it.date }.toSet()
+    }
     val selectedDate = remember(selectedIso) { runCatching { LocalDate.parse(selectedIso) }.getOrDefault(today) }
     // v2.7.6：课表与考试按日期实时投影（不复制任务）：修改课程 / 准考证后月历与议程立即同步
     val data = state.data
@@ -164,10 +191,9 @@ fun CalendarScreen(
     val selectedTasks = remember(tasks, selectedIso) {
         byDate[selectedIso].orEmpty().sortedWith(compareBy<TaskItem>({ it.done }, { it.time ?: "00:00" }, { it.createdAt }))
     }
-    // v2.12：手机系统日历（含生日）只读同步展示
-    val calCtx = androidx.compose.ui.platform.LocalContext.current
-    val deviceEvents = remember(selectedIso) { com.zhaoxi.app.data.DeviceCalendar.eventsOn(calCtx, selectedDate) }
-    val selectedTotal = selectedTasks.size + selectedFixed
+    // v2.13：手机系统日历（含重复生日）只读同步展示；纯系统事件的日子也进入议程渲染分支
+    val deviceEvents = selectedDeviceEvents
+    val selectedTotal = selectedTasks.size + selectedFixed + deviceEvents.size
 
     fun moveMonth(delta: Long) {
         val target = month.plusMonths(delta)
@@ -244,8 +270,9 @@ fun CalendarScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 listOf(
-                    Triple(0, Icons.Rounded.EventAvailable, AppLang.t("日历", "Calendar") to AppLang.t("议程与月历", "Agenda & month")),
-                    Triple(1, Icons.Rounded.Payments, AppLang.t("记账", "Ledger") to AppLang.t("只记流水", "Expense log"))
+                    Triple(0, Icons.Rounded.EventAvailable, AppLang.t("日历", "Calendar") to AppLang.t("月历与生日", "Month & birthdays")),
+                    Triple(1, Icons.Rounded.Today, AppLang.t("历史", "History") to AppLang.t("往期归档", "Past tasks")),
+                    Triple(2, Icons.Rounded.Payments, AppLang.t("记账", "Ledger") to AppLang.t("只记流水", "Expense log"))
                 ).forEach { (idx, icon, labels) ->
                     val on = sub == idx
                     val bg by animateColorAsState(if (on) InkSolid else Color.Transparent, tween(220), label = "calSegBg")
@@ -354,11 +381,50 @@ fun CalendarScreen(
                                     selected = selectedDate,
                                     byDate = byDate,
                                     extraDots = extraDots,
+                                    birthdayDates = monthBirthdayDates,
                                     onSelect = { date ->
                                         selectedIso = date.iso()
                                         if (YearMonth.from(date) != month) month = YearMonth.from(date)
                                     }
                                 )
+                            }
+                        }
+                    }
+
+                    item(key = "deviceCalendarSync") {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                                .background(if (calGranted) TealSoft.copy(alpha = 0.45f) else AmberSoft)
+                                .border(1.dp, if (calGranted) Teal.copy(alpha = 0.35f) else Amber.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                                .padding(horizontal = 13.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (calGranted) "📅" else "🔐", fontFamily = Sans, fontSize = 16.sp)
+                                Spacer(Modifier.width(8.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        if (calGranted) AppLang.t("手机日历已连接 · 每年生日自动展开", "Phone calendar connected · recurring birthdays expanded")
+                                        else AppLang.t("还没允许读取手机日历（生日不会显示）", "Calendar permission not granted — birthdays stay hidden"),
+                                        fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink
+                                    )
+                                    Text(
+                                        if (calGranted) AppLang.t("月历上的橙色点 / 蛋糕角标就是生日或系统日程；当天卡片见下方。", "Orange dots mark phone events & birthdays.")
+                                        else AppLang.t("点右侧按钮授权；也可点「权限设置」手动打开日历权限。", "Tap Grant to allow calendar access."),
+                                        fontFamily = Sans, fontSize = 10.sp, color = InkSoft
+                                    )
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
+                                        if (!calGranted) calPermLauncher.launch(android.Manifest.permission.READ_CALENDAR)
+                                        else calPermTick++
+                                    }.padding(horizontal = 11.dp, vertical = 7.dp)
+                                ) { Text(if (calGranted) AppLang.t("刷新", "Refresh") else AppLang.t("授权", "Grant"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Lime) }
+                            }
+                            if (deviceEvents.any { it.birthday }) {
+                                Text("🎂 今天有生日：" + deviceEvents.filter { it.birthday }.joinToString("、") { it.personName.ifBlank { it.title } } + "（去专注页小镇广场看生日帽 NPC、蛋糕和气球）",
+                                    fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
                             }
                         }
                     }
@@ -371,15 +437,18 @@ fun CalendarScreen(
                                     fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink
                                 )
                                 Spacer(Modifier.height(2.dp))
-                                Text(
-                                    when {
-                                        selectedTotal == 0 -> AppLang.t("这一天还没有安排", "Nothing scheduled this day")
+                    Text(
+                        when {
+                            selectedTotal == 0 -> AppLang.t("这一天还没有安排", "Nothing scheduled this day")
+                            deviceEvents.isNotEmpty() -> AppLang.t("朝夕 ${selectedTasks.size + selectedFixed} 项 · 手机日历 ${deviceEvents.size} 项", "Zhaoxi ${selectedTasks.size + selectedFixed} · phone ${deviceEvents.size}")
                                         selectedFixed > 0 -> AppLang.t("共 $selectedTotal 项 · 课表/考试 $selectedFixed 项 · 任务完成 ${selectedTasks.count { it.done }} 项", "$selectedTotal items · $selectedFixed fixed · ${selectedTasks.count { it.done }} tasks done")
                                         else -> AppLang.t("共 ${selectedTasks.size} 件 · 已完成 ${selectedTasks.count { it.done }} 件", "${selectedTasks.size} items · ${selectedTasks.count { it.done }} done")
                                     },
                                     fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft
                                 )
                             }
+                            Text("调休平移", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable { showLeaveShift = true }.padding(horizontal = 9.dp, vertical = 7.dp))
+                            Spacer(Modifier.width(6.dp))
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
@@ -539,7 +608,7 @@ fun CalendarScreen(
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(CardWhite.copy(alpha = 0.7f))
                                 .border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(20.dp))
-                                .clickable { sub = 1 }
+                                .clickable { sub = 2 }
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -555,11 +624,14 @@ fun CalendarScreen(
                         }
                     }
                 }
+                    } else if (page == 1) {
+                PastHistoryPage(state = state, today = today)
             } else {
                 LedgerPage(state = state, today = today)
             }
         }
     }
+    if (showLeaveShift) LeaveShiftSheet(state = state, onClose = { showLeaveShift = false })
 }
 
 @Composable
@@ -649,8 +721,10 @@ private fun LedgerPage(state: ZhaoxiState, today: LocalDate) {
                 Spacer(Modifier.height(9.dp))
                 Text(
                     AppLang.t("只记流水，不接支付、不绑卡；数据只在本机。", "Expense log only · offline, no payments or bank cards."),
-                    fontFamily = Sans, fontSize = 9.5.sp, color = Color.White.copy(alpha = 0.5f)
+                    fontFamily = Sans, fontSize = 9.5.sp, color = Color.White.copy(alpha = 0.65f)
                 )
+                Spacer(Modifier.height(8.dp))
+                BillImportButton(state = state)
             }
         }
 
@@ -871,6 +945,7 @@ private fun MonthGrid(
     selected: LocalDate,
     byDate: Map<String, List<TaskItem>>,
     extraDots: Map<String, List<Color>> = emptyMap(),
+    birthdayDates: Set<String> = emptySet(),
     onSelect: (LocalDate) -> Unit
 ) {
     val start = remember(month) {
@@ -891,6 +966,7 @@ private fun MonthGrid(
                         when {
                             isSelected -> InkSolid
                             isToday -> Lime
+                            date.iso() in birthdayDates -> AmberSoft
                             else -> Color.Transparent
                         },
                         tween(200), label = "calCellBg"
@@ -930,8 +1006,11 @@ private fun MonthGrid(
                                 .background(bg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                date.dayOfMonth.toString(),
+                                if (date.iso() in birthdayDates && !isSelected) {
+                                    Text("🎂", fontFamily = Sans, fontSize = 9.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 2.dp))
+                                }
+                                Text(
+                                    date.dayOfMonth.toString(),
                                 fontFamily = Display,
                                 fontSize = 15.5.sp,
                                 fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.SemiBold,
@@ -953,6 +1032,53 @@ private fun MonthGrid(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PastHistoryPage(state: ZhaoxiState, today: LocalDate) {
+    val past = remember(state.data.tasks, today) { com.zhaoxi.app.data.ScheduleTools.pastTasks(state.data.tasks, today) }
+    val unfinished = past.count { !it.done }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 158.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(key = "pastSummary") {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(22.dp)).padding(14.dp)) {
+                Text(AppLang.t("往期任务都归到这里", "Past-dated tasks live here"), fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Spacer(Modifier.height(4.dp))
+                Text(AppLang.t("共 ${past.size} 件往期事项（未完成 $unfinished 件）。它们不再挤进今日重点，也不会被自动删除。",
+                    "${past.size} past items ($unfinished unfinished). Never auto-deleted."), fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                if (unfinished > 0) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
+                        val (next, _) = com.zhaoxi.app.data.ScheduleTools.movePastToToday(state.data.tasks, today)
+                        state.replaceTasks(next)
+                    }.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Text(AppLang.t("把未完成往期移到今天", "Move unfinished to today"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Lime)
+                    }
+                }
+            }
+        }
+        if (past.isEmpty()) {
+            item(key = "pastEmpty") {
+                Text(AppLang.t("目前没有往期任务。新用户也不会预置示例任务。", "No past tasks. Fresh installs contain zero sample tasks."), fontFamily = Sans, fontSize = 12.sp, color = InkSoft)
+            }
+        }
+        items(items = past, key = { it.id }) { t ->
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(20.dp)).padding(12.dp)) {
+                TaskCard(task = t, onClick = {}, onToggle = { state.toggleTask(t.id) })
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(t.date + " · " + (if (t.done) "已完成" else "未完成"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, modifier = Modifier.weight(1f))
+                    if (!t.done) {
+                        Text(AppLang.t("移到今天", "Move to today"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable { state.updateTask(t.copy(date = today.toString())) }.padding(horizontal = 10.dp, vertical = 5.dp))
                     }
                 }
             }

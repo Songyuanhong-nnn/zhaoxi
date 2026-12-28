@@ -3,6 +3,7 @@ import androidx.compose.material.icons.rounded.Star
 import com.zhaoxi.app.ui.theme.AmberSoft
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -263,7 +264,8 @@ fun TaskDetailSheet(
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onUpdate: (TaskItem) -> Unit,
-    onOpenAi: (TaskItem, AiMode) -> Unit
+    onOpenAi: (TaskItem, AiMode) -> Unit,
+    onAddTasks: (List<TaskItem>) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var editing by remember(task.id) { mutableStateOf(false) }
@@ -274,24 +276,35 @@ fun TaskDetailSheet(
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
         dragHandle = { SheetHandle() }
     ) {
-        if (editing) {
-            TaskEditContent(
-                task = task,
-                onCancel = { editing = false },
-                onSave = {
-                    onUpdate(it)
-                    onDismiss()
-                }
-            )
-        } else {
-            TaskDetailContent(
-                task = task,
-                onEdit = { editing = true },
-                onToggle = onToggle,
-                onDelete = onDelete,
-                onUpdate = onUpdate,
-                onOpenAi = onOpenAi
-            )
+        androidx.compose.animation.AnimatedContent(
+            targetState = editing,
+            transitionSpec = {
+                val forward = targetState
+                (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(260)) { if (forward) it / 3 else -it / 3 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220))) togetherWith
+                    (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(220)) { if (forward) -it / 4 else it / 4 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)))
+            },
+            label = "taskDetailEditSwitch"
+        ) { isEdit ->
+            if (isEdit) {
+                TaskEditContent(
+                    task = task,
+                    onCancel = { editing = false },
+                    onSave = {
+                        onUpdate(it)
+                        onDismiss()
+                    }
+                )
+            } else {
+                TaskDetailContent(
+                    task = task,
+                    onEdit = { editing = true },
+                    onToggle = onToggle,
+                    onDelete = onDelete,
+                    onUpdate = onUpdate,
+                    onOpenAi = onOpenAi,
+                    onAddTasks = onAddTasks
+                )
+            }
         }
     }
 }
@@ -303,7 +316,8 @@ private fun TaskDetailContent(
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onUpdate: (TaskItem) -> Unit,
-    onOpenAi: (TaskItem, AiMode) -> Unit
+    onOpenAi: (TaskItem, AiMode) -> Unit,
+    onAddTasks: (List<TaskItem>) -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val openAiWithAttachments: (TaskItem, AiMode) -> Unit = { t, m ->
@@ -410,6 +424,15 @@ private fun TaskDetailContent(
                     tint = task.type.color()
                 )
             }
+            if (task.place.isNotBlank()) {
+                DetailRow(
+                    icon = Icons.Rounded.EventNote,
+                    label = "地点",
+                    value = task.place,
+                    secondary = "线下地点已记录，通勤与出发提醒见下方",
+                    tint = com.zhaoxi.app.ui.theme.Teal
+                )
+            }
             if (task.note.isNotBlank()) {
                 DetailRow(
                     icon = Icons.Rounded.Notes,
@@ -419,6 +442,10 @@ private fun TaskDetailContent(
                     tint = Amber
                 )
             }
+        }
+        if (task.place.isNotBlank() && !task.done) {
+            Spacer(Modifier.height(12.dp))
+            com.zhaoxi.app.ui.screens.TaskCommuteInlineCard(task = task, onAddTasks = onAddTasks)
         }
         Spacer(Modifier.height(12.dp))
         Column(
@@ -537,6 +564,9 @@ private fun TaskDetailContent(
 }
 
 @Composable
+private fun PlaceSearchHostDummy() {}
+
+@Composable
 private fun DetailRow(
     icon: ImageVector,
     label: String,
@@ -598,6 +628,7 @@ fun TaskEditContent(
     var timeText by remember(task.id) { mutableStateOf(task.time ?: "") }
     var objectText by remember(task.id) { mutableStateOf(task.objectName ?: "") }
     var placeText by remember { mutableStateOf(task.place) }
+    var placeSearchOpen by remember { mutableStateOf(false) }
     var noteText by remember(task.id) { mutableStateOf(task.note) }
     var error by remember(task.id) { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
@@ -701,13 +732,23 @@ fun TaskEditContent(
             placeholder = { Text("人、小组或交付物", fontFamily = Sans, fontSize = 14.sp, color = InkFaint) }
         )
         Spacer(Modifier.height(14.dp))
-        Text(AppLang.t("地点（线下参与 / 出行目的地，可空）", "Place (offline event / trip, optional)"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(AppLang.t("地点（线下参与 / 出行目的地，可空）", "Place (optional)"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft, modifier = Modifier.weight(1f))
+            Text("🗺 地图搜点", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.Teal, modifier = Modifier.clickable { placeSearchOpen = true }.padding(4.dp))
+        }
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = placeText, onValueChange = { placeText = it.take(40) },
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), singleLine = true,
             colors = fieldColors(), placeholder = { Text("如 崇文楼 305 / 南京南站 / 人民广场", fontFamily = Sans, fontSize = 13.sp, color = InkFaint) }
         )
+        if (placeSearchOpen) {
+            com.zhaoxi.app.ui.screens.PlaceSearchDialog(
+                initial = placeText,
+                onDismiss = { placeSearchOpen = false },
+                onPick = { picked -> placeText = picked; placeSearchOpen = false }
+            )
+        }
         Spacer(Modifier.height(14.dp))
         Text("备注（可空）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
         Spacer(Modifier.height(6.dp))

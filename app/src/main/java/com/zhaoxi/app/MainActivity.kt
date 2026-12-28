@@ -635,7 +635,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onOpenCourses = { showCourses = true },
                     onToggleImportant = { state.toggleImportant(it) }
                 )
-                "rhythm" -> RhythmScreen(state = state, onBanner = { banner = it })
+                "rhythm" -> RhythmScreen(state = state, onBanner = { banner = it }, onOpenCloud = { showCloud = true })
                 else -> ProfileScreen(
                     state = state,
                     permissionState = permissionState,
@@ -826,7 +826,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         // 内嵌网页：全屏覆盖整个页面（含底部导航栏），不再受主页内容区高度限制；
         // 这样网页自己的底部弹层（词卡 / 释义）能完整展开，不会被底栏盖住或只露出一半。
         if (embedProject != null) {
-            androidx.compose.ui.window.Dialog(
+            com.zhaoxi.app.ui.components.AnimatedAppDialog(
                 onDismissRequest = { embedProject = null },
                 properties = androidx.compose.ui.window.DialogProperties(
                     usePlatformDefaultWidth = false,
@@ -998,6 +998,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         TaskDetailSheet(
             task = detailTask,
             onDismiss = { detailTaskId = null },
+            onAddTasks = { items -> state.addTasks(items); banner = "已把出发与路上碎片安排写入日程" },
             onToggle = { state.toggleTask(detailTask.id) },
             onDelete = {
                 state.deleteTask(detailTask.id)

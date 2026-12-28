@@ -5,6 +5,60 @@ import kotlin.random.Random
 /** v2.10：游戏厅纯逻辑（2048 滑动合并 / 舒尔特方格洗牌 / 色词干扰题），便于单元测试。 */
 object FocusGames {
     data class SlideResult(val board: List<Int>, val gained: Int, val moved: Boolean)
+    data class TileMotion(val from: Int, val to: Int, val value: Int, val consumed: Boolean)
+    data class AnimSlideResult(val board: List<Int>, val motions: List<TileMotion>, val mergedCells: Set<Int>, val gained: Int, val moved: Boolean)
+
+    /** 2048 轨迹计算：每块方块从哪格滑到哪格、是否被合并消耗，供动画逐帧插值。 */
+    fun slideAnimated(board: List<Int>, size: Int, dir: Int): AnimSlideResult {
+        val next = IntArray(board.size)
+        val motions = ArrayList<TileMotion>()
+        val mergedCells = HashSet<Int>()
+        var gained = 0
+        for (lineIdx in 0 until size) {
+            val positions = (0 until size).map { k ->
+                when (dir) {
+                    0 -> lineIdx * size + k
+                    2 -> lineIdx * size + (size - 1 - k)
+                    1 -> k * size + lineIdx
+                    else -> (size - 1 - k) * size + lineIdx
+                }
+            }
+            val items = positions.map { it to board[it] }.filter { it.second != 0 }
+            var src = 0
+            var out = 0
+            while (src < items.size) {
+                val dest = positions[out]
+                val (p1, v1) = items[src]
+                if (src + 1 < items.size && items[src + 1].second == v1) {
+                    val p2 = items[src + 1].first
+                    val nv = v1 * 2
+                    next[dest] = nv
+                    gained += nv
+                    mergedCells.add(dest)
+                    motions.add(TileMotion(p1, dest, v1, consumed = true))
+                    motions.add(TileMotion(p2, dest, v1, consumed = false))
+                    src += 2
+                } else {
+                    next[dest] = v1
+                    motions.add(TileMotion(p1, dest, v1, consumed = false))
+                    src += 1
+                }
+                out++
+            }
+        }
+        val list = next.toList()
+        return AnimSlideResult(list, motions, mergedCells, gained, list != board)
+    }
+
+    /** 舒尔特变种的目标顺序：0 正序 1→N；1 倒序 N→1；2 先奇后偶。 */
+    fun schulteOrder(size: Int, variant: Int): List<Int> {
+        val all = 1..size * size
+        return when (variant) {
+            1 -> all.reversed().toList()
+            2 -> all.filter { it % 2 == 1 } + all.filter { it % 2 == 0 }
+            else -> all.toList()
+        }
+    }
 
     /** 单行向左合并：相同数字只合并一次，如 [2,2,4,0] → [4,4,0,0]。返回新行与得分。 */
     fun slideLine(line: List<Int>): Pair<List<Int>, Int> {

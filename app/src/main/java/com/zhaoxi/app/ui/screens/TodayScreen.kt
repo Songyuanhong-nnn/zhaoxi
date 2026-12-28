@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -322,21 +323,13 @@ fun TodayScreen(
             }
         }
 
+        // 重点日程与天气紧随日期之后往上提；英语新闻与今晚吃什么在今日安排之后同一行并列。
         item(key = "important") {
             ImportantScheduleCard(tasks = tasks, onOpenTask = onOpenTask)
         }
 
-        item(key = "news") {
-            TodayNewsCard(onOpen = onOpenNews)
-        }
-
-        item(key = "dinner") {
-            // v2.11：今晚吃什么（随机一道 + 云端大家评分 + 可选高德附近餐厅）
-            DinnerTonightCard()
-        }
-
-        item(key = "assistant_tools") {
-            AssistantToolsCard(state = state)
+        item(key = "weather") {
+            WeatherCard(todayTasks = todayTasks)
         }
 
         item(key = "section") {
@@ -469,9 +462,11 @@ fun TodayScreen(
             }
         }
 
-        // v2.8.1：今日安排之后再看天气与健康，打开 App 先看到今天要做的事
-        item(key = "weather") {
-            WeatherCard()
+        item(key = "life_pair") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TodayNewsCard(onOpen = onOpenNews, modifier = Modifier.weight(1f), compact = true)
+                DinnerTonightCard(modifier = Modifier.weight(1f), compact = true)
+            }
         }
 
         item(key = "health") {
@@ -559,42 +554,48 @@ private fun ImportantScheduleCard(tasks: List<TaskItem>, onOpenTask: (TaskItem) 
 }
 
 @Composable
-private fun TodayNewsCard(onOpen: () -> Unit) {
+private fun TodayNewsCard(onOpen: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val day = ReadingStore.day(ctx)
     val art = remember { NewsStore.today(ctx) }
-    val shape = RoundedCornerShape(22.dp)
-    Row(
-        modifier = Modifier.fillMaxWidth().clip(shape).background(CardWhite)
-            .border(1.dp, Line.copy(alpha = 0.8f), shape)
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 13.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(PaperDeep), contentAlignment = Alignment.Center) {
-            Text("📰", fontFamily = Sans, fontSize = 18.sp)
+    val shape = RoundedCornerShape(if (compact) 20.dp else 22.dp)
+    if (compact) {
+        Column(
+            modifier.fillMaxWidth().heightIn(min = 96.dp).clip(shape).background(CardWhite)
+                .border(1.dp, Line.copy(alpha = 0.8f), shape).clickable(onClick = onOpen).padding(11.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("📰", fontFamily = Sans, fontSize = 17.sp)
+                Spacer(Modifier.width(5.dp))
+                Text(AppLang.t("每日英语", "Daily English"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(art?.let { "${it.level} · ${it.title}" } ?: "今日短文", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.clip(RoundedCornerShape(50)).background(if (day.news) TealSoft else PaperDeep).padding(horizontal = 9.dp, vertical = 4.dp)) {
+                Text(if (day.news) AppLang.t("已打卡 ✓", "Done ✓") else AppLang.t("读 +5 工分", "Read +5"), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (day.news) Teal else InkSoft)
+            }
         }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(AppLang.t("每日英语新闻", "Daily English News"), fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-            Text(
-                art?.let { "${it.level} · ${it.title} · 本篇 ${it.vocab.size} 个生词可点" } ?: AppLang.t("今日短文", "Today's story"),
-                fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(Modifier.width(6.dp))
-        Box(Modifier.clip(RoundedCornerShape(50)).background(if (day.news) TealSoft else PaperDeep).padding(horizontal = 9.dp, vertical = 5.dp)) {
-            Text(
-                if (day.news) AppLang.t("已打卡 ✓", "Done ✓") else AppLang.t("读 +5 工分", "+5 coins"),
-                fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold,
-                color = if (day.news) Teal else InkSoft
-            )
+    } else {
+        Row(
+            modifier.fillMaxWidth().clip(shape).background(CardWhite)
+                .border(1.dp, Line.copy(alpha = 0.8f), shape).clickable(onClick = onOpen).padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(PaperDeep), contentAlignment = Alignment.Center) { Text("📰", fontFamily = Sans, fontSize = 18.sp) }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(AppLang.t("每日英语新闻", "Daily English News"), fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text(art?.let { "${it.level} · ${it.title}" } ?: "今日短文", fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(if (day.news) "已打卡 ✓" else "读 +5 工分", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Teal)
         }
     }
 }
 
 @Composable
-private fun WeatherCard() {
+private fun WeatherCard(todayTasks: List<TaskItem> = emptyList()) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var bundle by remember { mutableStateOf(com.zhaoxi.app.weather.WeatherService.cached(context)) }
     var loading by remember { mutableStateOf(false) }
@@ -703,6 +704,14 @@ private fun WeatherCard() {
                         Spacer(Modifier.height(3.dp))
                         Text(value, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tint, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
+                }
+                val placedCount = todayTasks.count { !it.done && it.place.isNotBlank() }
+                if (placedCount > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "🧭 顺路提醒：今天还有 $placedCount 个线下地点安排" + (if (advice.umbrellaNeeded) "，出门记得带伞，路上多留 10–15 分钟。" else "，点开任务卡片可一键算通勤并写好出发提醒。"),
+                        fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = Teal
+                    )
                 }
             }
         }
@@ -873,275 +882,36 @@ private fun HeroCard(
     makeupReady: Boolean = false,
     onMakeup: () -> Unit = {}
 ) {
-    val shape = RoundedCornerShape(32.dp)
-    val transition = rememberInfiniteTransition(label = "heroBg")
-    val flow by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(7200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "flow"
-    )
-
-    // 下一个签到里程碑
-    val nextBadge = Badges.nextLocked(bestStreak)
-    val milestoneText = when {
-        nextBadge == null -> "12 枚坚持徽章已全部点亮"
-        streak == 0 && nextBadge.days == 1 -> "签到 1 天，解锁「${nextBadge.title}」"
-        else -> {
-            val remain = (nextBadge.days - streak).coerceAtLeast(1)
-            if (remain == 1) "再签 1 天，解锁「${nextBadge.title}」" else "再签 $remain 天，解锁「${nextBadge.title}」"
-        }
-    }
-
-    val buttonColor by animateColorAsState(if (checked) Color.White.copy(alpha = 0.12f) else Lime, tween(280), label = "checkinBtn")
-    val buttonText by animateColorAsState(if (checked) Lime else OnLime, tween(280), label = "checkinBtnText")
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(276.dp)
-            .shadow(18.dp, shape, clip = false, ambientColor = Color(0xFF0E2E33).copy(alpha = 0.30f), spotColor = Color(0xFF0E2E33).copy(alpha = 0.34f))
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xFF17444A), Color(0xFF103238), Color(0xFF081E22))))
+    // v2.13：只承担「签到 + 完成率」的扁平横条（约 90dp，不再占首屏 276dp）
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(InkSolid).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            // 呼吸光晕
-            val warmCenter = Offset(w * (0.80f + 0.09f * flow), h * (0.02f + 0.08f * flow))
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFFFA36B).copy(alpha = 0.58f), Lime.copy(alpha = 0.16f), Color.Transparent),
-                    center = warmCenter,
-                    radius = w * 0.66f
-                ),
-                radius = w * 0.66f,
-                center = warmCenter
-            )
-            val coralCenter = Offset(w * (0.02f + 0.12f * flow), h * (0.96f - 0.06f * flow))
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Coral.copy(alpha = 0.26f), Color.Transparent),
-                    center = coralCenter,
-                    radius = w * 0.50f
-                ),
-                radius = w * 0.50f,
-                center = coralCenter
-            )
-            // 轨道弧线
-            for (i in 0..3) {
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.055f - i * 0.01f),
-                    radius = w * (0.24f + i * 0.085f),
-                    center = Offset(w * 0.97f, h * 0.06f),
-                    style = Stroke(width = 1.2.dp.toPx())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (AppLang.code == "en") "$greetingText${if (name.isNotBlank()) ", $name" else ""}" else "$greetingText${if (name.isNotBlank()) "，$name" else ""}",
+                    fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (total == 0) AppLang.t("今日目标 · 完成率 —（还没有今日任务）", "Completion —") else AppLang.t("完成 $done/$total · 完成率 $percent% · 连续签到 $streak 天", "$done/$total · $percent% · streak $streak"),
+                    fontFamily = Sans, fontSize = 10.5.sp, color = Lime
                 )
             }
-            // 星点
-            val stars = listOf(
-                Offset(0.08f, 0.16f) to 1.6f,
-                Offset(0.26f, 0.09f) to 1.1f,
-                Offset(0.58f, 0.14f) to 1.4f,
-                Offset(0.70f, 0.08f) to 1.0f,
-                Offset(0.46f, 0.42f) to 1.2f,
-                Offset(0.93f, 0.58f) to 1.5f
-            )
-            stars.forEachIndexed { i, (p, r) ->
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.22f + 0.26f * ((flow + i * 0.21f) % 1f)),
-                    radius = r.dp.toPx(),
-                    center = Offset(w * p.x, h * p.y)
-                )
+            Spacer(Modifier.width(8.dp))
+            if (makeupVisible && makeupReady) {
+                Text("补签-8", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Lime, modifier = Modifier.clickable(onClick = onMakeup).padding(6.dp))
+            }
+            Box(
+                Modifier.height(34.dp).clip(RoundedCornerShape(50)).background(if (checked) Color.White.copy(alpha = 0.12f) else Lime)
+                    .then(if (checked) Modifier.border(1.dp, Lime.copy(alpha = 0.6f), RoundedCornerShape(50)) else Modifier)
+                    .clickable(enabled = !checked, onClick = onCheckIn).padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(if (checked) "✓ 已签到" else "签到 +10", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (checked) Lime else OnLime)
             }
         }
-
-        Text(
-            today.dayOfMonth.toString().padStart(2, '0'),
-            fontFamily = Display,
-            fontSize = 150.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White.copy(alpha = 0.055f),
-            lineHeight = 150.sp,
-            modifier = Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 2.dp)
-        )
-
-        Column(modifier = Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(Lime.copy(alpha = 0.45f + 0.55f * flow))
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "TODAY · 今日目标",
-                        fontFamily = Sans,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp,
-                        color = Color.White.copy(alpha = 0.86f)
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "${today.monthValue.toString().padStart(2, '0')} / ${today.dayOfMonth.toString().padStart(2, '0')}",
-                    fontFamily = Display,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Lime.copy(alpha = 0.92f)
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                if (AppLang.code == "en") "$greetingText, $name" else "$greetingText，$name",
-                fontFamily = Sans,
-                fontSize = 27.sp,
-                lineHeight = 34.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-            Spacer(Modifier.height(2.dp))
-            Text("把今天过得具体一点。", fontFamily = Sans, fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.62f))
-            Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            "$done/$total",
-                            fontFamily = Display,
-                            fontSize = 34.sp,
-                            lineHeight = 36.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Lime
-                        )
-                        Text(
-                            " 已完成",
-                            fontFamily = Sans,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White.copy(alpha = 0.72f),
-                            modifier = Modifier.padding(start = 5.dp, bottom = 4.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        if (total == 0) "今天还没有安排，点下方「拆解」记一件事"
-                        else "还剩 $pending 件小事 · 完成率 $percent%",
-                        fontFamily = Sans,
-                        fontSize = 11.5.sp,
-                        color = Color.White.copy(alpha = 0.60f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Box(modifier = Modifier.size(68.dp), contentAlignment = Alignment.Center) {
-                    ProgressRing(
-                        progress = animatedProgress,
-                        modifier = Modifier.fillMaxSize(),
-                        stroke = 7.dp,
-                        track = Color.White.copy(alpha = 0.13f),
-                        brushColors = listOf(Lime, Color(0xFFFFE07A), Lime)
-                    )
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            "$percent%",
-                            fontFamily = Display,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            "完成率",
-                            fontFamily = Sans,
-                            fontSize = 8.sp,
-                            color = Color.White.copy(alpha = 0.55f),
-                            letterSpacing = 0.4.sp
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color.White.copy(alpha = 0.085f))
-                    .padding(start = 10.dp, end = 9.dp, top = 9.dp, bottom = 9.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier.size(36.dp).clip(CircleShape).background(Coral),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.LocalFireDepartment, null, tint = Color.White, modifier = Modifier.size(19.dp))
-                }
-                Spacer(Modifier.width(9.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        if (streak > 0) "连续签到 $streak 天" else "今天开始签到",
-                        fontFamily = Sans,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        maxLines = 1
-                    )
-                    Text(
-                        milestoneText,
-                        fontFamily = Sans,
-                        fontSize = 10.5.sp,
-                        color = Color.White.copy(alpha = 0.58f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (makeupVisible) {
-                        Text(
-                            if (makeupReady) AppLang.t("补签昨天 · 扣 8 工分", "Make up yesterday · 8 coins")
-                            else AppLang.t("补签昨天：今日专注≥10 分钟且需 8 工分", "Make up yesterday: 10 min focus today + 8 coins"),
-                            fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold,
-                            color = if (makeupReady) Lime else Color.White.copy(alpha = 0.45f),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp).clickable(enabled = makeupReady) { onMakeup() }
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(buttonColor)
-                        .then(
-                            if (checked) Modifier.border(1.dp, Lime.copy(alpha = 0.65f), RoundedCornerShape(50))
-                            else Modifier
-                        )
-                        .clickable(enabled = !checked, onClick = onCheckIn)
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(
-                            Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = buttonText,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            if (checked) "已签到" else "签到 +10",
-                            fontFamily = Sans,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = buttonText
-                        )
-                    }
-                }
-            }
+        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f))) {
+            Box(Modifier.fillMaxWidth(animatedProgress.coerceIn(0f, 1f)).height(5.dp).clip(RoundedCornerShape(50)).background(Lime))
         }
     }
 }

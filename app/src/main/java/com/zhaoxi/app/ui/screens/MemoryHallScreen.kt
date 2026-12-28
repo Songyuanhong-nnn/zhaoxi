@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.ui.components.AnimatedAppDialog
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -126,7 +127,7 @@ fun MemoryHallScreen(state: ZhaoxiState, onClose: () -> Unit) {
         if (filter == "全部") all else all.filter { it.tag == filter }
     }
 
-    Dialog(
+    AnimatedAppDialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
@@ -349,7 +350,7 @@ private fun MemoryDetailDialog(
 ) {
     val ctx = LocalContext.current
     val tag = memoryTagOf(item.tag)
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    AnimatedAppDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).clip(RoundedCornerShape(28.dp)).background(Paper).border(1.dp, Line, RoundedCornerShape(28.dp))) {
             Column(Modifier.fillMaxWidth().padding(16.dp).verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -475,7 +476,7 @@ private fun MemoryEditorDialog(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    AnimatedAppDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Paper.copy(alpha = 0.98f))) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

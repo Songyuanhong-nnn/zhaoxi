@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.ui.components.AnimatedAppDialog
 import com.zhaoxi.app.ui.theme.TealSoft
 
 import androidx.compose.foundation.background
@@ -121,7 +122,7 @@ fun TownChatSheet(agents: TownAgents, agentId: String, onDismiss: () -> Unit) {
         affinity = agents.person(agentId)?.affinity ?: affinity
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    AnimatedAppDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
             Modifier.fillMaxSize().padding(horizontal = if (compact) 22.dp else 14.dp, vertical = if (compact) 6.dp else 26.dp),
             contentAlignment = Alignment.BottomCenter

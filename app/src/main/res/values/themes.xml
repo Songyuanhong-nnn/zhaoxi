@@ -9,4 +9,8 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:fontFamily">sans</item>
     </style>
+    <style name="ZhaoxiDialogWindowAnim" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/zx_dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/zx_dialog_exit</item>
+    </style>
 </resources>

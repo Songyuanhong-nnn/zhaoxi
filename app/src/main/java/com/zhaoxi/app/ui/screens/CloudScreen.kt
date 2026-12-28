@@ -309,6 +309,8 @@ fun CloudScreen(
                         )
                     }
                 }
+                // 未登录也能先查公开 Star 名单与做本人 Token 核验；真正发工分仍需登录后防重。
+                StarSupportCard(state = state, onBanner = onBanner)
             } else {
                 // 账号卡
                 Column(
@@ -334,13 +336,7 @@ fun CloudScreen(
                         }
                     }
                     Spacer(Modifier.height(6.dp))
-                    Row(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable {
-                        val prefs = ctx.getSharedPreferences("zhaoxi_cloud", android.content.Context.MODE_PRIVATE)
-                        if (prefs.getBoolean("star_claimed", false)) onBanner("Star 工分已领取过了")
-                        else { prefs.edit().putBoolean("star_claimed", true).apply(); state.addTownCoins(20); onBanner("感谢 Star！已加 +20 工分（可先在 GitHub 点 Star）") }
-                    }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Text(AppLang.t("⭐ Star 支持项目 · 领 +20 工分（限一次）", "Star us on GitHub · +20 coins (once)"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    }
+                    StarSupportCard(state = state, onBanner = onBanner)
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CloudStat("累计工分", myPoints().toString(), Modifier.weight(1f))

@@ -10,19 +10,16 @@ object TaskStore {
     const val PREFS = "zhaoxi_store_v1"
     private const val KEY_DATA = "app_data_json"
 
-    /** 初始数据：不预置任何事项与签到，仅提供 3 个可编辑的初始习惯项目。 */
-    fun freshData(now: Long = System.currentTimeMillis()): AppData {
-        val habits = starterHabits(now)
-        return AppData(
-            tasks = emptyList(),
-            checkins = emptySet(),
-            name = "",
-            dailyReminderEnabled = true,
-            dailyReminderTime = "21:00",
-            habits = habits,
-            activeHabitId = habits.firstOrNull()?.id
-        )
-    }
+    /** v2.13 Pure 初始版本：不预置任何示例任务、习惯或签到；老用户已存数据不受影响。 */
+    fun freshData(now: Long = System.currentTimeMillis()): AppData = AppData(
+        tasks = emptyList(),
+        checkins = emptySet(),
+        name = "",
+        dailyReminderEnabled = true,
+        dailyReminderTime = "21:00",
+        habits = emptyList(),
+        activeHabitId = null
+    )
     fun starterHabits(now: Long = System.currentTimeMillis()): List<Habit> = listOf(
         Habit(id = "habit-study", name = "签到学习", iconKey = "study", colorHex = "#0E9B82", createdAt = now),
         Habit(id = "habit-exercise", name = "运动锻炼", iconKey = "fitness", colorHex = "#FF6B4A", createdAt = now + 1),

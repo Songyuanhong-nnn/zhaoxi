@@ -16,7 +16,7 @@ const todayIso=()=>iso(new Date());
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const KEY='zhaoxi_web_v1';
-const APP_VERSION='2.12.0';
+const APP_VERSION='2.13.0';
 // 朝夕 MCP 服务（小爱同学等 AI Agent 用；App/网页版通过同一份状态做双向同步）
 const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp';
 
@@ -606,6 +606,7 @@ function waterTick(){
 
 /* ---------- 设置：更新日志与功能说明 / AI 智能体联动自检 ---------- */
 const WHATSNEW=[
+  ['v2.13.0','2026-12-28','网页用户可进入服主共享小镇（云端房间/局域网服主/PC 开服），独立 NPC 操控与网页种菜/套圈/钓鱼；1280×820 大地图、12 块精细农场、精确节日与生日帽寿星 NPC；新用户纯净 0 示例，历史任务归过去。'],
   ['v2.12.0','2026-12-28','小镇扩建与节日/生日装饰、手机日历同步、小组任务与好友码、会议 OCR、行程秘书、DDL 小组件、请假调休平移、账单 CSV 导入、专注白噪音、智能拆解休息句修复。'],
   ['v2.11.0','2026-12-28','账号安全升级：注册二次确认、显示密码、找回密码；最小化云同步；今晚吃什么（随机 + 云端评分 + 高德可选）；CET4/CET6 本地词库；每日英语新闻官网同步 + 在线翻译；屏幕使用提醒设置。'],
   ['v2.10.0','2026-12-28','新增回忆录（标签+照片+导出）与升级版日记本；一周复盘可导出周报；专注游戏厅（2048 / 舒尔特方格 / 色词干扰）；专注小镇新增游戏厅与装饰；远控光标闲置自动隐藏。'],
@@ -1180,6 +1181,82 @@ function updateTownHud(){
     if(lb) lb.style.background=near?'var(--lime)':'#6E7F79';
   }
 }
+
+/* ============================== v2.13 同服共享小镇（App / 网页共用一个世界） ============================== */
+let onlineTownCtl=null, onlineTownOverlay=null;
+const ZX_CLOUD_WEB_URL='https://zhaoxi-rank.app.workbuddy.host/?sharecode=2D3TVCPQPK';
+function closeOnlineTownWorld(fromCtl){
+  const ctl=onlineTownCtl; onlineTownCtl=null;
+  if(!fromCtl&&ctl&&typeof ctl.destroy==='function'){ try{ ctl.destroy(); }catch(e){} }
+  if(onlineTownOverlay){ onlineTownOverlay.remove(); onlineTownOverlay=null; }
+}
+function mountOnlineTown(mode,cfg){
+  cfg=cfg||{};
+  if(onlineTownCtl){ try{onlineTownCtl.destroy();}catch(e){} onlineTownCtl=null; }
+  onlineTownOverlay.innerHTML='';
+  onlineTownCtl=window.ZhaoxiOnlineTown.mount(onlineTownOverlay,Object.assign({
+    mode:mode,
+    cloudClient:()=>window.ZhaoxiRank&&window.ZhaoxiRank.cloudClient?window.ZhaoxiRank.cloudClient():null,
+    name:S.name||'小镇旅人',
+    getCoins:()=>S.focus.coins||0,
+    addCoins:(n)=>{ S.focus.coins=Math.max(0,(S.focus.coins||0)+n); save(); },
+    bagCount:(id)=>town&&town.agents?town.agents.bagCount(id):(walletBagCountFallback(id)),
+    addBag:(id,n)=>{ ensureTown(); if(town&&town.agents) town.agents.addItem(id,n); save(); },
+    onLogin:()=>{ closeOnlineTownWorld(false); if(window.ZhaoxiRank&&window.ZhaoxiRank.openAccount) window.ZhaoxiRank.openAccount(); toast(t('登录完成后，再点一次「一起专注 · 同服小镇」进入云端世界','After signing in, tap the shared town button again')); },
+    onOpenArcade:()=>{ closeOnlineTownWorld(false); UI.tab='focus'; render(); setTimeout(()=>{ if(ACTIONS.openArcade) ACTIONS.openArcade(); else if(ACTIONS.openGames) ACTIONS.openGames(); },120); },
+  },cfg,{onClose:()=>closeOnlineTownWorld(true)}));
+}
+function walletBagCountFallback(id){ try{ const w=JSON.parse(localStorage.getItem('zx_online_wallet_v1')||'{}'); return (w.bag&&w.bag[id])||0; }catch(e){ return 0; } }
+function openOnlineTownWorld(initialMode){
+  if(!window.ZhaoxiOnlineTown){ toast('共享小镇组件未加载，请刷新页面'); return; }
+  closeOnlineTownWorld(false);
+  const ov=document.createElement('div'); ov.id='zxSharedTownOverlay';
+  ov.style.cssText='position:fixed;inset:0;z-index:99999;background:#14231D;font-family:"Times New Roman","Microsoft YaHei",sans-serif';
+  document.body.appendChild(ov); onlineTownOverlay=ov;
+  function chooser(msg){
+    ov.innerHTML=`<div style="min-height:100%;height:100%;overflow:auto;background:#F7F4EC;color:#14231D;padding:24px 16px;box-sizing:border-box">
+      <div style="max-width:560px;margin:0 auto">
+        <div style="display:flex;align-items:center;gap:10px"><div style="font-size:34px">🌍</div><div><h2 style="margin:0;font-size:24px">一起专注 · 同服像素小镇</h2><div style="font-size:12px;color:#5B6B63;margin-top:4px">App 与网页共用一个 1280×820 大世界；每人操控自己的小人</div></div><button class="btn sm soft" style="margin-left:auto" id="zxoChooserClose">关闭</button></div>
+        ${msg?`<div style="background:#FFF0E8;color:#A53322;padding:10px 12px;border-radius:14px;font-size:12px;margin-top:12px">${esc(msg)}</div>`:''}
+        <section class="card" style="margin-top:16px;background:#fff;border-radius:22px;padding:16px">
+          <h3 style="margin:0;font-size:16px">☁ 方式一：云端跨网络房间（App + 云服务版网页同服）</h3>
+          <p style="font-size:12px;line-height:1.6;color:#5B6B63">默认公共房间 <b>LOBBY</b>，所有人直接进就是同一个世界；也可填好友房间暗号开小服。只同步昵称、位置、动作和专注状态，<b>不同步任何任务标题或备注</b>。需要登录朝夕账号（防伪造他人小人）。</p>
+          <div style="display:flex;gap:8px;align-items:center"><input class="field" id="zxoCloudRoom" value="LOBBY" maxlength="20" style="flex:1" placeholder="房间码，默认 LOBBY"><button class="btn" id="zxoCloudGo">进入云端世界</button></div>
+          ${location.hostname!=='zhaoxi-rank.app.workbuddy.host'?`<div style="margin-top:10px;padding:10px;background:#FFF7E4;border-radius:12px;font-size:11.5px;line-height:1.6">当前是 GitHub Pages / 其他域名页面，云服务按安全策略只接受官方云服务地址登录。<br><a class="btn sm lime" style="display:inline-block;margin-top:8px;text-decoration:none" href="${ZX_CLOUD_WEB_URL}" target="_blank" rel="noopener">↗ 打开云服务版网页（官方登录域名）玩云端同服</a><span style="display:inline-block;margin-left:8px;color:#6B7B73">或用下方局域网方式直接进服主</span></div>`:''}
+        </section>
+        <section class="card" style="margin-top:12px;background:#fff;border-radius:22px;padding:16px">
+          <h3 style="margin:0;font-size:16px">📡 方式二：局域网服主世界（同一 WiFi，无需登录）</h3>
+          <p style="font-size:12px;line-height:1.6;color:#5B6B63">安卓 App「一起专注 → 开服」、或电脑运行 <code>server.mjs</code> 都会开服。填服主给的地址即可；同一 WiFi 的浏览器也可以直接在新标签页打开服主网址。</p>
+          <div style="display:flex;gap:8px;align-items:center"><input class="field" id="zxoLanAddr" value="${esc(UI.roomAddr||'192.168.1.5:8765')}" style="flex:1" placeholder="如 192.168.1.5:8765"><button class="btn" id="zxoLanGo">连进服主世界</button></div>
+          ${location.protocol==='http:'?`<button class="btn sm soft" id="zxoLanSelf" style="margin-top:10px;display:none">当前服务器支持服主世界（${esc(location.host)}）· 直接进入</button>`:''}
+          <p style="font-size:10.5px;color:#6B7B73">提示：从 HTTPS（https:// 开头的 GitHub Pages）直接 fetch 局域网 http://IP 可能被浏览器混合内容策略拦截。最稳的方式是点下方按钮直接打开服主页面（整页跳转不受此限制），或在云端方式一游玩。</p>
+          <button class="btn sm lime" id="zxoOpenLanPage">↗ 在新标签页直接打开服主网页世界</button>
+        </section>
+      </div></div>`;
+    $('#zxoChooserClose').onclick=()=>closeOnlineTownWorld(false);
+    $('#zxoCloudGo').onclick=()=>{
+      if(location.hostname!=='zhaoxi-rank.app.workbuddy.host'){ window.open(ZX_CLOUD_WEB_URL,'_blank','noopener'); return; }
+      const room=($('#zxoCloudRoom').value||'LOBBY').trim();
+      mountOnlineTown('cloud',{room:room});
+    };
+    $('#zxoLanGo').onclick=()=>{
+      let a=($('#zxoLanAddr').value||'').trim(); if(!a){ toast('先填服主地址'); return; }
+      if(!/^https?:/.test(a)) a='http://'+a;
+      UI.roomAddr=a; mountOnlineTown('lan_remote',{base:a.replace(/\/+$/,'')});
+    };
+    $('#zxoOpenLanPage').onclick=()=>{
+      let a=($('#zxoLanAddr').value||'').trim(); if(!a){ toast('先填服主地址'); return; }
+      if(!/^https?:/.test(a)) a='http://'+a;
+      window.open(a,'_blank','noopener');
+    };
+    const selfBtn=$('#zxoLanSelf'); if(selfBtn){ selfBtn.onclick=()=>mountOnlineTown('lan_page',{base:location.origin}); fetch(location.origin+'/api/ping',{cache:'no-store'}).then(r=>r.json()).then(j=>{ if(j&&j.avatar===true) selfBtn.style.display=''; }).catch(()=>{}); }
+  }
+  if(initialMode==='cloud'){ mountOnlineTown('cloud',{room:(optsRoomArg()||'LOBBY')}); }
+  else if(initialMode==='lan_page'){ mountOnlineTown('lan_page',{base:location.origin}); }
+  else chooser('');
+  function optsRoomArg(){ try{ return new URLSearchParams(location.search).get('room'); }catch(e){ return ''; } }
+}
+
 function renderFocus(){
   ensureTown();
   const a=S.active, running=!!a, paused=focusPaused();
@@ -1195,6 +1272,13 @@ function renderFocus(){
       <div class="town-tip">${t('点地面只走路；进店、聊天、开工都在「横屏游玩」里按互动','Tap ground to walk only — enter, chat and start via Act in Landscape')}</div>
       <div class="town-toast" id="townToast" style="display:none"></div></div>
     <div style="display:flex;align-items:center;gap:8px;padding:8px 4px 2px"><span class="info-line" style="margin:0;flex:1">${t(`已摆上 ${owned.size} 件 · 小镇 8 位居民 · 小窗里点地面只走路，互动统一在横屏里（摇杆 + 互动键）`,`${owned.size} items on display · 8 residents · tapping the ground only walks; all interaction happens in Landscape (joystick + Act)`)}</span><button class="btn sm soft" data-act="openBag" type="button">🎒 ${t('背包','Bag')}</button><button class="btn sm" data-act="openLandscape">⤢ ${t('横屏游玩 · 互动','Landscape · Interact')}</button></div>
+  </section>
+  <section class="card" style="background:linear-gradient(135deg,#14231D,#21463F);color:#fff;padding:13px 15px">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <div style="font-size:24px">🌍</div>
+      <div style="flex:1;min-width:180px"><b style="font-size:14px;color:#DDF26B">${t('一起专注 · 同服共享小镇','Shared Online Town')}</b><div style="font-size:11px;color:rgba(255,255,255,.78);margin-top:3px">${t('App 与网页在同一个大地图，每人操控自己的小人走动、表情、种田互动；1280×820 更大场景','App & web share one live world — control your own NPC, farm, wave and focus together')}</div></div>
+      <button class="btn lime sm" data-act="openOnlineTown" type="button">${t('进入共享世界 →','Enter world →')}</button>
+    </div>
   </section>`;
   if(!running){
     const scene=town?town.scene:'town'; const inside=scene==='workshop';
@@ -1246,7 +1330,7 @@ function renderFocus(){
   const tab=UI.manualTab||0;
   html+=`<section class="section-collapse"><div class="head" data-act="toggleManual"><div><b>${t('作坊手册','Workshop handbook')}</b><small>${t(`器物 ${owned.size}/${TD.CRAFTS.length} · 订单 ${claimable} 份可领 · 规矩分页看`,`Crafts ${owned.size}/${TD.CRAFTS.length} · ${claimable} orders ready · rules inside`)}</small></div><span class="arrow">${UI.manualOpen?'⌃':'⌄'}</span></div>
     ${UI.manualOpen?`<div class="body"><div class="tabs-mini">${[[0,t('作坊器物','Crafts'),`${owned.size}/${TD.CRAFTS.length}`],[1,t('今日订单','Orders'),t(claimable+' 可领',claimable+' ready')],[2,t('作坊规矩','Rules'),t('4 条','4 rules')]].map(x=>`<button class="${tab===x[0]?'on':''}" data-act="manualTab" data-arg="${x[0]}">${x[1]}<br><small style="font-weight:500;opacity:.7">${x[2]}</small></button>`).join('')}</div>${renderManual(tab)}</div>`:''}</section>
-  <section class="section-collapse"><div class="head" data-act="toggleRoom"><div><b>${t('一起专注','Study together')}</b><small>${t('同一 WiFi / 热点 · Android 与电脑、手机互通','Same Wi-Fi / hotspot · Android, desktop and phone in one room')}</small></div><span class="arrow">${UI.roomOpen?'⌃':'⌄'}</span></div>${UI.roomOpen?`<div class="body" id="roomBox">${roomInner()}</div>`:''}</section>`;
+  <section class="section-collapse"><div class="head" data-act="toggleRoom"><div><b>${t('一起专注','Study together')}</b><small>${t('同一 WiFi / 热点 · Android 与电脑、手机互通','Same Wi-Fi / hotspot · Android, desktop and phone in one room')}</small></div><span class="arrow">${UI.roomOpen?'⌃':'⌄'}</span></div>${UI.roomOpen?`<div class="body" id="roomBox">${roomInner()}</div><button class="btn lime block" style="margin-top:8px" data-act="openOnlineTown" type="button">🌍 在同服小镇里操控小人（共用服主世界）</button>`:''}</section>`;
   return html;
 }
 function townLifeHtml(qs,bag){
@@ -2690,6 +2774,8 @@ const ACTIONS={
   callParents(){ callParents(); },
   fishDone(){ closeFish(); },
   checkUpdate(){ checkUpdate(); },
+  openOnlineTown(arg){ openOnlineTownWorld(arg||''); },
+  closeOnlineTown(){ closeOnlineTownWorld(false); },
   openLandscape(){ openLandscape(); },
   closeLandscape(){ closeLandscape(); },
   setDuration(a){ UI.duration=parseInt(a,10); render(); },
@@ -3008,7 +3094,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target&&e.target.id==='chatInput'){ e.preventDefault(); ACTIONS.chatSend(); return; }
   if(e.key==='Enter'&&e.target&&e.target.id==='dictInput'){ e.preventDefault(); ACTIONS.dictCheck(); return; }
-  if(e.key==='Escape'){ if(UI.landscape){closeLandscape();return;} if($('.modal-mask')){closeModal();return;} return; }
+  if(e.key==='Escape'){ if(onlineTownOverlay){closeOnlineTownWorld(false);return;} if(UI.landscape){closeLandscape();return;} if($('.modal-mask')){closeModal();return;} return; }
   const tag=(e.target.tagName||'').toLowerCase(); if(tag==='input'||tag==='textarea'||tag==='select')return;
   if(gateStage===2&&UI.tab==='focus'&&town&&!$('.modal-mask')){
     const codes=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS'];
@@ -3053,6 +3139,7 @@ function init(){
   // 恢复未结束的专注：仍有效则继续 ticker，过期则结算
   if(S.active){ if(remainSec()<=0){ finishFocus(false); } else { startFocusTicker(); } }
   render();
+  try{ const qp=new URLSearchParams(location.search); if(qp.get('onlineTown')) setTimeout(()=>openOnlineTownWorld(qp.get('onlineTown')==='lan'?'lan_page':(qp.get('onlineTown')==='cloud'?'cloud':'')),350); }catch(e){}
   setInterval(checkDue,20000); setTimeout(checkDue,1800);
   if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{ r.update&&r.update().catch(()=>{}); setInterval(()=>r.update&&r.update().catch(()=>{}),30*60*1000); }).catch(()=>{}); }catch(e){} }
   // v2.1.1：打开即检查新版（网页/PWA 走 version.json；PC 客户端另查 GitHub Release 的 exe）

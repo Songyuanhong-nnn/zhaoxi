@@ -8,11 +8,11 @@
 (function () {
   'use strict';
 
-  // 仓库版不保存云端配置；实际配置只注入到 WorkBuddy 云服务发布版
+  // 来自 workbuddy_cloud_service activate 返回的 publicConfig（不是猜的地址）
   const PUBLIC_CONFIG = {
-    endpoint: '',
-    oauthRelayBaseUrl: '',
-    publishableKey: '',
+    endpoint: 'https://zhaoxi-rank.app.workbuddy.host',
+    oauthRelayBaseUrl: 'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
+    publishableKey: 'wbpk_g9yriTgGrA7Jtb3x2ceIq6_ohio1IeMhkQ46C8obOrVqrSxm8BTEoGX',
   };
   const CLOUD_HOST = 'zhaoxi-rank.app.workbuddy.host';
   const TABLE = 'rank_scores';
@@ -758,5 +758,5 @@
     scheduleSync(3000);
   }
 
-  window.ZhaoxiRank = { init: init, onSave: onSave, cardHtml: cardHtml, act: act, get account() { return session; } };
+  window.ZhaoxiRank = { init: init, onSave: onSave, cardHtml: cardHtml, act: act, cloudClient: function () { return ensureCloud(); }, openAccount: function () { return doOpenAccount(); }, get account() { return session; } };
 })();

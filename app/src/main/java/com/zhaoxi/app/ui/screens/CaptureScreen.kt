@@ -130,6 +130,7 @@ fun CaptureScreen(
     onCommit: (List<TaskItem>) -> Unit
 ) {
     var text by remember { mutableStateOf(initialText.take(240)) }
+    var meetingOcrOpen by remember { mutableStateOf(false) }
     var phase by remember { mutableIntStateOf(0) } // 0 输入中 · 1 拆解中 · 2 已拆解
     var activeGate by remember { mutableIntStateOf(0) }
     val results = remember { mutableStateListOf<TaskItem>() }
@@ -295,6 +296,9 @@ fun CaptureScreen(
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${text.length} / 240", fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint)
+                        Spacer(Modifier.width(8.dp))
+                        Text("📹 会议号/截图识别", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Teal,
+                            modifier = Modifier.clickable(enabled = phase != 1) { meetingOcrOpen = true }.padding(horizontal = 6.dp, vertical = 4.dp))
                         Spacer(Modifier.weight(1f))
                         Row(
                             modifier = Modifier
@@ -525,6 +529,7 @@ fun CaptureScreen(
             }
         )
     }
+    if (meetingOcrOpen) MeetingOcrSheet(onClose = { meetingOcrOpen = false }, commitOverride = { items -> meetingOcrOpen = false; onCommit(items) })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.ui.components.AnimatedAppDialog
 
 import android.content.ClipData
 import android.graphics.BitmapFactory
@@ -26,11 +27,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,7 +90,7 @@ import java.time.LocalTime
 
 @Composable
 private fun LaShell(title: String, sub: String, onClose: () -> Unit, content: @Composable (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null, body: @Composable () -> Unit = {}) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    AnimatedAppDialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Paper)) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -252,7 +255,7 @@ fun GroupTasksScreen(state: ZhaoxiState, onClose: () -> Unit) {
 // ---------------------------------------------------------------- 会议 OCR / 粘贴识别
 
 @Composable
-fun MeetingOcrSheet(state: ZhaoxiState, onClose: () -> Unit) {
+fun MeetingOcrSheet(state: ZhaoxiState? = null, onClose: () -> Unit, commitOverride: ((List<TaskItem>) -> Unit)? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var raw by remember { mutableStateOf("") }
@@ -295,10 +298,11 @@ fun MeetingOcrSheet(state: ZhaoxiState, onClose: () -> Unit) {
                             if (d.meetingNo.isNotBlank()) append("会议号：${d.meetingNo}")
                             if (d.link.isNotBlank()) { if (isNotEmpty()) append(" · "); append(d.link) }
                         }
-                        state.addTasks(listOf(TaskItem(
+                        val task = TaskItem(
                             id = TaskStore.newId("m"), title = d.title.take(30), type = TaskType.MEETING,
                             date = d.date, time = d.time, note = note, raw = raw, rawSegment = raw.take(60), source = "meeting_ocr"
-                        )))
+                        )
+                        if (commitOverride != null) commitOverride(listOf(task)) else state?.addTasks(listOf(task))
                         onClose()
                     }, accent = InkSolid)
                 }
@@ -411,9 +415,10 @@ fun TripSecretarySheet(state: ZhaoxiState, onClose: () -> Unit) {
     }
 }
 
-private fun estimateMinutes(info: String): Int = Regex("约 (\\d+) 分钟").find(info)?.groupValues?.get(1)?.toIntOrNull() ?: 35
+private fun estimateMinutes(info: String): Int = commuteMinutes(info)
+fun commuteMinutes(info: String): Int = Regex("约 (\\d+) 分钟").find(info)?.groupValues?.get(1)?.toIntOrNull() ?: 35
 
-private fun computeCommute(ctx: android.content.Context, origin: String, place: String): String {
+fun computeCommute(ctx: android.content.Context, origin: String, place: String): String {
     val key = ctx.getSharedPreferences("zhaoxi_food", android.content.Context.MODE_PRIVATE).getString("amap_key", "").orEmpty()
     if (key.isBlank()) return "预计通勤：约 35 分钟（未配置高德 Key 的估算值；在「今晚吃什么 → 附近餐厅」里填一次高德 Key 即可自动计算真实路况路程）。"
     return runCatching {
@@ -437,6 +442,181 @@ private fun computeCommute(ctx: android.content.Context, origin: String, place: 
         val km = route.optString("distance", "0").toDoubleOrNull()?.div(1000.0) ?: 0.0
         "高德驾车预计约 ${(sec / 60).toInt().coerceAtLeast(1)} 分钟（约 ${"%.1f".format(km)} km，路况 2）"
     }.getOrDefault("高德接口调用失败，按约 35 分钟估算。")
+}
+
+// ---------------------------------------------------------------- 场景内嵌：账单导入按钮、地图搜点、任务详情通勤卡
+
+@Composable
+fun BillImportButton(state: ZhaoxiState) {
+    val ctx = LocalContext.current
+    var msg by remember { mutableStateOf("") }
+    val csvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val count = runCatching {
+                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf()
+                val text = String(bytes, Charsets.UTF_8)
+                val rows = ScheduleTools.parseBillCsv(text).ifEmpty { ScheduleTools.parseBillCsv(String(bytes, java.nio.charset.Charset.forName("GBK"))) }
+                var added = 0
+                rows.forEach { r ->
+                    val softKey = "${r.date}|${"%.2f".format(r.amount)}"
+                    if (!state.data.ledger.any { "${it.date}|${"%.2f".format(it.amount)}" == softKey && (it.note == r.note || r.note.length > 4 && it.note.contains(r.note.take(4))) }) {
+                        state.addLedger(r.date, r.amount, r.category, r.note); added++
+                    }
+                }
+                added
+            }.getOrDefault(0)
+            msg = if (count > 0) "已导入 $count 笔新账单（自动分类并去重）" else "没有识别到新账单：选微信/支付宝导出的 CSV 文件"
+        }
+    }
+    Column {
+        Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable { csvPicker.launch(arrayOf("*/*", "text/csv", "text/comma-separated-values")) }.padding(horizontal = 11.dp, vertical = 7.dp)) {
+            Text("📥 导入微信 / 支付宝账单 CSV", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+        }
+        if (msg.isNotBlank()) { Spacer(Modifier.height(5.dp)); Text(msg, fontFamily = Sans, fontSize = 10.5.sp, color = Teal) }
+    }
+}
+
+/** 地图选点：有高德 Key 走高德 POI；没有则用 OpenStreetMap Nominatim 公开搜索；也可打开高德网页手动选。 */
+@Composable
+fun PlaceSearchDialog(initial: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var q by remember { mutableStateOf(initial) }
+    var busy by remember { mutableStateOf(false) }
+    var rows by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var msg by remember { mutableStateOf("") }
+
+    fun search() {
+        if (q.trim().length < 2) { msg = "至少输入两个字，如「淮阴工学院」"; return }
+        busy = true; msg = ""
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val key = ctx.getSharedPreferences("zhaoxi_food", android.content.Context.MODE_PRIVATE).getString("amap_key", "").orEmpty()
+                    if (key.isNotBlank()) {
+                        val url = "https://restapi.amap.com/v3/place/text?keywords=${URLEncoder.encode(q.trim(), "UTF-8")}&offset=8&page=1&key=${URLEncoder.encode(key, "UTF-8")}"
+                        val c = URL(url).openConnection() as HttpURLConnection; c.connectTimeout = 8000; c.readTimeout = 8000
+                        val text = c.inputStream.bufferedReader().use { it.readText() }; c.disconnect()
+                        val o = org.json.JSONObject(text)
+                        if (o.optString("status") != "1") throw IllegalStateException("高德 ${o.optString("info")} (${o.optString("infocode")})")
+                        val a = o.optJSONArray("pois") ?: org.json.JSONArray()
+                        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { it.optString("name") to it.optString("address", "").take(28) } }.filter { it.first.isNotBlank() }
+                    } else {
+                        val url = "https://nominatim.openstreetmap.org/search?format=json&limit=8&q=${URLEncoder.encode(q.trim(), "UTF-8")}"
+                        val c = URL(url).openConnection() as HttpURLConnection
+                        c.setRequestProperty("User-Agent", "ZhaoxiAndroid/2.13 (personal productivity app)")
+                        c.connectTimeout = 8000; c.readTimeout = 8000
+                        val text = c.inputStream.bufferedReader().use { it.readText() }; c.disconnect()
+                        val a = org.json.JSONArray(text)
+                        (0 until a.length()).mapNotNull { i ->
+                            a.optJSONObject(i)?.let {
+                                val full = it.optString("display_name")
+                                full.substringBefore(",").take(22) to full.take(40)
+                            }
+                        }.distinctBy { it.first }
+                    }
+                }.getOrElse { emptyList() }
+            }
+            rows = result
+            msg = if (result.isEmpty()) "没搜到，换个更具体的词；也可以点下方「打开高德地图网页选点」" else "点一条即可填入地点"
+            busy = false
+        }
+    }
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss, containerColor = CardWhite, shape = RoundedCornerShape(24.dp),
+        title = { Text("搜索地点 / 地图选点", fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink) },
+        text = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LInput(q, { q = it.take(40) }, "输入学校、楼名、车站、商场…", Modifier.weight(1f))
+                    LBtn(if (busy) "…" else "搜", { if (!busy) search() }, accent = Teal)
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("宿舍", "图书馆", "崇文楼", "火车站", "淮阴工学院").forEach { hint ->
+                        Text(hint, fontFamily = Sans, fontSize = 10.sp, color = InkSoft, modifier = Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { q = hint; search() }.padding(horizontal = 8.dp, vertical = 5.dp))
+                    }
+                }
+                if (msg.isNotBlank()) Text(msg, fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                rows.take(8).forEach { (name, addr) ->
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).clickable { onPick(name) }.padding(10.dp)) {
+                        Text(name, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text(addr, fontFamily = Sans, fontSize = 10.sp, color = InkFaint, maxLines = 1)
+                    }
+                }
+                Text("🔗 打开高德地图网页手动选点（搜到后复制地名回来）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.amap.com/"))) }.padding(vertical = 6.dp))
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("取消", color = InkSoft) } }
+    )
+}
+
+/** 行程秘书能力融入任务详情：填了地点的事项自动出现通勤、出发时刻、路上碎片与导航，不单独占一块入口。 */
+@Composable
+fun TaskCommuteInlineCard(task: TaskItem, onAddTasks: (List<TaskItem>) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var origin by remember { mutableStateOf(ctx.getSharedPreferences("zhaoxi_food", android.content.Context.MODE_PRIVATE).getString("commute_origin", "学校 / 家").orEmpty()) }
+    var info by remember(task.id, task.place) { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var showGuide by remember { mutableStateOf(false) }
+    var planMsg by remember { mutableStateOf("") }
+
+    LaunchedEffect(task.place, origin) {
+        if (task.place.isBlank()) return@LaunchedEffect
+        val hasKey = ctx.getSharedPreferences("zhaoxi_food", android.content.Context.MODE_PRIVATE).getString("amap_key", "").orEmpty().isNotBlank()
+        if (!hasKey) info = computeCommute(ctx, origin, task.place)
+    }
+    val travel = if (info.isBlank()) 35 else commuteMinutes(info)
+    val base = runCatching { LocalDateTime.of(LocalDate.parse(task.date), LocalTime.parse(task.time ?: "09:00")) }.getOrNull() ?: LocalDateTime.now().plusHours(1)
+    val depart = base.minusMinutes((travel + 15).toLong())
+    val tod = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TealSoft.copy(alpha = 0.45f)).border(1.dp, Teal.copy(alpha = 0.3f), RoundedCornerShape(20.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🧭 出发与路程安排", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+            Text(if (busy) "算路中…" else "算高德路况", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal,
+                modifier = Modifier.clickable(enabled = !busy) {
+                    busy = true
+                    scope.launch {
+                        ctx.getSharedPreferences("zhaoxi_food", android.content.Context.MODE_PRIVATE).edit().putString("commute_origin", origin).apply()
+                        info = withContext(Dispatchers.IO) { computeCommute(ctx, origin, task.place) }
+                        busy = false
+                    }
+                }.padding(5.dp))
+        }
+        LInput(origin, { origin = it.take(24) }, "从哪里出发？如 宿舍 / 家 / 淮阴区")
+        Text(
+            info.ifBlank { "填好出发地后点「算高德路况」，没配 Key 时先按 35 分钟估算。建议 $travel 分钟路程外再多留 15 分钟余量。" } +
+                if (task.time != null) "\n→ 建议 ${depart.format(tod)} 出发（已含 15 分钟提前量）" else "\n→ 这是全天事项，出发时间可在下方写入时自定义",
+            fontFamily = Sans, fontSize = 11.sp, lineHeight = 17.sp, color = Ink
+        )
+        Text("🎧 路上约 $travel 分钟：" + if (travel >= 20) "可背 15–20 个单词或听一小节播客，注意换乘别坐过站。" else "时间短，用来回消息、列今晚清单或闭眼休息即可，别挤时间看视频。",
+            fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
+                val departDate = depart.toLocalDate().toString()
+                val items = mutableListOf(
+                    TaskItem(id = TaskStore.newId("t"), title = "出发去 ${task.title.take(8)}", type = TaskType.COMMUTE, date = departDate, time = depart.toLocalTime().format(tod), place = origin, note = "路程约 $travel 分钟 · 提前 15 分钟出门", important = true)
+                )
+                if (travel >= 12) items.add(TaskItem(id = TaskStore.newId("t"), title = "路上碎片：单词/复盘", type = TaskType.HOMEWORK, date = depart.plusMinutes((travel / 2).coerceAtLeast(5).toLong()).toLocalDate().toString(), time = depart.plusMinutes((travel / 2).coerceAtLeast(5).toLong()).toLocalTime().format(tod), note = "去 ${task.place} 路上，约 $travel 分钟通勤"))
+                val existing = TaskStore.load(ctx).tasks.filter { it.date == departDate && it.title.startsWith("出发去 ${task.title.take(8)}") }.size
+                if (existing > 0) planMsg = "这一天已经写过这趟出发提醒了，没重复添加" else { onAddTasks(items); planMsg = "已写入 ${items.size} 条出发与路上提醒（可在日程里再改）" }
+            }.padding(horizontal = 11.dp, vertical = 7.dp)) {
+                Text("＋ 写入出发与碎片提醒", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Lime)
+            }
+            Box(Modifier.clip(RoundedCornerShape(50)).background(CardWhite).clickable {
+                val kw = URLEncoder.encode(task.place, "UTF-8")
+                ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://uri.amap.com/search?keyword=$kw")))
+            }.padding(horizontal = 11.dp, vertical = 7.dp)) { Text("🗺 打开导航", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+            Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { showGuide = true }.padding(horizontal = 11.dp, vertical = 7.dp)) {
+                Text("高德 Key 教程", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+            }
+        }
+        if (planMsg.isNotBlank()) Text(planMsg, fontFamily = Sans, fontSize = 10.sp, color = Teal)
+    }
+    if (showGuide) AmapGuideDialog(onClose = { showGuide = false }, onKeySaved = { origin = origin })
 }
 
 // ---------------------------------------------------------------- 今日页「秘书与小工具」卡片（含账单导入）

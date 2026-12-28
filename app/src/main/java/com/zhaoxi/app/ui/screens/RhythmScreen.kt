@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.ui.components.AnimatedAppDialog
 
 import android.app.Activity
 import android.content.Context
@@ -14,6 +15,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
@@ -133,7 +135,8 @@ private fun Context.findActivity(): Activity? {
 fun RhythmScreen(
     state: ZhaoxiState,
     onBanner: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenCloud: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -198,13 +201,39 @@ fun RhythmScreen(
     var manualTab by rememberSaveable { mutableIntStateOf(0) }
     var roomOpen by rememberSaveable { mutableStateOf(false) }
     var peers by remember { mutableStateOf<List<com.zhaoxi.app.world.WorldPeer>>(emptyList()) }
+    var onlineMode by rememberSaveable { mutableStateOf("off") } // off / cloud / lan_host / lan_join
+    var onlineRoom by rememberSaveable { mutableStateOf("LOBBY") }
+    var onlineLanUrl by rememberSaveable { mutableStateOf("") }
+    var onlineHubOpen by remember { mutableStateOf(false) }
+    var groupHubOpen by remember { mutableStateOf(false) }
+    var tripInlineOpen by remember { mutableStateOf(false) }
+    val worldDeviceKey = remember { WorldService.playerKey(context) }
+    LaunchedEffect(onlineMode, onlineRoom, onlineLanUrl) {
+        if (onlineMode == "off") { peers = emptyList(); return@LaunchedEffect }
+        while (true) {
+            val focusing = FocusEngine.running && !FocusEngine.paused
+            val nm = state.data.name.ifBlank { "同学" }
+            val next = when (onlineMode) {
+                "cloud" -> if (com.zhaoxi.app.sync.CloudAuth.hasSession(context))
+                    com.zhaoxi.app.sync.CloudAuth.townBeat(context, onlineRoom, worldDeviceKey, nm, game.px, game.py, game.facing, game.moving, game.emote, "#2F8F83", focusing)
+                else emptyList()
+                "lan_host" -> WorldService.localAvatarBeat(context, worldDeviceKey, nm, game.px, game.py, game.facing, game.moving, game.emote, "#2F8F83", focusing, state.data.focus.level, state.data.focus.minutes)
+                "lan_join" -> if (onlineLanUrl.isNotBlank()) WorldService.avatarBeat(onlineLanUrl, worldDeviceKey, nm, game.px, game.py, game.facing, game.moving, game.emote, "#2F8F83", focusing, state.data.focus.level, state.data.focus.minutes).getOrDefault(emptyList()) else emptyList()
+                else -> emptyList()
+            }
+            peers = next
+            delay(1400)
+        }
+    }
     var wlOpen by remember { mutableStateOf(false) }
     var wlQuery by remember { mutableStateOf("") }
     var usageOk by remember { mutableStateOf(FocusOverlay.hasUsageAccess(context)) }
     var allApps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
     var showStartConfirm by remember { mutableStateOf(false) }
     var showArcade by remember { mutableStateOf(false) }
-    var noiseMode by remember { mutableStateOf("off") }
+    var noiseOpen by remember { mutableStateOf(false) }
+    var noisePlaying by remember { mutableStateOf(com.zhaoxi.app.focus.WhiteNoise.playingNow) }
+    LaunchedEffect(noiseOpen) { noisePlaying = com.zhaoxi.app.focus.WhiteNoise.playingNow }
     var countdown by remember { mutableIntStateOf(0) }
 
     DisposableEffect(lifecycleOwner) {
@@ -310,17 +339,14 @@ fun RhythmScreen(
                     )
                 }
                 Row(
-                    Modifier.clip(RoundedCornerShape(50)).background(if (noiseMode != "off") TealSoft else CardWhite).border(1.dp, Line, RoundedCornerShape(50))
-                        .clickable {
-                            val next = when (noiseMode) { "off" -> "rain"; "rain" -> "white"; "white" -> "brown"; else -> "off" }
-                            if (next == "off") com.zhaoxi.app.focus.WhiteNoise.stop() else com.zhaoxi.app.focus.WhiteNoise.start(next)
-                            noiseMode = next
-                        }.padding(horizontal = 8.dp, vertical = 7.dp),
+                    Modifier.clip(RoundedCornerShape(50)).background(if (noisePlaying) TealSoft else CardWhite).border(1.dp, if (noisePlaying) Teal.copy(alpha = 0.4f) else Line, RoundedCornerShape(50))
+                        .clickable { noiseOpen = true }.padding(horizontal = 9.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(if (noiseMode == "off") "🔇" else "🔊", fontFamily = Sans, fontSize = 12.sp)
-                    Spacer(Modifier.width(2.dp))
-                    Text(when (noiseMode) { "off" -> AppLang.t("白噪音", "Noise"); "rain" -> "雨声"; "white" -> "白噪"; else -> "低频" }, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(if (noisePlaying) "🎧" else "🔇", fontFamily = Sans, fontSize = 12.sp)
+                    Spacer(Modifier.width(3.dp))
+                    val label = if (noisePlaying) AppLang.t("混音中", "Mixing") else AppLang.t("白噪音", "Sounds")
+                    Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
                 }
                 Spacer(Modifier.width(6.dp))
                 Row(
@@ -367,7 +393,12 @@ fun RhythmScreen(
                         onOpenArcade = { showArcade = true },
                         peers = peers,
                         modifier = Modifier.fillMaxWidth().aspectRatio(1.5f),
-                        skin = "meadow"
+                        skin = "meadow",
+                        spendCoins = { state.spendTownCoins(it) },
+                        addCoins = { state.addTownCoins(it) },
+                        onOpenTrip = { tripInlineOpen = true },
+                        onOpenOnline = { onlineHubOpen = true },
+                        onlineLabel = when (onlineMode) { "cloud" -> "☁ $onlineRoom"; "lan_host" -> "🏠 服主"; "lan_join" -> "📡 已连服"; else -> "🌍 同服" }
                     )
                 } else {
                     Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(22.dp)).background(Color(0xFF1B2A24)))
@@ -377,7 +408,7 @@ fun RhythmScreen(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         AppLang.t(
-                            "已摆上 ${focus.owned.size} 件 · 小镇 ${agents.people.size} 位居民 · 点居民聊天、点地面走路",
+                            "1280×820 大地图 · ${agents.people.size} 位居民在走动 · 点建筑/居民自动走过去互动",
                             "${focus.owned.size} items on display · ${agents.people.size} residents · tap a resident to chat or the ground to walk"
                         ),
                         fontFamily = Sans, fontSize = 10.sp, color = InkSoft, modifier = Modifier.weight(1f)
@@ -391,6 +422,20 @@ fun RhythmScreen(
                             Spacer(Modifier.width(4.dp))
                             Text(AppLang.t("横屏游玩", "Play in landscape"), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Lime)
                         }
+                    }
+                }
+                // 地图快速导览 + 直接种菜 + 同服世界（替代原来另开几张独立大卡）
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    TownMapSpec.quickJumps.forEach { q ->
+                        Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { if (game.scene != TownScene.TOWN) game.enter(TownScene.TOWN); game.jumpTo(q.x, q.y) }.padding(horizontal = 9.dp, vertical = 6.dp)) {
+                            Text(q.zh, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        }
+                    }
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable { game.actionHotspotId = "plot_0"; game.actionRequest++ }.padding(horizontal = 9.dp, vertical = 6.dp)) {
+                        Text("🌾 直接种菜", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    }
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable { onlineHubOpen = true }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text("🌍 一起专注同服" + if (onlineMode != "off" && peers.isNotEmpty()) " (${peers.size}人在线)" else "", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
                     }
                 }
             }
@@ -613,36 +658,31 @@ fun RhythmScreen(
             }
         }
 
-        // ------------------------------------------------ 作坊手册（器物 / 订单 / 规矩 合并分类）
-        item(key = "manual") {
+        // ------------------------------------------------ 手册与生活合并成一张折叠卡，不再两个大卡片占位置
+        item(key = "handbookMerged") {
             val todayMin = focus.dayMinutes[LocalDate.now().toString()] ?: 0
             val todayIso = LocalDate.now().toString()
             val claimable = Workshop.quests.count { q -> todayMin >= q.targetMinutes && "$todayIso|${q.id}" !in focus.questClaims }
-            val manuals = listOf(
-                AppLang.t("作坊器物", "Crafts") to AppLang.t("${focus.owned.size}/${Workshop.items.size}", "${focus.owned.size}/${Workshop.items.size}"),
-                AppLang.t("今日订单", "Orders") to AppLang.t("$claimable 可领", "$claimable ready"),
-                AppLang.t("作坊规矩", "Rules") to AppLang.t("4 条", "4 rules")
+            val tabs = listOf(
+                "委托·背包" to "$claimable",
+                "居民好感" to "${agents.people.size}人",
+                "作坊器物" to "${focus.owned.size}/${Workshop.items.size}",
+                "专注订单" to "${claimable}可领",
+                "小镇规矩" to "4条"
             )
             FoldCard(
-                title = AppLang.t("作坊手册", "Workshop handbook"),
-                subtitle = AppLang.t("器物 ${focus.owned.size}/${Workshop.items.size} · 订单 $claimable 份可领 · 规矩分页看", "Crafts ${focus.owned.size}/${Workshop.items.size} · $claimable orders ready · rules inside"),
+                title = AppLang.t("小镇手册与生活（已合并）", "Town handbook & life"),
+                subtitle = AppLang.t("委托背包、居民好感、器物、专注订单、规矩都在这一张卡里", "Orders, bag, affinity, crafts and rules in one card"),
                 open = manualOpen,
                 onToggle = { manualOpen = !manualOpen }
             ) {
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PaperDeep).padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    manuals.forEachIndexed { idx, (label, badge) ->
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).clip(RoundedCornerShape(14.dp)).background(PaperDeep).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    tabs.forEachIndexed { idx, (label, badge) ->
                         val on = manualTab == idx
-                        PressBox(
-                            onClick = { manualTab = idx },
-                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
-                                .background(if (on) InkSolid else Color.Transparent).padding(vertical = 7.dp)
-                        ) {
+                        PressBox(onClick = { manualTab = idx }, modifier = Modifier.widthIn(min = 86.dp).clip(RoundedCornerShape(11.dp)).background(if (on) InkSolid else Color.Transparent).padding(vertical = 7.dp, horizontal = 6.dp)) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(label, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft)
-                                Text(badge, fontFamily = Sans, fontSize = 8.5.sp, color = if (on) Color.White.copy(alpha = 0.7f) else InkFaint)
+                                Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft)
+                                Text(badge, fontFamily = Sans, fontSize = 8.sp, color = if (on) Color.White.copy(alpha = 0.7f) else InkFaint)
                             }
                         }
                     }
@@ -650,13 +690,14 @@ fun RhythmScreen(
                 Spacer(Modifier.height(8.dp))
                 AnimatedContent(
                     targetState = manualTab,
-                    transitionSpec = { (fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 12 }) togetherWith fadeOut(tween(120)) },
-                    label = "manualTab"
+                    transitionSpec = { (fadeIn(tween(180)) + slideInHorizontally(tween(210)) { it / 10 }) togetherWith fadeOut(tween(120)) },
+                    label = "mergedTownManual"
                 ) { tab ->
                     when (tab) {
-                        0 -> ManualCrafts(
-                            owned = focus.owned,
-                            coins = focus.coins,
+                        0 -> TownLifeCard(agents, state, townVersion, onBanner, onChanged = { townVersion++ }, section = "quest_bag")
+                        1 -> TownLifeCard(agents, state, townVersion, onBanner, onChanged = { townVersion++ }, section = "affinity")
+                        2 -> ManualCrafts(
+                            owned = focus.owned, coins = focus.coins,
                             onBuy = { item ->
                                 if (state.buyWorkshopItem(item.id)) {
                                     agents.observeCraft(item.name, workshopItemEn(item.id), System.currentTimeMillis())
@@ -665,40 +706,10 @@ fun RhythmScreen(
                                 }
                             }
                         )
-                        1 -> ManualQuests(
-                            todayMin = todayMin,
-                            claims = focus.questClaims,
-                            onClaim = { q ->
-                                val r = state.claimQuest(q.id)
-                                if (r > 0) onBanner(AppLang.t("订单奖励 +$r 工分", "Order reward +$r coins"))
-                            }
-                        )
+                        3 -> ManualQuests(todayMin = todayMin, claims = focus.questClaims, onClaim = { q -> val r = state.claimQuest(q.id); if (r > 0) onBanner(AppLang.t("订单奖励 +$r 工分", "Order reward +$r coins")) })
                         else -> ManualRules()
                     }
                 }
-            }
-        }
-
-        // ------------------------------------------------ 一起专注
-        item(key = "townLife") {
-            FoldCard(
-                title = AppLang.t("小镇生活", "Town life"),
-                subtitle = AppLang.t("今日委托 · 背包 · 8 位居民好感", "Daily orders · Bag · 8 residents' affinity"),
-                open = townOpen,
-                onToggle = { townOpen = !townOpen }
-            ) {
-                TownLifeCard(agents, state, townVersion, onBanner, onChanged = { townVersion++ })
-            }
-        }
-
-        item(key = "roomFold") {
-            FoldCard(
-                title = AppLang.t("一起专注", "Study together"),
-                subtitle = AppLang.t("同一 WiFi / 热点 · App 同学与浏览器同学都能进", "Same Wi-Fi / hotspot · app and browser friends can join"),
-                open = roomOpen,
-                onToggle = { roomOpen = !roomOpen }
-            ) {
-                StudyRoom(state, onBanner, onPeers = { peers = it })
             }
         }
     }
@@ -706,7 +717,7 @@ fun RhythmScreen(
     // ------------------------------------------------ 横屏全屏游玩
     if (game.expanded) {
         val activity = context.findActivity()
-        Dialog(
+        AnimatedAppDialog(
             onDismissRequest = {
                 game.joyX = 0f; game.joyY = 0f
                 game.expanded = false
@@ -749,7 +760,12 @@ fun RhythmScreen(
                         peers = peers,
                         modifier = Modifier.fillMaxSize(),
                         landscape = true,
-                        skin = "meadow"
+                        skin = "meadow",
+                        spendCoins = { state.spendTownCoins(it) },
+                        addCoins = { state.addTownCoins(it) },
+                        onOpenTrip = { tripInlineOpen = true },
+                        onOpenOnline = { onlineHubOpen = true },
+                        onlineLabel = when (onlineMode) { "cloud" -> "☁ $onlineRoom"; "lan_host" -> "🏠 服主"; "lan_join" -> "📡 已连服"; else -> "🌍 同服" }
                     )
                 }
             }
@@ -771,7 +787,7 @@ fun RhythmScreen(
 
     // ------------------------------------------------ 3-2-1 预备
     if (countdown > 0) {
-        Dialog(
+        AnimatedAppDialog(
             onDismissRequest = { },
             properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)
         ) {
@@ -891,8 +907,24 @@ fun RhythmScreen(
     }
 
     // ------------------------------------------------ 自定义时长
+    if (onlineHubOpen) {
+        SharedTownHubDialog(
+            state = state, onlineMode = onlineMode, onlineRoom = onlineRoom, onlineLanUrl = onlineLanUrl, peers = peers,
+            onModeChange = { m, r, u -> onlineMode = m; onlineRoom = r; onlineLanUrl = u },
+            onPlayFullscreen = { onlineHubOpen = false; game.joyX = 0f; game.joyY = 0f; game.expanded = true },
+            onOpenGroup = { onlineHubOpen = false; groupHubOpen = true },
+            onOpenCloudLogin = { onlineHubOpen = false; onOpenCloud() },
+            onBanner = onBanner,
+            onClose = { onlineHubOpen = false }
+        )
+    }
+    if (groupHubOpen) GroupTasksScreen(state = state, onClose = { groupHubOpen = false })
+    if (tripInlineOpen) TripSecretarySheet(state = state, onClose = { tripInlineOpen = false })
+    if (noiseOpen) {
+        WhiteNoiseDialog(onDismiss = { noiseOpen = false; noisePlaying = com.zhaoxi.app.focus.WhiteNoise.playingNow })
+    }
     if (showArcade) {
-        GameHallScreen(onClose = { showArcade = false })
+        GameHallScreen(onClose = { showArcade = false }, onRewardCoins = { amount, msg -> state.addTownCoins(amount); onBanner(msg) })
     }
     if (showCustomDuration) {
         val parsed = customText.trim().toIntOrNull()
@@ -1583,7 +1615,7 @@ private fun TownLifeDialog(mode: String, state: ZhaoxiState, agents: TownAgents,
     )
     eatFx?.let { fx ->
         LaunchedEffect(fx) { kotlinx.coroutines.delay(1300); eatFx = null }
-        Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        AnimatedAppDialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             EatFxCard(glyph = fx.first, name = fx.second, line = fx.third, modifier = Modifier.padding(horizontal = 40.dp))
         }
     }
