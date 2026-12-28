@@ -8,6 +8,11 @@
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:fontFamily">sans</item>
+        <item name="android:dialogTheme">@style/ZhaoxiAlertDialogTheme</item>
+    </style>
+    <style name="ZhaoxiAlertDialogTheme" parent="android:style/Theme.Material.Light.Dialog">
+        <item name="android:windowAnimationStyle">@style/ZhaoxiDialogWindowAnim</item>
+        <item name="android:windowIsFloating">true</item>
     </style>
     <style name="ZhaoxiDialogWindowAnim" parent="@android:style/Animation.Dialog">
         <item name="android:windowEnterAnimation">@anim/zx_dialog_enter</item>

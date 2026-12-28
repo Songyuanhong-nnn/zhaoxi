@@ -47,7 +47,7 @@ class SmartParserTest {
         val tasks = SmartParser.parse("周天要把任务告知某某人", today)
         assertEquals(1, tasks.size)
         val t = tasks[0]
-        assertEquals("把任务告知某某人", t.title)
+        assertEquals("任务告知某某人", t.title) // v2.14 去「把」壳
         assertEquals(TaskType.TASK, t.type)
         assertEquals("2026-12-27", t.date)
         assertEquals("某某人", t.objectName)
@@ -66,7 +66,7 @@ class SmartParserTest {
         assertEquals("10:00", tasks[0].time)
         assertEquals(TaskType.MEETING, tasks[0].type)
 
-        assertEquals("把实验报告交给学委", tasks[1].title)
+        assertEquals("实验报告交给学委", tasks[1].title)
         assertEquals("2026-12-23", tasks[1].date)
         assertEquals("15:00", tasks[1].time)
         assertTrue(tasks[1].isDeadline)
@@ -165,7 +165,7 @@ class SmartParserTest {
     @Test fun sampleThree_softDatesAndNextMonth() {
         val tasks = SmartParser.parse("过几天把材料交给学委，下个月十号之前完成文献综述。", today)
         assertEquals(2, tasks.size)
-        assertEquals("把材料交给学委", tasks[0].title)
+        assertEquals("材料交给学委", tasks[0].title)
         assertEquals(TaskType.TASK, tasks[0].type)
         assertEquals("2026-12-25", tasks[0].date)
         assertEquals("学委", tasks[0].objectName)

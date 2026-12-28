@@ -142,6 +142,8 @@ fun RhythmScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val focus = state.data.focus
     val running = FocusEngine.running
+    val focusUiPrefs = remember { context.getSharedPreferences("zhaoxi_focus_ui", Context.MODE_PRIVATE) }
+    var focusMode by rememberSaveable { mutableStateOf(focusUiPrefs.getString("mode", "town") ?: "town") }
     val paused = FocusEngine.paused
     val remain = FocusEngine.remainSec
     val enforcedPref = focus.enforced
@@ -288,20 +290,24 @@ fun RhythmScreen(
         showStartConfirm = true
     }
 
+    fun startFocusNow() {
+        if (FocusEngine.running) return
+        val mins = duration.coerceIn(1, 180)
+        if (enforcedPref) {
+            if (!overlayOk) { goOverlaySettings(context, onBanner); return }
+            FocusOverlay.attach(context)
+        }
+        FocusEngine.start(mins, enforcedPref, FocusEngine.taskTitle.ifBlank { AppLang.t("自由专注", "Free focus") })
+        agents.observeStartFocus(System.currentTimeMillis())
+        onBanner(
+            if (enforcedPref) AppLang.t("专注已开始 · 强制模式离开会被全屏拦回", "Focus started · enforced mode")
+            else AppLang.t("专注已开始 · 计时会在后台持续走", "Focus started")
+        )
+    }
+
     fun mainStartAction() {
-        if (running) return
-        if (game.scene != TownScene.WORKSHOP) {
-            game.goWorkshop()
-            onBanner(AppLang.t("小家伙正走去木工坊，到门口会自动进去", "The little one is walking to the Carpentry — it will go in at the door"))
-            return
-        }
-        val dx = 180f - game.px; val dy = 146f - game.py
-        if (dx * dx + dy * dy <= 62f * 62f) {
-            requestStart()
-        } else {
-            game.walkTo(180f, 146f, "workbench")
-            onBanner(AppLang.t("小家伙走向刨床…", "Walking to the workbench…"))
-        }
+        // v2.14：主线专注一键直接开工，不再强制先走到木工坊门口→进门→走到刨床
+        startFocusNow()
     }
 
     fun buyCoffee() {
@@ -329,6 +335,52 @@ fun RhythmScreen(
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item(key = "focusVersionSwitch") {
+            val sh = RoundedCornerShape(18.dp)
+            Row(
+                Modifier.fillMaxWidth().clip(sh).background(PaperDeep).padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf("town" to ("🏘️ 小镇探索" to "地图互动多"), "classic" to ("🌿 经典专注" to "极简计时白名单")).forEach { (k, pair) ->
+                    val on = focusMode == k
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) InkSolid else Color.Transparent)
+                            .clickable {
+                                focusMode = k
+                                focusUiPrefs.edit().putString("mode", k).apply()
+                            }.padding(vertical = 9.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(pair.first, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink)
+                        Text(pair.second, fontFamily = Sans, fontSize = 9.5.sp, color = if (on) Color.White.copy(alpha = 0.82f) else InkFaint)
+                    }
+                }
+            }
+        }
+
+        if (focusMode == "classic") {
+            item(key = "classicFocusView") {
+                ClassicFocusView(
+                    state = state,
+                    duration = duration,
+                    onDurationChange = { duration = it },
+                    onCustomDuration = { customText = duration.toString(); showCustomDuration = true },
+                    enforced = enforcedPref,
+                    onEnforcedChange = { onFlag ->
+                        state.setFocusEnforced(onFlag)
+                        if (onFlag && !overlayOk) goOverlaySettings(context, onBanner)
+                        else if (onFlag) FocusOverlay.attach(context)
+                    },
+                    onOpenWhitelist = { wlOpen = true },
+                    onOpenNoise = { noiseOpen = true },
+                    onOpenTaskPicker = { showTaskPicker = true },
+                    onDirectStart = { startFocusNow() },
+                    onAbandonClick = { showAbandon = true },
+                    onBanner = onBanner
+                )
+            }
+        } else {
+
         item(key = "head") {
             Row(Modifier.fillMaxWidth().statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -367,81 +419,6 @@ fun RhythmScreen(
         }
 
         // ------------------------------------------------ 小窗 / 横屏小镇
-        item(key = "scene") {
-            val shape = RoundedCornerShape(28.dp)
-            Column(
-                Modifier.fillMaxWidth().clip(shape).background(CardWhite)
-                    .border(1.dp, Line.copy(alpha = 0.8f), shape).padding(8.dp)
-            ) {
-                if (!game.expanded) {
-                    TownGame(
-                        state = game,
-                        agents = agents,
-                        owned = focus.owned,
-                        coins = focus.coins,
-                        running = running,
-                        paused = paused,
-                        progress = FocusEngine.progress,
-                        enforced = enforcedPref,
-                        onRequestStart = { requestStart() },
-                        onChat = { chatAgent = it },
-                        onFish = { fishing = true },
-                        onBuyCoffee = { buyCoffee() },
-                        onBuyMeal = { buyMeal() },
-                        onAffinityChanged = { townVersion++ },
-                        onLife = { handleTownLife(it) },
-                        onOpenArcade = { showArcade = true },
-                        peers = peers,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1.5f),
-                        skin = "meadow",
-                        spendCoins = { state.spendTownCoins(it) },
-                        addCoins = { state.addTownCoins(it) },
-                        onOpenTrip = { tripInlineOpen = true },
-                        onOpenOnline = { onlineHubOpen = true },
-                        onlineLabel = when (onlineMode) { "cloud" -> "☁ $onlineRoom"; "lan_host" -> "🏠 服主"; "lan_join" -> "📡 已连服"; else -> "🌍 同服" }
-                    )
-                } else {
-                    Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(22.dp)).background(Color(0xFF1B2A24)))
-                }
-                Spacer(Modifier.height(6.dp))
-                Spacer(Modifier.height(6.dp))
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        AppLang.t(
-                            "1280×820 大地图 · ${agents.people.size} 位居民在走动 · 点建筑/居民自动走过去互动",
-                            "${focus.owned.size} items on display · ${agents.people.size} residents · tap a resident to chat or the ground to walk"
-                        ),
-                        fontFamily = Sans, fontSize = 10.sp, color = InkSoft, modifier = Modifier.weight(1f)
-                    )
-                    PressBox(
-                        onClick = { game.joyX = 0f; game.joyY = 0f; game.expanded = true },
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.OpenInFull, null, tint = Lime, modifier = Modifier.size(12.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(AppLang.t("横屏游玩", "Play in landscape"), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Lime)
-                        }
-                    }
-                }
-                // 地图快速导览 + 直接种菜 + 同服世界（替代原来另开几张独立大卡）
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    TownMapSpec.quickJumps.forEach { q ->
-                        Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { if (game.scene != TownScene.TOWN) game.enter(TownScene.TOWN); game.jumpTo(q.x, q.y) }.padding(horizontal = 9.dp, vertical = 6.dp)) {
-                            Text(q.zh, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        }
-                    }
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable { game.actionHotspotId = "plot_0"; game.actionRequest++ }.padding(horizontal = 9.dp, vertical = 6.dp)) {
-                        Text("🌾 直接种菜", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Teal)
-                    }
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable { onlineHubOpen = true }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Text("🌍 一起专注同服" + if (onlineMode != "off" && peers.isNotEmpty()) " (${peers.size}人在线)" else "", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
-                    }
-                }
-            }
-        }
-
-        // ------------------------------------------------ 计时 / 开工设置
         item(key = "timer") {
             val shape = RoundedCornerShape(28.dp)
             Column(
@@ -450,7 +427,7 @@ fun RhythmScreen(
             ) {
                 if (!running) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(AppLang.t("专注时长", "Focus length"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkSoft, modifier = Modifier.weight(1f))
+                        Text(AppLang.t("主线：专注计时", "Main focus timer"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkSoft, modifier = Modifier.weight(1f))
                         listOf(25, 45, 60, 120).forEach { m ->
                             val on = duration == m
                             PressBox(
@@ -582,18 +559,17 @@ fun RhythmScreen(
                             .background(Brush.verticalGradient(listOf(Color(0xFF22332D), InkSolid)))
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                            Icon(if (insideWorkshop) Icons.Rounded.PlayArrow else Icons.Rounded.DirectionsWalk, null, tint = Lime, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Rounded.PlayArrow, null, tint = Lime, modifier = Modifier.size(22.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                if (insideWorkshop) AppLang.t("走到刨床前开工 · ${duration} 分钟", "Go to the bench and start · $duration min")
-                                else AppLang.t("先走到木工坊门口再进去开工", "Walk to the Carpentry and go inside first"),
+                                AppLang.t("开始专注 · ${duration} 分钟", "Start focus · $duration min"),
                                 fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White
                             )
                         }
                     }
                     Spacer(Modifier.height(7.dp))
                     Text(
-                        AppLang.t("开工流程：走到木工坊门口 → 进入作坊 → 靠近刨床按「互动」→ 确认后 3 秒预备再倒计时。", "Flow: walk to the Carpentry door → go inside → approach the bench and Act → confirm, 3-second countdown, then focus starts."),
+                        AppLang.t("一键直接开始计时（不再强制去刨床），计时中可在小镇里自由互动。", "One tap starts the timer — explore the town freely while focusing."),
                         fontFamily = Sans, fontSize = 9.8.sp, lineHeight = 14.5.sp, color = InkFaint
                     )
                 } else {
@@ -658,6 +634,76 @@ fun RhythmScreen(
             }
         }
 
+        // 小镇大地图（互动玩法区，在主线计时卡下方）
+        item(key = "scene") {
+            val shape = RoundedCornerShape(28.dp)
+            Column(
+                Modifier.fillMaxWidth().clip(shape).background(CardWhite)
+                    .border(1.dp, Line.copy(alpha = 0.8f), shape).padding(8.dp)
+            ) {
+                if (!game.expanded) {
+                    TownGame(
+                        state = game,
+                        agents = agents,
+                        owned = focus.owned,
+                        coins = focus.coins,
+                        running = running,
+                        paused = paused,
+                        progress = FocusEngine.progress,
+                        enforced = enforcedPref,
+                        onRequestStart = { requestStart() },
+                        onChat = { chatAgent = it },
+                        onFish = { fishing = true },
+                        onBuyCoffee = { buyCoffee() },
+                        onBuyMeal = { buyMeal() },
+                        onAffinityChanged = { townVersion++ },
+                        onLife = { handleTownLife(it) },
+                        onOpenArcade = { showArcade = true },
+                        peers = peers,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1.5f),
+                        skin = "meadow",
+                        spendCoins = { state.spendTownCoins(it) },
+                        addCoins = { state.addTownCoins(it) },
+                        onOpenTrip = { tripInlineOpen = true },
+                        onOpenOnline = { onlineHubOpen = true },
+                        onlineLabel = when (onlineMode) { "cloud" -> "☁ $onlineRoom"; "lan_host" -> "🏠 服主"; "lan_join" -> "📡 已连服"; else -> "🌍 同服" }
+                    )
+                } else {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(22.dp)).background(Color(0xFF1B2A24)))
+                }
+                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        AppLang.t(
+                            "1280×820 大地图 · ${agents.people.size} 位居民在走动 · 点建筑/居民自动走过去互动",
+                            "${focus.owned.size} items on display · ${agents.people.size} residents · tap a resident to chat or the ground to walk"
+                        ),
+                        fontFamily = Sans, fontSize = 10.sp, color = InkSoft, modifier = Modifier.weight(1f)
+                    )
+                    PressBox(
+                        onClick = { game.joyX = 0f; game.joyY = 0f; game.expanded = true },
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.OpenInFull, null, tint = Lime, modifier = Modifier.size(12.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(AppLang.t("横屏游玩", "Play in landscape"), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Lime)
+                        }
+                    }
+                }
+                // 保留直接种菜与同服世界入口（按用户要求去掉下方瞬移导览 chips）
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable { game.actionHotspotId = "plot_0"; game.actionRequest++ }.padding(horizontal = 9.dp, vertical = 6.dp)) {
+                        Text("🌾 直接种菜", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    }
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable { onlineHubOpen = true }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text("🌍 一起专注同服" + if (onlineMode != "off" && peers.isNotEmpty()) " (${peers.size}人在线)" else "", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
+                    }
+                }
+            }
+        }
+
         // ------------------------------------------------ 手册与生活合并成一张折叠卡，不再两个大卡片占位置
         item(key = "handbookMerged") {
             val todayMin = focus.dayMinutes[LocalDate.now().toString()] ?: 0
@@ -711,7 +757,8 @@ fun RhythmScreen(
                     }
                 }
             }
-        }
+        }        }
+
     }
 
     // ------------------------------------------------ 横屏全屏游玩
@@ -924,7 +971,7 @@ fun RhythmScreen(
         WhiteNoiseDialog(onDismiss = { noiseOpen = false; noisePlaying = com.zhaoxi.app.focus.WhiteNoise.playingNow })
     }
     if (showArcade) {
-        GameHallScreen(onClose = { showArcade = false }, onRewardCoins = { amount, msg -> state.addTownCoins(amount); onBanner(msg) })
+        GameHallScreen(onClose = { showArcade = false }, onRewardCoins = { amount, msg -> state.addTownCoins(amount); com.zhaoxi.app.focus.GameHallRecords.recordCoins(context, amount, msg.ifBlank { "游戏奖励" }); onBanner(msg) })
     }
     if (showCustomDuration) {
         val parsed = customText.trim().toIntOrNull()

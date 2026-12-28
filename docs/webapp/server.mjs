@@ -19,6 +19,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const World = require('./world.js');
+import { handleAiApi } from './ai_proxy.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -88,6 +89,10 @@ const server=http.createServer((req,res)=>{
   if(req.method==='OPTIONS'){ send(res,204,'text/plain',''); return; }
   const u=new URL(req.url,'http://x');
   const route=u.pathname;
+  if(route.startsWith('/api/ai/')){
+    handleAiApi(req,res,route,readBody).catch(()=>{ try{ json(res,{ok:false,message:'服务繁忙，请稍后再试'}); }catch(e){} });
+    return;
+  }
   if(route==='/api/avatar'){
     const p=q(req.url); const now=Date.now();
     const name=String(p.name||'同学').trim().slice(0,16)||'同学';
@@ -98,7 +103,7 @@ const server=http.createServer((req,res)=>{
     peers.set(name,{name,level:num(p.level,1),minutes:num(p.minutes,0),task:String(p.task||'').slice(0,16),focusing:p.focus==='1',source:p.source==='app'?'app':'web',seen:now,x:Math.round(numf(p.x,236)),y:Math.round(numf(p.y,182))});
     json(res,{ok:true,ts:now,players:avatarList(),birthdays:[]}); return;
   }
-  if(route==='/api/ping'){ json(res,{ok:true,app:'zhaoxi-host',version:'2.13.0',avatar:true,room:hostAlive()}); return; }
+  if(route==='/api/ping'){ json(res,{ok:true,app:'zhaoxi-host',version:'2.14.0',avatar:true,room:hostAlive()}); return; }
   if(route==='/state'){ json(res,roomJson()); return; }
   if(route==='/api/host'){
     const p=q(req.url);
@@ -131,10 +136,16 @@ const server=http.createServer((req,res)=>{
     if(p.gx!==undefined){ const id='legacy_'+name; avatars.set(id,{id,name,x:gx,y:gy,dir:1,moving:false,action:'',color:p.color||'#5B7F8A',focus:p.focus==='1',source:p.source||'web',level:num(p.level,1),minutes:num(p.minutes,0),task:p.task||'',seen:Date.now()}); }
     json(res,roomJson()); return;
   }
-  // ----- static files
-  let rel=decodeURIComponent(route); if(rel==='/') rel='/index.html';
-  const file=path.normalize(path.join(__dirname,rel));
-  if(!file.startsWith(__dirname)){ send(res,403,'text/plain','forbidden'); return; }
+  // ----- static files（安全加固：禁止访问 .env 等点开头的隐藏文件、禁止下载服务端源码，防 Key 泄露）
+  let rel; try{ rel=decodeURIComponent(route); }catch(e){ send(res,400,'text/plain','bad request'); return; }
+  if(rel==='/') rel='/index.html';
+  const segs=rel.split(/[\\/]+/).filter(Boolean);
+  const base=segs[segs.length-1]||'';
+  if(segs.some(seg=>seg.startsWith('.')) || base==='server.mjs' || base==='ai_proxy.mjs'){
+    send(res,403,'text/plain; charset=utf-8','forbidden'); return;
+  }
+  const file=path.resolve(__dirname,'.'+rel);
+  if(!file.startsWith(path.resolve(__dirname)+path.sep)){ send(res,403,'text/plain','forbidden'); return; }
   fs.stat(file,(err,st)=>{
     if(err||!st.isFile()){ send(res,404,'text/plain; charset=utf-8','not found'); return; }
     const ext=path.extname(file).toLowerCase();
@@ -150,7 +161,7 @@ function listen(port,tries=0){
   });
   server.listen(port,'0.0.0.0',()=>{
     const ips=lanIPs();
-    console.log('\n朝夕 Zhaoxi · 跨端主机已启动（v2.13.0）');
+    console.log('\n朝夕 Zhaoxi · 跨端主机已启动（v2.14.0）');
     console.log('  本机浏览器:  http://localhost:'+port+'/');
     for(const ip of ips) console.log('  同一 WiFi 的同学（手机 / 电脑 / Android App）:  http://'+ip+':'+port+'/');
     console.log('  Android App 「一起专注 → 加入」填: '+((ips[0]||'127.0.0.1')+':'+port));

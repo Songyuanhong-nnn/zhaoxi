@@ -127,9 +127,31 @@ fun CaptureScreen(
     aiConfig: com.zhaoxi.app.ai.AiConfig,
     onOpenAiConfig: () -> Unit,
     onClose: () -> Unit,
-    onCommit: (List<TaskItem>) -> Unit
+    onCommit: (List<TaskItem>, List<String>) -> Unit,
+    existingTasks: List<TaskItem> = emptyList(),
+    onOpenCloudLogin: () -> Unit = {}
 ) {
     var text by remember { mutableStateOf(initialText.take(240)) }
+    var pendingConflictCommit by remember { mutableStateOf<List<TaskItem>?>(null) }
+    var clipTick by remember { mutableIntStateOf(0) }
+    var clipDismissed by remember { mutableStateOf(false) }
+    val capCtx = androidx.compose.ui.platform.LocalContext.current
+    var agnesCfg by remember { mutableStateOf(com.zhaoxi.app.ai.AgnesPolisher.config(capCtx)) }
+    var agnesKeyDialogOpen by remember { mutableStateOf(false) }
+    var agnesStatus by remember { mutableStateOf("") }
+    var agnesRunning by remember { mutableStateOf(false) }
+    var aiQuota by remember { mutableStateOf<com.zhaoxi.app.ai.AiQuotaClient.AiQuota?>(null) }
+    var quotaCenterOpen by remember { mutableStateOf(false) }
+    var cloudAiBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { aiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(capCtx) }
+    val capLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(capLifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) clipTick++
+        }
+        capLifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { capLifecycleOwner.lifecycle.removeObserver(obs) }
+    }
     var meetingOcrOpen by remember { mutableStateOf(false) }
     var phase by remember { mutableIntStateOf(0) } // 0 输入中 · 1 拆解中 · 2 已拆解
     var activeGate by remember { mutableIntStateOf(0) }
@@ -143,6 +165,15 @@ fun CaptureScreen(
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
     val today = remember { LocalDate.now() }
+    // 手机 AI 助手连续分享（ACTION_SEND / PROCESS_TEXT）时，initialText 更新要同步进输入框
+    LaunchedEffect(initialText) {
+        if (initialText.isNotBlank() && initialText.take(240) != text && phase != 1) {
+            text = initialText.take(240)
+            phase = 0
+            activeGate = 0
+            results.clear()
+        }
+    }
 
     // 拆解完成后自动把结果区滚到视口顶部，避免用户以为没有结果
     LaunchedEffect(phase) {
@@ -162,6 +193,52 @@ fun CaptureScreen(
         }
     }
 
+    fun runAgnesPolishNow() {
+        if (agnesRunning || results.isEmpty()) return
+        val key = agnesCfg.key
+        if (key.isBlank()) { agnesKeyDialogOpen = true; return }
+        agnesRunning = true
+        agnesStatus = "Agnes 免费模型（${agnesCfg.model}）正在检查并润色标题…"
+        scope.launch {
+            val r = com.zhaoxi.app.ai.AgnesPolisher.polishTitles(results.map { it.title }, key, agnesCfg.baseUrl, agnesCfg.model)
+            agnesRunning = false
+            r.onSuccess { map ->
+                if (map.isNotEmpty()) {
+                    map.forEach { (idx, nt) ->
+                        if (idx in results.indices) results[idx] = results[idx].copy(title = nt)
+                    }
+                    agnesStatus = "✓ Agnes 免费 AI 已润色 ${map.size} 个标题"
+                } else agnesStatus = "Agnes 返回为空，已保留本地精简标题"
+            }.onFailure { e -> agnesStatus = (e.message ?: "Agnes 暂不可用") + "（已保留本地精简标题）" }
+        }
+    }
+
+    fun runCloudAiParse() {
+        if (cloudAiBusy || text.isBlank()) return
+        cloudAiBusy = true
+        aiMsg = null
+        scope.launch {
+            val r = com.zhaoxi.app.ai.AiQuotaClient.aiParse(capCtx, text, today.toString(), results.toList())
+            r.onSuccess { (list, q) ->
+                aiQuota = q
+                results.clear()
+                results.addAll(list)
+                phase = 2
+                activeGate = 3
+                agnesStatus = "云端 AI 已拆出 ${list.size} 项（今日免费剩 ${q.parseFreeLeft}/${q.parseLimit}，加油余额 ${q.parseExtraLeft}）"
+                aiMsg = "AI 已按名词标题与上下文拆好 ${list.size} 项，上传前可逐条核对日期与时刻"
+            }.onFailure { e ->
+                val qe = e as? com.zhaoxi.app.ai.AiQuotaException
+                if (qe?.quota != null) aiQuota = qe.quota
+                val m = e.message ?: "云端 AI 暂时不可用"
+                agnesStatus = m
+                aiMsg = m
+                if (qe?.code == "quota_exhausted" || qe?.code == "login_required") quotaCenterOpen = true
+            }
+            cloudAiBusy = false
+        }
+    }
+
     fun analyze() {
         if (text.isBlank() || phase == 1) return
         focusManager.clearFocus()
@@ -177,8 +254,10 @@ fun CaptureScreen(
             activeGate = 5
             delay(220)
             results.clear()
-            results.addAll(parsed)
+            results.addAll(parsed.map { it.copy(title = com.zhaoxi.app.data.TitleRefiner.refineSmart(it.title, it.objectName)) })
             phase = 2
+            agnesCfg = com.zhaoxi.app.ai.AgnesPolisher.config(capCtx)
+            agnesStatus = "本地拆解免费不限次（已自动名词精简）· 想让云端 AI 再理解一遍可点上方「AI 拆解」"
         }
     }
 
@@ -354,6 +433,61 @@ fun CaptureScreen(
                     }
                 }
 
+                // 从 AI 助手复制了安排文本回到拆解台 → 一键粘贴导入（Android 10+ 仅前台读取剪贴板）
+                if (phase == 0 && !clipDismissed) {
+                    val clipStr = remember(clipTick) {
+                        runCatching {
+                            val cm = capCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(capCtx)?.toString()?.trim().orEmpty()
+                        }.getOrDefault("")
+                    }
+                    if (com.zhaoxi.app.data.ScheduleOrdering.looksLikeScheduleText(clipStr) && clipStr != text) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(TealSoft)
+                                .border(1.dp, Teal.copy(alpha = 0.4f), RoundedCornerShape(14.dp)).padding(horizontal = 11.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("📋 剪贴板像日程：${clipStr.take(16)}…", fontFamily = Sans, fontSize = 10.5.sp, color = Ink, modifier = Modifier.weight(1f), maxLines = 1)
+                            Text("一键导入", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clickable {
+                                text = clipStr.take(240); clipDismissed = true
+                            }.padding(horizontal = 6.dp, vertical = 4.dp))
+                            Text("×", fontFamily = Sans, fontSize = 13.sp, color = InkFaint, modifier = Modifier.clickable { clipDismissed = true }.padding(4.dp))
+                        }
+                    }
+                }
+
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (aiQuota?.loggedIn == true) TealSoft else PaperDeep)
+                            .clickable { quotaCenterOpen = true }.padding(horizontal = 11.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (aiQuota?.loggedIn == true) "✨ 今日免费 AI 拆解剩 ${aiQuota?.parseFreeLeft}/${aiQuota?.parseLimit} 次 · 加油余额 ${aiQuota?.parseExtraLeft}"
+                                else "✨ 云端 AI：每日免费 2 次拆解 · 每月免费 4 次 OCR 复核",
+                                fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (aiQuota?.loggedIn == true) Teal else Ink
+                            )
+                            Text(
+                                agnesStatus.ifBlank { "点这里看额度 / 输邀请码领次数 / 购买加油包（本地「开始拆解」永远免费不限次）" },
+                                fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 14.sp, color = InkSoft, maxLines = 2
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).background(if (cloudAiBusy) PaperDeep else InkSolid)
+                                .clickable(enabled = !cloudAiBusy && text.isNotBlank()) { runCloudAiParse() }.padding(horizontal = 11.dp, vertical = 8.dp)
+                        ) {
+                            Text(if (cloudAiBusy) "AI 拆解中…" else "AI 拆解", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                color = if (cloudAiBusy) InkFaint else Lime)
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(14.dp))
                 PipelineCard(activeGate = activeGate, phase = phase)
 
@@ -376,38 +510,15 @@ fun CaptureScreen(
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
-                                        .background(if (aiConfig.configured) VioletSoft else PaperDeep)
-                                        .clickable(enabled = !aiRunning) {
-                                            if (!aiConfig.configured) {
-                                                onOpenAiConfig()
-                                            } else {
-                                                aiRunning = true
-                                                aiMsg = null
-                                                scope.launch {
-                                                    val r = com.zhaoxi.app.ai.AiDecompose.run(aiConfig, text, LocalDate.now())
-                                                    r.onSuccess { list ->
-                                                        if (list.isNotEmpty()) {
-                                                            results.clear()
-                                                            results.addAll(list)
-                                                            aiMsg = "AI 已精修为 ${list.size} 项"
-                                                        } else {
-                                                            aiMsg = "AI 没有返回可用条目"
-                                                        }
-                                                    }.onFailure { aiMsg = "AI 精修失败：${it.message ?: "请检查配置"}" }
-                                                    aiRunning = false
-                                                }
-                                            }
-                                        }.padding(horizontal = 9.dp, vertical = 5.dp),
+                                        .background(if (!cloudAiBusy) VioletSoft else PaperDeep)
+                                        .clickable(enabled = !cloudAiBusy && text.isNotBlank()) { runCloudAiParse() }
+                                        .padding(horizontal = 9.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    if (aiRunning) {
-                                        CircularProgressIndicator(modifier = Modifier.size(11.dp), color = Violet, strokeWidth = 1.6.dp)
-                                    } else {
-                                        Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(11.dp))
-                                    }
+                                    Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(11.dp))
                                     Spacer(Modifier.width(3.dp))
                                     Text(
-                                        if (aiRunning) "精修中…" else if (aiConfig.configured) "AI 精修" else "AI 精修 · 去配置",
+                                        if (cloudAiBusy) "AI 拆解中…" else if (aiQuota?.loggedIn == true) "AI 拆解 · 剩 ${aiQuota!!.parseTotalLeft}次" else "AI 拆解",
                                         fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Violet
                                     )
                                 }
@@ -493,14 +604,18 @@ fun CaptureScreen(
                         .shadow(12.dp, RoundedCornerShape(22.dp), clip = false, ambientColor = Lime.copy(alpha = 0.25f), spotColor = Ink.copy(alpha = 0.18f))
                         .clip(RoundedCornerShape(22.dp))
                         .background(Brush.horizontalGradient(listOf(Lime, Color(0xFFECF99B))))
-                        .clickable { onCommit(results.toList()) }
+                        .clickable {
+                            val cf = com.zhaoxi.app.data.TaskConflictDetector.findConflicts(results, existingTasks)
+                            if (cf.isEmpty()) onCommit(results.toList(), emptyList())
+                            else pendingConflictCommit = results.toList()
+                        }
                         .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Rounded.DoneAll, null, tint = Color(0xFF14231D), modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "全部上传到日程 · ${results.size} 项",
+                        "添加任务到日程 · ${results.size} 项",
                         fontFamily = Sans,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
@@ -529,7 +644,30 @@ fun CaptureScreen(
             }
         )
     }
-    if (meetingOcrOpen) MeetingOcrSheet(onClose = { meetingOcrOpen = false }, commitOverride = { items -> meetingOcrOpen = false; onCommit(items) })
+    if (agnesKeyDialogOpen) AgnesKeyDialog(onDismiss = { agnesKeyDialogOpen = false }, onSaved = { agnesCfg = it })
+    if (quotaCenterOpen) {
+        AiQuotaCenterDialog(
+            onDismiss = {
+                quotaCenterOpen = false
+                scope.launch { aiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(capCtx) }
+            },
+            onOpenCloudLogin = onOpenCloudLogin,
+            onOpenByokKey = { agnesKeyDialogOpen = true }
+        )
+    }
+    if (meetingOcrOpen) MeetingOcrSheet(onClose = { meetingOcrOpen = false }, commitOverride = { items -> meetingOcrOpen = false; onCommit(items, emptyList()) })
+    pendingConflictCommit?.let { incomingList ->
+        val conflicts = remember(incomingList, existingTasks) { com.zhaoxi.app.data.TaskConflictDetector.findConflicts(incomingList, existingTasks) }
+        TaskConflictDialog(
+            incoming = incomingList,
+            conflicts = conflicts,
+            onDismiss = { pendingConflictCommit = null },
+            onResolve = { toAdd, removeIds ->
+                pendingConflictCommit = null
+                onCommit(toAdd, removeIds)
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

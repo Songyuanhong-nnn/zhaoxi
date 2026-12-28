@@ -78,7 +78,7 @@ fun WhiteNoiseDialog(onDismiss: () -> Unit) {
     }
 
     fun apply(next: Set<String>, autoPlay: Boolean = true) {
-        selected = if (next.isEmpty()) setOf("rain") else next
+        selected = next
         WhiteNoise.setSelected(selected)
         if (autoPlay || WhiteNoise.playingNow) { WhiteNoise.start(); playing = true }
         WhiteNoise.savePrefs(ctx)
@@ -119,7 +119,16 @@ fun WhiteNoiseDialog(onDismiss: () -> Unit) {
                             Column(
                                 Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) TealSoft else CardWhite)
                                     .border(1.2.dp, if (on) Teal else Line, RoundedCornerShape(16.dp))
-                                    .clickable { apply(if (on && selected.size == 1) selected else if (on) selected - p.id else selected + p.id, autoPlay = true) }
+                                    .clickable {
+                                val nextSet = if (on) selected - p.id else selected + p.id
+                                if (nextSet.isEmpty()) {
+                                    selected = emptySet()
+                                    WhiteNoise.setSelected(emptySet())
+                                    WhiteNoise.stop()
+                                    playing = false
+                                    WhiteNoise.savePrefs(ctx)
+                                } else apply(nextSet, autoPlay = true)
+                            }
                                     .padding(horizontal = 10.dp, vertical = 9.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -172,7 +172,7 @@ class ParserUpgradeTest {
         val t = SmartParser.parse("今天交作业，后天放假", LocalDate.of(2026, 12, 23))
         assertEquals(1, t.size)
         assertEquals("2026-12-23", t[0].date)
-        assertEquals("交作业", t[0].title)
+        assertEquals("作业提交", t[0].title) // v2.14 标题名词化精简
     }
 
     @Test fun holidayStatementIsNotATask() {

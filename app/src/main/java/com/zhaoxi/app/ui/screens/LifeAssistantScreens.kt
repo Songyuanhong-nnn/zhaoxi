@@ -260,6 +260,45 @@ fun MeetingOcrSheet(state: ZhaoxiState? = null, onClose: () -> Unit, commitOverr
     val scope = rememberCoroutineScope()
     var raw by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var ocrConf by remember { mutableStateOf(1f) }
+    var rawBeforeAi by remember { mutableStateOf("") }
+    var aiBusy by remember { mutableStateOf(false) }
+    var aiMsg by remember { mutableStateOf("") }
+    var ocrQuota by remember { mutableStateOf<com.zhaoxi.app.ai.AiQuotaClient.AiQuota?>(null) }
+    var showQuotaCenter by remember { mutableStateOf(false) }
+    val autoVerifyPrefs = remember { ctx.getSharedPreferences("zhaoxi_ocr_ai_verify", android.content.Context.MODE_PRIVATE) }
+    var autoLowVerify by remember { mutableStateOf(autoVerifyPrefs.getBoolean("auto", true)) }
+
+    suspend fun runMeetingAiVerify(srcText: String, confScore: Float) {
+        if (aiBusy || srcText.isBlank()) return
+        if (!com.zhaoxi.app.sync.CloudAuth.hasSession(ctx)) {
+            aiMsg = "AI 复核需登录朝夕账号（按账号统计每月免费 4 次），本地识别结果仍可免费直接用"
+            showQuotaCenter = true
+            return
+        }
+        aiBusy = true
+        aiMsg = "正在把去敏后的会议文字发给 AI 复核（不上传原图）…"
+        if (rawBeforeAi.isBlank()) rawBeforeAi = srcText
+        val r = com.zhaoxi.app.ai.AiQuotaClient.verifyOcr(ctx, srcText, confScore, "meeting")
+        r.onSuccess { (verified, q) ->
+            aiBusy = false
+            ocrQuota = q
+            raw = verified
+            val dAfter = ScheduleTools.parseMeetingText(verified)
+            ocrConf = com.zhaoxi.app.ai.OcrConfidence.meetingScore(
+                verified, dAfter?.meetingNo?.isNotBlank() == true, dAfter?.time != null,
+                dAfter?.link?.isNotBlank() == true, !dAfter?.title.isNullOrBlank()
+            )
+            aiMsg = "✨ AI 已复核校对（本月免费剩 ${q.ocrFreeLeft}/${q.ocrLimit} 次），请核对下方结果后保存"
+        }.onFailure { e ->
+            aiBusy = false
+            val qe = e as? com.zhaoxi.app.ai.AiQuotaException
+            if (qe?.quota != null) ocrQuota = qe.quota
+            aiMsg = e.message ?: "AI 复核失败"
+            if (qe?.code == "quota_exhausted") showQuotaCenter = true
+        }
+    }
+
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             busy = true
@@ -272,6 +311,24 @@ fun MeetingOcrSheet(state: ZhaoxiState? = null, onClose: () -> Unit, commitOverr
                 }
                 raw = if (text.isNotBlank()) text else raw
                 busy = false
+                if (text.isNotBlank()) {
+                    val d0 = ScheduleTools.parseMeetingText(text)
+                    val conf = com.zhaoxi.app.ai.OcrConfidence.meetingScore(
+                        text, d0?.meetingNo?.isNotBlank() == true, d0?.time != null,
+                        d0?.link?.isNotBlank() == true, d0?.let { t -> t.title.isNotBlank() && !t.title.endsWith("会议") } == true
+                    )
+                    ocrConf = conf
+                    rawBeforeAi = ""
+                    ocrQuota = com.zhaoxi.app.ai.AiQuotaClient.status(ctx)
+                    if (conf >= com.zhaoxi.app.ai.OcrConfidence.THRESHOLD) {
+                        aiMsg = "本地识别置信度约 ${com.zhaoxi.app.ai.OcrConfidence.percent(conf)}%（清晰可信），未消耗 AI 复核次数"
+                    } else if (autoLowVerify) {
+                        aiMsg = "本地置信度约 ${com.zhaoxi.app.ai.OcrConfidence.percent(conf)}% 偏低，按「低置信自动复核」设置自动用 AI 校对…"
+                        runMeetingAiVerify(text, conf)
+                    } else {
+                        aiMsg = "本地置信度约 ${com.zhaoxi.app.ai.OcrConfidence.percent(conf)}% 偏低（已关闭自动复核，可手动点下方 AI 复核）"
+                    }
+                }
             }
         }
     }
@@ -285,6 +342,45 @@ fun MeetingOcrSheet(state: ZhaoxiState? = null, onClose: () -> Unit, commitOverr
                 minLines = 4, maxLines = 8, shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
             )
+            if (raw.isNotBlank()) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(if (ocrConf >= com.zhaoxi.app.ai.OcrConfidence.THRESHOLD) TealSoft.copy(alpha = 0.45f) else AmberSoft.copy(alpha = 0.6f))
+                        .padding(horizontal = 11.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (ocrConf >= com.zhaoxi.app.ai.OcrConfidence.THRESHOLD) "✓ 置信度 ${com.zhaoxi.app.ai.OcrConfidence.percent(ocrConf)}% · 本地已够准" else "⚠ 置信度 ${com.zhaoxi.app.ai.OcrConfidence.percent(ocrConf)}% · 建议 AI 复核",
+                            fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            if (autoLowVerify) "低置信自动复核：开" else "低置信自动复核：关",
+                            fontFamily = Sans, fontSize = 10.sp, color = Teal,
+                            modifier = Modifier.clickable {
+                                autoLowVerify = !autoLowVerify
+                                autoVerifyPrefs.edit().putBoolean("auto", autoLowVerify).apply()
+                            }.padding(4.dp)
+                        )
+                    }
+                    if (ocrConf < com.zhaoxi.app.ai.OcrConfidence.THRESHOLD) {
+                        LBtn(
+                            if (aiBusy) "AI 复核校对中…" else "🤖 AI 复核校对（本月免费剩 ${ocrQuota?.ocrFreeLeft ?: 4}/4 次）",
+                            { if (!aiBusy) scope.launch { runMeetingAiVerify(raw, ocrConf) } },
+                            accent = InkSolid
+                        )
+                    }
+                    if (aiMsg.isNotBlank()) Text(aiMsg, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = if (aiMsg.startsWith("✨")) Teal else InkSoft)
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        if (rawBeforeAi.isNotBlank()) {
+                            Text("撤销 AI 修改", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Coral,
+                                modifier = Modifier.clickable { raw = rawBeforeAi; rawBeforeAi = ""; aiMsg = "已恢复 AI 修改前的原文" }.padding(vertical = 2.dp))
+                        }
+                        Text("邀请码 / 加油包 ›", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal,
+                            modifier = Modifier.clickable { showQuotaCenter = true }.padding(vertical = 2.dp))
+                    }
+                }
+            }
             val d = draft
             if (d != null) {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardWhite).border(1.dp, Teal.copy(alpha = 0.5f), RoundedCornerShape(20.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -309,6 +405,9 @@ fun MeetingOcrSheet(state: ZhaoxiState? = null, onClose: () -> Unit, commitOverr
             } else Text(AppLang.t("提示：也支持小爱同学「传送/复制会议通知」后把文字粘贴到这里。", "Tip: paste copied meeting text from XiaoAi."), fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
             Spacer(Modifier.height(20.dp))
         }
+    }
+    if (showQuotaCenter) {
+        AiQuotaCenterDialog(onDismiss = { showQuotaCenter = false }, onOpenCloudLogin = { showQuotaCenter = false; android.widget.Toast.makeText(ctx, "请到「我的 → 朝夕账号」登录后再回来复核", android.widget.Toast.LENGTH_LONG).show() })
     }
 }
 

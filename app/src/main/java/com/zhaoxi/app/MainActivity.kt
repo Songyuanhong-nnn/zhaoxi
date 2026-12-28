@@ -178,7 +178,6 @@ class MainActivity : ComponentActivity() {
     /** v2.5：支持系统分享（ACTION_SEND）与深链 zhaoxi://capture?text=… 把文本送进拆解页。 */
     private fun applyIntent(intent: Intent?) {
         if (intent == null) return
-        android.util.Log.d("ZhaoxiShare", "applyIntent action=${intent.action} extras=${intent.extras?.keySet()}")
         var open = intent.getStringExtra("open")
         var text = intent.getStringExtra("text")
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
@@ -227,6 +226,10 @@ class MainActivity : ComponentActivity() {
                 val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
                 if (!shared.isNullOrBlank()) { open = "capture"; text = shared }
             }
+        } else if (intent.action == Intent.ACTION_PROCESS_TEXT) {
+            // 在 AI 助手回答上长按选中文字 → 系统菜单「用朝夕处理」
+            val pt = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
+            if (!pt.isNullOrBlank()) { open = "capture"; text = pt }
         } else if (intent.action == Intent.ACTION_VIEW) {
             val data = intent.data
             if (data != null && (data.scheme == "zhaoxi" || data.host == "capture")) {
@@ -307,6 +310,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     }
     var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var calendarFocus by remember { mutableStateOf<String?>(null) }
+    var todayFocusDate by remember { mutableStateOf<String?>(null) }
     var banner by remember { mutableStateOf<String?>(null) }
     var celebrate by remember { mutableIntStateOf(0) }
     var permissionState by remember { mutableStateOf(readPermissionState(context)) }
@@ -442,6 +446,10 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         val r = FocusEngine.consumeResult() ?: return@LaunchedEffect
         FocusOverlay.hide()
         val coins = state.finishFocus(if (r.abandoned) 0 else r.minutes, r.abandoned, r.enforced)
+        if (!r.abandoned && r.minutes > 0) {
+            com.zhaoxi.app.focus.GameHallRecords.recordFocus(context, r.minutes)
+            if (coins > 0) com.zhaoxi.app.focus.GameHallRecords.recordCoins(context, coins, "${r.minutes}分钟专注")
+        }
         banner = when {
             r.abandoned && coins < 0 -> "已放弃本次专注 · 扣除 ${-coins} 工分（记一次中断）"
             r.abandoned -> "已放弃本次专注 · 工分余额为 0，未扣分（记一次中断）"
@@ -533,7 +541,17 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     }
 
     /** 打开三个内嵌工具：WebView 支持的直接内嵌，其余跳系统浏览器。 */
+    var showMatrixDownload by remember { mutableStateOf(false) }
+    var aiBridgeSeedFromProfile by remember { mutableStateOf<String?>(null) }
+
+    fun openCaptureWithText(t: String) {
+        captureSeed = t.take(240)
+        showCapture = true
+    }
+
     fun openTool(p: com.zhaoxi.app.data.ProjectItem) {
+        // v2.14：矩阵化简器不再内嵌，改为简洁介绍 + 跳转作者 MatrixReducer 仓库 Releases 下载
+        if (p.id == "matrix") { showMatrixDownload = true; return }
         // v2.7.2：每日英语新闻改为内置阅读器（不再打开失效的外链）
         if (p.id == "news") { showNews = true; return }
         if (p.id == "word" || p.embed == com.zhaoxi.app.data.ProjectEmbed.NATIVE) {
@@ -550,23 +568,35 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         }
     }
 
-    fun handleCommit(items: List<TaskItem>) {
-        state.addTasks(items)
+    fun handleCommit(items: List<TaskItem>, removeIds: List<String> = emptyList()) {
+        if (items.isNotEmpty() || removeIds.isNotEmpty()) state.addTasksReplacing(removeIds, items)
         showCapture = false
         captureSeed = ""
         val todayIso = LocalDate.now().iso()
-        if (items.any { it.date == todayIso }) {
+        // 目标日期：优先定位到今天（若今天有写入），否则定位到最早被添加的那一天
+        val targetDate = when {
+            items.any { it.date == todayIso } -> todayIso
+            items.isNotEmpty() -> items.map { it.date }.minOrNull() ?: todayIso
+            else -> todayIso
+        }
+        if (targetDate == todayIso) {
+            todayFocusDate = todayIso
+            calendarFocus = null
             tab = "today"
         } else {
-            calendarFocus = items.firstOrNull()?.date
+            todayFocusDate = null
+            calendarFocus = targetDate
             tab = "calendar"
         }
-        banner = "已上传 ${items.size} 项到日程"
+        val parts = mutableListOf<String>()
+        if (items.isNotEmpty()) parts.add("已添加 ${items.size} 项")
+        if (removeIds.isNotEmpty()) parts.add("替换/清理旧项 ${removeIds.size} 项")
+        banner = (if (parts.isEmpty()) "已处理日程" else parts.joinToString(" · ")) + "（已定位到 ${if (targetDate == todayIso) "今天" else targetDate}）"
     }
 
     // 快截止提醒：打开 App 回到首页时，把 30 分钟内到期 / 已逾期的未完成事项用弹窗提前说一声（每项每天只提醒一次）
     LaunchedEffect(state.data.tasks, foregroundTick, showSplash, gateOpen) {
-        if (showSplash || !gateOpen || dueTasks.isNotEmpty()) return@LaunchedEffect
+        if (showSplash || !gateOpen || dueTasks.isNotEmpty() || detailTaskId != null || showCapture) return@LaunchedEffect
         val prefs = context.getSharedPreferences("zhaoxi_due_popup", Context.MODE_PRIVATE)
         val todayIso = LocalDate.now().iso()
         val now = LocalDateTime.now()
@@ -611,6 +641,9 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                 "today" -> TodayScreen(
                     state = state,
                     onOpenCapture = { showCapture = true },
+                    focusDateIso = todayFocusDate,
+                    onFocusConsumed = { todayFocusDate = null },
+                    onOpenCalendar = { calendarFocus = todayFocusDate ?: LocalDate.now().iso(); tab = "calendar" },
                     onOpenWidget = { showWidget = true },
                     onOpenHabits = { showHabits = true },
                     onOpenProfile = { tab = "me" },
@@ -669,7 +702,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onBanner = { banner = it },
                     cloudEmail = if (cloudLoggedIn) com.zhaoxi.app.sync.CloudAuth.email(context) else "",
                     cloudLoggedIn = cloudLoggedIn,
-                    onOpenCloud = { showCloud = true }
+                    onOpenCloud = { showCloud = true },
+                    onOpenCaptureWithText = { txt -> openCaptureWithText(txt) }
                 )
             }
         }
@@ -722,7 +756,9 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                 aiConfig = aiConfig,
                 onOpenAiConfig = { showAiConfig = true },
                 onClose = { showCapture = false; captureSeed = "" },
-                onCommit = { handleCommit(it) }
+                onCommit = { toAdd, toRemove -> handleCommit(toAdd, toRemove) },
+                existingTasks = state.data.tasks,
+                onOpenCloudLogin = { showCapture = false; showCloud = true }
             )
         }
 
@@ -764,7 +800,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                 aiConfig = aiConfig,
                 onClose = { showCourses = false },
                 onBanner = { banner = it },
-                onOpenAiConfig = { showAiConfig = true }
+                onOpenAiConfig = { showAiConfig = true },
+                onOpenCloudLogin = { showCourses = false; showCloud = true }
             )
         }
 
@@ -984,6 +1021,10 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             )
         }
 
+        if (showMatrixDownload) {
+            com.zhaoxi.app.ui.screens.MatrixDownloadDialog(onClose = { showMatrixDownload = false })
+        }
+
         AnimatedVisibility(
             visible = showSplash,
             modifier = Modifier.fillMaxSize(),
@@ -999,6 +1040,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             task = detailTask,
             onDismiss = { detailTaskId = null },
             onAddTasks = { items -> state.addTasks(items); banner = "已把出发与路上碎片安排写入日程" },
+            state = state,
+            onBanner = { banner = it },
             onToggle = { state.toggleTask(detailTask.id) },
             onDelete = {
                 state.deleteTask(detailTask.id)
@@ -1267,7 +1310,8 @@ private fun BottomDock(
             }
         }
         Column(
-            modifier = Modifier.align(Alignment.TopCenter).offset(y = (-16).dp),
+            modifier = Modifier.align(Alignment.TopCenter).offset(y = (-16).dp)
+                .clip(RoundedCornerShape(20.dp)).clickable(onClick = onCapture),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
@@ -1277,7 +1321,7 @@ private fun BottomDock(
                     .shadow(12.dp, CircleShape, clip = false, ambientColor = Coral.copy(alpha = 0.38f), spotColor = Coral.copy(alpha = 0.45f))
                     .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(Color(0xFFFF8A62), Coral)))
-                    .clickable(onClick = onCapture),
+                    ,
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = "智能拆解", tint = Color.White, modifier = Modifier.size(28.dp))

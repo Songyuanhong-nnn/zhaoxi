@@ -26,7 +26,8 @@ object McpSync {
 
     fun url(ctx: Context): String = prefs(ctx).getString("url", "")?.trim().orEmpty().ifBlank { DEFAULT_URL }
     fun token(ctx: Context): String = prefs(ctx).getString("token", "").orEmpty()
-    fun auto(ctx: Context): Boolean = prefs(ctx).getBoolean("auto", true)
+    fun auto(ctx: Context): Boolean = prefs(ctx).getBoolean("auto", false)
+    fun hasCustomUrl(ctx: Context): Boolean = prefs(ctx).getString("url", "")?.trim().isNullOrBlank().not()
     fun lastAt(ctx: Context): Long = prefs(ctx).getLong("lastAt", 0L)
 
     fun setConfig(ctx: Context, url: String, token: String) {
@@ -101,6 +102,8 @@ object McpSync {
         put("note", t.note); put("done", t.done); put("createdAt", t.createdAt)
         put("remindMinutes", t.remindMinutes); put("source", t.source)
         put("updatedAt", t.updatedAt)
+        put("advanceRemindMins", t.advanceRemindMins.joinToString(","))
+        put("memoryPhoto", t.memoryPhoto)
     }
 
     fun taskFromJson(o: JSONObject): TaskItem = TaskItem(
@@ -116,7 +119,9 @@ object McpSync {
         remindMinutes = o.optInt("remindMinutes", 30),
         note = o.optString("note", ""),
         source = o.optString("source", "mcp"),
-        updatedAt = o.optLong("updatedAt", 0L)
+        updatedAt = o.optLong("updatedAt", 0L),
+        advanceRemindMins = o.optString("advanceRemindMins", "").split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..10080 }.distinct().sorted(),
+        memoryPhoto = o.optString("memoryPhoto", "")
     )
 
     fun tasksToArray(list: List<TaskItem>): JSONArray = JSONArray().apply { list.forEach { put(taskToJson(it)) } }

@@ -164,20 +164,8 @@ private fun GameHub(onClose: () -> Unit, best2048: Int, bestSchulte4: Long, best
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var boardTab by remember { mutableIntStateOf(0) }
-    var boardRows by remember { mutableStateOf<List<com.zhaoxi.app.sync.BoardRow>>(emptyList()) }
-    var loadingBoard by remember { mutableStateOf(false) }
-    var boardMsg by remember { mutableStateOf("") }
-
-    fun loadBoard(points: Boolean) {
-        loadingBoard = true
-        scope.launch {
-            val data = runCatching { CloudAuth.leaderboard(ctx, points, 0L) }.getOrNull()
-            boardRows = data?.rows.orEmpty()
-            boardMsg = if (boardRows.isEmpty()) "榜单暂时没拉到，检查网络后再试" else ""
-            loadingBoard = false
-        }
-    }
-    LaunchedEffect(Unit) { loadBoard(true) }
+    // v2.14：改为纯本机「记录前三」，不再拉云端总榜导致看到陌生测试账号的莫名大额工分
+    var recordTick by remember { mutableIntStateOf(0) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -187,7 +175,7 @@ private fun GameHub(onClose: () -> Unit, best2048: Int, bestSchulte4: Long, best
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
                 Text(AppLang.t("专注游戏厅", "Focus Arcade"), fontFamily = Display, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text(AppLang.t("滑块位移、合并弹跳、点击回弹都有完整动画；成绩还能上榜", "Animated tiles & taps, local bests and global rankings"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                Text(AppLang.t("滑块位移、合并弹跳、点击回弹都有完整动画；纪录前三都有记录", "Animated tiles & taps, local bests and global rankings"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -211,26 +199,32 @@ private fun GameHub(onClose: () -> Unit, best2048: Int, bestSchulte4: Long, best
         Spacer(Modifier.height(14.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("🏆 排行榜", fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-                Text(if (loadingBoard) "加载中…" else "刷新", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
-                    modifier = Modifier.clickable(enabled = !loadingBoard) { loadBoard(boardTab == 0) }.padding(6.dp))
+                Text("🏆 我的记录前三（纯本机）", fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PaperDeep).padding(3.dp)) {
-                listOf("工分总榜", "使用时长榜").forEachIndexed { i, label ->
+                listOf("工分记录前三", "时长记录前三").forEachIndexed { i, label ->
                     Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (boardTab == i) InkSolid else Color.Transparent)
-                        .clickable { boardTab = i; loadBoard(i == 0) }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                        .clickable { boardTab = i; recordTick++ }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
                         Text(label, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (boardTab == i) Lime else InkSoft)
                     }
                 }
             }
             Spacer(Modifier.height(8.dp))
-            if (boardRows.isEmpty()) Text(boardMsg.ifBlank { "还没有上榜数据，登录朝夕账号并同步即可参与。" }, fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
-            boardRows.take(8).forEach { r ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${r.rank}", fontFamily = Display, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (r.rank <= 3) Amber else InkSoft, modifier = Modifier.width(24.dp))
-                    Text(r.name + if (r.isMe) "（我）" else "", fontFamily = Sans, fontSize = 12.sp, fontWeight = if (r.isMe) FontWeight.Bold else FontWeight.Normal, color = Ink, modifier = Modifier.weight(1f))
-                    Text(if (boardTab == 0) "${r.value} 工分" else "${r.value / 60} 分钟", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+            val recs = remember(boardTab, recordTick) {
+                if (boardTab == 0) com.zhaoxi.app.focus.GameHallRecords.topCoins(ctx) else com.zhaoxi.app.focus.GameHallRecords.topFocus(ctx)
+            }
+            if (recs.isEmpty()) {
+                Text("还没有记录。完成一次专注或拿到游戏奖励后，会自动在这里记下你自己的前 3 名（只存在本机，不会混入别人的分数）。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
+            }
+            recs.take(3).forEachIndexed { idx, e ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(listOf("🥇", "🥈", "🥉")[idx], fontSize = 16.sp, modifier = Modifier.width(28.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(e.label, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text(e.time + " · 本机纪录", fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
+                    }
+                    Text(if (boardTab == 0) "${e.value} 工分" else "${e.value} 分钟", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal)
                 }
             }
             Spacer(Modifier.height(6.dp))

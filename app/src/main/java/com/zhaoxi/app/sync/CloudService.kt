@@ -500,6 +500,11 @@ object CloudAuth {
 
     data class StarClaimResult(val granted: Boolean, val reason: String, val login: String = "", val githubId: Long = 0L)
 
+    suspend fun currentAccessToken(ctx: Context): String? = withContext(Dispatchers.IO) { validToken(ctx) }
+    fun cloudBaseUrl(): String = ENDPOINT
+    fun publishableKey(): String = KEY
+    suspend fun aiRpc(ctx: Context, name: String, body: JSONObject): Pair<Int, String> = rpc(ctx, name, body)
+
     private suspend fun rpc(ctx: Context, name: String, body: JSONObject): Pair<Int, String> = withContext(Dispatchers.IO) {
         val token = validToken(ctx)
         val r = req("POST", "$DB/rpc/$name", token, body, mapOf("Prefer" to "return=representation"))

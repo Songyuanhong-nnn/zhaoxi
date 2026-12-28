@@ -118,6 +118,7 @@ fun CourseScreen(
     onClose: () -> Unit,
     onBanner: (String) -> Unit,
     onOpenAiConfig: () -> Unit,
+    onOpenCloudLogin: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -128,6 +129,17 @@ fun CourseScreen(
     var editingCourse by remember { mutableStateOf<Course?>(null) }
     var editingExam by remember { mutableStateOf<ExamTicket?>(null) }
     var ocrRunning by remember { mutableStateOf(false) }
+    var lowConfCardOpen by remember { mutableStateOf(false) }
+    var lowConfScore by remember { mutableStateOf(0f) }
+    var lowConfRaw by remember { mutableStateOf("") }
+    var lowConfKind by remember { mutableStateOf("exam") }
+    var lowConfExams by remember { mutableStateOf<List<com.zhaoxi.app.data.ExamTicket>>(emptyList()) }
+    var lowConfCourses by remember { mutableStateOf<List<com.zhaoxi.app.data.Course>>(emptyList()) }
+    var lowConfBusy by remember { mutableStateOf(false) }
+    var lowConfMsg by remember { mutableStateOf("") }
+    var ocrAiQuota by remember { mutableStateOf<com.zhaoxi.app.ai.AiQuotaClient.AiQuota?>(null) }
+    var ocrQuotaDialogOpen by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { ocrAiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(context) }
     var ocrBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var ocrText by remember { mutableStateOf("") }
     var maskMode by remember { mutableStateOf(false) }
@@ -135,16 +147,81 @@ fun CourseScreen(
     var maskBoxes by remember { mutableStateOf(listOf<MaskBox>()) }
 
     // 离线 OCR 入口：本机识别，不上传图片；文字交给本地规则引擎拆成课程 / 考试
+    fun applyLowConfLocalResult() {
+        lowConfCardOpen = false
+        if (lowConfKind == "exam") {
+            val exams = lowConfExams
+            if (exams.isEmpty()) { onBanner("这张图上本地没拆出考试字段，建议手动添加或用 AI 复核"); return }
+            if (exams.size == 1) {
+                editingExam = exams[0].copy(ticketNo = "", rawText = KbOcr.desensitize(exams[0].rawText))
+                onBanner("已填入考试编辑页，请核对科目与时间后保存（准考证号已隐藏）")
+            } else {
+                exams.forEach { state.saveExam(it.copy(ticketNo = "", rawText = KbOcr.desensitize(it.rawText))) }
+                onBanner("已保存 ${exams.size} 场本地识别考试到日历，请逐条核对")
+            }
+        } else {
+            val list = lowConfCourses
+            list.forEach { c ->
+                val dup = state.data.courses.any {
+                    it.weekday == c.weekday && it.startPeriod == c.startPeriod && it.endPeriod == c.endPeriod &&
+                        it.name == c.name && it.weeks == c.weeks
+                }
+                if (!dup) state.saveCourse(c)
+            }
+            onBanner("已把 ${list.size} 门本地识别课程写入课表，请核对")
+            maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = ""
+        }
+    }
+
+    fun runOcrAiVerify() {
+        if (lowConfBusy || lowConfRaw.isBlank()) return
+        lowConfBusy = true
+        lowConfMsg = "正在把去敏后的 OCR 文字发给云端 AI 校对（不上传照片）…"
+        scope.launch {
+            val r = com.zhaoxi.app.ai.AiQuotaClient.verifyOcr(context, lowConfRaw, lowConfScore, lowConfKind)
+            r.onSuccess { (verifiedText, q) ->
+                ocrAiQuota = q
+                lowConfBusy = false
+                if (lowConfKind == "exam") {
+                    val parsed = parseExamText(verifiedText) ?: KbOcr.parseExamRows(verifiedText).firstOrNull() ?: KbOcr.parseExamFromKeywords(verifiedText)
+                    if (parsed != null && parsed.subject.isNotBlank()) {
+                        editingExam = parsed.copy(ticketNo = "", rawText = KbOcr.desensitize(verifiedText))
+                        lowConfCardOpen = false
+                        onBanner("AI 复核完成：已填入编辑页，请核对后保存（本月免费剩 ${q.ocrFreeLeft}/${q.ocrLimit} 次）")
+                    } else {
+                        lowConfMsg = "AI 也没能确认完整科目/时间，请手动补充（本次已自动退回次数，余额不变）"
+                    }
+                } else {
+                    val list = KbOcr.coursesFrom(verifiedText)
+                    if (list.isNotEmpty()) {
+                        lowConfCourses = list
+                        lowConfExams = emptyList()
+                        lowConfScore = 0.92f
+                        lowConfMsg = "AI 复核已重新整理 ${list.size} 门课（本月免费剩 ${q.ocrFreeLeft} 次），请点「仍用本地结果/采用当前结果」核对写入"
+                    } else {
+                        lowConfMsg = "AI 复核仍未识别到明确课程（本次次数已自动退回），建议换张正对的清晰照片"
+                    }
+                }
+            }.onFailure { e ->
+                lowConfBusy = false
+                val qe = e as? com.zhaoxi.app.ai.AiQuotaException
+                if (qe?.quota != null) ocrAiQuota = qe.quota
+                lowConfMsg = e.message ?: "AI 复核失败"
+            }
+        }
+    }
+
     fun recognize(src: Bitmap) {
         if (ocrRunning) return
         ocrRunning = true
+        lowConfCardOpen = false
+        lowConfMsg = ""
         scope.launch {
             val page = withContext(Dispatchers.IO) { runCatching { OfflineOcr.recognizeBest(src) }.getOrNull() }
             val rawText = page?.text.orEmpty()
             if (maskPurpose == "exam") {
                 val pageLines = page?.lines.orEmpty()
                 val exams = withContext(Dispatchers.Default) {
-                    // 先按「表头列名（科目/时间/地点/座位）」解析表格型考试安排；否则 XY-Cut 把一页切成多份文档分别解析
                     val table = DocumentLayout.parseExamTable(pageLines)
                     if (table.isNotEmpty()) table
                     else {
@@ -154,15 +231,25 @@ fun CourseScreen(
                     }
                 }
                 if (exams.isNotEmpty()) {
+                    val conf = exams.maxOf { e -> com.zhaoxi.app.ai.OcrConfidence.examScore(rawText, e.subject, e.date, e.startTime, e.place, e.seatNo) }
                     ocrRunning = false
-                    if (exams.size == 1) {
-                        editingExam = exams[0].copy(ticketNo = "", rawText = KbOcr.desensitize(exams[0].rawText))
-                        onBanner(AppLang.t("离线识别：${exams[0].subject.ifBlank { "考试信息" }} · ${exams[0].place.ifBlank { "考场待补" }} 座位 ${exams[0].seatNo.ifBlank { "待补" }}（学号 / 姓名已自动去敏，准考证号不保存）", "Offline OCR: ${exams[0].subject.ifBlank { "exam" }} · ${exams[0].place.ifBlank { "room TBD" }} seat ${exams[0].seatNo.ifBlank { "TBD" }} (student ID/name auto-masked; ticket no. not kept)"))
+                    ocrAiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(context)
+                    if (conf >= com.zhaoxi.app.ai.OcrConfidence.THRESHOLD) {
+                        if (exams.size == 1) {
+                            editingExam = exams[0].copy(ticketNo = "", rawText = KbOcr.desensitize(exams[0].rawText))
+                            onBanner("本地 OCR 置信度 ${com.zhaoxi.app.ai.OcrConfidence.percent(conf)}%（清晰可信）：${exams[0].subject.ifBlank { "考试信息" }}，请核对保存（未消耗 AI 次数）")
+                        } else {
+                            exams.forEach { state.saveExam(it.copy(ticketNo = "", rawText = KbOcr.desensitize(it.rawText))) }
+                            onBanner("本地 OCR 置信度 ${com.zhaoxi.app.ai.OcrConfidence.percent(conf)}%，已识别 ${exams.size} 场考试（未消耗 AI 次数）")
+                        }
+                        maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = ""
                     } else {
-                        exams.forEach { state.saveExam(it.copy(ticketNo = "", rawText = KbOcr.desensitize(it.rawText))) }
-                        onBanner(AppLang.t("离线识别到 ${exams.size} 场考试（科目 / 时间 / 教室 / 座号，学号姓名已去敏），已同步到日历与今天，可逐条点开修改", "${exams.size} exams recognised (subject / time / room / seat; personal info masked) — synced to Calendar & Today; tap any to edit"))
+                        lowConfKind = "exam"; lowConfScore = conf; lowConfRaw = rawText
+                        lowConfExams = exams; lowConfCourses = emptyList()
+                        lowConfCardOpen = true
+                        maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = rawText
+                        onBanner("识别置信度约 ${com.zhaoxi.app.ai.OcrConfidence.percent(conf)}% 偏低，可用每月免费 AI 复核校对")
                     }
-                    maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = ""
                     return@launch
                 }
             } else {
@@ -172,7 +259,10 @@ fun CourseScreen(
                     }.orEmpty()
                     grid.ifEmpty { KbOcr.coursesFrom(rawText) }
                 }
-                if (list.isNotEmpty()) {
+                val conf = com.zhaoxi.app.ai.OcrConfidence.courseScore(rawText, list.size)
+                ocrRunning = false
+                ocrAiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(context)
+                if (list.isNotEmpty() && conf >= com.zhaoxi.app.ai.OcrConfidence.THRESHOLD) {
                     var added = 0; var skipped = 0
                     list.forEach { c ->
                         val dup = state.data.courses.any {
@@ -181,21 +271,32 @@ fun CourseScreen(
                         }
                         if (dup) skipped++ else { state.saveCourse(c); added++ }
                     }
-                    ocrRunning = false
-                    onBanner(AppLang.t("离线识别到 ${list.size} 门课：新增 $added${if (skipped > 0) "，跳过重复 $skipped" else ""}，已同步到日历与今天，可逐条点开修改", "${list.size} classes recognised: $added added${if (skipped > 0) ", $skipped duplicates skipped" else ""} — synced to Calendar & Today; tap any to edit"))
+                    onBanner("本地 OCR 置信度 ${com.zhaoxi.app.ai.OcrConfidence.percent(conf)}%：新增 $added 门课${if (skipped > 0) "，跳过重复 $skipped" else ""}（未消耗 AI 次数）")
                     maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = ""
+                    return@launch
+                } else {
+                    lowConfKind = "course"; lowConfScore = conf; lowConfRaw = rawText
+                    lowConfExams = emptyList(); lowConfCourses = list
+                    lowConfCardOpen = true
+                    maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = rawText
+                    onBanner("课表识别置信度约 ${com.zhaoxi.app.ai.OcrConfidence.percent(conf)}%，建议先用 AI 复核或核对后再保存")
                     return@launch
                 }
             }
-            // 离线没认出来：只有配置了视觉模型才提示「遮罩后交给 AI」兜底
             ocrRunning = false
             ocrText = rawText
-            if (aiConfig.configured) {
+            ocrAiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(context)
+            if (rawText.isNotBlank()) {
+                lowConfKind = maskPurpose; lowConfScore = 0.1f; lowConfRaw = rawText
+                lowConfExams = emptyList(); lowConfCourses = emptyList()
+                lowConfCardOpen = true
+                onBanner("离线识别文字太少（置信度低），可点下方 AI 文字复核（本月免费剩 ${ocrAiQuota?.ocrFreeLeft ?: 4} 次）")
+            } else if (aiConfig.configured) {
                 ocrBitmap = src
                 maskMode = true
-                onBanner("离线 OCR 没认出${if (maskPurpose == "exam") "考试信息" else "课程"}；可遮住隐私后点「确认」交给 AI 再试")
+                onBanner("离线 OCR 没认出文字；可遮住隐私后交给视觉模型再试")
             } else {
-                onBanner("离线 OCR 没认出${if (maskPurpose == "exam") "考试信息" else "课程"}：换张更清晰/正对的图，或手动添加")
+                onBanner("离线 OCR 没认出文字：换张更清晰、光线均匀正对拍摄的图片")
             }
         }
     }
@@ -403,6 +504,54 @@ fun CourseScreen(
                 }
             }
 
+            if (lowConfCardOpen) {
+                item(key = "lowConfAiCard") {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(AmberSoft)
+                            .border(1.dp, Amber.copy(alpha = 0.5f), RoundedCornerShape(20.dp)).padding(13.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text(
+                            "⚠️ 本地识别置信度约 ${com.zhaoxi.app.ai.OcrConfidence.percent(lowConfScore)}%（低于 85%）",
+                            fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink
+                        )
+                        Text(
+                            "为了不把模糊照片识别错的时间写进日历，建议让 AI 复核一下文字（只发遮掉姓名/学号后的文字，不发照片；本月免费剩 ${ocrAiQuota?.ocrFreeLeft ?: 4}/4 次）",
+                            fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft
+                        )
+                        if (lowConfMsg.isNotBlank()) Text(lowConfMsg, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = Teal)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(
+                                Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(12.dp)).background(if (lowConfBusy) PaperDeep else InkSolid)
+                                    .clickable(enabled = !lowConfBusy) {
+                                        if (ocrAiQuota?.loggedIn == false) { onOpenCloudLogin(); return@clickable }
+                                        runOcrAiVerify()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    if (lowConfBusy) "AI 校对中…" else if (ocrAiQuota?.loggedIn == false) "登录后用 AI 复核 ›" else "🤖 AI 复核（剩 ${ocrAiQuota?.ocrFreeLeft ?: 4}次免费）",
+                                    fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (lowConfBusy) InkFaint else Lime
+                                )
+                            }
+                            if (lowConfExams.isNotEmpty() || lowConfCourses.isNotEmpty()) {
+                                Box(
+                                    Modifier.height(42.dp).clip(RoundedCornerShape(12.dp)).background(CardWhite)
+                                        .clickable(enabled = !lowConfBusy) { applyLowConfLocalResult() }.padding(horizontal = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) { Text(if (lowConfScore >= 0.85f) "采用 AI 结果" else "仍用本地结果", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                            }
+                        }
+                        if (ocrAiQuota?.loggedIn == true) {
+                            Text(
+                                "加油复核余额：${ocrAiQuota?.ocrExtraLeft ?: 0} 次 · 邀请码/加油包 ›",
+                                fontFamily = Sans, fontSize = 10.sp, color = InkSoft,
+                                modifier = Modifier.clickable { ocrQuotaDialogOpen = true }.padding(vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
             item(key = "privacy") {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TealSoft.copy(alpha = 0.6f)).padding(13.dp)
@@ -414,7 +563,7 @@ fun CourseScreen(
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "① 课表 / 准考证默认用内置离线 OCR 在本机识别（不联网、不上传图片），文字交给本地规则引擎拆成课程与考试；\n② 只有离线认不出、且你主动点「遮罩后交给 AI」时，才需要先用手指遮住姓名、考生号、身份证号、条形码，再发给你自己配置的视觉模型；\n③ 准考证号、身份证号、考生号不入库：即使识别到也会被丢弃，只保留科目、时间、考场、座位；\n④ 不上传朝夕服务器、不做训练，识别记录仅存本机，可随时在列表里删除。",
+                        "① 课表 / 准考证默认用内置离线 OCR 在本机识别，照片原图不上传；\n② 本地置信度 ≥85% 直接采用本地结果、不花 AI 次数；低于 85% 时若你选择「AI 复核」，只发送自动遮掉姓名/学号/准考证号后的文字给云端 AI 校对（每月免费 4 次/人），不上传照片、不做训练；\n③ 准考证号、身份证号、考生号一律不入库；\n④ 识别记录仅存本机，可随时删除。",
                         fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.5.sp, color = InkSoft
                     )
                 }
@@ -454,6 +603,10 @@ fun CourseScreen(
             }
         }
         }
+    }
+
+    if (ocrQuotaDialogOpen) {
+        AiQuotaCenterDialog(onDismiss = { ocrQuotaDialogOpen = false }, onOpenCloudLogin = onOpenCloudLogin)
     }
 
     // ---------------- 课程编辑

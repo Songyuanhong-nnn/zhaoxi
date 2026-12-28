@@ -56,7 +56,11 @@ data class TaskItem(
     /** v2.7：作业附件本地路径（图片 / 文件复制到应用私有目录）。 */
     val attachments: List<String> = emptyList(),
     /** v2.12：线下参与地点（会议室 / 场馆 / 城市或具体地址）；线上会议把会议号写入 note。 */
-    val place: String = ""
+    val place: String = "",
+    /** v2.14：额外提前提醒（分钟数，如 30、60、1440 表示提前 30 分钟、1 小时、1 天各再提醒一次）。 */
+    val advanceRemindMins: List<Int> = emptyList(),
+    /** v2.14：任务留念照片文件名（PhotoStore），保存后自动写入回忆录。 */
+    val memoryPhoto: String = ""
 ) {
     fun localDate(): LocalDate = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
 

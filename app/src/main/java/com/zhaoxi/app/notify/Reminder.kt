@@ -34,6 +34,8 @@ object ReminderScheduler {
     const val ACTION_DAILY = "com.zhaoxi.app.action.DAILY_CHECKIN"
     const val ACTION_HABIT = "com.zhaoxi.app.action.HABIT_REMIND"
     const val EXTRA_TASK_ID = "task_id"
+    const val EXTRA_LEAD_MIN = "lead_min"
+    private val EXTRA_LEAD_CANDIDATES = listOf(5, 10, 15, 30, 45, 60, 90, 120, 180, 240, 360, 720, 1440, 2880, 10080)
 
     fun taskPendingIntent(context: Context, taskId: String, action: String): PendingIntent {
         val intent = Intent(context, ReminderReceiver::class.java).apply {
@@ -48,6 +50,18 @@ object ReminderScheduler {
         )
     }
 
+    fun advancePendingIntent(context: Context, taskId: String, leadMin: Int, action: String = ACTION_FIRE): PendingIntent {
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            this.action = action
+            putExtra(EXTRA_TASK_ID, taskId)
+            putExtra(EXTRA_LEAD_MIN, leadMin)
+        }
+        return PendingIntent.getBroadcast(
+            context, (taskId + "@adv" + leadMin).hashCode(), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
     fun rescheduleAll(context: Context, data: AppData = TaskStore.load(context)) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val now = LocalDateTime.now()
@@ -58,6 +72,17 @@ object ReminderScheduler {
                 setAlarm(am, remindAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), fire)
             } else {
                 am.cancel(fire)
+            }
+            // v2.14：额外提前提醒（提前 15 分钟 / 1 小时 / 1 天等），每个时间点独立 Alarm，互不覆盖
+            val advSet = (EXTRA_LEAD_CANDIDATES + com.zhaoxi.app.data.AdvanceReminders.presets() + task.advanceRemindMins).toSet()
+            advSet.forEach { m ->
+                val pi = advancePendingIntent(context, task.id, m)
+                val at = remindAt.minusMinutes(m.toLong())
+                if (!task.done && m in task.advanceRemindMins && at.isAfter(now)) {
+                    setAlarm(am, at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), pi)
+                } else {
+                    am.cancel(pi)
+                }
             }
         }
         scheduleDaily(context, data)
@@ -159,7 +184,7 @@ object NotificationHelper {
         )
     }
 
-    fun showTask(context: Context, task: TaskItem) {
+    fun showTask(context: Context, task: TaskItem, leadMin: Int = 0) {
         ensureChannels(context)
         if (!canNotify(context)) return
         val title = when (task.type) {
@@ -192,7 +217,7 @@ object NotificationHelper {
         val notification = NotificationCompat.Builder(context, CHANNEL_TASK)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(0xFFFF6B4A.toInt())
-            .setContentTitle("$title · ${task.type.label}")
+            .setContentTitle(if (leadMin > 0) "提前${com.zhaoxi.app.data.AdvanceReminders.labelOf(leadMin)}提醒 · $title" else "$title · ${task.type.label}")
             .setContentText("$whenText · ${task.title}")
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -201,7 +226,8 @@ object NotificationHelper {
             .setContentIntent(openAppIntent(context))
             .addAction(0, "标记完成", doneIntent)
             .build()
-        NotificationManagerCompat.from(context).notify(task.id.hashCode(), notification)
+        val nid = if (leadMin > 0) (task.id + "@adv" + leadMin).hashCode() else task.id.hashCode()
+        NotificationManagerCompat.from(context).notify(nid, notification)
     }
 
     fun showHabitReminder(context: Context, name: String, note: String, colorHex: String) {
@@ -270,12 +296,16 @@ class ReminderReceiver : BroadcastReceiver() {
                 val updated = data.copy(tasks = data.tasks.map { if (it.id == id) it.copy(done = true) else it })
                 TaskStore.save(context, updated)
                 NotificationManagerCompat.from(context).cancel(id.hashCode())
+                listOf(5, 10, 15, 30, 45, 60, 90, 120, 180, 240, 360, 720, 1440, 2880, 10080).forEach { m ->
+                    NotificationManagerCompat.from(context).cancel((id + "@adv" + m).hashCode())
+                }
                 TodayWidgetProvider.refreshAll(context)
                 ReminderScheduler.rescheduleAll(context, updated)
                 Toast.makeText(context, "已完成：${task.title}", Toast.LENGTH_SHORT).show()
             }
             ReminderScheduler.ACTION_FIRE -> {
-                if (!task.done) NotificationHelper.showTask(context, task)
+                val lead = intent.getIntExtra(ReminderScheduler.EXTRA_LEAD_MIN, 0)
+                if (!task.done) NotificationHelper.showTask(context, task, lead)
             }
         }
     }

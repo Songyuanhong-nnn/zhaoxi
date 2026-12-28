@@ -1,5 +1,10 @@
 package com.zhaoxi.app.ui.screens
 
+import androidx.compose.animation.togetherWith
+
+import com.zhaoxi.app.data.LocalPhoto
+import com.zhaoxi.app.data.PhotoStore
+
 import androidx.compose.material.icons.rounded.ArrowBack
 import kotlinx.coroutines.launch
 
@@ -158,6 +163,7 @@ fun ProfileScreen(
     cloudEmail: String = "",
     cloudLoggedIn: Boolean = false,
     onOpenCloud: () -> Unit = {},
+    onOpenCaptureWithText: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -187,6 +193,22 @@ fun ProfileScreen(
     val checked = today.iso() in data.checkins
     val doneAll = tasks.count { it.done }
     var showNameDialog by remember { mutableStateOf(false) }
+    var showAvatarPicker by remember { mutableStateOf(false) }
+    val avatarPrefs = remember { context.getSharedPreferences("zhaoxi_profile_ui", android.content.Context.MODE_PRIVATE) }
+    var avatarPhoto by remember { mutableStateOf(avatarPrefs.getString("avatar_photo", "").orEmpty()) }
+    var avatarEmoji by remember { mutableStateOf(avatarPrefs.getString("avatar_emoji", "").orEmpty()) }
+    val avatarPickLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val saved = PhotoStore.importUri(context, uri)
+            if (saved != null) {
+                avatarPhoto = saved; avatarEmoji = ""
+                avatarPrefs.edit().putString("avatar_photo", saved).putString("avatar_emoji", "").apply()
+                onBanner("头像已更新为本机照片")
+            } else onBanner("读取图片失败，换一张试试")
+        }
+    }
     var showClearDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var badgesOpen by rememberSaveable { mutableStateOf(false) }
@@ -199,6 +221,12 @@ fun ProfileScreen(
     var showDiary by remember { mutableStateOf(false) }
     var showMemories by remember { mutableStateOf(false) }
     var showReview by remember { mutableStateOf(false) }
+    var toolTripOpen by remember { mutableStateOf(false) }
+    var toolLeaveOpen by remember { mutableStateOf(false) }
+    var toolMeetOpen by remember { mutableStateOf(false) }
+    var toolPlaceOpen by remember { mutableStateOf(false) }
+    var toolBillOpen by remember { mutableStateOf(false) }
+    var toolAiBridgeOpen by remember { mutableStateOf(false) }
     var showGuardSettings by remember { mutableStateOf(false) }
     // v2.7.1：从首次导览的「去设置开启」跳过来时，直接打开设置页并弹出 MCP 对话框
     androidx.compose.runtime.LaunchedEffect(openMcpRequest) {
@@ -230,17 +258,25 @@ fun ProfileScreen(
         }.onFailure { onBanner("没有可用的文件选择器") }
     }
 
-    val pageAnim = remember { androidx.compose.animation.core.Animatable(1f) }
-    androidx.compose.runtime.LaunchedEffect(page) {
-        pageAnim.snapTo(0.35f)
-        pageAnim.animateTo(1f, androidx.compose.animation.core.tween(280))
-    }
+    // v2.14：设置页与主页各自独立的滚动状态 + AnimatedContent 过渡，彻底消除原来 snapTo(0.35f) 与复用滚动偏移引起的瞬间抖动
+    androidx.compose.animation.AnimatedContent(
+        targetState = page,
+        modifier = modifier.fillMaxSize(),
+        transitionSpec = {
+            val forward = targetState > initialState
+            (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240)) + androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(280)) { if (forward) it / 5 else -it / 5 }) togetherWith
+                (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(220)) { if (forward) -it / 6 else it / 6 })
+        },
+        label = "mePageSwitchSmooth"
+    ) { targetPage ->
+        val pageListState = remember(targetPage) { androidx.compose.foundation.lazy.LazyListState() }
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(Paper).graphicsLayer { alpha = 0.45f + 0.55f * pageAnim.value; translationX = (1f - pageAnim.value) * 36.dp.toPx() },
+        state = pageListState,
+        modifier = Modifier.fillMaxSize().background(Paper),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 158.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (page == 1) {
+        if (targetPage == 1) {
             item(key = "settingsTop") {
                 Row(
                     Modifier.fillMaxWidth().statusBarsPadding().padding(top = 10.dp),
@@ -260,7 +296,7 @@ fun ProfileScreen(
                 }
             }
         }
-        if (page == 0) {
+        if (targetPage == 0) {
         item(key = "header") {
             Row(
                 modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(top = 10.dp),
@@ -307,11 +343,21 @@ fun ProfileScreen(
                 }
                 Column(Modifier.fillMaxWidth().padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier.size(58.dp).clip(CircleShape).background(Lime),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(data.name.take(1).uppercase(), fontFamily = Display, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = OnLime)
+                        Box(Modifier.size(62.dp).clickable { showAvatarPicker = true }, contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = Modifier.size(56.dp).clip(CircleShape).background(Lime),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                when {
+                                    avatarPhoto.isNotBlank() && PhotoStore.exists(context, avatarPhoto) ->
+                                        LocalPhoto(name = avatarPhoto, modifier = Modifier.fillMaxWidth().height(56.dp).clip(CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                                    avatarEmoji.isNotBlank() -> Text(avatarEmoji, fontSize = 28.sp)
+                                    else -> Text(data.name.take(1).uppercase(), fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = OnLime)
+                                }
+                            }
+                            Box(Modifier.align(Alignment.BottomEnd).size(20.dp).clip(CircleShape).background(Coral).border(2.dp, Color(0xFF103238), CircleShape), contentAlignment = Alignment.Center) {
+                                Text("📷", fontSize = 10.sp)
+                            }
                         }
                         Spacer(Modifier.width(13.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -326,7 +372,7 @@ fun ProfileScreen(
                                 }
                             }
                             Spacer(Modifier.height(3.dp))
-                            Text("把每一天，过成自己的作品。", fontFamily = Sans, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.64f))
+                            Text("把每一天，过成自己的作品。点头像可上传照片", fontFamily = Sans, fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.72f))
                         }
                         Row(
                             modifier = Modifier
@@ -521,33 +567,55 @@ fun ProfileScreen(
         }
 
         // v2.8.1：零散入口合并为一个「小工具」宫格（远控互传 / 课表 / 习惯 / 日记 / 组件 / 英语 / 矩阵 / 悬浮译）
-        item(key = "tools") {
+        // v2.14：小工具重新规划成三组清晰板块，不混排、不凑数；主体「拆解 + 日历」不在此重复
+        item(key = "toolsHeader") {
             Column {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(AppLang.t("小工具", "Tools"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Spacer(Modifier.weight(1f))
-                    Text(AppLang.t("常用功能都在这", "Everything handy in one place"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
-                }
-                Spacer(Modifier.height(10.dp))
-                val shapeT = RoundedCornerShape(28.dp)
-                val cells = buildList {
-                    add(ToolCellData("remote", "远控互传", "Remote & share", "翻页 · 传文件", "Clicker · files", Icons.Rounded.TouchApp, Teal, TealSoft) { onOpenRemote() })
-                    add(ToolCellData("habits", "习惯日历", "Habits", "标签打卡", "Habit tags", Icons.Rounded.TrackChanges, Teal, TealSoft) { onOpenHabits() })
-                    add(ToolCellData("memories", "回忆录", "Memories", "电影 · 旅行 · 聚餐", "Movies · trips · meals", Icons.Rounded.PhotoLibrary, Coral, CoralSoft) { showMemories = true })
-                    add(ToolCellData("diary", "日记本", "Diary", "照片 · 心情 · 小确幸", "Photos · mood · joys", Icons.Rounded.Edit, Amber, AmberSoft) { showDiary = true })
-                    add(ToolCellData("review", "一周复盘", "Weekly review", "周报素材 · 可导出", "Shareable recap", Icons.Rounded.Insights, Teal, TealSoft) { showReview = true })
-                    add(ToolCellData("widget", "桌面组件", "Widget", "4×4 日历", "4×4 calendar", Icons.Rounded.Widgets, Violet, VioletSoft) { onOpenWidget() })
-                    val catalog = com.zhaoxi.app.data.ProjectCatalog
-                    catalog.byId("word")?.let { add(ToolCellData("word", it.name, it.nameEn, it.tagline, it.taglineEn, Icons.Rounded.School, Coral, CoralSoft) { onOpenWord() }) }
-                    catalog.byId("matrix")?.let { add(ToolCellData("matrix", it.name, it.nameEn, it.tagline, it.taglineEn, Icons.Rounded.AutoAwesome, Violet, VioletSoft) { onOpenTool(it) }) }
-                    catalog.byId("float")?.let { add(ToolCellData("float", it.name, it.nameEn, "屏幕取词", "Screen reading", Icons.Rounded.Translate, Teal, TealSoft) { onOpenTool(it) }) }
-                }
+                Text(AppLang.t("小工具（已分类收纳）", "Tools (grouped)"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text(AppLang.t("主界面只做「任务拆解 + 日历」；秘书类核心功能也已融入日历和任务详情", "Main tabs focus on capture & calendar"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+            }
+        }
+
+        val catalog = com.zhaoxi.app.data.ProjectCatalog
+        val groupA = listOf(
+            ToolCellData("word", "英语背诵", "Words", "默写 · 闪卡", "Spell", Icons.Rounded.School, Coral, CoralSoft) { onOpenWord() },
+            ToolCellData("news", "每日英语", "English", "分级阅读", "Daily", Icons.Rounded.MenuBook, Teal, TealSoft) { catalog.byId("news")?.let { onOpenTool(it) } },
+            ToolCellData("diary", "日记本", "Diary", "心情 · 照片", "Mood", Icons.Rounded.Edit, Amber, AmberSoft) { showDiary = true },
+            ToolCellData("memories", "回忆录", "Memories", "任务留念在这", "Memories", Icons.Rounded.PhotoLibrary, Coral, CoralSoft) { showMemories = true },
+            ToolCellData("review", "一周复盘", "Review", "周报可导出", "Recap", Icons.Rounded.Insights, Teal, TealSoft) { showReview = true },
+            ToolCellData("matrix", "矩阵化简器", "Matrix", "独立下载", "Download", Icons.Rounded.Download, Violet, VioletSoft) { catalog.byId("matrix")?.let { onOpenTool(it) } }
+        )
+        val groupB = listOf(
+            ToolCellData("trip", "行程秘书", "Trip plan", "通勤与饭点", "Commute", Icons.Rounded.Insights, Teal, TealSoft) { toolTripOpen = true },
+            ToolCellData("leave", "调休平移", "Shift move", "整段挪日期", "Shift", Icons.Rounded.Refresh, Amber, AmberSoft) { toolLeaveOpen = true },
+            ToolCellData("meet", "会议识别", "Meeting OCR", "截图提会议号", "OCR", Icons.Rounded.TouchApp, Violet, VioletSoft) { toolMeetOpen = true },
+            ToolCellData("place", "地图搜点", "Map search", "找地点复制", "POI", Icons.Rounded.Language, Teal, TealSoft) { toolPlaceOpen = true },
+            ToolCellData("bill", "账单导入", "Bill CSV", "微信支付宝", "CSV", Icons.Rounded.Download, Coral, CoralSoft) { toolBillOpen = true },
+            ToolCellData("ai_bridge", "连接 AI 助手", "AI memory", "搬运记忆", "Bridge", Icons.Rounded.AutoAwesome, Violet, VioletSoft) { toolAiBridgeOpen = true }
+        )
+        val groupC = listOf(
+            ToolCellData("remote", "远控互传", "Remote", "传文件照片", "Files", Icons.Rounded.TouchApp, Teal, TealSoft) { onOpenRemote() },
+            ToolCellData("courses", "课表考试", "Courses", "课表准考证", "Schedule", Icons.Rounded.CalendarMonth, Violet, VioletSoft) { onOpenCourses() },
+            ToolCellData("habits", "习惯日历", "Habits", "标签打卡", "Tags", Icons.Rounded.TrackChanges, Teal, TealSoft) { onOpenHabits() },
+            ToolCellData("widget", "桌面组件", "Widgets", "4×4 / DDL", "Widget", Icons.Rounded.Widgets, Amber, AmberSoft) { onOpenWidget() },
+            ToolCellData("focus", "专注小镇", "Focus", "经典/小镇版", "Modes", Icons.Rounded.Timer, Coral, CoralSoft) { onOpenFocus() },
+            ToolCellData("cloud", "账号与排行", "Account", "工分榜", "Rank", Icons.Rounded.Person, Teal, TealSoft) { onOpenCloud() }
+        )
+
+        listOf(
+            Triple("📚 学习与生活记录", "学习工具、日记回忆录与独立矩阵工具下载", groupA),
+            Triple("🧭 小秘书与效率（日历里也有对应入口）", "不单独占首页卡片，融在日历与任务场景里", groupB),
+            Triple("📱 设备、课表与协作", "跨设备与专注入口", groupC)
+        ).forEachIndexed { gi, (gtitle, gsub, cells) ->
+            item(key = "toolGroup_$gi") {
                 Column(
-                    modifier = Modifier.fillMaxWidth().clip(shapeT).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shapeT).padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(CardWhite)
+                        .border(1.dp, Line.copy(alpha = 0.85f), RoundedCornerShape(26.dp)).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
+                    Text(gtitle, fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(gsub, fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
                     cells.chunked(3).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             row.forEach { t ->
                                 ToolGridCell(
                                     title = AppLang.t(t.title, t.titleEn.ifBlank { t.title }),
@@ -588,7 +656,7 @@ fun ProfileScreen(
 
         } // end page0 main
 
-        if (page == 1) {
+        if (targetPage == 1) {
         // 偏好与账号：AI、档案、权限、提醒、习惯、桌面组件 —— 每项只出现一次
         item(key = "settings") {
             Column {
@@ -989,7 +1057,7 @@ fun ProfileScreen(
         }
 
         } // end page1 settings
-        if (page == 0) {
+        if (targetPage == 0) {
         item(key = "footer") {
             Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("朝夕 · ZHAOXI", fontFamily = Display, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkFaint, letterSpacing = 1.4.sp)
@@ -999,9 +1067,12 @@ fun ProfileScreen(
         }
         }
     }
+    }
+
 
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.14.0" to "矩阵化简器改为独立外链（MatrixReducer Releases 下载安装 + SHA-256 校验，不再内嵌 matrix.html）；今日页极简重排：天气与今日目标合并为有主体视觉的一张卡（坐垫附白话解释），今日安排只放两个主卡（最近进程 / 最近安排，已完成不显示、生日纪念日优先排前、只展开最近一个），底部健康饮水+每日英语+今晚吃什么合成可展开收纳的一块，底下新增按档案兴趣推荐的新闻与实用知识卡（免 Key API + 缓存防限流）；日历二级页紧贴「日历 | 记账」，历史挪右上角小胶囊、手机日历连接收进右上角设置弹窗；智能拆解标题本地名词精修 + Agnes AI 免费模型（agnes-3.0-flash / agnes-2.5-flash）二次润色标题（填免费 Key 自动润色，国内网关直连）；冲突 NLP 确认（保留/替换/删掉）与提前提醒（10分/30分/1小时/1天等真实多闹钟）；手机 AI 助手桥接（导出提示词/分享/长按处理/剪贴板一键导入）；任务详情拍照留念自动写入回忆录；专注双版本切换（经典专注极简只露专注本体，强制/白名单/白噪音收进折叠；小镇一键开工计时卡置顶）；白噪音取消勾选立即停对应音色且修复停止崩溃；游戏厅改本机工分/时长记录前三并去掉瞬移导览；我的支持上传头像照片与改名，修复设置切换瞬间抖动；新增云端 AI 配额框架：服务端安全持有 Agnes Key（不打包进 APK），AI 智能拆解每用户每天免费 2 次（本地 NLP 拆解永久免费不限次），低置信（<85%）照片 OCR AI 文字复核每用户每月免费 4 次（只发去敏文字不上传照片，失败自动退回次数），额外次数支持邀请码/卡密兑换与购买加油包下单（原子防重复入账）。",
             "v2.13.0" to "Star 真实核验（公开名单查询 + 临时 Token 本人核验 + 云端防重，未登录也可先查）；白噪音扩至 12 种音色可任意混音与定时；2048 方块移动/合并/弹出动画、舒尔特变种与游戏排行；今日页扁平签到栏、课程/天气/安排上移、英语与今晚吃什么同行，小秘书融入详情/地图/账单等场景；历史任务自动归入「历史」，新用户纯净 0 示例；手机日历改用 Instances 展开重复生日，生日蛋糕气球与专属生日帽寿星 NPC；小镇地图扩至 1280×820、12 块精细农场、58 个交互热区、居民闲逛动画、精确节日日期与公告栏；App 与网页共用同一服主世界（局域网服主/加入、云端房间码、PC 也能开服）；作坊手册与小镇生活合并；高德 Key 零基础 5 步教程与真实测试；全局弹窗与页面切换过渡动画。",
             "v2.12.0" to "小镇扩建为 760×460 大地图（新增东操场/风车丘/东菜园与互动）、节日与生日装饰、修复喷泉造型与钓鱼误点；接入手机系统日历（含生日标记）；新增小组任务与好友码、会议通知/截图 OCR 识别会议号、任务地点与行程秘书（高德通勤 + 碎片时间 + 饭点餐厅）、DDL 截止日期漏斗桌面小组件、请假调休整体平移、微信/支付宝 CSV 账单导入、专注白噪音（雨声/白噪/低频）；头像与 Star 奖励；智能拆解休息句不再并入标题。",
             "v2.11.0" to "账号安全升级：注册二次确认密码、显示/隐藏密码、找回密码（邮箱验证码重置）；最小化云端同步昵称/学段/工分/时长并在本地保留；新增「今晚吃什么」（随机抽一道、想吃清单、云端共享与集体评分、可选高德附近餐厅）；CET-4 / CET-6 本地词库（2,607 + 2,345 词）；每日英语新闻从官网同步、点词在线翻译；屏幕使用提醒支持阈值 / 冷却 / 每日上限设置；更新失败提示换时段重试；修复底部导航与朝夕账号浮层冲突；远控光标闲置自动隐藏（v2.10）。",
@@ -1166,6 +1237,69 @@ fun ProfileScreen(
         )
     }
 
+    if (toolTripOpen) TripSecretarySheet(state = state, onClose = { toolTripOpen = false })
+    if (toolLeaveOpen) LeaveShiftSheet(state = state, onClose = { toolLeaveOpen = false })
+    if (toolMeetOpen) MeetingOcrSheet(state = state, onClose = { toolMeetOpen = false }, commitOverride = { items ->
+        state.addTasks(items); toolMeetOpen = false
+        onBanner("已添加 ${items.size} 项到日程（今日/日历已按时间排好）")
+    })
+    if (toolPlaceOpen) PlaceSearchDialog(initial = "", onDismiss = { toolPlaceOpen = false }, onPick = { addr ->
+        toolPlaceOpen = false
+        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("任务地点", addr))
+        onBanner("已复制地点「${addr.take(18)}」，在任务地点栏粘贴即可")
+    })
+    if (toolBillOpen) {
+        com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { toolBillOpen = false }) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("账单 CSV 导入", fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                    Text("关闭", fontFamily = Sans, fontSize = 12.sp, color = InkSoft, modifier = Modifier.clickable { toolBillOpen = false }.padding(6.dp))
+                }
+                Text("从微信 / 支付宝导出的账单 CSV 文件，自动分类并去重入账（不会重复导）。")
+                BillImportButton(state = state)
+            }
+        }
+    }
+    if (toolAiBridgeOpen) {
+        com.zhaoxi.app.ui.screens.AiAssistantBridgeDialog(
+            onClose = { toolAiBridgeOpen = false },
+            onImportText = { txt -> onOpenCaptureWithText(txt) }
+        )
+    }
+    if (showAvatarPicker) {
+        com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { showAvatarPicker = false }) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(CardWhite).padding(20.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Text("头像与昵称", fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("头像照片只压缩保存在本机私有目录，用于「我的」页头像展示。", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+                Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable {
+                    showAvatarPicker = false; avatarPickLauncher.launch("image/*")
+                }, contentAlignment = Alignment.Center) {
+                    Text("🖼 从相册上传照片头像", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Lime)
+                }
+                Text("或选一个表情头像：", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("🐰", "🦊", "🐼", "🐱", "🐥", "🦁").forEach { em ->
+                        Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(PaperDeep).clickable {
+                            avatarEmoji = em; avatarPhoto = ""
+                            avatarPrefs.edit().putString("avatar_emoji", em).putString("avatar_photo", "").apply()
+                            showAvatarPicker = false
+                        }, contentAlignment = Alignment.Center) { Text(em, fontSize = 20.sp) }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep).clickable {
+                        avatarPhoto = ""; avatarEmoji = ""
+                        avatarPrefs.edit().remove("avatar_photo").remove("avatar_emoji").apply()
+                        showAvatarPicker = false
+                    }, contentAlignment = Alignment.Center) { Text("恢复字母头像", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkSoft) }
+                    Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(TealSoft).clickable {
+                        showAvatarPicker = false; showNameDialog = true
+                    }, contentAlignment = Alignment.Center) { Text("修改昵称 ✎", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                }
+            }
+        }
+    }
     if (showDiary) {
         RichDiaryScreen(state = state, onClose = { showDiary = false })
     }

@@ -1,4 +1,6 @@
 package com.zhaoxi.app.ui.screens
+
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import com.zhaoxi.app.data.NewsStore
 import com.zhaoxi.app.data.ReadingStore
@@ -150,6 +152,9 @@ fun TodayScreen(
     onOpenCourses: () -> Unit = {},
     onOpenNews: () -> Unit = {},
     onToggleImportant: (String) -> Unit = {},
+    focusDateIso: String? = null,
+    onFocusConsumed: () -> Unit = {},
+    onOpenCalendar: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val today = remember { LocalDate.now() }
@@ -170,13 +175,19 @@ fun TodayScreen(
     val selectedDate = remember(selectedIso) { runCatching { LocalDate.parse(selectedIso) }.getOrDefault(today) }
     var filter by rememberSaveable { mutableIntStateOf(0) }
 
-    // 喝水提醒：页面在前台时每 15 秒检查一次，到点弹页内提示
+    // 健康与饮水卡片已移除（小工具里也不再塞饮水提醒）；每 30 秒刷新一次「离现在时间近」排序
+    var nowTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
-        while (true) {
-            kotlinx.coroutines.delay(15_000)
-            if (state.waterTick()) {
-                android.widget.Toast.makeText(ctx, "该喝水啦 💧 起来喝一杯，顺便活动一下", android.widget.Toast.LENGTH_LONG).show()
-            }
+        while (true) { kotlinx.coroutines.delay(30_000); nowTick++ }
+    }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(focusDateIso) {
+        if (!focusDateIso.isNullOrBlank()) {
+            selectedIso = runCatching { LocalDate.parse(focusDateIso).iso() }.getOrDefault(todayIso)
+            filter = 0
+            // 先完成滚动再消费 focusDateIso，避免清空 key 导致协程在 delay 中被取消
+            listState.scrollToItem(2)
+            onFocusConsumed()
         }
     }
 
@@ -189,23 +200,8 @@ fun TodayScreen(
     val dayFixedCount = dayCourses.size + dayExams.size
     val dayTotal = selectedTasks.size + dayFixedCount
     // 今日安排按紧急度排序：逾期 > 有具体时刻（按时间）> 全天；已完成的沉到底部
-    val sorted = remember(selectedTasks, todayIso) {
-        selectedTasks.sortedWith(
-            compareBy<TaskItem>(
-                { it.done },
-                { !it.important },
-                { t ->
-                    // 逾期项优先（0 最紧急）
-                    when {
-                        t.date < todayIso -> 0
-                        t.time != null -> 1
-                        else -> 2
-                    }
-                },
-                { it.time ?: "99:99" },
-                { it.createdAt }
-            )
-        )
+    val sorted = remember(selectedTasks, todayIso, nowTick) {
+        com.zhaoxi.app.data.ScheduleOrdering.sortAgenda(selectedTasks, java.time.LocalDateTime.now())
     }
     val pendingCount = selectedTasks.count { !it.done }
     val doneCount = selectedTasks.size - pendingCount
@@ -221,7 +217,67 @@ fun TodayScreen(
         label = "todayProgress"
     )
 
+    // 候选池：默认（选中今天）取 今天及未来 未完成的任务 + 未来 7 天课程/考试投影；点周条看其它日期则看那一天
+    val nowLdt = java.time.LocalDateTime.now()
+    val zone = java.time.ZoneId.systemDefault()
+    fun tsOf(date: LocalDate, timeStr: String?): Long? {
+        val t = timeStr?.take(5)?.let { runCatching { java.time.LocalTime.parse(it) }.getOrNull() }
+        return (if (t != null) java.time.LocalDateTime.of(date, t) else date.atTime(12, 0)).atZone(zone).toInstant().toEpochMilli()
+    }
+    val candidates = remember(state.data.tasks, state.data.courses, state.data.exams, state.data.termStart, selectedIso, nowTick) {
+        val list = mutableListOf<com.zhaoxi.app.data.HighlightItem>()
+        val taskPool = if (selectedIso == todayIso) tasks.filter { !it.done && it.localDate() >= today } else tasks.filter { !it.done && it.date == selectedIso }
+        taskPool.forEach { t ->
+            val st = com.zhaoxi.app.data.ScheduleOrdering.startDateTime(t)
+            val ms = st?.atZone(zone)?.toInstant()?.toEpochMilli() ?: tsOf(t.localDate(), null)
+            val endMs = st?.plusMinutes(com.zhaoxi.app.data.TaskConflictDetector.durationMinutes(t).toLong())?.atZone(zone)?.toInstant()?.toEpochMilli()
+            list.add(
+                com.zhaoxi.app.data.HighlightItem(
+                    key = "t_${t.id}", title = t.title,
+                    subtitle = "${t.localDate().monthValue}月${t.localDate().dayOfMonth}日 " + (t.time ?: "全天") + (if (t.place.isNotBlank()) " · ${t.place}" else ""),
+                    typeLabel = t.type.label, startMs = ms, endMs = endMs, taskId = t.id, place = t.place, note = t.note
+                )
+            )
+        }
+        // 课程与考试投影（未来 7 天，或选中日）
+        val dayOffsets = if (selectedIso == todayIso) (0..6).toList() else listOf((selectedDate.toEpochDay() - today.toEpochDay()).toInt())
+        dayOffsets.forEach { off ->
+            val d = today.plusDays(off.toLong())
+            com.zhaoxi.app.state.Agenda.coursesOn(state.data, d).forEach { cs ->
+                val stMs = tsOf(d, cs.startTime) ?: return@forEach
+                val enMs = tsOf(d, cs.endTime)
+                list.add(com.zhaoxi.app.data.HighlightItem("c_${cs.course.id}_${cs.date}", cs.course.name, "${d.monthValue}月${d.dayOfMonth}日 ${cs.startTime}–${cs.endTime} · ${cs.periodLabel}", "课程", stMs, enMs, place = cs.course.place))
+            }
+            com.zhaoxi.app.state.Agenda.examsOn(state.data, d).forEach { es ->
+                val stMs = tsOf(d, es.startTime) ?: return@forEach
+                val enMs = tsOf(d, es.endTime)
+                list.add(com.zhaoxi.app.data.HighlightItem("e_${es.exam.id}", es.exam.subject + "考试", "${d.monthValue}月${d.dayOfMonth}日 ${es.startTime}–${es.endTime}", "考试", stMs, enMs, place = es.exam.place))
+            }
+        }
+        list.distinctBy { it.key }
+    }
+    val pair = remember(candidates, nowTick) { com.zhaoxi.app.data.TodayHighlightPicker.pick(candidates, java.time.LocalDateTime.now()) }
+    var manualOpenKey by remember(selectedIso) { mutableStateOf<String?>(null) }
+    val nearestKey = run {
+        val (p1, p2) = pair
+        val nowMs = java.time.LocalDateTime.now().atZone(zone).toInstant().toEpochMilli()
+        listOfNotNull(p1, p2).minByOrNull { kotlin.math.abs((it.startMs ?: nowMs) - nowMs) }?.key
+    }
+    val activeOpenKey = manualOpenKey ?: nearestKey
+
+    // 生日 / 纪念日优先排在今日安排最前面（读系统日历生日 + 标题含生日/纪念的事项）
+    var deviceBirthdays by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(selectedIso) {
+        deviceBirthdays = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.zhaoxi.app.data.DeviceCalendar.eventsOn(ctx, selectedDate).filter { it.birthday }.map { it.personName.ifBlank { it.title } } }.getOrDefault(emptyList())
+        }
+    }
+    val memorialTitles = remember(selectedTasks, deviceBirthdays) {
+        val fromTasks = selectedTasks.filter { com.zhaoxi.app.data.TodayHighlightPicker.isBirthdayOrMemorial(it.title) }.map { it.title }
+        (deviceBirthdays.map { "${it} 生日" } + fromTasks).distinct()
+    }
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize().background(Paper),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 158.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -279,33 +335,39 @@ fun TodayScreen(
             }
         }
 
-        item(key = "hero") {
-            HeroCard(
-                name = state.data.name,
-                greetingText = greeting(LocalTime.now().hour),
-                today = today,
-                done = doneToday,
-                total = totalToday,
-                pending = pendingToday,
-                percent = percent,
-                animatedProgress = animatedProgress,
-                checked = checked,
-                streak = streak,
-                bestStreak = bestStreak,
-                onCheckIn = onCheckIn,
-                makeupVisible = !state.data.checkins.contains(today.minusDays(1).iso()),
-                makeupReady = !state.data.checkins.contains(today.minusDays(1).iso()) && ((state.data.focus.dayMinutes[today.iso()] ?: 0) >= 10 && state.data.focus.coins >= 8),
-                onMakeup = {
-                    val r = state.makeupCheckin()
-                    val msg = when (r) {
-                        "ok" -> AppLang.t("已补签昨天 · 扣除 8 工分", "Yesterday made up · -8 coins")
-                        "done" -> AppLang.t("昨天已经签过啦", "Yesterday is already checked in")
-                        "focus" -> AppLang.t("今天先专注满 10 分钟才能补签昨天", "Focus 10 minutes today before making up yesterday")
-                        else -> AppLang.t("工分不够，补签需要 8 工分", "Not enough coins — a make-up costs 8")
+        // 天气 + 今日目标合并成一张卡；顺序：合并卡 → 周日期 → 今日安排（新加任务第一眼可见）
+        item(key = "heroWeatherMerged") {
+            val mshape = RoundedCornerShape(28.dp)
+            Column(
+                Modifier.fillMaxWidth().clip(mshape).background(CardWhite).border(1.dp, Line, mshape).padding(10.dp)
+            ) {
+                WeatherCard(
+                    todayTasks = todayTasks,
+                    embedded = true,
+                    goalSlot = {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardWhite).padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (totalToday == 0) "今日目标" else "$percent%", fontFamily = Display, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                                Box(
+                                    Modifier.height(30.dp).clip(RoundedCornerShape(50)).background(if (checked) PaperDeep else InkSolid)
+                                        .clickable(enabled = !checked, onClick = onCheckIn).padding(horizontal = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) { Text(if (checked) "✓ 已签到" else "签到", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (checked) Teal else Lime) }
+                            }
+                            Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
+                                Box(Modifier.fillMaxWidth(animatedProgress.coerceIn(0f, 1f)).height(5.dp).clip(RoundedCornerShape(50)).background(Teal))
+                            }
+                            Text(
+                                if (totalToday == 0) "完成率 — · 连续 $streak 天" else "完成 $doneToday/$totalToday · 连续签到 $streak 天",
+                                fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft, maxLines = 1
+                            )
+                        }
                     }
-                    android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
-                }
-            )
+                )
+            }
         }
 
         item(key = "week") {
@@ -323,155 +385,125 @@ fun TodayScreen(
             }
         }
 
-        // 重点日程与天气紧随日期之后往上提；英语新闻与今晚吃什么在今日安排之后同一行并列。
-        item(key = "important") {
-            ImportantScheduleCard(tasks = tasks, onOpenTask = onOpenTask)
-        }
-
-        item(key = "weather") {
-            WeatherCard(todayTasks = todayTasks)
-        }
-
         item(key = "section") {
-            Column {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            if (selectedIso == todayIso) "今日安排" else selectedDate.longLabel(today),
-                            fontFamily = Sans,
-                            fontSize = if (selectedIso == todayIso) 21.sp else 19.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Ink
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            when {
-                                dayTotal == 0 -> "这一天还没有事项"
-                                dayFixedCount > 0 -> AppLang.t("课表 / 考试 $dayFixedCount 项 · 任务 ${selectedTasks.size} 件（待办 $pendingCount）", "$dayFixedCount classes/exams · ${selectedTasks.size} tasks ($pendingCount to do)")
-                                else -> "共 ${selectedTasks.size} 件 · 还剩 $pendingCount 件待完成"
-                            },
-                            fontFamily = Sans,
-                            fontSize = 11.5.sp,
-                            color = InkSoft
-                        )
-                    }
-                    if (selectedIso != todayIso) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Lime)
-                                .clickable {
-                                    selectedIso = todayIso
-                                    filter = 0
-                                }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
-                        ) {
-                            Text("回到今天", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
-                        }
-                    }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (selectedIso == todayIso) "今日安排" else selectedDate.longLabel(today),
+                        fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink
+                    )
+                    Text("只展开离现在最近的一项 · 两个主卡 · 已完成不显示", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterPill("全部", filter == 0, { filter = 0 }, count = selectedTasks.size)
-                    FilterPill("待完成", filter == 1, { filter = 1 }, count = pendingCount)
-                    FilterPill("已完成", filter == 2, { filter = 2 }, count = doneCount)
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable(onClick = onOpenCalendar)
+                        .padding(horizontal = 11.dp, vertical = 7.dp)
+                ) { Text("全部日程 ›", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal) }
+            }
+        }
+
+        if (memorialTitles.isNotEmpty()) {
+            item(key = "birthday_first") {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(AmberSoft)
+                        .border(1.dp, Amber.copy(alpha = 0.6f), RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    memorialTitles.take(3).forEach { bt ->
+                        Text("🎂 $bt · 值得记住的日子", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    }
                 }
             }
         }
 
-        val showFixed = filter == 0
-        val noVisible = visible.isEmpty() && (!showFixed || dayFixedCount == 0)
-        if (noVisible) {
-            item(key = "empty") {
-                EmptyDay(
-                    filter = filter,
-                    hasAnyTask = selectedTasks.isNotEmpty(),
-                    onOpenCapture = onOpenCapture
-                )
-            }
-        } else {
-            // 固定日程（课表 / 考试）先出现，按时间排序；点卡片进入「课表与考试」修改
-            if (showFixed && dayCourses.isNotEmpty()) {
-                item(key = "today_sec_course") {
-                    AgendaGroupHeader(AppLang.t("课表", "Classes"), dayCourses.size, Violet)
-                }
-                items(items = dayCourses, key = { "course_${it.course.id}_${it.date}" }) { slot ->
-                    CourseAgendaCard(
-                        slot = slot,
-                        onClick = onOpenCourses,
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = tween(220),
-                            placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
-                            fadeOutSpec = tween(160)
-                        )
-                    )
-                }
-            }
-            if (showFixed && dayExams.isNotEmpty()) {
-                item(key = "today_sec_exam_ticket") {
-                    AgendaGroupHeader(AppLang.t("考试", "Exams"), dayExams.size, TaskType.EXAM.color())
-                }
-                items(items = dayExams, key = { "exam_${it.exam.id}" }) { slot ->
-                    ExamAgendaCard(
-                        slot = slot,
-                        onClick = onOpenCourses,
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = tween(220),
-                            placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
-                            fadeOutSpec = tween(160)
-                        )
-                    )
-                }
-            }
-            // 按 section 分组：作业 / 考试 / 会议 / 任务，组内保持紧急度排序
-            listOf(TaskType.HOMEWORK, TaskType.EXAM, TaskType.MEETING, TaskType.TASK).forEach { type ->
-                val group = visible.filter { it.type == type }
-                if (group.isNotEmpty()) {
-                    item(key = "today_sec_${type.name}") {
-                        Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                            val (label, tint) = when (type) {
-                                TaskType.HOMEWORK -> AppLang.t("作业", "Homework") to Teal
-                                TaskType.EXAM -> AppLang.t("考试", "Exams") to Coral
-                                TaskType.MEETING -> AppLang.t("会议", "Meetings") to Color(0xFF6C63FF)
-                                TaskType.TASK -> AppLang.t("任务", "Tasks") to InkSoft
-                                else -> AppLang.t(type.label, type.english.lowercase().replaceFirstChar { it.uppercase() }) to Teal
+        @Composable
+        fun HighlightSlotCard(tag: String, subTag: String, item: com.zhaoxi.app.data.HighlightItem?, fallbackText: String) {
+            val open = item != null && activeOpenKey == item.key
+            val shape = RoundedCornerShape(22.dp)
+            Column(
+                Modifier.fillMaxWidth().clip(shape).background(if (item == null) CardWhite.copy(alpha = 0.65f) else CardWhite)
+                    .border(1.dp, if (open) Teal.copy(alpha = 0.6f) else Line, shape).padding(horizontal = 14.dp, vertical = 12.dp)
+                    .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.85f))
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(if (item != null) TealSoft else PaperDeep).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                                Text(tag, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
                             }
-                            Box(Modifier.size(6.dp).clip(CircleShape).background(tint))
-                            Spacer(Modifier.width(6.dp))
-                            Text(label, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                            Spacer(Modifier.width(6.dp))
-                            Text(AppLang.t("${group.size} 项", "${group.size}"), fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
-                            Spacer(Modifier.width(8.dp))
-                            Box(Modifier.weight(1f).height(1.dp).background(Line.copy(alpha = 0.7f)))
+                            if (item != null) Text(item.typeLabel, fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
                         }
+                        Spacer(Modifier.height(5.dp))
+                        Text(item?.title ?: fallbackText, fontFamily = Sans, fontSize = if (item != null) 15.sp else 12.5.sp, fontWeight = FontWeight.Bold, color = if (item != null) Ink else InkFaint, maxLines = 2)
+                        if (item != null) Text(item.subtitle, fontFamily = Sans, fontSize = 11.sp, color = InkSoft, modifier = Modifier.padding(top = 2.dp))
                     }
-                    items(items = group, key = { it.id }) { task ->
-                        TaskCard(
-                            task = task,
-                            onClick = { onOpenTask(task) },
-                            onToggle = { state.toggleTask(task.id) },
-                            onToggleImportant = { onToggleImportant(task.id) },
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = tween(220),
-                                placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
-                                fadeOutSpec = tween(160)
-                            )
-                        )
+                    if (item != null) {
+                        Text(if (open) "收起 ∧" else "展开 ∨", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
+                            modifier = Modifier.clickable { manualOpenKey = if (open) "__none__" else item.key }.padding(6.dp))
+                    }
+                }
+                if (item != null && open) {
+                    Spacer(Modifier.height(8.dp))
+                    if (item.note.isNotBlank()) Text("备注：" + item.note, fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                    if (item.place.isNotBlank()) Text("地点：" + item.place, fontFamily = Sans, fontSize = 11.sp, color = Teal, modifier = Modifier.padding(top = 2.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (item.taskId != null) {
+                            val tk = tasks.firstOrNull { it.id == item.taskId }
+                            if (tk != null) {
+                                Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable { state.toggleTask(tk.id); manualOpenKey = "__none__" }.padding(horizontal = 11.dp, vertical = 6.dp)) {
+                                    Text("标记完成", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
+                                }
+                                Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenTask(tk) }.padding(horizontal = 11.dp, vertical = 6.dp)) {
+                                    Text("详情 / 通勤", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                }
+                            }
+                        } else {
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenCourses() }.padding(horizontal = 11.dp, vertical = 6.dp)) {
+                                Text("查看课表与考试", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            }
+                        }
                     }
                 }
             }
         }
 
-        item(key = "life_pair") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TodayNewsCard(onOpen = onOpenNews, modifier = Modifier.weight(1f), compact = true)
-                DinnerTonightCard(modifier = Modifier.weight(1f), compact = true)
+        item(key = "highlightProcess") {
+            HighlightSlotCard("最近进程", pair.first, "近期没有进行中的进程", activeOpenKey, onOpenChange = { manualOpenKey = it }, tasks = tasks, onToggleTask = { state.toggleTask(it) }, onOpenTaskDetail = onOpenTask, onOpenCourses = onOpenCourses)
+        }
+        item(key = "highlightTask") {
+            HighlightSlotCard("最近安排", pair.second, "暂时没有临近安排，点右上角去拆解或日历添加", activeOpenKey, onOpenChange = { manualOpenKey = it }, tasks = tasks, onToggleTask = { state.toggleTask(it) }, onOpenTaskDetail = onOpenTask, onOpenCourses = onOpenCourses)
+        }
+
+        // 最底部三合一折叠：健康与饮水 + 每日英语 + 今晚吃什么（默认收起，可展开/收纳）
+        item(key = "lifeTripleFold") {
+            var open by remember { mutableStateOf(false) }
+            val shape = RoundedCornerShape(24.dp)
+            Column(Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line, shape).padding(horizontal = 14.dp, vertical = 11.dp).animateContentSize()) {
+                Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("🌿 生活小卡（三块合一）", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text("健康与饮水 · 每日英语 · 今晚吃什么（点击展开）", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                    }
+                    Text(if (open) "收起 ∧" else "展开 ∨", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                }
+                AnimatedVisibility(visible = open, enter = fadeIn(tween(200)) + androidx.compose.animation.expandVertically(tween(240)), exit = androidx.compose.animation.fadeOut(tween(150)) + androidx.compose.animation.shrinkVertically(tween(180))) {
+                    Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TodayNewsCard(onOpen = onOpenNews, modifier = Modifier.weight(1f), compact = true)
+                            DinnerTonightCard(modifier = Modifier.weight(1f), compact = true)
+                        }
+                        HealthCard(state = state)
+                    }
+                }
             }
         }
 
-        item(key = "health") {
-            HealthCard(state = state)
+        // 按档案推荐的新闻与实用知识
+        item(key = "dailyFeed") {
+            DailyFeedCard(profile = state.data.profile)
         }
+
+
     }
 }
 
@@ -595,7 +627,7 @@ private fun TodayNewsCard(onOpen: () -> Unit, modifier: Modifier = Modifier, com
 }
 
 @Composable
-private fun WeatherCard(todayTasks: List<TaskItem> = emptyList()) {
+private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Boolean = false, goalSlot: (@Composable () -> Unit)? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var bundle by remember { mutableStateOf(com.zhaoxi.app.weather.WeatherService.cached(context)) }
     var loading by remember { mutableStateOf(false) }
@@ -616,14 +648,14 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList()) {
     }
 
     val shape = RoundedCornerShape(26.dp)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(CardWhite)
-            .border(1.dp, Line.copy(alpha = 0.8f), shape)
-            .padding(horizontal = 15.dp, vertical = 13.dp)
-    ) {
+    val outerModifier = if (embedded) Modifier.fillMaxWidth() else Modifier
+        .fillMaxWidth()
+        .clip(shape)
+        .background(CardWhite)
+        .border(1.dp, Line.copy(alpha = 0.8f), shape)
+        .padding(horizontal = 15.dp, vertical = 13.dp)
+    var cushionExplain by remember { mutableStateOf(false) }
+    Column(modifier = outerModifier) {
         if (bundle == null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("天气与穿搭", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
@@ -653,6 +685,27 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList()) {
         } else {
             val b = bundle!!
             val advice = remember(b) { com.zhaoxi.app.weather.WeatherService.advise(b) }
+            if (goalSlot != null) {
+                // 明确主体视觉：渐变主背景 + 大号天气图标与温度 + 右侧今日目标完成率与签到
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(TealSoft, LimeSoft)))
+                        .padding(horizontal = 13.dp, vertical = 13.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(b.now.icon, fontSize = 42.sp)
+                        Spacer(Modifier.width(9.dp))
+                        Column {
+                            Text("${b.now.temp}°", fontFamily = Display, fontSize = 36.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            Text("${AppLang.tr(b.now.text)} · ${AppLang.tr(b.city)}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            Text("体感 ${b.now.feels}° · ${b.today.min}°/${b.today.max}° · 换城市", fontFamily = Sans, fontSize = 9.5.sp, color = Teal,
+                                modifier = Modifier.clickable { showCityPicker = true }.padding(top = 2.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Box(Modifier.weight(1f)) { goalSlot.invoke() }
+                    }
+                }
+            } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(b.now.icon, fontSize = 26.sp)
                 Spacer(Modifier.width(9.dp))
@@ -677,6 +730,7 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList()) {
                     Text("换城市", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
                 }
             }
+            }
             Spacer(Modifier.height(11.dp))
             // v2.9.0：三张结果卡统一高度，且去掉重复的「今天穿什么」单行（穿搭与带伞只出现一次）
             val cushion = remember(b) { com.zhaoxi.app.weather.WeatherService.cushion(b) }
@@ -690,14 +744,16 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList()) {
                 listOf(
                     Triple(AppLang.t("穿搭", "Outfit"), advice.headline, Ink),
                     Triple(AppLang.t("带伞", "Umbrella"), if (advice.umbrellaNeeded) AppLang.t("要带伞", "Take one") else AppLang.t("不用带", "Not needed"), if (advice.umbrellaNeeded) Coral else Teal),
-                    Triple(AppLang.t("坐垫", "Cushion"), AppLang.t(cushion.title, when (cushion.level) {
+                    Triple(AppLang.t("坐垫 ?", "Cushion ?"), AppLang.t(cushion.title, when (cushion.level) {
                         com.zhaoxi.app.weather.CushionLevel.DAMP -> "Likely damp"
                         com.zhaoxi.app.weather.CushionLevel.SLIGHT -> "A bit damp"
                         else -> "Dry"
                     }), cushionTint)
                 ).forEach { (label, value, tint) ->
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Paper).padding(horizontal = 8.dp, vertical = 8.dp),
+                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(if (label.startsWith("坐垫") && cushionExplain) TealSoft else Paper)
+                            .then(if (label.startsWith("坐垫")) Modifier.clickable { cushionExplain = !cushionExplain } else Modifier)
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(label, fontFamily = Sans, fontSize = 9.sp, color = InkFaint)
@@ -705,15 +761,25 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList()) {
                         Text(value, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tint, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
+            }
+            // 坐垫说明（解释清楚到底指什么）：只针对「坐垫」卡片触发
+            if (cushionExplain) {
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(TealSoft).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Text(
+                        "「坐垫」是什么：它不是天气指标，而是「户外石凳 / 自行车座垫会不会又冷又潮」的提醒。冬天或雨后骑单车、电动车，或坐公园石凳、操场看台时，容易冻屁股或裤子沾潮，提示你带个垫子隔凉防潮；不需要买也不用天天用。",
+                        fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = Ink
+                    )
+                }
+            }
                 val placedCount = todayTasks.count { !it.done && it.place.isNotBlank() }
-                if (placedCount > 0) {
+                if (placedCount > 0 && !embedded) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "🧭 顺路提醒：今天还有 $placedCount 个线下地点安排" + (if (advice.umbrellaNeeded) "，出门记得带伞，路上多留 10–15 分钟。" else "，点开任务卡片可一键算通勤并写好出发提醒。"),
                         fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = Teal
                     )
                 }
-            }
         }
     }
 
@@ -1362,5 +1428,73 @@ private fun EmptyDay(
             color = InkSoft,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
+    }
+}
+
+@Composable
+private fun makeupVisibleSafe(state: ZhaoxiState, today: LocalDate): Boolean =
+    !state.data.checkins.contains(today.minusDays(1).iso()) && ((state.data.focus.dayMinutes[today.iso()] ?: 0) >= 10 && state.data.focus.coins >= 8)
+
+@Composable
+private fun HighlightSlotCard(
+    tag: String,
+    item: com.zhaoxi.app.data.HighlightItem?,
+    fallbackText: String,
+    activeOpenKey: String?,
+    onOpenChange: (String?) -> Unit,
+    tasks: List<TaskItem>,
+    onToggleTask: (String) -> Unit,
+    onOpenTaskDetail: (TaskItem) -> Unit,
+    onOpenCourses: () -> Unit
+) {
+    val open = item != null && activeOpenKey == item.key
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(if (item == null) CardWhite.copy(alpha = 0.65f) else CardWhite)
+            .border(1.dp, if (open) Teal.copy(alpha = 0.6f) else Line, shape).padding(horizontal = 14.dp, vertical = 12.dp)
+            .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.85f))
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(if (item != null) TealSoft else PaperDeep).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                        Text(tag, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    }
+                    if (item != null) Text(item.typeLabel, fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
+                }
+                Spacer(Modifier.height(5.dp))
+                Text(item?.title ?: fallbackText, fontFamily = Sans, fontSize = if (item != null) 15.sp else 12.5.sp, fontWeight = FontWeight.Bold, color = if (item != null) Ink else InkFaint, maxLines = 2)
+                if (item != null) Text(item.subtitle, fontFamily = Sans, fontSize = 11.sp, color = InkSoft, modifier = Modifier.padding(top = 2.dp))
+            }
+            if (item != null) {
+                Text(if (open) "收起 ∧" else "展开 ∨", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
+                    modifier = Modifier.clickable { onOpenChange(if (open) "__none__" else item.key) }.padding(6.dp))
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(visible = item != null && open, enter = androidx.compose.animation.fadeIn(tween(180)), exit = androidx.compose.animation.fadeOut(tween(140))) {
+            if (item != null) {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (item.note.isNotBlank()) Text("备注：" + item.note, fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                    if (item.place.isNotBlank()) Text("地点：" + item.place, fontFamily = Sans, fontSize = 11.sp, color = Teal)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 3.dp)) {
+                        if (item.taskId != null) {
+                            val tk = tasks.firstOrNull { it.id == item.taskId }
+                            if (tk != null) {
+                                Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable { onToggleTask(tk.id); onOpenChange("__none__") }.padding(horizontal = 11.dp, vertical = 6.dp)) {
+                                    Text("标记完成", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
+                                }
+                                Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenTaskDetail(tk) }.padding(horizontal = 11.dp, vertical = 6.dp)) {
+                                    Text("详情 / 通勤", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                }
+                            }
+                        } else {
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable(onClick = onOpenCourses).padding(horizontal = 11.dp, vertical = 6.dp)) {
+                                Text("查看课表与考试", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

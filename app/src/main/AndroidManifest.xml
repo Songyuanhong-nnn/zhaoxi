@@ -59,6 +59,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- v2.14：在 AI 助手回答里长按选中文字 → 系统菜单「用朝夕处理」 -->
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <!-- v2.8.0：微信 / QQ / WPS / 网盘等 App 分享照片、视频、文档到朝夕 → 双端传送 -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

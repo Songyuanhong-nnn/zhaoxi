@@ -138,6 +138,11 @@ fun CalendarScreen(
     var selectedDeviceEvents by remember { mutableStateOf<List<com.zhaoxi.app.data.DeviceEvent>>(emptyList()) }
     var monthBirthdayDates by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showLeaveShift by remember { mutableStateOf(false) }
+    var showMeetingOcr by remember { mutableStateOf(false) }
+    var showTripSec by remember { mutableStateOf(false) }
+    var showCalSyncSettings by remember { mutableStateOf(false) }
+    var devEventsExpanded by remember { mutableStateOf(false) }
+    val calListState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(selectedIso, calPermTick, month) {
         selectedDeviceEvents = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             com.zhaoxi.app.data.DeviceCalendar.eventsOn(calCtx, runCatching { LocalDate.parse(selectedIso) }.getOrDefault(today))
@@ -177,19 +182,15 @@ fun CalendarScreen(
                 month = YearMonth.from(d)
                 sub = 0
             }
+            calListState.scrollToItem(1)
             onFocusConsumed()
         }
     }
 
-    val overdueCount = remember(tasks) {
-        val now = LocalTime.now()
-        tasks.count { t ->
-            !t.done && (t.localDate().isBefore(today) || (t.localDate() == today && t.localTime()?.isBefore(now) == true))
-        }
-    }
+    val overdueCount = remember(tasks) { com.zhaoxi.app.data.ScheduleOrdering.overdueWithinDays(tasks) }
 
     val selectedTasks = remember(tasks, selectedIso) {
-        byDate[selectedIso].orEmpty().sortedWith(compareBy<TaskItem>({ it.done }, { it.time ?: "00:00" }, { it.createdAt }))
+        com.zhaoxi.app.data.ScheduleOrdering.sortAgenda(byDate[selectedIso].orEmpty(), java.time.LocalDateTime.now())
     }
     // v2.13：手机系统日历（含重复生日）只读同步展示；纯系统事件的日子也进入议程渲染分支
     val deviceEvents = selectedDeviceEvents
@@ -216,12 +217,12 @@ fun CalendarScreen(
                     Text(AppLang.t("日历", "Calendar"), fontFamily = Sans, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Ink)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        AppLang.t("月历、议程与记账本 · 各自一个分区", "Month view, agenda and ledger · each in its own tab"),
+                        AppLang.t("日历与记账 · 右上角看历史与手机日历同步", "Calendar & ledger"),
                         fontFamily = Sans, fontSize = 12.sp, color = InkSoft
                     )
                 }
-                if (sub == 0) {
-                    if (selectedIso != todayIso || month != YearMonth.from(today)) {
+                run {
+                    if (selectedIso != todayIso && sub == 0 || month != YearMonth.from(today)) {
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
@@ -250,17 +251,16 @@ fun CalendarScreen(
                         )
                     }
                     Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(if (sub == 1) InkSolid else CardWhite)
+                            .border(1.dp, Line, RoundedCornerShape(50))
+                            .clickable { sub = if (sub == 1) 0 else 1 }.padding(horizontal = 10.dp, vertical = 9.dp)
+                    ) { Text(if (sub == 1) "‹ 日历" else "历史", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (sub == 1) Lime else Ink) }
+                    Spacer(Modifier.width(6.dp))
                     com.zhaoxi.app.ui.components.PressBox(
-                        onClick = onOpenHabits,
-                        modifier = Modifier.size(40.dp).clip(CircleShape).background(InkSolid)
-                    ) {
-                        Icon(
-                            Icons.Rounded.EventAvailable,
-                            AppLang.t("打开习惯日历", "Open habit calendar"),
-                            tint = Lime,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
+                        onClick = { showCalSyncSettings = true },
+                        modifier = Modifier.size(38.dp).clip(CircleShape).background(CardWhite).border(1.dp, Line, CircleShape)
+                    ) { Text("⚙", fontFamily = Sans, fontSize = 16.sp, color = Ink) }
                 }
             }
             Spacer(Modifier.height(11.dp))
@@ -270,9 +270,8 @@ fun CalendarScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 listOf(
-                    Triple(0, Icons.Rounded.EventAvailable, AppLang.t("日历", "Calendar") to AppLang.t("月历与生日", "Month & birthdays")),
-                    Triple(1, Icons.Rounded.Today, AppLang.t("历史", "History") to AppLang.t("往期归档", "Past tasks")),
-                    Triple(2, Icons.Rounded.Payments, AppLang.t("记账", "Ledger") to AppLang.t("只记流水", "Expense log"))
+                    Triple(0, Icons.Rounded.EventAvailable, AppLang.t("日历", "Calendar") to AppLang.t("月历与任务安排", "Month & agenda")),
+                    Triple(2, Icons.Rounded.Payments, AppLang.t("记账", "Ledger") to AppLang.t("账单流水", "Expense log"))
                 ).forEach { (idx, icon, labels) ->
                     val on = sub == idx
                     val bg by animateColorAsState(if (on) InkSolid else Color.Transparent, tween(220), label = "calSegBg")
@@ -306,6 +305,7 @@ fun CalendarScreen(
         ) { page ->
             if (page == 0) {
                 LazyColumn(
+                    state = calListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 158.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -391,44 +391,6 @@ fun CalendarScreen(
                         }
                     }
 
-                    item(key = "deviceCalendarSync") {
-                        Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                                .background(if (calGranted) TealSoft.copy(alpha = 0.45f) else AmberSoft)
-                                .border(1.dp, if (calGranted) Teal.copy(alpha = 0.35f) else Amber.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
-                                .padding(horizontal = 13.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (calGranted) "📅" else "🔐", fontFamily = Sans, fontSize = 16.sp)
-                                Spacer(Modifier.width(8.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        if (calGranted) AppLang.t("手机日历已连接 · 每年生日自动展开", "Phone calendar connected · recurring birthdays expanded")
-                                        else AppLang.t("还没允许读取手机日历（生日不会显示）", "Calendar permission not granted — birthdays stay hidden"),
-                                        fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink
-                                    )
-                                    Text(
-                                        if (calGranted) AppLang.t("月历上的橙色点 / 蛋糕角标就是生日或系统日程；当天卡片见下方。", "Orange dots mark phone events & birthdays.")
-                                        else AppLang.t("点右侧按钮授权；也可点「权限设置」手动打开日历权限。", "Tap Grant to allow calendar access."),
-                                        fontFamily = Sans, fontSize = 10.sp, color = InkSoft
-                                    )
-                                }
-                                Spacer(Modifier.width(6.dp))
-                                Box(
-                                    Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
-                                        if (!calGranted) calPermLauncher.launch(android.Manifest.permission.READ_CALENDAR)
-                                        else calPermTick++
-                                    }.padding(horizontal = 11.dp, vertical = 7.dp)
-                                ) { Text(if (calGranted) AppLang.t("刷新", "Refresh") else AppLang.t("授权", "Grant"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Lime) }
-                            }
-                            if (deviceEvents.any { it.birthday }) {
-                                Text("🎂 今天有生日：" + deviceEvents.filter { it.birthday }.joinToString("、") { it.personName.ifBlank { it.title } } + "（去专注页小镇广场看生日帽 NPC、蛋糕和气球）",
-                                    fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                            }
-                        }
-                    }
-
                     item(key = "agendaHeader") {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
@@ -437,39 +399,48 @@ fun CalendarScreen(
                                     fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink
                                 )
                                 Spacer(Modifier.height(2.dp))
-                    Text(
-                        when {
-                            selectedTotal == 0 -> AppLang.t("这一天还没有安排", "Nothing scheduled this day")
-                            deviceEvents.isNotEmpty() -> AppLang.t("朝夕 ${selectedTasks.size + selectedFixed} 项 · 手机日历 ${deviceEvents.size} 项", "Zhaoxi ${selectedTasks.size + selectedFixed} · phone ${deviceEvents.size}")
-                                        selectedFixed > 0 -> AppLang.t("共 $selectedTotal 项 · 课表/考试 $selectedFixed 项 · 任务完成 ${selectedTasks.count { it.done }} 项", "$selectedTotal items · $selectedFixed fixed · ${selectedTasks.count { it.done }} tasks done")
-                                        else -> AppLang.t("共 ${selectedTasks.size} 件 · 已完成 ${selectedTasks.count { it.done }} 件", "${selectedTasks.size} items · ${selectedTasks.count { it.done }} done")
+                                Text(
+                                    when {
+                                        selectedTotal == 0 -> AppLang.t("这一天还没有安排 · 未完成/近时优先", "Nothing scheduled")
+                                        else -> "朝夕任务 ${selectedTasks.size} 件（待办 ${selectedTasks.count { !it.done }}）· 未完成在前、时间近的优先"
                                     },
-                                    fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft
+                                    fontFamily = Sans, fontSize = 11.sp, color = InkSoft
                                 )
                             }
-                            Text("调休平移", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable { showLeaveShift = true }.padding(horizontal = 9.dp, vertical = 7.dp))
+                            Box(
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable(onClick = onOpenCapture)
+                                    .padding(horizontal = 11.dp, vertical = 8.dp)
+                            ) { Text("＋ 拆解", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal) }
                             Spacer(Modifier.width(6.dp))
                             Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(InkSolid)
-                                    .clickable(onClick = onSmartPlan)
-                                    .padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable(onClick = onSmartPlan)
+                                    .padding(horizontal = 11.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Rounded.AutoAwesome, null, tint = Lime, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(AppLang.t("智能排期", "Auto plan"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                Text(AppLang.t("智能排期", "Auto plan"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Lime)
                                 if (overdueCount > 0) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Box(
-                                        modifier = Modifier.size(20.dp).clip(CircleShape).background(Coral),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(overdueCount.toString(), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                    }
-                                } else {
-                                    Spacer(Modifier.width(2.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("($overdueCount)", fontFamily = Sans, fontSize = 10.sp, color = Coral)
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "agendaQuickTools") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            listOf(
+                                Triple("调休平移", "请假/换班") { showLeaveShift = true },
+                                Triple("会议识别", "截图提号") { showMeetingOcr = true },
+                                Triple("行程秘书", "通勤/饭点") { showTripSec = true }
+                            ).forEach { (t, subT, act) ->
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(CardWhite)
+                                        .border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(14.dp))
+                                        .clickable(onClick = act).padding(vertical = 7.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(t, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                    Text(subT, fontFamily = Sans, fontSize = 9.sp, color = InkFaint)
                                 }
                             }
                         }
@@ -478,151 +449,105 @@ fun CalendarScreen(
                     if (selectedTotal == 0) {
                         item(key = "emptyAgenda") {
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(26.dp))
-                                    .background(CardWhite.copy(alpha = 0.72f))
-                                    .border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(26.dp))
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+                                    .background(CardWhite.copy(alpha = 0.72f)).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(26.dp))
                                     .padding(horizontal = 22.dp, vertical = 24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Box(
-                                    modifier = Modifier.size(56.dp).clip(CircleShape).background(PaperDeep),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.AutoAwesome, null, tint = InkSoft, modifier = Modifier.size(24.dp))
-                                }
-                                Spacer(Modifier.height(12.dp))
-                                Text(AppLang.t("这一天没有安排", "Nothing planned this day"), fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    AppLang.t("把一句话交给拆解台，时间、对象和类型会自动就位。", "Send one sentence to Capture and time, object and type fall into place."),
-                                    fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = InkSoft, textAlign = TextAlign.Center
-                                )
-                                Spacer(Modifier.height(14.dp))
-                                Text(
-                                    AppLang.t("去拆解一件事", "Capture something"),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(InkSolid)
-                                        .clickable(onClick = onOpenCapture)
-                                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                                    fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White
-                                )
+                                Text(AppLang.t("这一天没有朝夕任务", "Nothing planned this day"), fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Spacer(Modifier.height(6.dp))
+                                Text(AppLang.t("点上方「＋ 拆解」一句话添加，新加的任务会直接显示在最上面。", "Tap Add & Parse — new tasks appear right at the top."), fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = InkSoft)
                             }
                         }
                     } else {
-                        // v2.7.6：课表与考试排在当天议程最前面（固定时间），点开进入「课表与考试」
-                        if (selectedCourses.isNotEmpty()) {
-                            item(key = "agenda_sec_course") {
-                                AgendaGroupHeader(AppLang.t("课表", "Classes"), selectedCourses.size, Violet)
+                        val bdays = deviceEvents.filter { it.birthday }
+                        if (bdays.isNotEmpty()) {
+                            item(key = "bday_strip") {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    bdays.forEach { ev ->
+                                        Row(
+                                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(AmberSoft)
+                                                .border(1.dp, Amber.copy(alpha = 0.6f), RoundedCornerShape(18.dp)).padding(horizontal = 13.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("🎂", fontSize = 18.sp)
+                                            Spacer(Modifier.width(9.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text("${ev.personName.ifBlank { ev.title }} · 生日快乐", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                                Text("小镇广场已摆上蛋糕、气球和专属生日帽 NPC", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            items(items = selectedCourses, key = { "course_${it.course.id}_${it.date}" }) { slot ->
-                                CourseAgendaCard(
-                                    slot = slot,
-                                    onClick = onOpenCourses,
+                        }
+                        if (selectedTasks.isNotEmpty()) {
+                            item(key = "zx_tasks_header") {
+                                Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(7.dp).clip(CircleShape).background(Teal))
+                                    Spacer(Modifier.width(7.dp))
+                                    Text("朝夕任务（未完成 · 近时优先）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                    Spacer(Modifier.weight(1f))
+                                    Text("${selectedTasks.count { !it.done }} 待办", fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint)
+                                }
+                            }
+                            items(items = selectedTasks, key = { it.id }) { task ->
+                                TaskCard(
+                                    task = task,
+                                    onClick = { onOpenTask(task) },
+                                    onToggle = { state.toggleTask(task.id) },
+                                    onToggleImportant = { onToggleImportant(task.id) },
                                     modifier = Modifier.animateItem(
                                         fadeInSpec = tween(220),
                                         placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
                                         fadeOutSpec = tween(160)
                                     )
                                 )
+                            }
+                        }
+                        if (selectedCourses.isNotEmpty()) {
+                            item(key = "agenda_sec_course") { AgendaGroupHeader(AppLang.t("当天课程", "Classes"), selectedCourses.size, Violet) }
+                            items(items = selectedCourses, key = { "course_${it.course.id}_${it.date}" }) { slot ->
+                                CourseAgendaCard(slot = slot, onClick = onOpenCourses, modifier = Modifier.animateItem(fadeInSpec = tween(200), placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f), fadeOutSpec = tween(150)))
                             }
                         }
                         if (selectedExams.isNotEmpty()) {
-                            item(key = "agenda_sec_exam_ticket") {
-                                AgendaGroupHeader(AppLang.t("考试", "Exams"), selectedExams.size, TaskType.EXAM.color())
-                            }
+                            item(key = "agenda_sec_exam_ticket") { AgendaGroupHeader(AppLang.t("当天考试", "Exams"), selectedExams.size, TaskType.EXAM.color()) }
                             items(items = selectedExams, key = { "exam_${it.exam.id}" }) { slot ->
-                                ExamAgendaCard(
-                                    slot = slot,
-                                    onClick = onOpenCourses,
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = tween(220),
-                                        placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
-                                        fadeOutSpec = tween(160)
-                                    )
-                                )
+                                ExamAgendaCard(slot = slot, onClick = onOpenCourses, modifier = Modifier.animateItem(fadeInSpec = tween(200), placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f), fadeOutSpec = tween(150)))
                             }
                         }
-                        if (deviceEvents.isNotEmpty()) {
+                        val normalDeviceEvents = deviceEvents.filter { !it.birthday }
+                        if (normalDeviceEvents.isNotEmpty()) {
                             item(key = "device_cal_header") {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
-                                    Text(AppLang.t("来自手机日历", "From phone calendar"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                    Spacer(Modifier.weight(1f))
-                                    Text(AppLang.t("只读同步", "read-only"), fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
-                                }
-                            }
-                            items(items = deviceEvents, key = { "dev_${it.date}_${it.title}_${it.time}" }) { ev ->
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                        .background(if (ev.birthday) AmberSoft else CardWhite)
-                                        .border(1.dp, if (ev.birthday) Amber.copy(alpha = 0.6f) else Line.copy(alpha = 0.8f), RoundedCornerShape(18.dp))
-                                        .padding(horizontal = 13.dp, vertical = 11.dp),
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PaperDeep)
+                                        .clickable { devEventsExpanded = !devEventsExpanded }.padding(horizontal = 12.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(if (ev.birthday) "🎂" else "📅", fontFamily = Sans, fontSize = 16.sp)
-                                    Spacer(Modifier.width(9.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(ev.title, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
-                                        Text(
-                                            (if (ev.time != null) ev.time else AppLang.t("全天", "All day")) + " · " + AppLang.t("手机日历", "Phone calendar"),
-                                            fontFamily = Sans, fontSize = 10.sp, color = InkSoft
-                                        )
-                                    }
-                                    if (ev.birthday) Box(Modifier.clip(RoundedCornerShape(50)).background(Amber).padding(horizontal = 7.dp, vertical = 3.dp)) {
-                                        Text(AppLang.t("生日", "Birthday"), fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF14231D))
-                                    }
+                                    Text("手机日历普通日程 ${normalDeviceEvents.size} 项", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                                    Text(if (devEventsExpanded) "收起 ∧" else "展开查看 ∨", fontFamily = Sans, fontSize = 10.5.sp, color = Teal)
                                 }
                             }
-                        }
-                        // 按 section 分组：作业 / 考试 / 会议 / 任务
-                        val orderedTypes = listOf(TaskType.HOMEWORK, TaskType.EXAM, TaskType.MEETING, TaskType.TASK)
-                        orderedTypes.forEach { type ->
-                            val group = selectedTasks.filter { it.type == type }
-                                .sortedWith(compareBy<TaskItem>({ !it.important }, { it.done }, { it.time ?: "99:99" }, { it.createdAt }))
-                            if (group.isNotEmpty()) {
-                                item(key = "sec_${type.name}") {
-                                    AgendaSectionHeader(type = type, count = group.size, done = group.count { it.done })
-                                }
-                                items(items = group, key = { it.id }) { task ->
-                                    TaskCard(
-                                        task = task,
-                                        onClick = { onOpenTask(task) },
-                                        onToggle = { state.toggleTask(task.id) },
-                                        onToggleImportant = { onToggleImportant(task.id) },
-                                        modifier = Modifier.animateItem(
-                                            fadeInSpec = tween(220),
-                                            placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
-                                            fadeOutSpec = tween(160)
-                                        )
-                                    )
+                            if (devEventsExpanded) {
+                                items(items = normalDeviceEvents, key = { "dev_${it.date}_${it.title}_${it.time}" }) { ev ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardWhite)
+                                            .border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(16.dp)).padding(horizontal = 13.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("📅", fontSize = 15.sp)
+                                        Spacer(Modifier.width(9.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(ev.title, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+                                            Text((ev.time ?: "全天") + " · 手机日历只读同步", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
 
-                    item(key = "ledgerHint") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(CardWhite.copy(alpha = 0.7f))
-                                .border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(20.dp))
-                                .clickable { sub = 2 }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(CoralSoft), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Payments, null, tint = Coral, modifier = Modifier.size(18.dp))
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(AppLang.t("记账在单独的「记账」分区", "Ledger has its own tab now"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                Text(AppLang.t("金额、分类都能点选，不用手打；日历里不再挤成一长条", "Pick amounts and categories with one tap — no more cramped calendar page"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 2)
-                            }
-                            Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(18.dp))
-                        }
-                    }
                 }
                     } else if (page == 1) {
                 PastHistoryPage(state = state, today = today)
@@ -632,6 +557,34 @@ fun CalendarScreen(
         }
     }
     if (showLeaveShift) LeaveShiftSheet(state = state, onClose = { showLeaveShift = false })
+    if (showMeetingOcr) MeetingOcrSheet(state = state, onClose = { showMeetingOcr = false }, commitOverride = { items ->
+        state.addTasks(items)
+        android.widget.Toast.makeText(calCtx, "已把 ${items.size} 项会议/安排写入日程", android.widget.Toast.LENGTH_SHORT).show()
+        items.firstOrNull()?.let { selectedIso = it.date; month = YearMonth.from(LocalDate.parse(it.date)); sub = 0 }
+        showMeetingOcr = false
+    })
+    if (showTripSec) TripSecretarySheet(state = state, onClose = { showTripSec = false })
+    if (showCalSyncSettings) {
+        com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { showCalSyncSettings = false }) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("手机日历同步设置", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                    Text("关闭", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clickable { showCalSyncSettings = false }.padding(6.dp))
+                }
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (calGranted) TealSoft else AmberSoft).padding(12.dp)) {
+                    Text(if (calGranted) "✓ 已连接手机系统日历（只读）：每年重复的生日会自动展开并标在月历上，小镇广场会同步出现蛋糕、气球和戴生日帽的寿星 NPC。" else "尚未允许读取手机日历权限，授权后生日与日程才会出现在这里。")
+                }
+                Text("提示：手机日历事件只在本机读取展示，不会上传到朝夕云端；朝公里的普通系统日程默认收在「手机日历普通日程」折叠条里，生日会单独优先展示。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable {
+                        if (!calGranted) calPermLauncher.launch(android.Manifest.permission.READ_CALENDAR) else calPermTick++
+                    }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                        Text(if (calGranted) "刷新手机日历" else "去授权读取日历", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1061,6 +1014,30 @@ private fun PastHistoryPage(state: ZhaoxiState, today: LocalDate) {
                         state.replaceTasks(next)
                     }.padding(horizontal = 14.dp, vertical = 8.dp)) {
                         Text(AppLang.t("把未完成往期移到今天", "Move unfinished to today"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Lime)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    var confirmClean by remember { mutableStateOf(false) }
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(CoralSoft).clickable { confirmClean = true }.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Text("清理过期旧任务", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    }
+                    if (confirmClean) {
+                        com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { confirmClean = false }) {
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("删除这 ${unfinished} 条过期的未完成旧任务？", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Text("只删除日期早于今天的未完成事项（共 $unfinished 条），已完成的历史记录保留不动。删除后不可恢复，确认清理吗？", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = InkSoft)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep).clickable { confirmClean = false }, contentAlignment = Alignment.Center) {
+                                        Text("先留着", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                    }
+                                    Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable {
+                                        state.removeTasks(past.filter { !it.done }.map { it.id })
+                                        confirmClean = false
+                                    }, contentAlignment = Alignment.Center) {
+                                        Text("确认删除旧项", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Lime)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

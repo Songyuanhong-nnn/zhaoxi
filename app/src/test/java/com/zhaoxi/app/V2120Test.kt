@@ -15,7 +15,7 @@ class V2120Test {
         val tasks = SmartParser.parse("今天晚上我需要把论文投稿上去，明天休息一天", LocalDate.of(2026, 12, 28), 19)
         assertEquals(1, tasks.size)
         assertEquals("2026-12-28", tasks[0].date)
-        assertEquals("论文投稿上去", tasks[0].title)
+        assertEquals("论文投稿", tasks[0].title) // v2.14 标题名词化精简
         assertFalse(tasks[0].title.contains("休息"))
         assertFalse(tasks[0].title.contains("明天"))
     }

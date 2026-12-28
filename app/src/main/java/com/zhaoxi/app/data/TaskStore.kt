@@ -129,6 +129,8 @@ object TaskStore {
                 put("explicitDate", t.explicitDate)
                 put("updatedAt", t.updatedAt)
                 put("attachments", JSONArray().apply { t.attachments.forEach { put(it) } })
+                put("advanceRemindMins", JSONArray().apply { t.advanceRemindMins.forEach { put(it) } })
+                put("memoryPhoto", t.memoryPhoto)
             })
         }
         root.put("tasks", arr)
@@ -293,7 +295,13 @@ object TaskStore {
                         val out = mutableListOf<String>()
                         o.optJSONArray("attachments")?.let { arr -> for (k in 0 until arr.length()) out.add(arr.getString(k)) }
                         out
-                    }
+                    },
+                    advanceRemindMins = run {
+                        val out = mutableListOf<Int>()
+                        o.optJSONArray("advanceRemindMins")?.let { arr -> for (k in 0 until arr.length()) out.add(arr.optInt(k)) }
+                        out.filter { it in 1..10080 }.distinct().sorted()
+                    },
+                    memoryPhoto = o.optString("memoryPhoto", "")
                 )
             )
         }

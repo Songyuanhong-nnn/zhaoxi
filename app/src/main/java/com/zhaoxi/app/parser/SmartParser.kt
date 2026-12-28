@@ -1207,7 +1207,7 @@ object SmartParser {
         }
         return TaskItem(
             id = TaskStore.newId(),
-            title = title,
+            title = com.zhaoxi.app.data.TitleRefiner.refineSmart(title, obj).let { rt -> if (seg.contains("点整") && rt.startsWith("整")) rt.removePrefix("整") else rt },
             type = typeResult.type,
             date = date.toString(),
             time = timeMatch.time?.toString()?.take(5),
@@ -1223,6 +1223,7 @@ object SmartParser {
             done = false,
             createdAt = createdAt,
             remindMinutes = remindMinutes,
+            advanceRemindMins = com.zhaoxi.app.data.AdvanceReminders.parseFromText(seg),
             note = note,
             source = "smart",
             explicitDate = dateKnown || inherited

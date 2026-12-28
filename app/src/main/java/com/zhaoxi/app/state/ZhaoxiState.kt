@@ -40,7 +40,7 @@ class ZhaoxiState(private val appContext: Context) {
     init {
         ReminderScheduler.rescheduleAll(appContext, data)
         // v2.7：打开 App 自动拉取最新日程；本机有新改动时只把改动推上去（双向、增量）
-        if (McpSync.auto(appContext)) {
+        if (McpSync.auto(appContext) && McpSync.hasCustomUrl(appContext)) {
             Thread {
                 runCatching {
                     applyRemote(McpSync.request(appContext, "GET"))
@@ -114,9 +114,23 @@ class ZhaoxiState(private val appContext: Context) {
     }
 
     fun addTasks(items: List<TaskItem>) {
-        if (items.isEmpty()) return
+        addTasksReplacing(emptyList(), items)
+    }
+
+    /** v2.14：冲突确认后原子「替换/删除旧项 + 写入新项」，只落盘一次并同步维护 MCP 删除墓碑。 */
+    fun addTasksReplacing(removeIds: Collection<String>, items: List<TaskItem>) {
+        if (removeIds.isEmpty() && items.isEmpty()) return
         val now = System.currentTimeMillis()
-        commit(data.copy(tasks = data.tasks + items.map { if (it.updatedAt == 0L) it.copy(updatedAt = now) else it }))
+        removeIds.forEach { McpSync.rememberDeleted(appContext, it, now) }
+        val rm = removeIds.toSet()
+        val kept = data.tasks.filterNot { it.id in rm }
+        val incoming = items.filter { it.id !in rm }.distinctBy { it.id }.map { it.copy(updatedAt = now) }
+        commit(data.copy(tasks = kept + incoming))
+    }
+
+    fun removeTasks(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        addTasksReplacing(ids, emptyList())
     }
 
     fun updateTask(task: TaskItem) {

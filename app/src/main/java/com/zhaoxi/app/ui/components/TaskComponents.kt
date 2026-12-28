@@ -1,5 +1,6 @@
 package com.zhaoxi.app.ui.components
 import androidx.compose.material.icons.rounded.Star
+import com.zhaoxi.app.state.ZhaoxiState
 import com.zhaoxi.app.ui.theme.AmberSoft
 
 import androidx.compose.animation.animateColorAsState
@@ -265,7 +266,9 @@ fun TaskDetailSheet(
     onDelete: () -> Unit,
     onUpdate: (TaskItem) -> Unit,
     onOpenAi: (TaskItem, AiMode) -> Unit,
-    onAddTasks: (List<TaskItem>) -> Unit = {}
+    onAddTasks: (List<TaskItem>) -> Unit = {},
+    state: ZhaoxiState? = null,
+    onBanner: (String) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var editing by remember(task.id) { mutableStateOf(false) }
@@ -302,7 +305,9 @@ fun TaskDetailSheet(
                     onDelete = onDelete,
                     onUpdate = onUpdate,
                     onOpenAi = onOpenAi,
-                    onAddTasks = onAddTasks
+                    onAddTasks = onAddTasks,
+                    state = state,
+                    onBanner = onBanner
                 )
             }
         }
@@ -317,7 +322,9 @@ private fun TaskDetailContent(
     onDelete: () -> Unit,
     onUpdate: (TaskItem) -> Unit,
     onOpenAi: (TaskItem, AiMode) -> Unit,
-    onAddTasks: (List<TaskItem>) -> Unit = {}
+    onAddTasks: (List<TaskItem>) -> Unit = {},
+    state: ZhaoxiState? = null,
+    onBanner: (String) -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val openAiWithAttachments: (TaskItem, AiMode) -> Unit = { t, m ->
@@ -335,12 +342,14 @@ private fun TaskDetailContent(
         }
     }
     val fmt = remember { DateTimeFormatter.ofPattern("M月d日 HH:mm") }
-    val remindText = remember(task.date, task.time, task.done) {
-        when {
+    val remindText = remember(task.date, task.time, task.done, task.advanceRemindMins) {
+        val base = when {
             task.done -> "已完成，提醒已取消"
-            task.remindDateTime().isAfter(LocalDateTime.now()) -> "将在 ${task.remindDateTime().format(fmt)} 提醒"
+            task.remindDateTime().isAfter(LocalDateTime.now()) -> "主提醒：${task.remindDateTime().format(fmt)}（${task.reminderLabel()}）"
             else -> "提醒时间已过 · ${task.reminderLabel()}"
         }
+        if (task.advanceRemindMins.isEmpty() || task.done) base
+        else base + "\n额外提前：" + task.advanceRemindMins.joinToString("、") { com.zhaoxi.app.data.AdvanceReminders.shortLabel(it).removePrefix("提前") } + "（共 ${task.advanceRemindMins.size + 1} 次）"
     }
     Column(
         modifier = Modifier
@@ -448,6 +457,10 @@ private fun TaskDetailContent(
             com.zhaoxi.app.ui.screens.TaskCommuteInlineCard(task = task, onAddTasks = onAddTasks)
         }
         Spacer(Modifier.height(12.dp))
+        if (state != null) {
+            TaskMemoryCard(task = task, state = state, onUpdateTask = onUpdate, onBanner = onBanner)
+            Spacer(Modifier.height(12.dp))
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -630,6 +643,7 @@ fun TaskEditContent(
     var placeText by remember { mutableStateOf(task.place) }
     var placeSearchOpen by remember { mutableStateOf(false) }
     var noteText by remember(task.id) { mutableStateOf(task.note) }
+    var advRemind by remember(task.id) { mutableStateOf(task.advanceRemindMins.toSet()) }
     var error by remember(task.id) { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
 
@@ -750,6 +764,34 @@ fun TaskEditContent(
             )
         }
         Spacer(Modifier.height(14.dp))
+        Text("提前再提醒我（可多选，和主提醒叠加）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(15, 60, 1440).forEach { m ->
+                val on = m in advRemind
+                Box(
+                    Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(11.dp))
+                        .background(if (on) InkSolid else CardWhite)
+                        .border(1.dp, if (on) InkSolid else Line, RoundedCornerShape(11.dp))
+                        .clickable { advRemind = if (on) advRemind - m else advRemind + m },
+                    contentAlignment = Alignment.Center
+                ) { Text(com.zhaoxi.app.data.AdvanceReminders.shortLabel(m), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) com.zhaoxi.app.ui.theme.Lime else InkSoft) }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(10, 30, 2880).forEach { m ->
+                val on = m in advRemind
+                Box(
+                    Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(11.dp))
+                        .background(if (on) InkSolid else CardWhite)
+                        .border(1.dp, if (on) InkSolid else Line, RoundedCornerShape(11.dp))
+                        .clickable { advRemind = if (on) advRemind - m else advRemind + m },
+                    contentAlignment = Alignment.Center
+                ) { Text(com.zhaoxi.app.data.AdvanceReminders.shortLabel(m), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) com.zhaoxi.app.ui.theme.Lime else InkSoft) }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
         Text("备注（可空）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
@@ -810,7 +852,8 @@ fun TaskEditContent(
                                         time = normalizedTime,
                                         isDeadline = if (normalizedTime == null) false else task.isDeadline,
                                         objectName = objectText.trim().ifBlank { null },
-                                        note = noteText.trim()
+                                        note = noteText.trim(),
+                                        advanceRemindMins = advRemind.sorted()
                                     )
                                 )
                             }

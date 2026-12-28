@@ -31,7 +31,7 @@ object WhiteNoise {
     fun restorePrefs(ctx: Context) {
         val p = ctx.applicationContext.getSharedPreferences("zhaoxi_noise", Context.MODE_PRIVATE)
         val saved = p.getString("selected", "rain").orEmpty().split(',').filter { s -> NOISE_PRESETS.any { it.id == s } }.toSet()
-        selected = if (saved.isEmpty()) setOf("rain") else saved
+        selected = saved
         volume = p.getFloat("volume", 0.55f).coerceIn(0.05f, 1f)
     }
 
@@ -43,7 +43,8 @@ object WhiteNoise {
 
     fun setSelected(ids: Set<String>) {
         val clean = ids.filter { id -> NOISE_PRESETS.any { it.id == id } }.toSet()
-        selected = if (clean.isEmpty()) setOf("rain") else clean
+        selected = clean
+        if (clean.isEmpty() && playing) stop()
     }
 
     fun toggleSound(id: String): Set<String> {
@@ -89,28 +90,35 @@ object WhiteNoise {
         t.play()
         thread = Thread {
             val dsp = NoiseDsp(rate)
-            val buf = ShortArray(1024)
+            val buf = ShortArray(512)
             var tickCount = 0
             try {
-                while (playing) {
-                    if (stopAtMs > 0L && System.currentTimeMillis() >= stopAtMs) break
+                while (playing && !Thread.currentThread().isInterrupted) {
+                    if (stopAtMs > 0L && System.currentTimeMillis() >= stopAtMs) {
+                        playing = false
+                        break
+                    }
                     val curSel = selected
-                    val curVol = volume
+                    val curVol = if (selected.isEmpty()) 0f else volume
                     for (i in buf.indices) {
                         buf[i] = (dsp.nextSample(curSel, curVol) * Short.MAX_VALUE).toInt().toShort()
                     }
-                    runCatching { if (playing) t.write(buf, 0, buf.size) }
+                    if (playing) runCatching { t.write(buf, 0, buf.size) }
                     if (++tickCount % 4 == 0) Thread.sleep(2)
                 }
+            } catch (_: InterruptedException) {
+                // stopLocked() interrupt 用于正常停止：安静退出线程，绝不向上抛导致整 App 崩溃
+                Thread.currentThread().interrupt()
+            } catch (_: Exception) {
+                // AudioTrack 在并发停止时的状态异常同样由 finally 安全回收
             } finally {
                 synchronized(lock) {
-                    if (track === t) {
-                        playing = false
-                        runCatching { t.stop() }
-                        runCatching { t.release() }
-                        track = null
-                    }
+                    if (track === t) track = null
+                    playing = false
                 }
+                // AudioTrack 只由本播放线程负责释放，避免其他线程 write 途中被 release
+                runCatching { t.stop() }
+                runCatching { t.release() }
             }
         }.also { it.name = "zhaoxi-whitenoise"; it.isDaemon = true; it.start() }
     }
@@ -125,7 +133,8 @@ object WhiteNoise {
         thread = null
         val old = track
         track = null
-        runCatching { old?.stop() }
-        runCatching { old?.release() }
+        // 先把音量瞬间拉 0 达到立刻静音，再中断播放线程；AudioTrack 生命周期交给播放线程 finally 回收
+        runCatching { old?.setVolume(0f) }
+        runCatching { old?.pause() }
     }
 }
