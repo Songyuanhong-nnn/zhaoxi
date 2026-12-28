@@ -46,7 +46,9 @@ Zhaoxi est une application de planning et de concentration **local-first**. Une 
 | Transfert de fichiers | Canal dédié (TCP 47812 / Bluetooth), jusqu’à 2 Go, SHA-256, bidirectionnel |
 | Mise à jour & sauvegarde | Vérification et installation GitHub Release dans l’app ; export / import JSON |
 
-## Nouveautés de la v2.14.5
+## Nouveautés de la v2.14.6
+
+> v2.14.6: 最终修复已登录仍提示需登录云端 AI——平台网关改写 `Authorization` 头，客户端与代理改用自定义 `x-zx-user-token` 头透传 JWT（线上真实 JWT 拆解/OCR/扣次实测通过）；含 NPC A* 防卡脚与今日安排二次确认。
 
 - **Corrigé : l'IA cloud demande de se connecter alors qu'on est connecté** : vérification du jeton via le canal RPC PostgreSQL ; renouvellement automatique et nouvel essai sur 401 ; la fenêtre des quotas affiche l'e-mail connecté et se rafraîchit après connexion sans fermer la page de découpage sous-jacente.
 - **Corrigé : NPC bloqués / marchant sur place** : navigation A* sur grille avec lissage de ligne de vue ; animation de marche uniquement en cas de déplacement réel.
@@ -58,8 +60,8 @@ Zhaoxi est une application de planning et de concentration **local-first**. Une 
 
 | Plateforme | Comment | Remarque |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.5.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~18.9 Mo, OCR hors ligne inclus |
-| Windows | `zhaoxi-pc-v2.14.5.exe` (Releases) | Double-clic : ouvre la même app web dans une fenêtre Edge / Chrome |
+| Android | [`zhaoxi-v2.14.6.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~18.9 Mo, OCR hors ligne inclus |
+| Windows | `zhaoxi-pc-v2.14.6.exe` (Releases) | Double-clic : ouvre la même app web dans une fenêtre Edge / Chrome |
 | iPhone / iPad | Ouvrir l’[app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Partager → Sur l’écran d’accueil | PWA, hors ligne ; coque native via le paquet source iOS signé dans Xcode |
 | Tout OS | Ouvrir l’[app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) dans un navigateur | PWA multiplateforme ; partage la salle de concentration Wi-Fi avec Android |
 

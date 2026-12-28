@@ -46,7 +46,9 @@
 | 파일 전송 | 전용 파일 채널(TCP 47812 / Bluetooth), 최대 2 GB, SHA-256 검증, 양방향 |
 | 업데이트 & 백업 | 앱 내 GitHub Release 확인 및 설치, JSON 내보내기 / 가져오기 |
 
-## v2.14.5 주요 업데이트
+## v2.14.6 주요 업데이트
+
+> v2.14.6: 最终修复已登录仍提示需登录云端 AI——平台网关改写 `Authorization` 头，客户端与代理改用自定义 `x-zx-user-token` 头透传 JWT（线上真实 JWT 拆解/OCR/扣次实测通过）；含 NPC A* 防卡脚与今日安排二次确认。
 
 - **로그인했는데 로그인 필요라고 뜨는 오류 수정**: 서버 토큰 검증을 PostgreSQL RPC 채널로 변경. 401 발생 시 자동으로 토큰을 갱신해 1회 재시도. 할당량 창에 로그인된 이메일을 표시하고 로그인 후 자동 새로고침하며, 로그인하러 가도 뒤의 분해 화면과 입력 내용이 유지됩니다.
 - **마을 주민 발이 끼는 현상·제자리 걸음 수정**: 격자 A* 길찾기와 시야 스묻딩을 적용해 벽 모서리를 비스듬히 뚫지 않으며, 실제로 움직일 때만 걷기 애니메이션을 재생합니다.
@@ -58,8 +60,8 @@
 
 | 플랫폼 | 방법 | 설명 |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.5.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, 약 19.1 MB, 오프라인 OCR 포함 |
-| Windows | `zhaoxi-pc-v2.14.5.exe` (Releases) | 더블 클릭 실행, Edge / Chrome 앱 창으로 같은 웹 버전을 엽니다 |
+| Android | [`zhaoxi-v2.14.6.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, 약 19.1 MB, 오프라인 OCR 포함 |
+| Windows | `zhaoxi-pc-v2.14.6.exe` (Releases) | 더블 클릭 실행, Edge / Chrome 앱 창으로 같은 웹 버전을 엽니다 |
 | iPhone / iPad | 웹 버전 열기 → Safari 공유 → 홈 화면에 추가 | PWA, 오프라인 사용 가능; 네이티브 셸은 iOS 소스를 Xcode로 서명 |
 | 기타 OS | 브라우저에서 웹 버전 열기 | 크로스 플랫폼 PWA; 같은 Wi-Fi에서 Android 함께 집중과 연결 |
 

@@ -46,7 +46,9 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 | File transfer | Separate file channel (TCP 47812 / Bluetooth), up to 2 GB, SHA-256 checked, both directions |
 | Update & backup | In-app GitHub Release check and install; JSON export / import backup |
 
-## What's new in v2.14.5
+## What's new in v2.14.6
+
+> v2.14.6: 最终修复已登录仍提示需登录云端 AI——平台网关改写 `Authorization` 头，客户端与代理改用自定义 `x-zx-user-token` 头透传 JWT（线上真实 JWT 拆解/OCR/扣次实测通过）；含 NPC A* 防卡脚与今日安排二次确认。
 
 - **Fix: cloud AI still prompting login after signing in**: server proxy verifies user JWT via the Postgres RPC channel instead of a failing loopback user endpoint; client force-refreshes once on 401 and retries; quota center shows signed-in email, auto-refreshes after login and keeps the underlying Capture/Course screen intact when going to sign in.
 - **Fix: town NPC stuck feet / walking in place**: grid A* navigation with line-of-sight smoothing (no corner cutting, verified walkable segments); micro-wander and player tap-to-walk use clean paths; walking animation only plays on real movement.
@@ -58,8 +60,8 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 
 | Platform | How | Notes |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.5.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~19.1 MB, offline OCR included |
-| Windows | `zhaoxi-pc-v2.14.5.exe` (Releases) | Double-click; opens the same web app in an Edge / Chrome app window |
+| Android | [`zhaoxi-v2.14.6.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~19.1 MB, offline OCR included |
+| Windows | `zhaoxi-pc-v2.14.6.exe` (Releases) | Double-click; opens the same web app in an Edge / Chrome app window |
 | iPhone / iPad | Open the [web app](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Share → Add to Home Screen | PWA, works offline; build the iOS source package with Xcode for a native shell |
 | Any OS | Open the [web app](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) in a browser | Cross-platform PWA; shares the same Wi-Fi focus room with Android |
 

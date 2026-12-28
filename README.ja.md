@@ -46,7 +46,9 @@
 | ファイル転送 | 専用ファイル経路（TCP 47812 / Bluetooth）、上限 2 GB、SHA-256 検証、双方向 |
 | 更新 & バックアップ | アプリ内で GitHub Release を確認・インストール；JSON のエクスポート / インポート |
 
-## v2.14.5 の主な更新
+## v2.14.6 の主な更新
+
+> v2.14.6: 最终修复已登录仍提示需登录云端 AI——平台网关改写 `Authorization` 头，客户端与代理改用自定义 `x-zx-user-token` 头透传 JWT（线上真实 JWT 拆解/OCR/扣次实测通过）；含 NPC A* 防卡脚与今日安排二次确认。
 
 - **ログイン済みなのに「ログインが必要」と出る不具合を修正**：サーバーの認証確認を PostgreSQL RPC 経由に変更。401 時は自動でトークン更新して1回再試行。残高画面にログイン中のメールを表示し、ログイン後に自動更新。ログイン画面へ移動しても下の分解画面と入力文を消しません。
 - **町の住民の引っかかり・足踏みを修正**：A* 経路探索と視線スムージングを導入し、角の斜め切り抜けを禁止。実際に移動した時だけ歩行アニメーションを再生します。
@@ -58,8 +60,8 @@
 
 | 端末 | 方法 | 説明 |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.5.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+、arm64-v8a、約 19.1 MB、オフライン OCR 内蔵 |
-| Windows | `zhaoxi-pc-v2.14.5.exe`（Releases） | ダブルクリックで起動。Edge / Chrome のアプリウィンドウで同じ Web 版を開く |
+| Android | [`zhaoxi-v2.14.6.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+、arm64-v8a、約 19.1 MB、オフライン OCR 内蔵 |
+| Windows | `zhaoxi-pc-v2.14.6.exe`（Releases） | ダブルクリックで起動。Edge / Chrome のアプリウィンドウで同じ Web 版を開く |
 | iPhone / iPad | Web 版を開く → Safari の共有 → ホーム画面に追加 | PWA でオフライン対応。ネイティブ化は iOS ソースを Xcode で署名 |
 | その他 | ブラウザで Web 版を開く | クロスプラットフォーム PWA。同じ Wi-Fi で Android の「一緒に集中」と接続 |
 

@@ -46,7 +46,9 @@ Zhaoxi ist eine **local-first** Planungs- und Fokus-App. Ein Satz genügt: vier 
 | Dateitransfer | Eigener Kanal (TCP 47812 / Bluetooth), bis 2 GB, SHA-256 geprüft, in beide Richtungen |
 | Update & Backup | GitHub-Release-Prüfung und Installation in der App; JSON-Export / -Import |
 
-## Neu in v2.14.5
+## Neu in v2.14.6
+
+> v2.14.6: 最终修复已登录仍提示需登录云端 AI——平台网关改写 `Authorization` 头，客户端与代理改用自定义 `x-zx-user-token` 头透传 JWT（线上真实 JWT 拆解/OCR/扣次实测通过）；含 NPC A* 防卡脚与今日安排二次确认。
 
 - **Behoben: Cloud-KI fragt trotz Anmeldung nach Login**: Token-Prüfung läuft jetzt über den PostgreSQL-RPC-Kanal statt über eine fehlschlagende interne Loopback-Anfrage; bei 401 wird einmal automatisch erneuert. Das Kontingentfenster zeigt die angemeldete E-Mail und aktualisiert sich nach dem Login automatisch; die Eingabe im Zerlegungsfenster bleibt erhalten.
 - **Behoben: NPCs bleiben hängen / treten auf der Stelle**: neues A*-Grid-Routing mit Sichtlinien-Glättung; Laufanimation nur bei echter Bewegung.
@@ -58,8 +60,8 @@ Zhaoxi ist eine **local-first** Planungs- und Fokus-App. Ein Satz genügt: vier 
 
 | Plattform | Weg | Hinweis |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.5.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ca. 19.1 MB, Offline-OCR enthalten |
-| Windows | `zhaoxi-pc-v2.14.5.exe` (Releases) | Doppelklick startet dieselbe Web-App im Edge-/Chrome-App-Fenster |
+| Android | [`zhaoxi-v2.14.6.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ca. 19.1 MB, Offline-OCR enthalten |
+| Windows | `zhaoxi-pc-v2.14.6.exe` (Releases) | Doppelklick startet dieselbe Web-App im Edge-/Chrome-App-Fenster |
 | iPhone / iPad | Web-App öffnen → Teilen → Zum Home-Bildschirm | PWA, offline nutzbar; natives Gehäuse via iOS-Quellpaket in Xcode signieren |
 | Beliebiges System | Web-App im Browser öffnen | Plattformübergreifende PWA; teilt den WLAN-Fokusraum mit Android |
 

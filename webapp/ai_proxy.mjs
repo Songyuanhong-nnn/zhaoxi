@@ -261,7 +261,7 @@ function sendJson(res, status, obj) {
     'Content-Length': buf.length,
     'Cache-Control': 'no-store',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-wb-webapp-access-key, x-zx-admin-token',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-wb-webapp-access-key, x-zx-admin-token, x-zx-user-token',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Private-Network': 'true'
   });
@@ -281,24 +281,38 @@ async function rpcCloud(name, payload, userToken = null) {
   } finally { clearTimeout(timer); }
 }
 
-async function verifyBearerUser(req) {
+async function verifyTokenDetail(token) {
+  const r = await rpcCloud('ai_quota_status', {}, token);
+  const b = (r.body && typeof r.body === 'object') ? r.body : null;
+  const ok = r.code === 200 && b && b.ok === true;
+  let uid = '';
+  const parts = token.split('.');
+  if (parts.length === 3) {
+    try { uid = String(JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')).sub || ''); } catch {}
+  }
+  if (ok) {
+    if (!uid) uid = createHash('sha256').update(token).digest('hex').slice(0, 24);
+    return { ok: true, user: { token, uid, quotaBody: b }, diag: { rpcStatus: r.code } };
+  }
+  const errCode = b ? String(b.code || b.error || b.reason || '').slice(0, 40) : '';
+  return { ok: false, diag: { rpcStatus: r.code, rpcCode: errCode } };
+}
+
+function extractToken(req) {
+  const custom = String(req.headers['x-zx-user-token'] || '').trim();
+  if (custom) return { token: custom, source: 'custom' };
   const h = String(req.headers['authorization'] || '');
   const m = /^Bearer\s+(.+)$/i.exec(h);
-  if (!m) return null;
-  const token = m[1].trim();
+  if (m) return { token: m[1].trim(), source: 'auth' };
+  return { token: '', source: 'none' };
+}
+
+async function verifyBearerUser(req) {
+  const { token } = extractToken(req);
   if (token.length < 20 || token.length > 4096) return null;
-  // 通过 Postgres PostgREST 通道验证用户 JWT：数据库校验签名与有效期并绑定 auth.uid()。
-  // 与后续扣减次数走同一条已验证沙箱内可用的 rpcCloud 链路，避免沙箱内回环 /auth/v1/user/me 失败导致误判未登录。
   try {
-    const r = await rpcCloud('ai_quota_status', {}, token);
-    if (r.code !== 200 || !r.body || typeof r.body !== 'object' || r.body.ok !== true) return null;
-    let uid = '';
-    const parts = token.split('.');
-    if (parts.length === 3) {
-      try { uid = String(JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')).sub || ''); } catch {}
-    }
-    if (!uid) uid = createHash('sha256').update(token).digest('hex').slice(0, 24);
-    return { token, uid, quotaBody: r.body };
+    const d = await verifyTokenDetail(token);
+    return d.ok ? d.user : null;
   } catch { return null; }
 }
 

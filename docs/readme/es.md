@@ -46,7 +46,9 @@ Zhaoxi es una app de planificación y concentración **local-first**. Escribe un
 | Transferencia | Canal propio (TCP 47812 / Bluetooth), hasta 2 GB, SHA-256, bidireccional |
 | Actualización y copia | Comprobación e instalación de GitHub Release en la app; exportar / importar JSON |
 
-## Novedades de v2.14.5
+## Novedades de v2.14.6
+
+> v2.14.6: 最终修复已登录仍提示需登录云端 AI——平台网关改写 `Authorization` 头，客户端与代理改用自定义 `x-zx-user-token` 头透传 JWT（线上真实 JWT 拆解/OCR/扣次实测通过）；含 NPC A* 防卡脚与今日安排二次确认。
 
 - **Corregido: la IA en la nube pide iniciar sesión estando ya logueado**: el proxy verifica el token mediante el canal RPC de PostgreSQL; reintenta una vez tras refrescar el token en errores 401. El centro de cupones muestra el correo conectado y se actualiza solo tras iniciar sesión sin cerrar la pantalla de desglose de atrás.
 - **Corregido: NPC atascados o caminando en el sitio**: navegación A* en rejilla con suavizado por línea de visión; la animación de caminar solo se reproduce al moverse de verdad.
@@ -58,8 +60,8 @@ Zhaoxi es una app de planificación y concentración **local-first**. Escribe un
 
 | Plataforma | Cómo | Nota |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.5.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~19.1 MB, OCR sin conexión incluido |
-| Windows | `zhaoxi-pc-v2.14.5.exe` (Releases) | Doble clic: abre la misma app web en una ventana de Edge / Chrome |
+| Android | [`zhaoxi-v2.14.6.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~19.1 MB, OCR sin conexión incluido |
+| Windows | `zhaoxi-pc-v2.14.6.exe` (Releases) | Doble clic: abre la misma app web en una ventana de Edge / Chrome |
 | iPhone / iPad | Abrir la [app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Compartir → Añadir a inicio | PWA, funciona sin conexión; carcasa nativa con el código iOS firmado en Xcode |
 | Cualquier sistema | Abrir la [app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) en el navegador | PWA multiplataforma; comparte sala de concentración Wi-Fi con Android |
 

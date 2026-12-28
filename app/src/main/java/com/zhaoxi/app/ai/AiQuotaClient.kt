@@ -234,6 +234,8 @@ object AiQuotaClient {
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
             setRequestProperty("x-wb-webapp-access-key", CloudAuth.publishableKey())
+            // 平台外层网关会改写 /api/* 路由的标准 Authorization 头；用自定义头透传用户 JWT（服务端已实测通过）
+            setRequestProperty("x-zx-user-token", token)
             setRequestProperty("Authorization", "Bearer $token")
         }
         try {

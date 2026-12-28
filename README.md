@@ -48,7 +48,9 @@
 | 双端互传 | 独立文件通道（TCP 47812 / 蓝牙），2 GB 上限，SHA-256 校验，双向发送 |
 | 更新 & 备份 | 应用内检查 GitHub Release 并下载安装；JSON 导出 / 导入备份 |
 
-## v2.14.5 重点更新
+## v2.14.6 重点更新
+
+> v2.14.6: 最终修复已登录仍提示需登录云端 AI——平台网关改写 `Authorization` 头，客户端与代理改用自定义 `x-zx-user-token` 头透传 JWT（线上真实 JWT 拆解/OCR/扣次实测通过）；含 NPC A* 防卡脚与今日安排二次确认。
 
 - **修复已登录仍提示需先登录用云端 AI**：服务端核验登录态改走数据库 RPC 验证通道（修复代理内部请求用户接口失败误判 401）；401 自动强制续期重试一次；额度弹窗显示已登录邮箱、登录后自动刷新，去登录不再关掉底层拆解页丢失原文。
 - **修复小镇 NPC 卡脚与原地踏步**：改用网格 A* 寻路与视线平滑（禁斜切墙角、逐段可行走校验），微散步与玩家点地走路同用干净路径；走路动画只在真实位移时播放。
@@ -60,8 +62,8 @@
 
 | 端 | 方式 | 说明 |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.5.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+，arm64-v8a，约 19.1 MB，内置离线 OCR |
-| Windows | `zhaoxi-pc-v2.14.5.exe`（Releases） | 双击运行，用 Edge / Chrome 应用窗口打开同一套网页版 |
+| Android | [`zhaoxi-v2.14.6.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+，arm64-v8a，约 19.1 MB，内置离线 OCR |
+| Windows | `zhaoxi-pc-v2.14.6.exe`（Releases） | 双击运行，用 Edge / Chrome 应用窗口打开同一套网页版 |
 | iPhone / iPad | [网页版](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Safari 分享 → 添加到主屏幕 | PWA，离线可用；需要原生壳可下载 iOS 源码包自行签名 |
 | 任意系统 | [浏览器打开网页版](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) | 跨端 PWA；同一 Wi-Fi 下可与 Android「一起专注」互通 |
 
