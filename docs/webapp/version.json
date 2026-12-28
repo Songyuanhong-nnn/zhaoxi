@@ -1,7 +1,7 @@
 {
-  "version": "2.8.0",
+  "version": "2.8.1",
   "released": "2026-12-28",
-  "notes": "安卓端双端文件互传（照片 / 视频 / 文档，独立通道 + SHA-256，来源覆盖相册、文档、微信、QQ 与外部分享）+ 华为平板控制端远控加固（指令队列、move 合并节流、心跳超时提示、横屏统一缩放、鼠标滚轮）。网页版此版同步版本号。",
+  "notes": "安卓端界面精简：零散入口合并为「我的 → 小工具」宫格（远控互传 / 课表考试 / 习惯日历 / 日记本 / 桌面组件 / 英语背诵 / 英语新闻 / 矩阵化简器 / 悬浮译），专注页与设置页去重，今日页今日安排提前。网页版此版同步版本号。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }

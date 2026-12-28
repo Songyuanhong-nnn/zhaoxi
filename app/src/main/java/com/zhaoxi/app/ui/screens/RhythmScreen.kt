@@ -133,8 +133,6 @@ private fun Context.findActivity(): Activity? {
 fun RhythmScreen(
     state: ZhaoxiState,
     onBanner: (String) -> Unit,
-    onOpenNews: () -> Unit = {},
-    onOpenWord: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -313,64 +311,6 @@ fun RhythmScreen(
                     Text(AppLang.t("工分", "Coins"), fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
                     Text(focus.coins.toString(), fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Teal)
                 }
-            }
-        }
-
-        // ------------------------------------------------ v2.7.2 每日英语新闻（内置短文：读完并查词自动打卡）+ 自动复习打卡
-        item(key = "news") {
-            val ctxN = LocalContext.current
-            val rdVer = ReadingStore.version
-            val rd = ReadingStore.day(ctxN)
-            val art = remember { NewsStore.today(ctxN) }
-            val shapeN = RoundedCornerShape(24.dp)
-            Column(
-                Modifier.fillMaxWidth().tourAnchor("news").clip(shapeN).background(CardWhite)
-                    .border(1.dp, Line.copy(alpha = 0.8f), shapeN).padding(14.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(PaperDeep), contentAlignment = Alignment.Center) {
-                        Text("📰", fontFamily = Sans, fontSize = 17.sp)
-                    }
-                    Spacer(Modifier.width(9.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(AppLang.t("每日英语新闻", "Daily English News"), fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Text(
-                            AppLang.t("今日短文 · ${art?.level ?: "CET-4"} · 约 ${art?.minutes ?: 3} 分钟", "Today · ${art?.level ?: "CET-4"} · about ${art?.minutes ?: 3} min"),
-                            fontFamily = Sans, fontSize = 9.8.sp, color = InkSoft
-                        )
-                    }
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(if (rd.news) TealSoft else PaperDeep).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        Text(
-                            if (rd.news) AppLang.t("已打卡 +5 ✓", "Checked in +5 ✓") else AppLang.t("自动打卡 +5", "Auto +5"),
-                            fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (rd.news) Teal else InkSoft
-                        )
-                    }
-                }
-                Spacer(Modifier.height(9.dp))
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paper).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) {
-                    Text(art?.title ?: AppLang.t("加载中…", "Loading…"), fontFamily = Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink, lineHeight = 21.sp)
-                    Spacer(Modifier.height(2.dp))
-                    Text(art?.titleZh ?: "", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    AppLang.t("点开读完整篇：滑到文末，再点一下生词看中文翻译，系统自动打卡 +5 工分——不用点任何按钮。", "Open and read: scroll to the end and tap a word for its meaning — +5 coins are credited automatically, no button needed."),
-                    fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft
-                )
-                Spacer(Modifier.height(9.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PressBox(onClick = onOpenNews, modifier = Modifier.clip(RoundedCornerShape(50)).background(Lime).padding(horizontal = 12.dp, vertical = 7.dp)) {
-                        Text(if (rd.news) AppLang.t("再看看这篇", "Read again") else AppLang.t("开始阅读", "Read now"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = OnLime)
-                    }
-                    PressBox(onClick = onOpenWord, modifier = Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).padding(horizontal = 12.dp, vertical = 7.dp)) {
-                        Text(AppLang.t("复习单词", "Review words"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    }
-                }
-                Spacer(Modifier.height(7.dp))
-                Text(
-                    AppLang.t("复习自动打卡：完成一轮背词自动 +2 工分（今日 ${minOf(rd.reviews, 3)}/3）", "Review auto check-in: +2 coins per finished round (today ${minOf(rd.reviews, 3)}/3)"),
-                    fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint
-                )
             }
         }
 

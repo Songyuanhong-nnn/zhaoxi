@@ -47,6 +47,8 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
@@ -85,6 +87,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhaoxi.app.ai.AiConfig
@@ -250,7 +253,7 @@ fun ProfileScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("我的", fontFamily = Sans, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Ink)
                     Spacer(Modifier.height(2.dp))
-                    Text("徽章、权限与数据，都在这里", fontFamily = Sans, fontSize = 12.sp, color = InkSoft)
+                    Text(AppLang.t("小工具、徽章与设置，都在这里", "Tools, badges and settings — all here"), fontFamily = Sans, fontSize = 12.sp, color = InkSoft)
                 }
             }
         }
@@ -474,83 +477,44 @@ fun ProfileScreen(
             }
         }
 
-        // 学习：课表与专注（三个手机应用已常驻首页，这里不重复放）
-        item(key = "study") {
+        // v2.8.1：零散入口合并为一个「小工具」宫格（远控互传 / 课表 / 习惯 / 日记 / 组件 / 英语 / 矩阵 / 悬浮译）
+        item(key = "tools") {
             Column {
-                Text(AppLang.t("学习", "Study"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Spacer(Modifier.height(10.dp))
-                val shape = RoundedCornerShape(28.dp)
-                Column(
-                    modifier = Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shape).padding(horizontal = 14.dp, vertical = 4.dp)
-                ) {
-                    SettingRow(
-                        icon = Icons.Rounded.Edit,
-                        iconTint = Amber,
-                        iconBg = AmberSoft,
-                        title = AppLang.t("日记本", "Diary"),
-                        subtitle = AppLang.t("每天一页：记下今天与心情，自动带上完成 / 专注 / 签到", "One page a day: mood plus auto stats (done / focus / check-in)"),
-                        onClick = { showDiary = true },
-                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
-                    )
-                    SettingRow(
-                        icon = Icons.Rounded.CalendarMonth,
-                        iconTint = Violet,
-                        iconBg = VioletSoft,
-                        title = AppLang.t("课表与考试", "Timetable & exams"),
-                        subtitle = "课程 / 周次 / 考场 · 准考证拍照提取科目与时间",
-                        onClick = onOpenCourses,
-                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
-                    )
-
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(AppLang.t("小工具", "Tools"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Spacer(Modifier.weight(1f))
+                    Text(AppLang.t("常用功能都在这", "Everything handy in one place"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
                 }
-            }
-        }
-
-        // v2.7.6：设备协作 —— 两台装了朝夕的手机，一台远控另一台（翻页笔 / 触控板 / 光标点击）
-        item(key = "deviceLink") {
-            Column {
-                Text(AppLang.t("设备协作", "Device link"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Spacer(Modifier.height(10.dp))
-                val shapeR = RoundedCornerShape(28.dp)
-                Column(
-                    modifier = Modifier.fillMaxWidth().clip(shapeR).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shapeR)
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
-                ) {
-                    SettingRow(
-                        icon = Icons.Rounded.TouchApp,
-                        iconTint = Teal,
-                        iconBg = TealSoft,
-                        title = AppLang.t("手机远控", "Phone remote"),
-                        subtitle = AppLang.t("同一 Wi-Fi / 热点 / 蓝牙：一台当翻页笔和触控板，另一台受控翻页、移动光标并点击", "Same Wi-Fi / hotspot / Bluetooth: one is a clicker + trackpad, the other flips pages, moves a cursor and taps"),
-                        onClick = onOpenRemote,
-                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
-                    )
-                }
-            }
-        }
-
-        // 主页不再铺开所有设置，只留一张"设置"卡，点进二级页按三组收纳
-        // v2.7：学习工具移到「我的」，单独一块（每日英语新闻移到专注页）
-        item(key = "studyTools") {
-            Column {
-                Text(AppLang.t("学习工具", "Study tools"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text(AppLang.t("常用小工具集中在这里，点开即用", "Everyday tools in one place — tap to open"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
                 Spacer(Modifier.height(10.dp))
                 val shapeT = RoundedCornerShape(28.dp)
+                val cells = buildList {
+                    add(ToolCellData("remote", "远控互传", "Remote & share", "翻页 · 传文件", "Clicker · files", Icons.Rounded.TouchApp, Teal, TealSoft) { onOpenRemote() })
+                    add(ToolCellData("courses", "课表考试", "Timetable", "课表 · 准考证", "OCR timetable", Icons.Rounded.CalendarMonth, Violet, VioletSoft) { onOpenCourses() })
+                    add(ToolCellData("habits", "习惯日历", "Habits", "标签打卡", "Habit tags", Icons.Rounded.TrackChanges, Teal, TealSoft) { onOpenHabits() })
+                    add(ToolCellData("diary", "日记本", "Diary", "每天一页", "One page a day", Icons.Rounded.Edit, Amber, AmberSoft) { showDiary = true })
+                    add(ToolCellData("widget", "桌面组件", "Widget", "4×4 日历", "4×4 calendar", Icons.Rounded.Widgets, Violet, VioletSoft) { onOpenWidget() })
+                    val catalog = com.zhaoxi.app.data.ProjectCatalog
+                    catalog.byId("word")?.let { add(ToolCellData("word", it.name, it.nameEn, it.tagline, it.taglineEn, Icons.Rounded.School, Coral, CoralSoft) { onOpenWord() }) }
+                    catalog.byId("news")?.let { add(ToolCellData("news", it.name, it.nameEn, "每日一篇", "One a day", Icons.Rounded.MenuBook, Amber, AmberSoft) { onOpenTool(it) }) }
+                    catalog.byId("matrix")?.let { add(ToolCellData("matrix", it.name, it.nameEn, it.tagline, it.taglineEn, Icons.Rounded.AutoAwesome, Violet, VioletSoft) { onOpenTool(it) }) }
+                    catalog.byId("float")?.let { add(ToolCellData("float", it.name, it.nameEn, "屏幕取词", "Screen reading", Icons.Rounded.Translate, Teal, TealSoft) { onOpenTool(it) }) }
+                }
                 Column(
-                    modifier = Modifier.fillMaxWidth().clip(shapeT).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shapeT).padding(horizontal = 14.dp, vertical = 4.dp)
+                    modifier = Modifier.fillMaxWidth().clip(shapeT).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shapeT).padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    com.zhaoxi.app.data.ProjectCatalog.all.filter { it.id != "news" }.forEach { tool ->
-                        val col = runCatching { android.graphics.Color.parseColor(tool.colorHex) }.getOrDefault(0xFF0E9B82.toInt())
-                        SettingRow(
-                            icon = when (tool.id) { "word" -> Icons.Rounded.School; "matrix" -> Icons.Rounded.AutoAwesome; else -> Icons.Rounded.OpenInNew },
-                            iconTint = Color(col),
-                            iconBg = Color(col).copy(alpha = 0.14f),
-                            title = AppLang.t(tool.name, tool.nameEn.ifBlank { tool.name }),
-                            subtitle = AppLang.t(tool.tagline + " · " + tool.detail.take(22) + "…", tool.taglineEn.ifBlank { tool.tagline } + " · " + tool.detail),
-                            onClick = { onOpenTool(tool) },
-                            trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
-                        )
+                    cells.chunked(3).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { t ->
+                                ToolGridCell(
+                                    title = AppLang.t(t.title, t.titleEn.ifBlank { t.title }),
+                                    hint = AppLang.t(t.hint, t.hintEn.ifBlank { t.hint }),
+                                    icon = t.icon, tint = t.tint, tintBg = t.tintBg, onClick = t.onClick,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
                     }
                 }
             }
@@ -786,24 +750,6 @@ fun ProfileScreen(
                         }
                         Box(Modifier.fillMaxWidth().padding(start = 48.dp).height(1.dp).background(LineSoft))
                     }
-                    SettingRow(
-                        icon = Icons.Rounded.TrackChanges,
-                        iconTint = Teal,
-                        iconBg = TealSoft,
-                        title = "习惯日历",
-                        subtitle = "管理习惯标签：学习、锻炼、戒瘾，或新建你自己的项目",
-                        onClick = onOpenHabits,
-                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
-                    )
-                    SettingRow(
-                        icon = Icons.Rounded.Widgets,
-                        iconTint = Violet,
-                        iconBg = VioletSoft,
-                        title = "桌面组件",
-                        subtitle = "4×4 习惯日历 · 单分栏 + 箭头切换 · 确认后才打卡",
-                        onClick = onOpenWidget,
-                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
-                    )
                 }
             }
         }
@@ -1013,6 +959,7 @@ fun ProfileScreen(
 
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.8.1" to "界面精简：零散入口合并成一个「小工具」宫格（远控互传 / 课表考试 / 习惯日历 / 日记本 / 桌面组件 / 英语背诵 / 英语新闻 / 矩阵化简器 / 悬浮译），「我的」页不再分学习、设备协作、学习工具三块；习惯日历与桌面组件从设置页移到小工具，不再重复出现；专注页移除重复的英语新闻大卡；今日页把今日安排提到最前，天气与健康移到事项之后。",
             "v2.8.0" to "双端文件互传 + 跨形态远控加固：新增「传文件」页——同一配对码、同一 Wi-Fi / 热点或蓝牙下两台设备互传照片、视频、文档（独立文件通道 47812 / 蓝牙 ZhaoxiFile，2 GB 上限、定长二进制、SHA-256 校验、失败自动清半成品），收到的照片进相册、视频进 Movies/Zhaoxi、文档进 Download/Zhaoxi；来源仿打印店：手机相册、手机文档、微信文件 / 相册、QQ 文件 / 相册，支持从微信 / QQ / WPS 等「分享 → 朝夕」缓存后一键发送；加固华为平板作控制端时被控手机没反应——控制指令优先队列、move 单槽合并 + 24ms 节流、2.5s 心跳 / 9s 超时明确提示、横屏统一缩放、外接鼠标 / 电脑模式滚轮与拖动，被控端屏幕尺寸随旋转刷新、手势被拒绝自动重试一次、连接期间唤醒屏幕。",
             "v2.7.9" to "配置向导：自动识别手机系统（小米 HyperOS / MIUI、华为 HarmonyOS / EMUI、荣耀 MagicOS、OPPO·一加·realme ColorOS、vivo·iQOO OriginOS、三星 One UI、原生 Android），把通知、后台运行、自启动、精确闹钟、无障碍、悬浮窗、使用情况访问、安装未知应用和 AI 接口（API 配置）、MCP 日程同步做成清单；点任意一步自动跳到这台机器对应的设置页（厂商页面直跳不到就依次换下一个），并在屏幕上方浮出可拖动的引导卡——写清这一步在这台机器上点哪里，开启后自动识别、振动提示并把你带回朝夕（系统设置页用无障碍受信任浮层，普通悬浮窗之上也能显示）。",
             "v2.7.8" to "触控板长按 = 按住左键（不是长按一下就松）：按住不动弹出菜单 / 选中，按住后继续移动 = 拖动（桌面图标、滑块、选中的文字跟着走），抬手才松开；被控端用无障碍分段续接同一根手指实现真拖动。手势对齐联想笔记本触控板：单指点击单击 / 双击双击 / 长按按住可拖；双指轻点右键、双指上 / 下 / 左 / 右滑对应方向滑动、双指捏合放大缩小；三指上滑多任务后台、三指下滑返回桌面（左滑返回、右滑通知栏保留）。",
@@ -1591,4 +1538,42 @@ private fun DiaryDialog(state: ZhaoxiState, onClose: () -> Unit) {
             }
         }
     )
+}
+
+private data class ToolCellData(
+    val key: String,
+    val title: String,
+    val titleEn: String,
+    val hint: String,
+    val hintEn: String,
+    val icon: ImageVector,
+    val tint: Color,
+    val tintBg: Color,
+    val onClick: () -> Unit
+)
+
+@Composable
+private fun ToolGridCell(
+    title: String,
+    hint: String,
+    icon: ImageVector,
+    tint: Color,
+    tintBg: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier = modifier.clip(shape).background(Paper.copy(alpha = 0.55f)).border(1.dp, Line.copy(alpha = 0.7f), shape)
+            .clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 11.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(tintBg), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(title, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(1.dp))
+        Text(hint, fontFamily = Sans, fontSize = 8.5.sp, color = InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }

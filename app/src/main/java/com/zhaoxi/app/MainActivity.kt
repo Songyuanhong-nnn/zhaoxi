@@ -600,7 +600,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onOpenHabits = { showHabits = true },
                     onOpenCourses = { showCourses = true }
                 )
-                "rhythm" -> RhythmScreen(state = state, onBanner = { banner = it }, onOpenNews = { showNews = true }, onOpenWord = { showWordStudy = true })
+                "rhythm" -> RhythmScreen(state = state, onBanner = { banner = it })
                 else -> ProfileScreen(
                     state = state,
                     permissionState = permissionState,

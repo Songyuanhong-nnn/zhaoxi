@@ -158,8 +158,6 @@ fun TodayScreen(
     var selectedIso by rememberSaveable { mutableStateOf(todayIso) }
     val selectedDate = remember(selectedIso) { runCatching { LocalDate.parse(selectedIso) }.getOrDefault(today) }
     var filter by rememberSaveable { mutableIntStateOf(0) }
-    // 学习工具默认收起，首屏不长期占位
-    var toolsOpen by rememberSaveable { mutableStateOf(false) }
 
     // 喝水提醒：页面在前台时每 15 秒检查一次，到点弹页内提示
     LaunchedEffect(Unit) {
@@ -298,10 +296,6 @@ fun TodayScreen(
             )
         }
 
-        item(key = "weather") {
-            WeatherCard()
-        }
-
         item(key = "week") {
             Box(Modifier.fillMaxWidth().tourAnchor("week")) {
                 WeekStrip(
@@ -315,10 +309,6 @@ fun TodayScreen(
                     }
                 )
             }
-        }
-
-        item(key = "health") {
-            HealthCard(state = state)
         }
 
         item(key = "section") {
@@ -448,6 +438,15 @@ fun TodayScreen(
                     }
                 }
             }
+        }
+
+        // v2.8.1：今日安排之后再看天气与健康，打开 App 先看到今天要做的事
+        item(key = "weather") {
+            WeatherCard()
+        }
+
+        item(key = "health") {
+            HealthCard(state = state)
         }
     }
 }
@@ -1393,44 +1392,6 @@ private fun PressBox2(enabled: Boolean = true, onClick: () -> Unit, content: @Co
             .padding(horizontal = 11.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) { content() }
-}
-
-@Composable
-private fun ToolTile(
-    tool: com.zhaoxi.app.data.ProjectItem,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val c = parseHex(tool.colorHex, Teal)
-    val shape = RoundedCornerShape(20.dp)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(CardWhite)
-            .border(1.dp, Line.copy(alpha = 0.9f), shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 7.dp, vertical = 8.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(22.dp).clip(RoundedCornerShape(8.dp)).background(c.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text((if (AppLang.code == "en") tool.nameEn.ifBlank { tool.name } else tool.name).take(1), fontFamily = Display, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = c)
-            }
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.size(6.dp).clip(CircleShape).background(c.copy(alpha = 0.6f)))
-        }
-        Spacer(Modifier.height(8.dp))
-        val enName = AppLang.code == "en"
-        Text(
-            AppLang.t(tool.name, tool.nameEn.ifBlank { tool.name }),
-            fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Ink,
-            maxLines = 1, overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(1.dp))
-        Text(AppLang.t(tool.tagline, if (enName) tool.taglineEn.ifBlank { tool.tagline } else tool.tagline), fontFamily = Sans, fontSize = 8.sp, color = InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }
 
 @Composable

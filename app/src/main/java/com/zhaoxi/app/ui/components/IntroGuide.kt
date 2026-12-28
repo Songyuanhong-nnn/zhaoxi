@@ -99,11 +99,11 @@ fun IntroTour(
             )
         ),
         TourStep(
-            "news", "rhythm",
-            AppLang.t("专注页 · 每日英语新闻", "Focus · Daily English"),
+            "focus", "rhythm",
+            AppLang.t("专注 · 像素小镇", "Focus · Pixel Town"),
             AppLang.t(
-                "点「开始阅读」读今天这篇内置短文：滑到文末、再点一下生词看中文翻译，就会自动打卡 +5 工分——不用点任何按钮。复习单词做完一轮也自动 +2。",
-                "Tap Read now: scroll to the end and tap a word for its meaning — +5 coins land automatically. Finishing a review round auto-adds +2."
+                "走进作坊选时长开始专注，完成得工分；小镇 8 位居民各有日程，会记住你说过的话。英语新闻、英语背诵等小工具都在「我的 → 小工具」里。",
+                "Walk into the workshop, pick a length and focus for coins; 8 residents live by their own schedules and remember you. English news, spelling and other tools live in Me → Tools."
             )
         ),
         TourStep(
