@@ -84,7 +84,15 @@ fun AiQuotaCenterDialog(
         }
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) {
+        refresh()
+        // 用户在上方浮出的登录页完成登录后，本弹窗保持打开并自动识别新登录态
+        while (true) {
+            kotlinx.coroutines.delay(1500L)
+            val has = com.zhaoxi.app.sync.CloudAuth.hasSession(ctx)
+            if (has != (quota?.loggedIn ?: false)) refresh()
+        }
+    }
 
     fun copyText(label: String, value: String) {
         runCatching {
@@ -129,6 +137,7 @@ fun AiQuotaCenterDialog(
                         )
                     }
                     if (q != null && q.loggedIn) {
+                        Text("已登录账号：" + com.zhaoxi.app.sync.CloudAuth.email(ctx).ifBlank { "朝夕账号" }, fontFamily = Sans, fontSize = 10.sp, color = Teal, fontWeight = FontWeight.Bold)
                         Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
                             Box(Modifier.fillMaxWidth((q.parseFreeLeft.toFloat() / q.parseLimit.coerceAtLeast(1)).coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(Teal))
                         }
@@ -162,12 +171,12 @@ fun AiQuotaCenterDialog(
                 if (q != null && !q.loggedIn) {
                     Box(
                         Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(14.dp)).background(InkSolid)
-                            .clickable { onDismiss(); onOpenCloudLogin() },
+                            .clickable { onOpenCloudLogin() },
                         contentAlignment = Alignment.Center
                     ) { Text("登录朝夕账号，领每日 2 次 + 每月 4 次免费额度 ›", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Lime) }
                 } else {
                     Text(
-                        if (q?.providerReady == true) "🟢 云端 Agnes 免费模型已接入，AI 调用就绪" else "🟡 云端代理框架已就绪（Agnes 服务端 Key 待作者填入 .env 后立即开通）",
+                        if (q?.providerReady == true) "🟢 云端 AI 已就绪（登录后每日免费 2 次拆解 · 每月免费 4 次 OCR 复核）" else "🟡 云端 AI 暂时未连接（本地免费拆解与离线 OCR 不受影响），可点下方「刷新额度」重试",
                         fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft
                     )
                 }
@@ -193,7 +202,7 @@ fun AiQuotaCenterDialog(
                         Box(
                             Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (busy || codeInput.isBlank()) PaperDeep else InkSolid)
                                 .clickable(enabled = !busy && codeInput.isNotBlank()) {
-                                    if (q?.loggedIn != true) { msg = "请先登录朝夕账号再兑换"; msgOk = false; return@clickable }
+                                    if (!com.zhaoxi.app.sync.CloudAuth.hasSession(ctx)) { msg = "请先登录朝夕账号再兑换"; msgOk = false; onOpenCloudLogin(); return@clickable }
                                     busy = true
                                     scope.launch {
                                         val (ok, m) = AiQuotaClient.redeem(ctx, codeInput.trim())
@@ -228,7 +237,7 @@ fun AiQuotaCenterDialog(
                             Spacer(Modifier.width(6.dp))
                             Box(
                                 Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable(enabled = !busy) {
-                                    if (q?.loggedIn != true) { msg = "请先登录朝夕账号再购买"; msgOk = false; return@clickable }
+                                    if (!com.zhaoxi.app.sync.CloudAuth.hasSession(ctx)) { msg = "请先登录朝夕账号再购买"; msgOk = false; onOpenCloudLogin(); return@clickable }
                                     busy = true
                                     scope.launch {
                                         val (ord, m) = AiQuotaClient.createOrder(ctx, pkg.id)

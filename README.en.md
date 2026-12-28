@@ -46,13 +46,11 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 | File transfer | Separate file channel (TCP 47812 / Bluetooth), up to 2 GB, SHA-256 checked, both directions |
 | Update & backup | In-app GitHub Release check and install; JSON export / import backup |
 
-## What's new in v2.14.4
+## What's new in v2.14.5
 
-- **22 festivals worldwide, 14 Chinese festivals first**: Lunar New Year, Lantern, Dragon Head, Qingming, Dragon Boat, Qixi, Mid-Autumn, Double Ninth, Laba, Winter Solstice, New Year, Labour Day, Children's Day and National Day, plus 8 world festivals (Valentine's, April Fools', Easter, Mother's, Father's, Halloween, Thanksgiving, Christmas). Built-in exact **Chinese lunar & solar-term calendar (2020–2060, leap months verified across all 14,952 days)**; custom decorations, NPC blessings and live preview in a grouped festival panel.
-- **No clipping & Y-sorted town**: roads rebuilt and unit-tested to never cross buildings or farms; depth-sorted drawing behind roofs; full prop collisions and missing stalls/boats drawn; high-contrast labels (WCAG ≥ 4.5).
-- **Landscape tap lock**: in landscape fullscreen only the joystick and Act button control the character — tapping the map never moves you.
-- **Watch-bite fishing**: tap-steady removed; fake nibbles + quality-scaled reel zones (36% / 27% / 19% / 12%); **17 fish species** to sell for coins, eat for fullness or gift NPC friends, plus creel batch-sell (web & shared worlds synced).
-- **Festive & UI polish**: Santa hats for all, pom-pom confetti with blessings, Christmas gingerbread, birthday cake; map moved above timer, direct-plant shortcut removed; includes v2.14.1/v2.14.0 AI quota and NLP upgrades (full history in `CHANGELOG.md`). **290** JUnit tests pass.
+- **Fix: cloud AI still prompting login after signing in**: server proxy verifies user JWT via the Postgres RPC channel instead of a failing loopback user endpoint; client force-refreshes once on 401 and retries; quota center shows signed-in email, auto-refreshes after login and keeps the underlying Capture/Course screen intact when going to sign in.
+- **Fix: town NPC stuck feet / walking in place**: grid A* navigation with line-of-sight smoothing (no corner cutting, verified walkable segments); micro-wander and player tap-to-walk use clean paths; walking animation only plays on real movement.
+- **Confirm before completing tasks in Today agenda**: tapping complete on 最近进程 / 最近安排 cards opens a confirmation dialog — Cancel leaves the task unchanged, Confirm completes it. Includes 22 festivals (14 Chinese first), watch-bite quality fishing (sell / eat / gift) and anti-clipping town polish. **294** JUnit tests pass.
 
 ## Download & usage
 
@@ -60,8 +58,8 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 
 | Platform | How | Notes |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.4.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~19.1 MB, offline OCR included |
-| Windows | `zhaoxi-pc-v2.14.4.exe` (Releases) | Double-click; opens the same web app in an Edge / Chrome app window |
+| Android | [`zhaoxi-v2.14.5.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~19.1 MB, offline OCR included |
+| Windows | `zhaoxi-pc-v2.14.5.exe` (Releases) | Double-click; opens the same web app in an Edge / Chrome app window |
 | iPhone / iPad | Open the [web app](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Share → Add to Home Screen | PWA, works offline; build the iOS source package with Xcode for a native shell |
 | Any OS | Open the [web app](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) in a browser | Cross-platform PWA; shares the same Wi-Fi focus room with Android |
 
@@ -81,7 +79,7 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 
 - **Data & privacy**: Everything is stored on-device by default. AI and MCP are optional. Export a JSON backup to move devices.
 - **Platform limits**: Enforced focus in the web app is limited by the browser sandbox (tab switches are logged). iOS is PWA or self-signed source. HarmonyOS NEXT cannot install Android APK.
-- **Build**: `gradle :app:testDebugUnitTest` runs 290 unit tests; `gradle :app:assembleRelease` builds the APK. Web app lives in `webapp/` (Node 18+, `node webapp/server.mjs` starts a LAN room).
+- **Build**: `gradle :app:testDebugUnitTest` runs 294 unit tests; `gradle :app:assembleRelease` builds the APK. Web app lives in `webapp/` (Node 18+, `node webapp/server.mjs` starts a LAN room).
 - **Stack**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
 - **Changelog**: See [CHANGELOG.md](CHANGELOG.md) for every release. Current version: v2.14.4.
 

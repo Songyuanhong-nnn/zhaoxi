@@ -126,31 +126,48 @@ object AiQuotaClient {
             throw AiQuotaException("network", "连不上云端额度服务：${e.message?.take(40) ?: "网络异常"}")
         }
         val obj = runCatching { JSONObject(text) }.getOrNull()
+        if (code == 401) {
+            val msg = obj?.optString("error_description").orEmpty().ifBlank { obj?.optString("message").orEmpty() }
+            throw AiQuotaException("login_required", msg.ifBlank { "登录凭证已失效，请重新登录" })
+        }
         if (code !in 200..299 || obj == null) {
             val msg = obj?.optString("message").orEmpty().ifBlank { "额度服务响应异常（HTTP $code）" }
             throw AiQuotaException("rpc_error", msg)
         }
+        if (obj.optString("code") == "login_required") {
+            throw AiQuotaException("login_required", obj.optString("message", "请先登录朝夕账号"))
+        }
         return obj
     }
 
-    suspend fun status(ctx: Context): AiQuota {
-        if (!CloudAuth.hasSession(ctx)) return AiQuota(loggedIn = false, providerReady = false)
-        val o = runCatching { callRpc(ctx, "ai_quota_status", JSONObject()) }.getOrNull() ?: return AiQuota(loggedIn = true)
-        val providerReady = fetchProviderReady(ctx)
-        return parseQuotaJson(o, loggedIn = true, providerReady = providerReady).let {
-            it.copy(providerReady = providerReady)
+    /** 已登录用户的 RPC 调用：遇到登录态失效时先强制续期一次再重试一次，避免已登录却提示未登录。 */
+    private suspend fun callRpcAuthed(ctx: Context, name: String, body: JSONObject): JSONObject {
+        try {
+            return callRpc(ctx, name, body)
+        } catch (e: AiQuotaException) {
+            if (e.code != "login_required") throw e
         }
+        val refreshed = runCatching { CloudAuth.forceRefreshSession(ctx) }.getOrDefault(false)
+        if (!refreshed && !CloudAuth.hasSession(ctx)) throw AiQuotaException("login_required", "请先登录朝夕账号")
+        return callRpc(ctx, name, body)
     }
 
-    private suspend fun fetchProviderReady(ctx: Context): Boolean = withContext(Dispatchers.IO) {
-        val token = CloudAuth.currentAccessToken(ctx) ?: return@withContext false
+    suspend fun status(ctx: Context): AiQuota {
+        val providerReady = fetchProviderReady()
+        if (!CloudAuth.hasSession(ctx)) return AiQuota(loggedIn = false, providerReady = providerReady)
+        val o = runCatching { callRpcAuthed(ctx, "ai_quota_status", JSONObject()) }.getOrNull()
+            ?: return AiQuota(loggedIn = CloudAuth.hasSession(ctx), providerReady = providerReady)
+        return parseQuotaJson(o, loggedIn = true, providerReady = providerReady)
+    }
+
+    /** 查询公开健康检查（不需要登录），如实反映云端模型是否已接入。 */
+    private suspend fun fetchProviderReady(): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val url = "${CloudAuth.cloudBaseUrl()}/api/ai/quota?sharecode=$SHARECODE"
+            val url = "${CloudAuth.cloudBaseUrl()}/api/ai/health?sharecode=$SHARECODE"
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8000; readTimeout = 10000
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("x-wb-webapp-access-key", CloudAuth.publishableKey())
-                setRequestProperty("Authorization", "Bearer $token")
             }
             try {
                 if (conn.responseCode !in 200..299) return@runCatching false
@@ -162,16 +179,22 @@ object AiQuotaClient {
 
     suspend fun redeem(ctx: Context, code: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         try {
-            val o = callRpc(ctx, "ai_redeem_code", JSONObject().put("p_code", code.trim()))
+            val o = callRpcAuthed(ctx, "ai_redeem_code", JSONObject().put("p_code", code.trim()))
             (o.optBoolean("ok", false)) to o.optString("message", if (o.optBoolean("ok")) "兑换成功" else "兑换失败")
+        } catch (e: AiQuotaException) {
+            if (e.code == "login_required") false to "登录凭证已失效，请先重新登录朝夕账号（或检查网络后点「刷新额度」）"
+            else false to (e.message ?: "兑换请求失败，请检查网络")
         } catch (e: Exception) {
             false to (e.message ?: "兑换请求失败，请检查网络")
         }
     }
 
     suspend fun createOrder(ctx: Context, packageId: String): Pair<AiOrderInfo?, String> {
-        val o = runCatching { callRpc(ctx, "ai_create_order", JSONObject().put("p_package_id", packageId)) }
-            .getOrElse { return null to (it.message ?: "下单失败，请稍后再试") }
+        val o = runCatching { callRpcAuthed(ctx, "ai_create_order", JSONObject().put("p_package_id", packageId)) }
+            .getOrElse {
+                return null to if (it is AiQuotaException && it.code == "login_required") "登录凭证已失效，请重新登录后再下单"
+                    else (it.message ?: "下单失败，请稍后再试")
+            }
         if (!o.optBoolean("ok", false)) return null to o.optString("message", "下单失败")
         val jo = o.optJSONObject("order") ?: return null to "订单返回异常"
         return parseOrderJson(jo) to "订单已创建，支付确认后次数自动到账"
@@ -233,10 +256,15 @@ object AiQuotaClient {
                 })
             }
         }
+        val payload = JSONObject().apply {
+            put("text", text.take(3800)); put("today", todayIso); put("localDraft", draftArr)
+        }
         val (resp, q) = try {
-            postProxy(ctx, "/api/ai/parse", JSONObject().apply {
-                put("text", text.take(3800)); put("today", todayIso); put("localDraft", draftArr)
-            })
+            var first = postProxy(ctx, "/api/ai/parse", payload)
+            if (first.first.code == 401 && runCatching { CloudAuth.forceRefreshSession(ctx) }.getOrDefault(false)) {
+                first = postProxy(ctx, "/api/ai/parse", payload)
+            }
+            first
         } catch (e: AiQuotaException) {
             return Result.failure(e)
         } catch (e: Exception) {
@@ -271,10 +299,15 @@ object AiQuotaClient {
      */
     suspend fun verifyOcr(ctx: Context, rawText: String, confidence: Float, scene: String): Result<Pair<String, AiQuota>> {
         val safeText = OcrConfidence.sanitizeForAi(rawText)
+        val payload = JSONObject().apply {
+            put("rawText", safeText); put("confidence", confidence.toDouble()); put("scene", scene)
+        }
         val (resp, q) = try {
-            postProxy(ctx, "/api/ai/ocr-verify", JSONObject().apply {
-                put("rawText", safeText); put("confidence", confidence.toDouble()); put("scene", scene)
-            })
+            var first = postProxy(ctx, "/api/ai/ocr-verify", payload)
+            if (first.first.code == 401 && runCatching { CloudAuth.forceRefreshSession(ctx) }.getOrDefault(false)) {
+                first = postProxy(ctx, "/api/ai/ocr-verify", payload)
+            }
+            first
         } catch (e: AiQuotaException) {
             return Result.failure(e)
         } catch (e: Exception) {

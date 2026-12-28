@@ -158,21 +158,39 @@ object CloudAuth {
         p.edit().putLong(K_USAGE, p.getLong(K_USAGE, 0L) + sec).apply()
     }
 
+    /** 执行一次 refresh token 续期；成功返回 true。仅服务端明确判 invalid_grant/401 时才清本地会话，网络异常不误登出。 */
+    private fun tryRefresh(ctx: Context): Boolean {
+        val s = readSession(ctx) ?: return false
+        if (s.refreshToken.isBlank()) return false
+        val r = runCatching {
+            req("POST", "$AUTH/v1/token", null, JSONObject().apply {
+                put("grant_type", "refresh_token"); put("refresh_token", s.refreshToken)
+            })
+        }.getOrNull() ?: return false
+        if (r.code in 200..299) {
+            val fresh = runCatching { parseSession(JSONObject(r.body), s.email) }.getOrNull() ?: return false
+            save(ctx, fresh)
+            return true
+        }
+        if (r.code == 401 || r.code == 400) {
+            val b = runCatching { JSONObject(r.body) }.getOrNull()
+            val err = ((b?.optString("error") ?: "") + " " + (b?.optString("error_description") ?: "")).lowercase(Locale.US)
+            if (r.code == 401 || "invalid_grant" in err || "invalid_token" in err) clearSession(ctx)
+        }
+        return false
+    }
+
     /** 取可用 access token；快过期 / 已过期时用 refresh token 续期（同步、须在 IO 线程）。 */
     private fun validToken(ctx: Context): String? {
         val s = readSession(ctx) ?: return null
         if (s.expiresAt - System.currentTimeMillis() > 90_000L) return s.accessToken
         if (s.refreshToken.isBlank()) return s.accessToken
-        val r = runCatching {
-            req("POST", "$AUTH/v1/token", null, JSONObject().apply {
-                put("grant_type", "refresh_token"); put("refresh_token", s.refreshToken)
-            })
-        }.getOrNull() ?: return s.accessToken
-        if (r.code !in 200..299) return s.accessToken
-        val fresh = runCatching { parseSession(JSONObject(r.body), s.email) }.getOrNull() ?: return s.accessToken
-        save(ctx, fresh)
-        return fresh.accessToken
+        tryRefresh(ctx)
+        return readSession(ctx)?.accessToken
     }
+
+    /** 当接口返回 401/login_required 但本地看似已登录时，强制续期一次并重试。 */
+    suspend fun forceRefreshSession(ctx: Context): Boolean = withContext(Dispatchers.IO) { tryRefresh(ctx) }
 
     private fun userMe(ctx: Context, token: String): CloudSession? = runCatching {
         val r = req("GET", "$AUTH/v1/user/me", token, null)

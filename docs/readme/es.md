@@ -46,13 +46,11 @@ Zhaoxi es una app de planificación y concentración **local-first**. Escribe un
 | Transferencia | Canal propio (TCP 47812 / Bluetooth), hasta 2 GB, SHA-256, bidireccional |
 | Actualización y copia | Comprobación e instalación de GitHub Release en la app; exportar / importar JSON |
 
-## Novedades de v2.14.4
+## Novedades de v2.14.5
 
-- **22 festividades mundiales, 14 chinas primero**: Año Nuevo Lunar, Faroles, Qingming, Barcos del Dragón, Qixi, Medio Otoño… más 8 fiestas internacionales. **Calendario lunar chino exacto 2020–2060** integrado (meses bisiestos verificados en los 14.952 días), decoraciones exclusivas, bendiciones NPC y vista previa.
-- **Sin atravesar objetos y orden por profundidad**: carreteras rehechas sin cruzar edificios ni huertos, colisiones completas, etiquetas de alto contraste (WCAG ≥ 4,5).
-- **Bloqueo de toques en horizontal**: solo mandan el joystick y el botón de interacción; tocar el mapa ya no mueve al personaje.
-- **Pesca mirando el corcho**: adiós al clic repetido; picadas falsas y zona de enganche según calidad (36 % → 12 %); **17 especies de peces** para vender, comer o regalar a amigos (también en la web).
-- Gorro de Papá Noel para todo el pueblo, confeti, galletas de jengibre y tarta de cumpleaños; mapa sobre el temporizador. **290** pruebas JUnit superadas.
+- **Corregido: la IA en la nube pide iniciar sesión estando ya logueado**: el proxy verifica el token mediante el canal RPC de PostgreSQL; reintenta una vez tras refrescar el token en errores 401. El centro de cupones muestra el correo conectado y se actualiza solo tras iniciar sesión sin cerrar la pantalla de desglose de atrás.
+- **Corregido: NPC atascados o caminando en el sitio**: navegación A* en rejilla con suavizado por línea de visión; la animación de caminar solo se reproduce al moverse de verdad.
+- **Confirmación antes de completar tareas en Hoy**: al pulsar completar aparece un diálogo de confirmación; Cancelar no cambia nada. Incluye las 22 fiestas, pesca de corcho y mejoras anti-clipping. **294** pruebas JUnit superadas.
 
 ## Descarga y uso
 
@@ -60,8 +58,8 @@ Zhaoxi es una app de planificación y concentración **local-first**. Escribe un
 
 | Plataforma | Cómo | Nota |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.4.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~19.1 MB, OCR sin conexión incluido |
-| Windows | `zhaoxi-pc-v2.14.4.exe` (Releases) | Doble clic: abre la misma app web en una ventana de Edge / Chrome |
+| Android | [`zhaoxi-v2.14.5.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~19.1 MB, OCR sin conexión incluido |
+| Windows | `zhaoxi-pc-v2.14.5.exe` (Releases) | Doble clic: abre la misma app web en una ventana de Edge / Chrome |
 | iPhone / iPad | Abrir la [app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Compartir → Añadir a inicio | PWA, funciona sin conexión; carcasa nativa con el código iOS firmado en Xcode |
 | Cualquier sistema | Abrir la [app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) en el navegador | PWA multiplataforma; comparte sala de concentración Wi-Fi con Android |
 
@@ -81,7 +79,7 @@ Zhaoxi es una app de planificación y concentración **local-first**. Escribe un
 
 - **Datos y privacidad**: Todo se guarda en el dispositivo por defecto. IA y MCP son opcionales; la copia JSON permite cambiar de dispositivo.
 - **Límites de plataforma**: La concentración forzada en web depende del navegador (se registran cambios de pestaña). iOS es PWA o código autofirmado. HarmonyOS NEXT no instala APK de Android.
-- **Compilación**: `gradle :app:testDebugUnitTest` ejecuta 290 pruebas unitarias; `gradle :app:assembleRelease` genera el APK. App web en `webapp/` (Node 18+, `node webapp/server.mjs` abre una sala LAN).
+- **Compilación**: `gradle :app:testDebugUnitTest` ejecuta 294 pruebas unitarias; `gradle :app:assembleRelease` genera el APK. App web en `webapp/` (Node 18+, `node webapp/server.mjs` abre una sala LAN).
 - **Stack**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
 - **Cambios**: Detalle por versión en [CHANGELOG.md](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md). Versión actual: v2.14.4.
 

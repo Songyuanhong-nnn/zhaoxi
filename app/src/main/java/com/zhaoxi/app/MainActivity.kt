@@ -786,7 +786,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             com.zhaoxi.app.ui.screens.CloudScreen(
                 state = state,
                 firstRun = false,
-                onDone = { showCloud = false },
+                onDone = { showCloud = false; cloudLoggedIn = com.zhaoxi.app.sync.CloudAuth.hasSession(context); cloudTick++ },
                 onSkip = {},
                 onClose = {
                     showCloud = false
@@ -827,7 +827,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                 onClose = { showCapture = false; captureSeed = "" },
                 onCommit = { toAdd, toRemove -> handleCommit(toAdd, toRemove) },
                 existingTasks = state.data.tasks,
-                onOpenCloudLogin = { showCapture = false; showCloud = true }
+                onOpenCloudLogin = { showCloud = true }
             )
         }
 
@@ -870,7 +870,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                 onClose = { showCourses = false },
                 onBanner = { banner = it },
                 onOpenAiConfig = { showAiConfig = true },
-                onOpenCloudLogin = { showCourses = false; showCloud = true }
+                onOpenCloudLogin = { showCloud = true }
             )
         }
 

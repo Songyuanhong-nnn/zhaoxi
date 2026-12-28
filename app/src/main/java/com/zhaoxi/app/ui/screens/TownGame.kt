@@ -141,6 +141,7 @@ class TownGameState {
     var joyX by mutableFloatStateOf(0f)
     var joyY by mutableFloatStateOf(0f)
     var autoTarget by mutableStateOf<Offset?>(null)
+    val autoPath = java.util.ArrayDeque<Pair<Float, Float>>()
     var camX = Float.NaN
     var camY = Float.NaN
     var autoStuckMs = 0L
@@ -164,6 +165,7 @@ class TownGameState {
     var trackAngle by mutableFloatStateOf(0f)
     val peerLerp = HashMap<String, Offset>()
     fun jumpTo(x: Float, y: Float) {
+        autoPath.clear()
         autoTarget = null; autoHotspotId = null
         val w = TownWorldGeometry.nearestWalkable(scene, x, y)
         px = w.x; py = w.y
@@ -204,6 +206,8 @@ class TownGameState {
     /** 让主角自动走到某个点；到底后若带了互动点就触发互动。 */
     fun walkTo(x: Float, y: Float, hotspotId: String? = null) {
         val w = TownWorldGeometry.nearestWalkable(scene, x, y)
+        autoPath.clear()
+        autoPath.addAll(com.zhaoxi.app.town.TownNav.findPath(scene, px, py, w.x, w.y))
         autoTarget = w
         autoHotspotId = hotspotId
         autoStuckMs = 0L
@@ -452,34 +456,43 @@ fun TownGame(
                 val speed = 92f
                 var vx = state.joyX * speed
                 var vy = state.joyY * speed
-                state.autoTarget?.let { t ->
+                if (state.autoTarget != null || state.autoPath.isNotEmpty()) {
                     if (state.joyX != 0f || state.joyY != 0f) {
+                        state.autoPath.clear()
                         state.autoTarget = null
                         state.autoHotspotId = null
                     } else {
-                        val dx = t.x - state.px
-                        val dy = t.y - state.py
-                        val dist = sqrt(dx * dx + dy * dy)
-                        if (dist <= state.autoLastDist - 0.8f || dist < 2.2f) {
-                            state.autoLastDist = dist
-                            state.autoStuckMs = 0L
-                        } else state.autoStuckMs += (dt * 1000f).toLong()
-                        if (state.autoStuckMs > 1600L) {
-                            state.autoTarget = null; state.autoHotspotId = null
-                            state.autoStuckMs = 0L
-                            vx = 0f; vy = 0f
-                        } else if (dist < 2.2f) {
-                            state.autoTarget = null
-                            val hid = state.autoHotspotId
-                            state.autoHotspotId = null
-                            if (hid != null) {
-                                state.actionHotspotId = hid
-                                state.actionRequest++
+                        if (state.autoPath.isEmpty() && state.autoTarget != null) {
+                            state.autoPath.add(Pair(state.autoTarget!!.x, state.autoTarget!!.y))
+                        }
+                        val headWp = state.autoPath.peekFirst()
+                        if (headWp != null) {
+                            val dx = headWp.first - state.px
+                            val dy = headWp.second - state.py
+                            val dist = sqrt(dx * dx + dy * dy)
+                            if (dist < 2.4f) {
+                                state.autoPath.pollFirst()
+                                if (state.autoPath.isEmpty()) {
+                                    state.autoTarget = null
+                                    val hid = state.autoHotspotId
+                                    state.autoHotspotId = null
+                                    if (hid != null) { state.actionHotspotId = hid; state.actionRequest++ }
+                                }
+                                vx = 0f; vy = 0f
+                            } else {
+                                vx = dx / dist * speed
+                                vy = dy / dist * speed
+                                // 卡住 1.2 秒时重算 A* 路径而非放弃（真正穿不过才放弃）
+                                state.autoStuckMs += (dt * 1000f).toLong()
+                                if (state.autoStuckMs > 1200L) {
+                                    state.autoStuckMs = 0L
+                                    val finalWp = state.autoPath.peekLast()
+                                    if (finalWp != null) {
+                                        state.autoPath.clear()
+                                        state.autoPath.addAll(com.zhaoxi.app.town.TownNav.findPath(state.scene, state.px, state.py, finalWp.first, finalWp.second))
+                                    }
+                                }
                             }
-                            vx = 0f; vy = 0f
-                        } else {
-                            vx = dx / dist * speed
-                            vy = dy / dist * speed
                         }
                     }
                 }
@@ -637,7 +650,7 @@ fun TownGame(
 
     fun interact(h: Hotspot) {
         state.say("")
-        state.autoTarget = null; state.autoHotspotId = null
+        state.autoPath.clear(); state.autoTarget = null; state.autoHotspotId = null
         if (h.id.startsWith("agent:")) {
             onChat(h.id.removePrefix("agent:"))
             return
@@ -949,7 +962,7 @@ fun TownGame(
             }
             Joystick(
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 22.dp).size(126.dp),
-                onChange = { x, y -> state.joyX = x; state.joyY = y; if (x != 0f || y != 0f) { state.autoTarget = null; state.autoHotspotId = null } }
+                onChange = { x, y -> state.joyX = x; state.joyY = y; if (x != 0f || y != 0f) { state.autoPath.clear(); state.autoTarget = null; state.autoHotspotId = null } }
             )
             Column(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 24.dp),
@@ -963,7 +976,7 @@ fun TownGame(
                 )
                 PressBox(
                     onClick = {
-                        state.autoTarget = null; state.autoHotspotId = null
+                        state.autoPath.clear(); state.autoTarget = null; state.autoHotspotId = null
                         val h = nearestSpot(spots, state.px, state.py)
                         if (h != null) interact(h) else state.say(AppLang.t("再走近一点：居民、门、公告栏都能互动", "Step a little closer — residents, doors and the notice board all respond"))
                     },

@@ -1412,6 +1412,7 @@ private fun HighlightSlotCard(
     onOpenTaskDetail: (TaskItem) -> Unit,
     onOpenCourses: () -> Unit
 ) {
+    var confirmDoneTask by remember { mutableStateOf<TaskItem?>(null) }
     val open = item != null && activeOpenKey == item.key
     val shape = RoundedCornerShape(22.dp)
     Column(
@@ -1447,8 +1448,10 @@ private fun HighlightSlotCard(
                         if (item.taskId != null) {
                             val tk = tasks.firstOrNull { it.id == item.taskId }
                             if (tk != null) {
-                                Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable { onToggleTask(tk.id); onOpenChange("__none__") }.padding(horizontal = 11.dp, vertical = 6.dp)) {
-                                    Text("标记完成", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
+                                Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable {
+                                    if (tk.done) { onToggleTask(tk.id); onOpenChange("__none__") } else confirmDoneTask = tk
+                                }.padding(horizontal = 11.dp, vertical = 6.dp)) {
+                                    Text(if (tk.done) "取消完成" else "标记完成", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
                                 }
                                 Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenTaskDetail(tk) }.padding(horizontal = 11.dp, vertical = 6.dp)) {
                                     Text("详情", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
@@ -1459,6 +1462,37 @@ private fun HighlightSlotCard(
                                 Text("查看课表与考试", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // 今日安排完成二次确认：防误点。取消不改变任务与卡片展开状态；确认后才标记完成。
+        val pending = confirmDoneTask
+        if (pending != null) {
+            com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { confirmDoneTask = null }) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 22.dp).clip(RoundedCornerShape(24.dp)).background(CardWhite)
+                        .border(1.dp, Line, RoundedCornerShape(24.dp)).padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("确认完成这个任务？", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("「" + pending.title + "」", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    if (pending.date.isNotBlank()) Text("日期：" + pending.date + (pending.time?.let { " · " + it } ?: ""), fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+                    Text("确认后会计入今日完成；如果是误点，点「取消」就好，任务状态不变。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep)
+                                .clickable { confirmDoneTask = null }, contentAlignment = Alignment.Center
+                        ) { Text("取消", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                        Box(
+                            Modifier.weight(1.2f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(InkSolid)
+                                .clickable {
+                                    val t = confirmDoneTask
+                                    confirmDoneTask = null
+                                    if (t != null) { onToggleTask(t.id); onOpenChange("__none__") }
+                                }, contentAlignment = Alignment.Center
+                        ) { Text("确认完成", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Lime) }
                     }
                 }
             }

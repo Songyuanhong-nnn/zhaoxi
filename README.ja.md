@@ -46,13 +46,11 @@
 | ファイル転送 | 専用ファイル経路（TCP 47812 / Bluetooth）、上限 2 GB、SHA-256 検証、双方向 |
 | 更新 & バックアップ | アプリ内で GitHub Release を確認・インストール；JSON のエクスポート / インポート |
 
-## v2.14.4 の主な更新
+## v2.14.5 の主な更新
 
-- **世界22の祝祭日・中国の祝日14が最優先**：春節・元宵・清明・端午・七夕・中秋・重陽・腊八・冬至など14の中国祝日と、バレンタイン・ハロウィン・感謝祭・クリスマスなど8つの国際祝日。**2020–2060の正確な旧暦・節気変換**（閏月対応）を内蔵し、各祝日の専用装飾・住民の祝福・プレビューに対応。
-- **めり込み解消とYソート描画**：道路が建物や畑を貫かないよう全面修正、奥行き順描画、衝突判定と屋台・小船の描画補完、文字の高コントラスト化（WCAG 4.5以上）。
-- **横画面はスティック操作のみ**：マップをタップしても移動しません。
-- **浮き釣りに刷新**：連打モードを廃止し「浮きの動きを見て合わせる」方式へ。品質が高いほど成功ゾーンが狭く（36%→12%）、17種の魚を**売る・食べる・友人に贈る**ことが可能（Web版も同様）。
-- クリスマス帽の申請、ポンポン紙吹雪、姜餅配布、誕生日ケーキ；マップをタイマー上へ移動し直接植えるボタンを削除。JUnit **290** 件合格。
+- **ログイン済みなのに「ログインが必要」と出る不具合を修正**：サーバーの認証確認を PostgreSQL RPC 経由に変更。401 時は自動でトークン更新して1回再試行。残高画面にログイン中のメールを表示し、ログイン後に自動更新。ログイン画面へ移動しても下の分解画面と入力文を消しません。
+- **町の住民の引っかかり・足踏みを修正**：A* 経路探索と視線スムージングを導入し、角の斜め切り抜けを禁止。実際に移動した時だけ歩行アニメーションを再生します。
+- **今日の予定の完了に二次確認を追加**：「完了にする」を押すと確認ダイアログを表示。キャンセルなら状態は変わりません。22の祝日・浮き釣り・めり込み解消も収録。JUnit **294** 件合格。
 
 ## ダウンロードと使い方
 
@@ -60,8 +58,8 @@
 
 | 端末 | 方法 | 説明 |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.4.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+、arm64-v8a、約 19.1 MB、オフライン OCR 内蔵 |
-| Windows | `zhaoxi-pc-v2.14.4.exe`（Releases） | ダブルクリックで起動。Edge / Chrome のアプリウィンドウで同じ Web 版を開く |
+| Android | [`zhaoxi-v2.14.5.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+、arm64-v8a、約 19.1 MB、オフライン OCR 内蔵 |
+| Windows | `zhaoxi-pc-v2.14.5.exe`（Releases） | ダブルクリックで起動。Edge / Chrome のアプリウィンドウで同じ Web 版を開く |
 | iPhone / iPad | Web 版を開く → Safari の共有 → ホーム画面に追加 | PWA でオフライン対応。ネイティブ化は iOS ソースを Xcode で署名 |
 | その他 | ブラウザで Web 版を開く | クロスプラットフォーム PWA。同じ Wi-Fi で Android の「一緒に集中」と接続 |
 
@@ -81,7 +79,7 @@
 
 - **データとプライバシー**：既定ではすべて端末内に保存。AI と MCP は任意。JSON バックアップで機種変更も可能。
 - **プラットフォームの制限**：Web 版の強制集中はブラウザの制限を受けます（タブ離脱を記録）。iOS は PWA またはソースから署名。HarmonyOS NEXT は Android APK 非対応。
-- **ビルド**：`gradle :app:testDebugUnitTest` で 290 件の単体テスト、`gradle :app:assembleRelease` で APK。Web 版は `webapp/`（Node 18+、`node webapp/server.mjs` で LAN ルーム）。
+- **ビルド**：`gradle :app:testDebugUnitTest` で 294 件の単体テスト、`gradle :app:assembleRelease` で APK。Web 版は `webapp/`（Node 18+、`node webapp/server.mjs` で LAN ルーム）。
 - **技術スタック**：JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose；minSdk 26、targetSdk 35。
 - **更新履歴**：各版の詳細は [CHANGELOG.md](CHANGELOG.md)。現在 v2.14.4。
 

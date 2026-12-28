@@ -96,6 +96,10 @@ class Person(val def: AgentDef, val index: Int) {
     internal var wanderX: Float? = null
     internal var wanderY: Float? = null
     internal var stuckDetours: Int = 0
+    internal var navGoalX: Float = Float.NaN
+    internal var navGoalY: Float = Float.NaN
+    internal var navStallMs: Float = 0f
+    internal var navLastRepathAt: Long = 0L
     var nextWanderAt: Long = 0L
 
     val isAsleep: Boolean get() = actZh.contains("睡")
@@ -682,7 +686,7 @@ class TownAgents(
                 val oy = ((seed * 7L + p.index * 5L) % 15L - 7L).toFloat()
                 val candX = if (p.locId == "pond") (home.first + kotlin.math.abs(ox)).coerceAtMost(138f) else (home.first + ox)
                 val candY = if (p.locId in listOf("cafe", "canteen", "dorm")) (home.second + oy * 0.45f) else (home.second + oy)
-                if (ambientSafe(candX, candY)) { tx = candX; ty = candY; break }
+                if (ambientSafe(candX, candY) && TownNav.canWalkLine(TownScene.TOWN, p.x, p.y, candX, candY)) { tx = candX; ty = candY; break }
             }
             if (tx == null || ty == null) { p.nextWanderAt = nowMs + 2500L; p.walking = false; return }
             p.wanderX = tx; p.wanderY = ty
@@ -697,8 +701,7 @@ class TownAgents(
         } else if (step > 0f) {
             val nx = p.x + dx / dist * step; val ny = p.y + dy / dist * step
             var moved = false
-            if (ambientSafe(nx, p.y)) { p.x = nx; moved = true }
-            if (ambientSafe(p.x, ny)) { p.y = ny; moved = true }
+            if (ambientSafe(nx, ny)) { p.x = nx; p.y = ny; moved = true }
             if (moved) {
                 if (kotlin.math.abs(dx) > 0.2f) p.facing = if (dx > 0) 1 else -1
                 p.walking = true; p.arrived = false
@@ -734,46 +737,12 @@ class TownAgents(
         }
     }
 
-    /** 从当前位置走到目标落脚点的路径（经主街或咖啡馆东侧通道绕开池塘）。 */
+    /** 从当前位置走到目标落脚点的路径：使用网格 A* + 视线平滑，绝不穿障碍或斜顶墙脚。 */
     private fun routeTo(p: Person, locId: String): List<Pair<Float, Float>> {
         val t = anchorOf(locId, p.index)
-        val sx = p.x; val sy = p.y
-        val streetY = 124f
-        val fromSouth = sy > 142f
-        val toSouth = t.second > 142f
-        val out = ArrayList<Pair<Float, Float>>()
-        if (!fromSouth && !toSouth) {
-            // 同在街道一侧：先沿街走到目标 x，再靠到落脚点
-            out.add(Pair(if (t.second >= streetY) t.first else sx, streetY))
-            out.add(t)
-        } else if (fromSouth && toSouth) {
-            out.add(t)
-        } else if (!fromSouth) {
-            // 从北侧/主街下到南侧
-            if (locId == "cafe") {
-                out.add(Pair(214f, streetY)); out.add(Pair(214f, 222f)); out.add(Pair(136f, 226f))
-            } else if (locId == "canteen") {
-                out.add(Pair(214f, streetY)); out.add(Pair(214f, 228f)); out.add(Pair(t.first, 228f))
-            } else if (locId == "dorm") {
-                out.add(Pair(420f, streetY)); out.add(Pair(420f, 228f)); out.add(Pair(t.first, 228f))
-            } else {
-                out.add(Pair(t.first, streetY))
-                if (t.second > 222f) out.add(Pair(t.first, 228f))
-            }
-            out.add(t)
-        } else {
-            // 从南侧回北侧/主街
-            if (p.locId == "cafe") {
-                out.add(Pair(136f, 226f)); out.add(Pair(214f, 222f)); out.add(Pair(214f, streetY))
-            } else {
-                out.add(Pair(sx, 230f)); out.add(Pair(sx, streetY))
-            }
-            if (!(kotlin.math.abs(t.first - sx) < 2f && kotlin.math.abs(t.second - streetY) < 2f)) out.add(t)
-        }
-        // 去掉连续重复点
-        val res = ArrayList<Pair<Float, Float>>()
-        for (pt in out) if (res.isEmpty() || kotlin.math.abs(res.last().first - pt.first) > 0.5f || kotlin.math.abs(res.last().second - pt.second) > 0.5f) res.add(pt)
-        return res
+        p.navGoalX = t.first; p.navGoalY = t.second
+        p.navStallMs = 0f; p.navLastRepathAt = 0L
+        return TownNav.findPath(TownScene.TOWN, p.x, p.y, t.first, t.second)
     }
 
     // ---------------------------------------------------------- 主循环
@@ -793,14 +762,31 @@ class TownAgents(
                     val fdx = tx - p.x; val fdy = ty - p.y
                     val fd = kotlin.math.sqrt(fdx * fdx + fdy * fdy)
                     val stepF = SPEED * 1.25f * dt
+                    val oxF = p.x; val oyF = p.y
                     if (fd > 16f && stepF > 0f) {
                         val mv = kotlin.math.min(stepF, fd - 14f)
-                        val nfx = p.x + fdx / fd * mv; val nfy = p.y + fdy / fd * mv
-                        if (TownWorldGeometry.walkable(TownScene.TOWN, nfx, p.y)) p.x = nfx
-                        if (TownWorldGeometry.walkable(TownScene.TOWN, p.x, nfy)) p.y = nfy
-                        p.walking = true; p.arrived = false
-                        if (kotlin.math.abs(fdx) > 0.5f) p.facing = if (fdx > 0) 1 else -1
-                    } else { p.walking = false; p.arrived = true }
+                        if (TownNav.canWalkLine(TownScene.TOWN, p.x, p.y, tx, ty)) {
+                            val nfx = p.x + fdx / fd * mv; val nfy = p.y + fdy / fd * mv
+                            if (TownWorldGeometry.walkable(TownScene.TOWN, nfx, nfy)) { p.x = nfx; p.y = nfy }
+                        } else if (nowMs - p.navLastRepathAt > 900L || p.path.isEmpty()) {
+                            p.navLastRepathAt = nowMs
+                            p.path.clear()
+                            p.path.addAll(TownNav.findPath(TownScene.TOWN, p.x, p.y, tx, ty))
+                        }
+                        if (p.path.isNotEmpty()) {
+                            val w0 = p.path.first()
+                            val wdx = w0.first - p.x; val wdy = w0.second - p.y
+                            val wd = kotlin.math.sqrt(wdx * wdx + wdy * wdy)
+                            if (wd <= stepF || wd < 0.8f) { if (TownWorldGeometry.walkable(TownScene.TOWN, w0.first, w0.second)) { p.x = w0.first; p.y = w0.second }; p.path.removeFirst() }
+                            else if (wd > 0.01f) {
+                                val nfx = p.x + wdx / wd * stepF; val nfy = p.y + wdy / wd * stepF
+                                if (TownWorldGeometry.walkable(TownScene.TOWN, nfx, nfy)) { p.x = nfx; p.y = nfy }
+                            }
+                            if (kotlin.math.abs(wdx) > 0.5f) p.facing = if (wdx > 0) 1 else -1
+                        }
+                    }
+                    val movedF = kotlin.math.hypot(p.x - oxF, p.y - oyF)
+                    p.walking = movedF > 0.05f; p.arrived = !p.walking
                     p.locId = "plaza"
                     p.actZh = "陪你散步"; p.actEn = "walking with you"
                     p.blockFrom = -2
@@ -822,45 +808,51 @@ class TownAgents(
                 p.path.clear()
                 p.path.addAll(routeTo(p, blk.loc))
             }
-            // 沿路径行走
+            // 沿 A* 平滑路径行走：每段已校验可行走；若意外受阻立即重算 A*，不斜顶墙脚；只有真实位移才播走路动作
+            val startX = p.x; val startY = p.y
             var step = SPEED * dt
+            var replanned = false
             while (step > 0f && p.path.isNotEmpty()) {
                 val to = p.path.first()
                 val dx = to.first - p.x; val dy = to.second - p.y
                 val d = kotlin.math.sqrt(dx * dx + dy * dy)
                 if (d <= step || d < 0.5f) {
-                    p.x = to.first; p.y = to.second
+                    if (TownWorldGeometry.walkable(TownScene.TOWN, to.first, to.second)) {
+                        p.x = to.first; p.y = to.second
+                    }
                     p.path.removeFirst()
-                    p.stuckDetours = 0
                     step -= d
                 } else {
-                    val ox = p.x; val oy = p.y
                     val npx = p.x + dx / d * step; val npy = p.y + dy / d * step
-                    if (TownWorldGeometry.walkable(TownScene.TOWN, npx, p.y)) p.x = npx
-                    if (TownWorldGeometry.walkable(TownScene.TOWN, p.x, npy)) p.y = npy
+                    var didMove = false
+                    if (TownWorldGeometry.walkable(TownScene.TOWN, npx, npy)) { p.x = npx; p.y = npy; didMove = true }
+                    else {
+                        // 分轴微试一步找出口，都不行则立刻 A* 重寻路
+                        if (TownWorldGeometry.walkable(TownScene.TOWN, npx, p.y)) { p.x = npx; didMove = true }
+                        if (TownWorldGeometry.walkable(TownScene.TOWN, p.x, npy)) { p.y = npy; didMove = true }
+                    }
                     if (kotlin.math.abs(dx) > 0.5f) p.facing = if (dx > 0) 1 else -1
                     step = 0f
-                    if (kotlin.math.abs(p.x - ox) < 0.01f && kotlin.math.abs(p.y - oy) < 0.01f) {
-                        // 遇到路上小障碍：先向侧向绕一步，绕不过再跳过该途经点，绝不穿模
-                        val perpX = if (d > 0.01f) -dy / d else 1f
-                        val perpY = if (d > 0.01f) dx / d else 0f
-                        val sign = if (p.stuckDetours % 2 == 0) 1f else -1f
-                        val distD = if (p.stuckDetours < 2) 26f else 46f
-                        val c1x = p.x + perpX * sign * distD; val c1y = p.y + perpY * sign * distD
-                        val c2x = p.x - perpX * sign * distD; val c2y = p.y - perpY * sign * distD
-                        val cand = when {
-                            TownWorldGeometry.walkable(TownScene.TOWN, c1x, c1y) -> Pair(c1x, c1y)
-                            TownWorldGeometry.walkable(TownScene.TOWN, c2x, c2y) -> Pair(c2x, c2y)
-                            else -> null
+                    val actual = kotlin.math.hypot(p.x - startX, p.y - startY)
+                    if (!didMove || actual < 0.15f) {
+                        p.navStallMs += 100f
+                        if (!replanned && (p.navStallMs > 400f || p.stuckDetours > 0)) {
+                            replanned = true
+                            p.stuckDetours++
+                            val gx = if (!p.navGoalX.isNaN()) p.navGoalX else to.first
+                            val gy = if (!p.navGoalY.isNaN()) p.navGoalY else to.second
+                            val fresh = TownNav.findPath(TownScene.TOWN, p.x, p.y, gx, gy)
+                            if (fresh.isNotEmpty()) { p.path.clear(); p.path.addAll(fresh) }
+                            else { p.path.removeFirst() }
+                            if (p.stuckDetours > 8) { p.path.clear(); p.stuckDetours = 0 }
                         }
-                        p.stuckDetours++
-                        if (cand != null && p.stuckDetours <= 6) p.path.addFirst(cand)
-                        else { p.path.removeFirst(); p.stuckDetours = 0 }
+                    } else {
+                        p.navStallMs = 0f; p.stuckDetours = 0
                     }
                 }
             }
             p.arrived = p.path.isEmpty()
-            p.walking = !p.arrived
+            p.walking = !p.arrived && kotlin.math.hypot(p.x - startX, p.y - startY) > 0.05f
             // v2.13：日程地点内的「微散步」——每隔 5–11 秒在周边走几步，动作与朝向持续变化
             if (p.path.isEmpty() && p.followUntil <= nowMs) tickAmbientWander(p, nowMs, dt, indoor)
             // 投放排队的发言

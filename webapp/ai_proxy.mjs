@@ -11,6 +11,7 @@
  */
 
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -286,19 +287,19 @@ async function verifyBearerUser(req) {
   if (!m) return null;
   const token = m[1].trim();
   if (token.length < 20 || token.length > 4096) return null;
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 10_000);
+  // 通过 Postgres PostgREST 通道验证用户 JWT：数据库校验签名与有效期并绑定 auth.uid()。
+  // 与后续扣减次数走同一条已验证沙箱内可用的 rpcCloud 链路，避免沙箱内回环 /auth/v1/user/me 失败导致误判未登录。
   try {
-    const r = await fetch(`${CLOUD_BASE}/.cloud/auth/v1/user/me`, {
-      headers: { 'Accept': 'application/json', 'Authorization': 'Bearer ' + token, 'x-wb-webapp-access-key': CLOUD_ACCESS_KEY },
-      signal: ac.signal
-    });
-    if (!r.ok) return null;
-    const j = await r.json();
-    const uid = String(j?.id || j?.sub || j?.user?.id || j?.uid || '');
-    if (!uid) return null;
-    return { token, uid };
-  } catch { return null; } finally { clearTimeout(timer); }
+    const r = await rpcCloud('ai_quota_status', {}, token);
+    if (r.code !== 200 || !r.body || typeof r.body !== 'object' || r.body.ok !== true) return null;
+    let uid = '';
+    const parts = token.split('.');
+    if (parts.length === 3) {
+      try { uid = String(JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')).sub || ''); } catch {}
+    }
+    if (!uid) uid = createHash('sha256').update(token).digest('hex').slice(0, 24);
+    return { token, uid, quotaBody: r.body };
+  } catch { return null; }
 }
 
 // 简易内存限流：同一用户每分钟最多 15 次 AI 上游尝试，防脚本瞬间打爆上游并发（不影响正常点击）
@@ -347,7 +348,7 @@ export async function handleAiApi(req, res, route, readBody) {
         sendJson(res, 401, { ok: false, code: 'login_required', message: '登录朝夕账号后可查看与使用云端 AI 次数；本地拆解与离线 OCR 永久免费不限次。' });
         return true;
       }
-      const r = await rpcCloud('ai_quota_status', {}, user.token);
+      const r = user.quotaBody ? { code: 200, body: user.quotaBody } : await rpcCloud('ai_quota_status', {}, user.token);
       if (r.code !== 200 || !r.body || typeof r.body !== 'object') {
         sendJson(res, 502, { ok: false, code: 'quota_rpc_error', message: '额度服务暂时不可用，请稍后再试' }); return true;
       }

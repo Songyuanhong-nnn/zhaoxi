@@ -46,13 +46,11 @@ Zhaoxi ist eine **local-first** Planungs- und Fokus-App. Ein Satz genügt: vier 
 | Dateitransfer | Eigener Kanal (TCP 47812 / Bluetooth), bis 2 GB, SHA-256 geprüft, in beide Richtungen |
 | Update & Backup | GitHub-Release-Prüfung und Installation in der App; JSON-Export / -Import |
 
-## Neu in v2.14.4
+## Neu in v2.14.5
 
-- **22 Feste weltweit, 14 chinesische Feste zuerst**: Frühlingsfest, Laternenfest, Qingming, Drachenboot, Mittherbst usw. plus 8 internationale Feste. Eingebauter **genauer Mondkalender & Sonnenzeitpunkte 2020–2060** (inkl. Schaltmonate, alle 14.952 Tage geprüft), eigene Dekorationen und Segenswünsche, Vorschau im Festival-Menü.
-- **Kein Clipping mehr & Tiefensortierung**: Straßen überqueren keine Gebäude oder Felder mehr; Figuren laufen korrekt hinter Häusern; Kollisionen ergänzt, hohe Textkontraste (WCAG ≥ 4,5).
-- **Querformat gegen Fehltipps geschützt**: nur Joystick und Aktionsknopf steuern die Figur, Tippen auf die Karte bewegt sie nicht.
-- **Angelspiel neu: Pose beobachten**: statt Dauerklicken jetzt Bissfenster & Qualitätszonen (36 %/27 %/19 %/12 %); **17 Fischarten** verkaufen, essen oder Freunden schenken (auch im Web).
-- Weihnachtsmütze für alle, Konfetti, Lebkuchen & Geburtstagstorte; Karte über dem Timer. **290** JUnit-Tests grün.
+- **Behoben: Cloud-KI fragt trotz Anmeldung nach Login**: Token-Prüfung läuft jetzt über den PostgreSQL-RPC-Kanal statt über eine fehlschlagende interne Loopback-Anfrage; bei 401 wird einmal automatisch erneuert. Das Kontingentfenster zeigt die angemeldete E-Mail und aktualisiert sich nach dem Login automatisch; die Eingabe im Zerlegungsfenster bleibt erhalten.
+- **Behoben: NPCs bleiben hängen / treten auf der Stelle**: neues A*-Grid-Routing mit Sichtlinien-Glättung; Laufanimation nur bei echter Bewegung.
+- **Bestätigung vor dem Abschließen im Heute-Plan**: Tippt man auf „标记完成“, erscheint ein Bestätigungsdialog — Abbrechen ändert nichts. Enthält alle 22 Feste, Angelspiel und Anti-Clipping-Verbesserungen. **294** JUnit-Tests grün.
 
 ## Download & Nutzung
 
@@ -60,8 +58,8 @@ Zhaoxi ist eine **local-first** Planungs- und Fokus-App. Ein Satz genügt: vier 
 
 | Plattform | Weg | Hinweis |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.4.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ca. 19.1 MB, Offline-OCR enthalten |
-| Windows | `zhaoxi-pc-v2.14.4.exe` (Releases) | Doppelklick startet dieselbe Web-App im Edge-/Chrome-App-Fenster |
+| Android | [`zhaoxi-v2.14.5.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ca. 19.1 MB, Offline-OCR enthalten |
+| Windows | `zhaoxi-pc-v2.14.5.exe` (Releases) | Doppelklick startet dieselbe Web-App im Edge-/Chrome-App-Fenster |
 | iPhone / iPad | Web-App öffnen → Teilen → Zum Home-Bildschirm | PWA, offline nutzbar; natives Gehäuse via iOS-Quellpaket in Xcode signieren |
 | Beliebiges System | Web-App im Browser öffnen | Plattformübergreifende PWA; teilt den WLAN-Fokusraum mit Android |
 
@@ -81,7 +79,7 @@ Zhaoxi ist eine **local-first** Planungs- und Fokus-App. Ein Satz genügt: vier 
 
 - **Daten & Datenschutz**: Standardmäßig bleibt alles auf dem Gerät. KI und MCP sind optional; JSON-Backup für Gerätewechsel.
 - **Plattformgrenzen**: Erzwungener Fokus im Web ist durch die Browser-Sandbox begrenzt (Tab-Wechsel wird protokolliert). iOS ist PWA oder selbst signierte Quelle. HarmonyOS NEXT kann kein Android-APK installieren.
-- **Build**: `gradle :app:testDebugUnitTest` führt 290 Unit-Tests aus; `gradle :app:assembleRelease` baut das APK. Web-App in `webapp/` (Node 18+, `node webapp/server.mjs` startet einen LAN-Raum).
+- **Build**: `gradle :app:testDebugUnitTest` führt 294 Unit-Tests aus; `gradle :app:assembleRelease` baut das APK. Web-App in `webapp/` (Node 18+, `node webapp/server.mjs` startet einen LAN-Raum).
 - **Stack**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
 - **Changelog**: Alle Änderungen in [CHANGELOG.md](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md). Aktuelle Version: v2.14.4.
 
