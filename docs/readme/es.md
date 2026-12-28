@@ -46,7 +46,7 @@ Zhaoxi es una app de planificación y concentración **local-first**. Escribe un
 | Transferencia | Canal propio (TCP 47812 / Bluetooth), hasta 2 GB, SHA-256, bidireccional |
 | Actualización y copia | Comprobación e instalación de GitHub Release en la app; exportar / importar JSON |
 
-## Novedades de v2.14.3
+## Novedades de v2.14.4
 
 - **22 festividades mundiales, 14 chinas primero**: Año Nuevo Lunar, Faroles, Qingming, Barcos del Dragón, Qixi, Medio Otoño… más 8 fiestas internacionales. **Calendario lunar chino exacto 2020–2060** integrado (meses bisiestos verificados en los 14.952 días), decoraciones exclusivas, bendiciones NPC y vista previa.
 - **Sin atravesar objetos y orden por profundidad**: carreteras rehechas sin cruzar edificios ni huertos, colisiones completas, etiquetas de alto contraste (WCAG ≥ 4,5).
@@ -60,8 +60,8 @@ Zhaoxi es una app de planificación y concentración **local-first**. Escribe un
 
 | Plataforma | Cómo | Nota |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.3.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~19.1 MB, OCR sin conexión incluido |
-| Windows | `zhaoxi-pc-v2.14.3.exe` (Releases) | Doble clic: abre la misma app web en una ventana de Edge / Chrome |
+| Android | [`zhaoxi-v2.14.4.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~19.1 MB, OCR sin conexión incluido |
+| Windows | `zhaoxi-pc-v2.14.4.exe` (Releases) | Doble clic: abre la misma app web en una ventana de Edge / Chrome |
 | iPhone / iPad | Abrir la [app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Compartir → Añadir a inicio | PWA, funciona sin conexión; carcasa nativa con el código iOS firmado en Xcode |
 | Cualquier sistema | Abrir la [app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) en el navegador | PWA multiplataforma; comparte sala de concentración Wi-Fi con Android |
 
@@ -83,7 +83,7 @@ Zhaoxi es una app de planificación y concentración **local-first**. Escribe un
 - **Límites de plataforma**: La concentración forzada en web depende del navegador (se registran cambios de pestaña). iOS es PWA o código autofirmado. HarmonyOS NEXT no instala APK de Android.
 - **Compilación**: `gradle :app:testDebugUnitTest` ejecuta 290 pruebas unitarias; `gradle :app:assembleRelease` genera el APK. App web en `webapp/` (Node 18+, `node webapp/server.mjs` abre una sala LAN).
 - **Stack**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
-- **Cambios**: Detalle por versión en [CHANGELOG.md](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md). Versión actual: v2.14.3.
+- **Cambios**: Detalle por versión en [CHANGELOG.md](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md). Versión actual: v2.14.4.
 
 ---
 

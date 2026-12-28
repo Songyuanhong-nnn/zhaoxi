@@ -46,7 +46,7 @@
 | ファイル転送 | 専用ファイル経路（TCP 47812 / Bluetooth）、上限 2 GB、SHA-256 検証、双方向 |
 | 更新 & バックアップ | アプリ内で GitHub Release を確認・インストール；JSON のエクスポート / インポート |
 
-## v2.14.3 の主な更新
+## v2.14.4 の主な更新
 
 - **世界22の祝祭日・中国の祝日14が最優先**：春節・元宵・清明・端午・七夕・中秋・重陽・腊八・冬至など14の中国祝日と、バレンタイン・ハロウィン・感謝祭・クリスマスなど8つの国際祝日。**2020–2060の正確な旧暦・節気変換**（閏月対応）を内蔵し、各祝日の専用装飾・住民の祝福・プレビューに対応。
 - **めり込み解消とYソート描画**：道路が建物や畑を貫かないよう全面修正、奥行き順描画、衝突判定と屋台・小船の描画補完、文字の高コントラスト化（WCAG 4.5以上）。
@@ -60,8 +60,8 @@
 
 | 端末 | 方法 | 説明 |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.3.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+、arm64-v8a、約 19.1 MB、オフライン OCR 内蔵 |
-| Windows | `zhaoxi-pc-v2.14.3.exe`（Releases） | ダブルクリックで起動。Edge / Chrome のアプリウィンドウで同じ Web 版を開く |
+| Android | [`zhaoxi-v2.14.4.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+、arm64-v8a、約 19.1 MB、オフライン OCR 内蔵 |
+| Windows | `zhaoxi-pc-v2.14.4.exe`（Releases） | ダブルクリックで起動。Edge / Chrome のアプリウィンドウで同じ Web 版を開く |
 | iPhone / iPad | Web 版を開く → Safari の共有 → ホーム画面に追加 | PWA でオフライン対応。ネイティブ化は iOS ソースを Xcode で署名 |
 | その他 | ブラウザで Web 版を開く | クロスプラットフォーム PWA。同じ Wi-Fi で Android の「一緒に集中」と接続 |
 
@@ -83,7 +83,7 @@
 - **プラットフォームの制限**：Web 版の強制集中はブラウザの制限を受けます（タブ離脱を記録）。iOS は PWA またはソースから署名。HarmonyOS NEXT は Android APK 非対応。
 - **ビルド**：`gradle :app:testDebugUnitTest` で 290 件の単体テスト、`gradle :app:assembleRelease` で APK。Web 版は `webapp/`（Node 18+、`node webapp/server.mjs` で LAN ルーム）。
 - **技術スタック**：JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose；minSdk 26、targetSdk 35。
-- **更新履歴**：各版の詳細は [CHANGELOG.md](CHANGELOG.md)。現在 v2.14.3。
+- **更新履歴**：各版の詳細は [CHANGELOG.md](CHANGELOG.md)。現在 v2.14.4。
 
 ---
 

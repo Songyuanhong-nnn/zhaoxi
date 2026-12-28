@@ -46,7 +46,7 @@ Zhaoxi ist eine **local-first** Planungs- und Fokus-App. Ein Satz genügt: vier 
 | Dateitransfer | Eigener Kanal (TCP 47812 / Bluetooth), bis 2 GB, SHA-256 geprüft, in beide Richtungen |
 | Update & Backup | GitHub-Release-Prüfung und Installation in der App; JSON-Export / -Import |
 
-## Neu in v2.14.3
+## Neu in v2.14.4
 
 - **22 Feste weltweit, 14 chinesische Feste zuerst**: Frühlingsfest, Laternenfest, Qingming, Drachenboot, Mittherbst usw. plus 8 internationale Feste. Eingebauter **genauer Mondkalender & Sonnenzeitpunkte 2020–2060** (inkl. Schaltmonate, alle 14.952 Tage geprüft), eigene Dekorationen und Segenswünsche, Vorschau im Festival-Menü.
 - **Kein Clipping mehr & Tiefensortierung**: Straßen überqueren keine Gebäude oder Felder mehr; Figuren laufen korrekt hinter Häusern; Kollisionen ergänzt, hohe Textkontraste (WCAG ≥ 4,5).
@@ -60,8 +60,8 @@ Zhaoxi ist eine **local-first** Planungs- und Fokus-App. Ein Satz genügt: vier 
 
 | Plattform | Weg | Hinweis |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.3.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ca. 19.1 MB, Offline-OCR enthalten |
-| Windows | `zhaoxi-pc-v2.14.3.exe` (Releases) | Doppelklick startet dieselbe Web-App im Edge-/Chrome-App-Fenster |
+| Android | [`zhaoxi-v2.14.4.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ca. 19.1 MB, Offline-OCR enthalten |
+| Windows | `zhaoxi-pc-v2.14.4.exe` (Releases) | Doppelklick startet dieselbe Web-App im Edge-/Chrome-App-Fenster |
 | iPhone / iPad | Web-App öffnen → Teilen → Zum Home-Bildschirm | PWA, offline nutzbar; natives Gehäuse via iOS-Quellpaket in Xcode signieren |
 | Beliebiges System | Web-App im Browser öffnen | Plattformübergreifende PWA; teilt den WLAN-Fokusraum mit Android |
 
@@ -83,7 +83,7 @@ Zhaoxi ist eine **local-first** Planungs- und Fokus-App. Ein Satz genügt: vier 
 - **Plattformgrenzen**: Erzwungener Fokus im Web ist durch die Browser-Sandbox begrenzt (Tab-Wechsel wird protokolliert). iOS ist PWA oder selbst signierte Quelle. HarmonyOS NEXT kann kein Android-APK installieren.
 - **Build**: `gradle :app:testDebugUnitTest` führt 290 Unit-Tests aus; `gradle :app:assembleRelease` baut das APK. Web-App in `webapp/` (Node 18+, `node webapp/server.mjs` startet einen LAN-Raum).
 - **Stack**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
-- **Changelog**: Alle Änderungen in [CHANGELOG.md](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md). Aktuelle Version: v2.14.3.
+- **Changelog**: Alle Änderungen in [CHANGELOG.md](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md). Aktuelle Version: v2.14.4.
 
 ---
 

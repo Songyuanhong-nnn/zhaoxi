@@ -46,7 +46,7 @@
 | 파일 전송 | 전용 파일 채널(TCP 47812 / Bluetooth), 최대 2 GB, SHA-256 검증, 양방향 |
 | 업데이트 & 백업 | 앱 내 GitHub Release 확인 및 설치, JSON 내보내기 / 가져오기 |
 
-## v2.14.3 주요 업데이트
+## v2.14.4 주요 업데이트
 
 - **전 세계 22개 명절, 중국 명절 14개 최우선**: 춘절·원소절·청명·단오·칠석·중추·중양·납팔·동지 등 중국 명절 14개와 발렌타인·부활절·추수감사절·크리스마스 등 세계 명절 8개. **2020–2060 정확한 음력·절기 변환** 내장(윤달 지원, 14,952일 전수 검증), 명절별 전용 장식·주민 축복·미리보기 지원.
 - **걸림·끼임 해결과 Y-정렬 렌더링**: 도로가 건축물·농지를 관통하지 않도록 전면 수정, 깊이순 그리기, 소품 충돌 및 빠진 상점·배 추가, 고대비 글자(WCAG 4.5 이상).
@@ -60,8 +60,8 @@
 
 | 플랫폼 | 방법 | 설명 |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.3.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, 약 19.1 MB, 오프라인 OCR 포함 |
-| Windows | `zhaoxi-pc-v2.14.3.exe` (Releases) | 더블 클릭 실행, Edge / Chrome 앱 창으로 같은 웹 버전을 엽니다 |
+| Android | [`zhaoxi-v2.14.4.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, 약 19.1 MB, 오프라인 OCR 포함 |
+| Windows | `zhaoxi-pc-v2.14.4.exe` (Releases) | 더블 클릭 실행, Edge / Chrome 앱 창으로 같은 웹 버전을 엽니다 |
 | iPhone / iPad | 웹 버전 열기 → Safari 공유 → 홈 화면에 추가 | PWA, 오프라인 사용 가능; 네이티브 셸은 iOS 소스를 Xcode로 서명 |
 | 기타 OS | 브라우저에서 웹 버전 열기 | 크로스 플랫폼 PWA; 같은 Wi-Fi에서 Android 함께 집중과 연결 |
 
@@ -83,7 +83,7 @@
 - **플랫폼 한계**: 웹 버전의 강제 집중은 브라우저 샌드박스 제약을 받습니다(탭 이탈 기록). iOS는 PWA 또는 소스 서명. HarmonyOS NEXT는 Android APK 미지원.
 - **빌드**: `gradle :app:testDebugUnitTest`로 250개 단위 테스트, `gradle :app:assembleRelease`로 APK. 웹 버전은 `webapp/`(Node 18+, `node webapp/server.mjs`로 LAN 방).
 - **기술 스택**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
-- **변경 기록**: 버전별 변경은 [CHANGELOG.md](CHANGELOG.md). 현재 v2.14.3.
+- **변경 기록**: 버전별 변경은 [CHANGELOG.md](CHANGELOG.md). 현재 v2.14.4.
 
 ---
 

@@ -1,7 +1,7 @@
 {
-  "version": "2.14.3",
+  "version": "2.14.4",
   "released": "2026-12-28",
-  "notes": "小镇 22 个中外节日（14 个中国节日优先 + 精确农历/节气 2020–2060）、看漂提竿品质钓鱼与渔获卖/吃/送、道路与碰撞防穿模整改；同步 v2.14.0 今日极简双卡、云端 AI 配额与邀请码、经典/小镇双专注。",
+  "notes": "专注页顶部标题避开刘海固定在最上方，模式切换条与英语入口下移；含 22 个中外节日（14 个中国节日优先）、看漂提竿品质钓鱼与渔获卖/吃/送、小镇防穿模精修。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }

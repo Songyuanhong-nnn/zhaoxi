@@ -338,6 +338,43 @@ fun RhythmScreen(
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item(key = "head") {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (focusMode == "classic") AppLang.t("专注 · 经典专注", "Focus · Classic") else AppLang.t("专注 · 像素小镇", "Focus · Pixel Town"), fontFamily = Sans, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(
+                        (if (focusMode == "classic") AppLang.t("经典专注", "Classic focus") else AppLang.t("小镇专注", "Town focus")),
+                        fontFamily = Sans, fontSize = 11.sp, color = InkSoft
+                    )
+                }
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(if (noisePlaying) TealSoft else CardWhite).border(1.dp, if (noisePlaying) Teal.copy(alpha = 0.4f) else Line, RoundedCornerShape(50))
+                        .clickable { noiseOpen = true }.padding(horizontal = 9.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (noisePlaying) "🎧" else "🔇", fontFamily = Sans, fontSize = 12.sp)
+                    Spacer(Modifier.width(3.dp))
+                    val label = if (noisePlaying) AppLang.t("混音中", "Mixing") else AppLang.t("白噪音", "Sounds")
+                    Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                }
+                Spacer(Modifier.width(6.dp))
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(50))
+                        .clickable { showArcade = true }.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("🎮", fontFamily = Sans, fontSize = 13.sp)
+                    Spacer(Modifier.width(4.dp))
+                    Text(AppLang.t("游戏厅", "Arcade"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(AppLang.t("工分", "Coins"), fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
+                    Text(focus.coins.toString(), fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Teal)
+                }
+            }
+        }
+
         item(key = "focusVersionSwitch") {
             val sh = RoundedCornerShape(18.dp)
             Row(
@@ -409,6 +446,8 @@ fun RhythmScreen(
 
 
 
+
+
         if (focusMode == "classic") {
             item(key = "classicFocusView") {
                 ClassicFocusView(
@@ -432,42 +471,6 @@ fun RhythmScreen(
             }
         } else {
 
-        item(key = "head") {
-            Row(Modifier.fillMaxWidth().statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(AppLang.t("专注 · 像素小镇", "Focus · Pixel Town"), fontFamily = Sans, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Text(
-                        AppLang.t("小镇专注", "Town focus"),
-                        fontFamily = Sans, fontSize = 11.sp, color = InkSoft
-                    )
-                }
-                Row(
-                    Modifier.clip(RoundedCornerShape(50)).background(if (noisePlaying) TealSoft else CardWhite).border(1.dp, if (noisePlaying) Teal.copy(alpha = 0.4f) else Line, RoundedCornerShape(50))
-                        .clickable { noiseOpen = true }.padding(horizontal = 9.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(if (noisePlaying) "🎧" else "🔇", fontFamily = Sans, fontSize = 12.sp)
-                    Spacer(Modifier.width(3.dp))
-                    val label = if (noisePlaying) AppLang.t("混音中", "Mixing") else AppLang.t("白噪音", "Sounds")
-                    Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                }
-                Spacer(Modifier.width(6.dp))
-                Row(
-                    Modifier.clip(RoundedCornerShape(50)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(50))
-                        .clickable { showArcade = true }.padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("🎮", fontFamily = Sans, fontSize = 13.sp)
-                    Spacer(Modifier.width(4.dp))
-                    Text(AppLang.t("游戏厅", "Arcade"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(AppLang.t("工分", "Coins"), fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
-                    Text(focus.coins.toString(), fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Teal)
-                }
-            }
-        }
 
         // ------------------------------------------------ 小窗 / 横屏小镇
         item(key = "scene") {

@@ -46,7 +46,7 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 | File transfer | Separate file channel (TCP 47812 / Bluetooth), up to 2 GB, SHA-256 checked, both directions |
 | Update & backup | In-app GitHub Release check and install; JSON export / import backup |
 
-## What's new in v2.14.3
+## What's new in v2.14.4
 
 - **22 festivals worldwide, 14 Chinese festivals first**: Lunar New Year, Lantern, Dragon Head, Qingming, Dragon Boat, Qixi, Mid-Autumn, Double Ninth, Laba, Winter Solstice, New Year, Labour Day, Children's Day and National Day, plus 8 world festivals (Valentine's, April Fools', Easter, Mother's, Father's, Halloween, Thanksgiving, Christmas). Built-in exact **Chinese lunar & solar-term calendar (2020–2060, leap months verified across all 14,952 days)**; custom decorations, NPC blessings and live preview in a grouped festival panel.
 - **No clipping & Y-sorted town**: roads rebuilt and unit-tested to never cross buildings or farms; depth-sorted drawing behind roofs; full prop collisions and missing stalls/boats drawn; high-contrast labels (WCAG ≥ 4.5).
@@ -60,8 +60,8 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 
 | Platform | How | Notes |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.3.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~19.1 MB, offline OCR included |
-| Windows | `zhaoxi-pc-v2.14.3.exe` (Releases) | Double-click; opens the same web app in an Edge / Chrome app window |
+| Android | [`zhaoxi-v2.14.4.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~19.1 MB, offline OCR included |
+| Windows | `zhaoxi-pc-v2.14.4.exe` (Releases) | Double-click; opens the same web app in an Edge / Chrome app window |
 | iPhone / iPad | Open the [web app](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Share → Add to Home Screen | PWA, works offline; build the iOS source package with Xcode for a native shell |
 | Any OS | Open the [web app](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) in a browser | Cross-platform PWA; shares the same Wi-Fi focus room with Android |
 
@@ -83,7 +83,7 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 - **Platform limits**: Enforced focus in the web app is limited by the browser sandbox (tab switches are logged). iOS is PWA or self-signed source. HarmonyOS NEXT cannot install Android APK.
 - **Build**: `gradle :app:testDebugUnitTest` runs 290 unit tests; `gradle :app:assembleRelease` builds the APK. Web app lives in `webapp/` (Node 18+, `node webapp/server.mjs` starts a LAN room).
 - **Stack**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
-- **Changelog**: See [CHANGELOG.md](CHANGELOG.md) for every release. Current version: v2.14.3.
+- **Changelog**: See [CHANGELOG.md](CHANGELOG.md) for every release. Current version: v2.14.4.
 
 ---
 
