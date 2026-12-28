@@ -6,4 +6,6 @@
     <cache-path name="calendar" path="calendar/" />
     <cache-path name="send_cache" path="zhaoxi_send/" />
     <files-path name="task_files" path="task_attachments/" />
+    <files-path name="photos" path="photos/" />
+    <cache-path name="camera_tmp" path="camera/" />
 </paths>

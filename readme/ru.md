@@ -52,8 +52,8 @@ Zhaoxi — приложение для планов и концентрации 
 
 | Платформа | Способ | Примечание |
 |---|---|---|
-| Android | [`zhaoxi-v2.9.1.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~17,5 МБ, офлайн-OCR внутри |
-| Windows | `zhaoxi-pc-v2.9.1.exe` (Releases) | Двойной клик — то же веб-приложение в окне Edge / Chrome |
+| Android | [`zhaoxi-v2.10.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~17,5 МБ, офлайн-OCR внутри |
+| Windows | `zhaoxi-pc-v2.10.0.exe` (Releases) | Двойной клик — то же веб-приложение в окне Edge / Chrome |
 | iPhone / iPad | Открыть [веб-версию](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Поделиться → На экран «Домой» | PWA, работает офлайн; нативную оболочку соберите из iOS-исходников в Xcode |
 | Любая ОС | Открыть [веб-версию](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) в браузере | Кроссплатформенная PWA; общая Wi-Fi комната фокуса с Android |
 
@@ -75,7 +75,7 @@ Zhaoxi — приложение для планов и концентрации 
 - **Ограничения платформ**: Жёсткий фокус в веб-версии ограничен песочницей браузера (переходы по вкладкам записываются). iOS — PWA или самоподписанные исходники. HarmonyOS NEXT не ставит Android APK.
 - **Сборка**: `./gradlew :app:testDebugUnitTest` — 206 модульных тестов; `./gradlew :app:assembleRelease` — APK. Веб-версия в `zhaoxi-web/` (Node 18+, `node server.mjs` открывает LAN-комнату).
 - **Стек**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
-- **История**: Подробности по версиям в [CHANGELOG.md](CHANGELOG.md). Текущая версия: v2.9.1.
+- **История**: Подробности по версиям в [CHANGELOG.md](CHANGELOG.md). Текущая версия: v2.10.0.
 
 ---
 

@@ -210,7 +210,7 @@ fun CloudScreen(
                                                 verifyId = r.verificationId
                                                 cooldown = 60
                                                 hint = if (r.isExisting) AppLang.t("这个邮箱已注册：填验证码和密码后可直接登录", "This email is registered — enter the code and password to sign in")
-                                                else AppLang.t("验证码已发送，请查收邮箱", "Code sent — check your inbox")
+                                                else AppLang.t("验证码已发送到邮箱（发件人可能显示 WorkBuddy / 腾讯云，属正常；没收到请看垃圾箱）", "Code sent — sender may show as WorkBuddy / Tencent Cloud; check spam if missing")
                                             } catch (e: Exception) { error = e.message ?: "发送失败" }
                                             busy = false
                                         }

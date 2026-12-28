@@ -219,12 +219,28 @@ data class HealthData(
     }
 }
 
-/** v2.6：日记一页（一天一条）。 */
+/** v2.6：日记一页（一天一条）。v2.10 增加标签、照片、小确幸与天气。 */
 data class DiaryEntry(
     val date: String,
     val text: String = "",
     val mood: String = "",
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    val tags: List<String> = emptyList(),
+    val photos: List<String> = emptyList(),
+    val gratitude: String = "",
+    val weather: String = ""
+)
+
+/** v2.10：回忆录 —— 电影 / 旅行 / 聚餐等值得记住的事件，带标签、照片与随想。 */
+data class MemoryItem(
+    val id: String,
+    val title: String,
+    val tag: String = "日常",
+    val date: String,
+    val text: String = "",
+    val mood: String = "",
+    val photos: List<String> = emptyList(),
+    val createdAt: Long = 0L
 )
 
 data class AppData(
@@ -264,6 +280,8 @@ data class AppData(
     val worldJson: String = "",
     /** v2.6：日记本，一天一条。 */
     val diary: List<DiaryEntry> = emptyList(),
+    /** v2.10：回忆录（与日记分开存储，可带多张照片）。 */
+    val memories: List<MemoryItem> = emptyList(),
     /** v2.7：交互提示音开关。 */
     val sfx: Boolean = true
 ) {

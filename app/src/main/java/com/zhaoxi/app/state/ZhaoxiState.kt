@@ -1,4 +1,5 @@
 package com.zhaoxi.app.state
+import com.zhaoxi.app.data.MemoryItem
 
 import android.content.Context
 import androidx.compose.runtime.getValue
@@ -61,10 +62,28 @@ class ZhaoxiState(private val appContext: Context) {
     }
 
     // ------------------------------------------------------------ v2.6 日记本
-    fun saveDiary(date: String, text: String, mood: String) {
-        val entry = DiaryEntry(date = date, text = text.trim(), mood = mood.trim(), updatedAt = System.currentTimeMillis())
+    fun saveDiary(
+        date: String, text: String, mood: String,
+        tags: List<String> = emptyList(), photos: List<String> = emptyList(),
+        gratitude: String = "", weather: String = ""
+    ) {
+        val entry = DiaryEntry(
+            date = date, text = text.trim(), mood = mood.trim(), tags = tags, photos = photos,
+            gratitude = gratitude.trim(), weather = weather, updatedAt = System.currentTimeMillis()
+        )
         val rest = data.diary.filterNot { it.date == date }
         commit(data.copy(diary = (rest + entry).sortedByDescending { it.date }))
+    }
+
+    /** v2.10：新增或更新一条回忆录。 */
+    fun saveMemory(item: MemoryItem) {
+        val next = if (item.id.isBlank()) item.copy(id = "mem_${System.currentTimeMillis()}_${(100..999).random()}") else item
+        val rest = data.memories.filterNot { it.id == next.id }
+        commit(data.copy(memories = (rest + next).sortedByDescending { it.date }))
+    }
+
+    fun deleteMemory(id: String) {
+        commit(data.copy(memories = data.memories.filterNot { it.id == id }))
     }
 
     fun deleteDiary(date: String) {

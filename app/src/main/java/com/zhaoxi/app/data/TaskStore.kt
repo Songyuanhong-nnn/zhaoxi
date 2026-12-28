@@ -243,6 +243,17 @@ object TaskStore {
             data.diary.forEach { d ->
                 put(JSONObject().apply {
                     put("date", d.date); put("text", d.text); put("mood", d.mood); put("updatedAt", d.updatedAt)
+                    put("tags", JSONArray(d.tags)); put("photos", JSONArray(d.photos))
+                    put("gratitude", d.gratitude); put("weather", d.weather)
+                })
+            }
+        })
+        // v2.10 回忆录
+        root.put("memories", JSONArray().apply {
+            data.memories.forEach { m ->
+                put(JSONObject().apply {
+                    put("id", m.id); put("title", m.title); put("tag", m.tag); put("date", m.date)
+                    put("text", m.text); put("mood", m.mood); put("photos", JSONArray(m.photos)); put("createdAt", m.createdAt)
                 })
             }
         })
@@ -459,11 +470,39 @@ object TaskStore {
         root.optJSONArray("diary")?.let { dArr ->
             for (i in 0 until dArr.length()) {
                 val o = dArr.optJSONObject(i) ?: continue
+                fun strList(key: String): List<String> {
+                    val a = o.optJSONArray(key) ?: return emptyList()
+                    return (0 until a.length()).mapNotNull { i -> a.optString(i, "").takeIf { it.isNotBlank() } }
+                }
                 diary.add(DiaryEntry(
                     date = o.optString("date", ""),
                     text = o.optString("text", ""),
                     mood = o.optString("mood", ""),
+                    tags = strList("tags"),
+                    photos = strList("photos"),
+                    gratitude = o.optString("gratitude", ""),
+                    weather = o.optString("weather", ""),
                     updatedAt = o.optLong("updatedAt", 0L)
+                ))
+            }
+        }
+        val memories = mutableListOf<com.zhaoxi.app.data.MemoryItem>()
+        root.optJSONArray("memories")?.let { mArr ->
+            for (i in 0 until mArr.length()) {
+                val o = mArr.optJSONObject(i) ?: continue
+                fun pl(key: String): List<String> {
+                    val a = o.optJSONArray(key) ?: return emptyList()
+                    return (0 until a.length()).mapNotNull { j -> a.optString(j, "").takeIf { it.isNotBlank() } }
+                }
+                memories.add(com.zhaoxi.app.data.MemoryItem(
+                    id = o.optString("id", "").ifBlank { "m_$i" },
+                    title = o.optString("title", ""),
+                    tag = o.optString("tag", "日常").ifBlank { "日常" },
+                    date = o.optString("date", ""),
+                    text = o.optString("text", ""),
+                    mood = o.optString("mood", ""),
+                    photos = pl("photos"),
+                    createdAt = o.optLong("createdAt", 0L)
                 ))
             }
         }
@@ -496,6 +535,7 @@ object TaskStore {
             },
             worldJson = root.optJSONObject("world")?.toString() ?: "",
             diary = diary,
+            memories = memories,
             sfx = root.optBoolean("sfx", true)
         )
     }

@@ -52,8 +52,8 @@
 
 | 端末 | 方法 | 説明 |
 |---|---|---|
-| Android | [`zhaoxi-v2.9.1.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+、arm64-v8a、約 17.5 MB、オフライン OCR 内蔵 |
-| Windows | `zhaoxi-pc-v2.9.1.exe`（Releases） | ダブルクリックで起動。Edge / Chrome のアプリウィンドウで同じ Web 版を開く |
+| Android | [`zhaoxi-v2.10.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+、arm64-v8a、約 17.5 MB、オフライン OCR 内蔵 |
+| Windows | `zhaoxi-pc-v2.10.0.exe`（Releases） | ダブルクリックで起動。Edge / Chrome のアプリウィンドウで同じ Web 版を開く |
 | iPhone / iPad | Web 版を開く → Safari の共有 → ホーム画面に追加 | PWA でオフライン対応。ネイティブ化は iOS ソースを Xcode で署名 |
 | その他 | ブラウザで Web 版を開く | クロスプラットフォーム PWA。同じ Wi-Fi で Android の「一緒に集中」と接続 |
 
@@ -75,7 +75,7 @@
 - **プラットフォームの制限**：Web 版の強制集中はブラウザの制限を受けます（タブ離脱を記録）。iOS は PWA またはソースから署名。HarmonyOS NEXT は Android APK 非対応。
 - **ビルド**：`./gradlew :app:testDebugUnitTest` で 206 件の単体テスト、`./gradlew :app:assembleRelease` で APK。Web 版は `zhaoxi-web/`（Node 18+、`node server.mjs` で LAN ルーム）。
 - **技術スタック**：JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose；minSdk 26、targetSdk 35。
-- **更新履歴**：各版の詳細は [CHANGELOG.md](CHANGELOG.md)。現在 v2.9.1。
+- **更新履歴**：各版の詳細は [CHANGELOG.md](CHANGELOG.md)。現在 v2.10.0。
 
 ---
 

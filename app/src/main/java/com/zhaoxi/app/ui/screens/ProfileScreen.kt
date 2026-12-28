@@ -40,6 +40,8 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
@@ -192,6 +194,8 @@ fun ProfileScreen(
     var showWhatsNew by remember { mutableStateOf(false) }
     var showMcpSync by remember { mutableStateOf(false) }
     var showDiary by remember { mutableStateOf(false) }
+    var showMemories by remember { mutableStateOf(false) }
+    var showReview by remember { mutableStateOf(false) }
     // v2.7.1：从首次导览的「去设置开启」跳过来时，直接打开设置页并弹出 MCP 对话框
     androidx.compose.runtime.LaunchedEffect(openMcpRequest) {
         if (openMcpRequest) {
@@ -520,7 +524,9 @@ fun ProfileScreen(
                 val cells = buildList {
                     add(ToolCellData("remote", "远控互传", "Remote & share", "翻页 · 传文件", "Clicker · files", Icons.Rounded.TouchApp, Teal, TealSoft) { onOpenRemote() })
                     add(ToolCellData("habits", "习惯日历", "Habits", "标签打卡", "Habit tags", Icons.Rounded.TrackChanges, Teal, TealSoft) { onOpenHabits() })
-                    add(ToolCellData("diary", "日记本", "Diary", "每天一页", "One page a day", Icons.Rounded.Edit, Amber, AmberSoft) { showDiary = true })
+                    add(ToolCellData("memories", "回忆录", "Memories", "电影 · 旅行 · 聚餐", "Movies · trips · meals", Icons.Rounded.PhotoLibrary, Coral, CoralSoft) { showMemories = true })
+                    add(ToolCellData("diary", "日记本", "Diary", "照片 · 心情 · 小确幸", "Photos · mood · joys", Icons.Rounded.Edit, Amber, AmberSoft) { showDiary = true })
+                    add(ToolCellData("review", "一周复盘", "Weekly review", "周报素材 · 可导出", "Shareable recap", Icons.Rounded.Insights, Teal, TealSoft) { showReview = true })
                     add(ToolCellData("widget", "桌面组件", "Widget", "4×4 日历", "4×4 calendar", Icons.Rounded.Widgets, Violet, VioletSoft) { onOpenWidget() })
                     val catalog = com.zhaoxi.app.data.ProjectCatalog
                     catalog.byId("word")?.let { add(ToolCellData("word", it.name, it.nameEn, it.tagline, it.taglineEn, Icons.Rounded.School, Coral, CoralSoft) { onOpenWord() }) }
@@ -987,6 +993,7 @@ fun ProfileScreen(
 
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.10.0" to "新增回忆录（电影/旅行/聚餐等标签 + 拍照/相册照片 + 详情预览 + 导出分享）；日记本升级（心情、天气、标签、照片、小确幸、纸上预览与分享，深色适配）；一周复盘（完成/专注/签到/回忆统计 + 下周重点，可导出为周报）；专注游戏厅（2048、舒尔特方格 3×3–6×6、色词干扰 4/6 色，难度可选、最佳成绩本机保存）；小镇新增游戏厅建筑与彩旗/气球/喷泉装饰；远控光标闲置 2.2 秒自动隐藏；验证码邮件品牌模板与提示。",
             "v2.9.1" to "智能拆解：修复深色模式下「倒出来」、底部「全部上传到日程」、类型提示条与原文片段高亮对比度；口语时间归属修复（「今天下午没什么事，但是明天要交论文」不再被今天吞掉）；标题清洗（「1月10号的时候需要开一下实验室大组会」→「实验室大组会」）；没写时刻统一按全天并提示补充；「这周末」按周日；置信度分档显示（青绿 ≥85 / 琥珀 70–84 / 珊瑚红 <70 并提示核对）；准考证表格 OCR 补全科目 / 教室 / 座号并自动去敏学号姓名。",
             "v2.9.0" to "暗色模式全站对比度修复（周概览与月历选中日、今日已签到勾号、坚持徽章图标与计数、设置与弹窗等）；首次进入先登录朝夕账号（邮箱登录 / 验证码注册，可先离线使用），新增云排行榜（工分榜 / 使用时长榜）；首启引导精简为学生与上班族三件事；今日页顶部新增「重要日程」优先卡（只显示最近一个，进行中显示进度，截止日期不进入），日历与列表可点星标标记重要；每日英语新闻移到今日页，文章内高亮 3–6 个重点生词可点；课表与考试入口移到日历右上角；天气修复城市名重复、支持自动定位与任意城市搜索、三张结果卡等高。",
             "v2.8.1" to "界面精简：零散入口合并成一个「小工具」宫格（远控互传 / 课表考试 / 习惯日历 / 日记本 / 桌面组件 / 英语背诵 / 英语新闻 / 矩阵化简器 / 悬浮译），「我的」页不再分学习、设备协作、学习工具三块；习惯日历与桌面组件从设置页移到小工具，不再重复出现；专注页移除重复的英语新闻大卡；今日页把今日安排提到最前，天气与健康移到事项之后。",
@@ -1148,7 +1155,13 @@ fun ProfileScreen(
     }
 
     if (showDiary) {
-        DiaryDialog(state = state, onClose = { showDiary = false })
+        RichDiaryScreen(state = state, onClose = { showDiary = false })
+    }
+    if (showMemories) {
+        MemoryHallScreen(state = state, onClose = { showMemories = false })
+    }
+    if (showReview) {
+        WeeklyReviewScreen(state = state, onClose = { showReview = false })
     }
 
     if (showNameDialog) {

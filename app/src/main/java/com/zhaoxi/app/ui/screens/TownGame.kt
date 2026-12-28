@@ -192,7 +192,8 @@ private fun townSpots(): List<Hotspot> = listOf(
     Hotspot("cafe_buy", 118f, 242f, 18f, "买外带咖啡 · 6 工分", "Buy coffee · 6 coins"),
     Hotspot("cat", 112f, 238f, 22f, "摸摸小猫", "Pet the cat"),
     Hotspot("veggie", 458f, 272f, 20f, "在菜畦摘菜", "Pick vegetables"),
-    Hotspot("fountain", 256f, 186f, 22f, "在喷泉许个愿", "Wish at the fountain")
+    Hotspot("fountain", 256f, 186f, 22f, "在喷泉许个愿", "Wish at the fountain"),
+    Hotspot("arcade", 318f, 236f, 28f, "进入游戏厅", "Enter the Arcade")
 )
 
 private fun agentSpots(agents: TownAgents): List<Hotspot> =
@@ -315,6 +316,7 @@ private fun walkable(scene: TownScene, x: Float, y: Float): Boolean = when (scen
         else if (x in 45f..123f && y in 250f..298f) false
         else if (x in 196f..280f && y in 250f..298f) false
         else if (x in 357f..435f && y in 250f..298f) false
+        else if (x in 290f..346f && y in 248f..298f) false
         else true
     }
     TownScene.WORKSHOP -> x in 26f..334f && y in 74f..226f && !(x in 120f..240f && y in 86f..136f)
@@ -380,6 +382,7 @@ fun TownGame(
     onBuyMeal: () -> Unit = {},
     onAffinityChanged: () -> Unit = {},
     onLife: (String) -> Unit = {},
+    onOpenArcade: () -> Unit = {},
     peers: List<com.zhaoxi.app.world.WorldPeer> = emptyList(),
     modifier: Modifier = Modifier,
     landscape: Boolean = false,
@@ -535,6 +538,7 @@ fun TownGame(
                 if (there.isEmpty()) state.say(AppLang.t("长椅空着。你坐下来歇了一会儿，风从广场那头吹过来。", "The bench is free. You sit for a moment as the breeze crosses the plaza."))
                 else state.say(AppLang.t("你坐在长椅上，听广场上的居民聊天：", "You sit on the bench and listen to the plaza: ") + listAt("plaza"))
             }
+            "arcade" -> onOpenArcade()
             "notice" -> noticeOpen = true
             "library" -> {
                 val there = thereAt("library")
@@ -958,6 +962,39 @@ private fun DrawScope.drawScene(
         frontHouse(84f, 244f, 78f, 54f, Color(0xFFF3E3C8), Color(0xFF8A5A34), Color(0xFFC4693E), Color(0xFFF7EDD6), "咖啡馆", "Café", Color(0xFFFFC27A), dark)
         frontHouse(238f, 244f, 84f, 54f, Color(0xFFEDE6D6), Color(0xFF2F7E78), Color(0xFF2F8F83), Color(0xFFF7EDD6), "食堂", "Canteen", Color(0xFFFFD98A), dark)
         frontHouse(396f, 244f, 78f, 54f, Color(0xFFE4E9F2), Color(0xFF5B6B73), Color(0xFF7C5CBF), Color(0xFFF7EDD6), "宿舍", "Dorm", Color(0xFFBFC8FF), dark)
+        // v2.10 游戏厅：霓虹门面夹在食堂与宿舍之间
+        frontHouse(318f, 250f, 54f, 46f, Color(0xFF2B2550), Color(0xFF7A4BD0), Color(0xFF3D2F8F), Color(0xFFE8DFFF), "游戏厅", "Arcade", Color(0xFF67E8F9), true)
+        val neon = 0.55f + 0.45f * sin(t * 3.1f)
+        R(296f, 277f, 44f, 10f, Color(0xFF120E2E).copy(alpha = 0.92f))
+        T(AppLang.t("GAME · 2048", "GAME · 2048"), 318f, 284.6f, 5.6f, Color(0xFF67E8F9).copy(alpha = 0.55f + 0.45f * neon), bold = true)
+        C(296f, 260f, 3f, Color(0xFFFF6BD5).copy(alpha = 0.55f + 0.35f * neon))
+        C(340f, 260f, 3f, Color(0xFFFFE27A).copy(alpha = 0.45f + 0.4f * (1f - neon)))
+
+        // v2.10 小镇装饰：主街彩旗、广场气球、喷泉水花
+        for (seg in 0..5) {
+            val x1 = 132f + seg * 38f; val x2 = x1 + 38f
+            val sag = 8f + sin((seg + t * 0.25f)) * 0.8f
+            drawLine(Color(0xFF7A5230), Offset(sx(x1), sy(137f)), Offset(sx(x1 + 19f), sy(137f + sag)), strokeWidth = 1.2f * s)
+            drawLine(Color(0xFF7A5230), Offset(sx(x1 + 19f), sy(137f + sag)), Offset(sx(x2), sy(137f)), strokeWidth = 1.2f * s)
+            listOf(0f to Color(0xFFFF8A6E), 0.25f to Color(0xFFFFE27A), 0.5f to Color(0xFF67E8F9), 0.75f to Color(0xFFF2B8E8)).forEach { (k, c) ->
+                val px = x1 + 19f * k * 2f
+                val py = if (k <= 0.5f) 137f + sag * (k / 0.5f) else 137f + sag * ((1f - k) / 0.5f)
+                R(px - 1.8f, py, 3.6f, 4.4f, c)
+            }
+        }
+        // 喷泉水花
+        C(256f, 182f, 4.2f, Color(0xFFBFE3F2)); R(255f, 170f, 2f, 12f, Color(0xFFBFE3F2))
+        for (k in 0..4) {
+            val ph = ((t * 0.9f + k * 0.2f) % 1f)
+            C(256f + sin(ph * 6.28f + k) * (5f + ph * 12f), 170f + ph * 16f, 1.5f, Color(0xFFCFEFFA).copy(alpha = 0.85f * (1f - ph)))
+        }
+        // 气球（广场东侧）
+        listOf(348f to 166f, 356f to 160f, 340f to 158f).forEachIndexed { i, p ->
+            val hover = sin(t * 1.6f + i) * 2.2f
+            drawLine(Color(0xFF7A6A5A), Offset(sx(p.first), sy(p.second + 5f + hover)), Offset(sx(p.first + 1f), sy(p.second + 16f)), strokeWidth = 1f * s)
+            C(p.first, p.second + hover, 4.4f, listOf(Color(0xFFFF8A6E), Color(0xFFFFE27A), Color(0xFF67E8F9))[i])
+            C(p.first - 1.4f, p.second - 1.4f + hover, 1.2f, Color.White.copy(alpha = 0.65f))
+        }
 
         // 路灯
         val lamps = listOf(150f to 147f, 330f to 147f, 36f to 241f, 172f to 241f, 304f to 241f, 452f to 241f)

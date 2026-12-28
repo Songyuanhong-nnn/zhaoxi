@@ -203,6 +203,7 @@ fun RhythmScreen(
     var usageOk by remember { mutableStateOf(FocusOverlay.hasUsageAccess(context)) }
     var allApps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
     var showStartConfirm by remember { mutableStateOf(false) }
+    var showArcade by remember { mutableStateOf(false) }
     var countdown by remember { mutableIntStateOf(0) }
 
     DisposableEffect(lifecycleOwner) {
@@ -307,6 +308,16 @@ fun RhythmScreen(
                         fontFamily = Sans, fontSize = 11.sp, color = InkSoft
                     )
                 }
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(50))
+                        .clickable { showArcade = true }.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("🎮", fontFamily = Sans, fontSize = 13.sp)
+                    Spacer(Modifier.width(4.dp))
+                    Text(AppLang.t("游戏厅", "Arcade"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                }
+                Spacer(Modifier.width(10.dp))
                 Column(horizontalAlignment = Alignment.End) {
                     Text(AppLang.t("工分", "Coins"), fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
                     Text(focus.coins.toString(), fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Teal)
@@ -338,6 +349,7 @@ fun RhythmScreen(
                         onBuyMeal = { buyMeal() },
                         onAffinityChanged = { townVersion++ },
                         onLife = { handleTownLife(it) },
+                        onOpenArcade = { showArcade = true },
                         peers = peers,
                         modifier = Modifier.fillMaxWidth().aspectRatio(1.5f),
                         skin = "meadow"
@@ -718,6 +730,7 @@ fun RhythmScreen(
                         onBuyMeal = { buyMeal() },
                         onAffinityChanged = { townVersion++ },
                         onLife = { handleTownLife(it) },
+                        onOpenArcade = { showArcade = true },
                         peers = peers,
                         modifier = Modifier.fillMaxSize(),
                         landscape = true,
@@ -863,6 +876,9 @@ fun RhythmScreen(
     }
 
     // ------------------------------------------------ 自定义时长
+    if (showArcade) {
+        GameHallScreen(onClose = { showArcade = false })
+    }
     if (showCustomDuration) {
         val parsed = customText.trim().toIntOrNull()
         val valid = parsed != null && parsed in 5..180

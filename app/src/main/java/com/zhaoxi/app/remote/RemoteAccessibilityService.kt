@@ -58,6 +58,10 @@ class RemoteAccessibilityService : AccessibilityService() {
     private var cursorSize = 0
     @Volatile private var cursorX = 0.5f
     @Volatile private var cursorY = 0.5f
+    /** v2.10：光标闲置自动隐藏（鼠标不动 2.2 秒淡出，按住时保持可见，移动即恢复）。 */
+    private var cursorHideTask: Runnable? = null
+    private var pointerDown = false
+    private val cursorIdleMs = 2200L
     private var cursorPosX = Int.MIN_VALUE
     private var cursorPosY = Int.MIN_VALUE
     @Volatile private var keepScreenOn = false
@@ -226,7 +230,27 @@ class RemoteAccessibilityService : AccessibilityService() {
             beginSession()
             return
         }
-        main.post { positionCursorOnMain() }
+        main.post {
+            positionCursorOnMain()
+            scheduleCursorHideOnMain(cursorIdleMs)
+        }
+    }
+
+    /** 重设光标自动隐藏定时；pointerDown 期间延后，不抢走按住时的视觉焦点。 */
+    private fun scheduleCursorHideOnMain(delayMs: Long = cursorIdleMs) {
+        cursorHideTask?.let { main.removeCallbacks(it) }
+        val task = Runnable {
+            cursorHideTask = null
+            if (pointerDown) { scheduleCursorHideOnMain(800L); return@Runnable }
+            hideCursorOnMain()
+        }
+        cursorHideTask = task
+        main.postDelayed(task, delayMs)
+    }
+
+    private fun cancelCursorHideOnMain() {
+        cursorHideTask?.let { main.removeCallbacks(it) }
+        cursorHideTask = null
     }
 
     fun hideCursor() {
@@ -234,6 +258,7 @@ class RemoteAccessibilityService : AccessibilityService() {
     }
 
     private fun hideCursorOnMain() {
+        cancelCursorHideOnMain()
         val v = cursor
         if (cursorAttached && v != null) runCatching { wm.removeView(v) }
         cursorAttached = false
@@ -248,6 +273,7 @@ class RemoteAccessibilityService : AccessibilityService() {
         main.post {
             keepScreenOn = true
             positionCursorOnMain()
+            scheduleCursorHideOnMain(cursorIdleMs)
             acquireSessionLockOnMain()
         }
     }
@@ -571,6 +597,8 @@ class RemoteAccessibilityService : AccessibilityService() {
 
     /** 在光标处按住左键不放（press）。之后用 [pressDrag] 拖动、[pressEnd] 松开。 */
     fun pressStart(): String {
+        pointerDown = true
+        main.post { scheduleCursorHideOnMain(cursorIdleMs) }
         synchronized(holdLock) {
             if (holdActive) return "OK"
             val (sw, sh) = screenSize()
@@ -629,6 +657,8 @@ class RemoteAccessibilityService : AccessibilityService() {
      * 阻塞等最终笔画完成（最长约 3.5s），返回 OK / ERR CANCELLED / ERR TIMEOUT。
      */
     fun pressEnd(): String {
+        pointerDown = false
+        main.post { scheduleCursorHideOnMain(cursorIdleMs) }
         val latch: CountDownLatch
         val ref: AtomicReference<String>
         synchronized(holdLock) {
@@ -660,6 +690,7 @@ class RemoteAccessibilityService : AccessibilityService() {
 
     /** 断开 / 停止时用：不等结果地把按住的手指松开（可在主线程调用）。 */
     fun releaseHoldNoWait() {
+        pointerDown = false
         synchronized(holdLock) {
             if (!holdActive) return
             holdDropLatch = null
