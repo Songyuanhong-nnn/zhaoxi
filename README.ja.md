@@ -65,9 +65,9 @@
 
 ## スクリーンショット
 
-| 今日 | カレンダー | 集中 |
+| 今日 | マイ · ツール | 集中 |
 |---|---|---|
-| <img src="docs/web/01-hero-home.jpg" width="240" /> | <img src="docs/web/09-calendar-focus.jpg" width="240" /> | <img src="docs/web/11c-focus.jpg" width="240" /> |
+| <img src="docs/assets/img/shot-today.jpg" width="240" /> | <img src="docs/assets/img/shot-me.jpg" width="240" /> | <img src="docs/assets/img/shot-focus.jpg" width="240" /> |
 
 ## その他
 

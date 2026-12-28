@@ -65,9 +65,9 @@
 
 ## 화면
 
-| 오늘 | 캘린더 | 집중 |
+| 오늘 | 마이 · 도구 | 집중 |
 |---|---|---|
-| <img src="docs/web/01-hero-home.jpg" width="240" /> | <img src="docs/web/09-calendar-focus.jpg" width="240" /> | <img src="docs/web/11c-focus.jpg" width="240" /> |
+| <img src="docs/assets/img/shot-today.jpg" width="240" /> | <img src="docs/assets/img/shot-me.jpg" width="240" /> | <img src="docs/assets/img/shot-focus.jpg" width="240" /> |
 
 ## 기타
 

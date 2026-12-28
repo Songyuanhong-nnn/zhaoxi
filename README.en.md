@@ -65,9 +65,9 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 
 ## Screenshots
 
-| Today | Calendar | Focus |
+| Today | Tools | Focus |
 |---|---|---|
-| <img src="docs/web/01-hero-home.jpg" width="240" /> | <img src="docs/web/09-calendar-focus.jpg" width="240" /> | <img src="docs/web/11c-focus.jpg" width="240" /> |
+| <img src="docs/assets/img/shot-today.jpg" width="240" /> | <img src="docs/assets/img/shot-me.jpg" width="240" /> | <img src="docs/assets/img/shot-focus.jpg" width="240" /> |
 
 ## More
 

@@ -65,9 +65,9 @@ Zhaoxi — приложение для планов и концентрации 
 
 ## Скриншоты
 
-| Сегодня | Календарь | Фокус |
+| Сегодня | Моё · Инструменты | Фокус |
 |---|---|---|
-| <img src="../web/01-hero-home.jpg" width="240" /> | <img src="../web/09-calendar-focus.jpg" width="240" /> | <img src="../web/11c-focus.jpg" width="240" /> |
+| <img src="../assets/img/shot-today.jpg" width="240" /> | <img src="../assets/img/shot-me.jpg" width="240" /> | <img src="../assets/img/shot-focus.jpg" width="240" /> |
 
 ## Дополнительно
 
