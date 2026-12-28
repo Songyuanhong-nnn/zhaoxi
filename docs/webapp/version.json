@@ -1,7 +1,7 @@
 {
-  "version": "2.13.0",
+  "version": "2.14.3",
   "released": "2026-12-28",
-  "notes": "App 与网页共用服主小镇（云端/局域网/PC 开服），1280×820 大地图精细农场与生日寿星 NPC、精确节日；Star 双层核验、12 音色混音白噪音、2048 动画、今日重排、Pure 纯净初始化与全局过渡动画。",
+  "notes": "小镇 22 个中外节日（14 个中国节日优先 + 精确农历/节气 2020–2060）、看漂提竿品质钓鱼与渔获卖/吃/送、道路与碰撞防穿模整改；同步 v2.14.0 今日极简双卡、云端 AI 配额与邀请码、经典/小镇双专注。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }

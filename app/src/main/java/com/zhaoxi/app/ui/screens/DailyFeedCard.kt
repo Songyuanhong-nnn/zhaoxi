@@ -97,8 +97,8 @@ fun DailyFeedCard(profile: Profile) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("📰 为你推荐 · 新闻与实用知识", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text("依据档案「${profile.stage.ifBlank { "未设学段" }} · ${profile.major.ifBlank { "通用" }}」方向推荐", fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
+                Text("📰 每日推荐", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("今日热榜与知识", fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
             }
             Text(if (loading) "加载中" else "刷新", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
                 modifier = Modifier.clickable(enabled = !loading) { refreshMsg = ""; refresh(true) }.padding(horizontal = 6.dp, vertical = 4.dp))

@@ -1,5 +1,7 @@
 package com.zhaoxi.app.ui.screens
 
+import androidx.compose.animation.animateContentSize
+
 import androidx.compose.animation.togetherWith
 
 import com.zhaoxi.app.data.LocalPhoto
@@ -567,64 +569,51 @@ fun ProfileScreen(
         }
 
         // v2.8.1：零散入口合并为一个「小工具」宫格（远控互传 / 课表 / 习惯 / 日记 / 组件 / 英语 / 矩阵 / 悬浮译）
-        // v2.14：小工具重新规划成三组清晰板块，不混排、不凑数；主体「拆解 + 日历」不在此重复
-        item(key = "toolsHeader") {
-            Column {
-                Text(AppLang.t("小工具（已分类收纳）", "Tools (grouped)"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text(AppLang.t("主界面只做「任务拆解 + 日历」；秘书类核心功能也已融入日历和任务详情", "Main tabs focus on capture & calendar"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
-            }
-        }
-
-        val catalog = com.zhaoxi.app.data.ProjectCatalog
-        val groupA = listOf(
-            ToolCellData("word", "英语背诵", "Words", "默写 · 闪卡", "Spell", Icons.Rounded.School, Coral, CoralSoft) { onOpenWord() },
-            ToolCellData("news", "每日英语", "English", "分级阅读", "Daily", Icons.Rounded.MenuBook, Teal, TealSoft) { catalog.byId("news")?.let { onOpenTool(it) } },
-            ToolCellData("diary", "日记本", "Diary", "心情 · 照片", "Mood", Icons.Rounded.Edit, Amber, AmberSoft) { showDiary = true },
-            ToolCellData("memories", "回忆录", "Memories", "任务留念在这", "Memories", Icons.Rounded.PhotoLibrary, Coral, CoralSoft) { showMemories = true },
-            ToolCellData("review", "一周复盘", "Review", "周报可导出", "Recap", Icons.Rounded.Insights, Teal, TealSoft) { showReview = true },
-            ToolCellData("matrix", "矩阵化简器", "Matrix", "独立下载", "Download", Icons.Rounded.Download, Violet, VioletSoft) { catalog.byId("matrix")?.let { onOpenTool(it) } }
-        )
-        val groupB = listOf(
-            ToolCellData("trip", "行程秘书", "Trip plan", "通勤与饭点", "Commute", Icons.Rounded.Insights, Teal, TealSoft) { toolTripOpen = true },
-            ToolCellData("leave", "调休平移", "Shift move", "整段挪日期", "Shift", Icons.Rounded.Refresh, Amber, AmberSoft) { toolLeaveOpen = true },
-            ToolCellData("meet", "会议识别", "Meeting OCR", "截图提会议号", "OCR", Icons.Rounded.TouchApp, Violet, VioletSoft) { toolMeetOpen = true },
-            ToolCellData("place", "地图搜点", "Map search", "找地点复制", "POI", Icons.Rounded.Language, Teal, TealSoft) { toolPlaceOpen = true },
-            ToolCellData("bill", "账单导入", "Bill CSV", "微信支付宝", "CSV", Icons.Rounded.Download, Coral, CoralSoft) { toolBillOpen = true },
-            ToolCellData("ai_bridge", "连接 AI 助手", "AI memory", "搬运记忆", "Bridge", Icons.Rounded.AutoAwesome, Violet, VioletSoft) { toolAiBridgeOpen = true }
-        )
-        val groupC = listOf(
-            ToolCellData("remote", "远控互传", "Remote", "传文件照片", "Files", Icons.Rounded.TouchApp, Teal, TealSoft) { onOpenRemote() },
-            ToolCellData("courses", "课表考试", "Courses", "课表准考证", "Schedule", Icons.Rounded.CalendarMonth, Violet, VioletSoft) { onOpenCourses() },
-            ToolCellData("habits", "习惯日历", "Habits", "标签打卡", "Tags", Icons.Rounded.TrackChanges, Teal, TealSoft) { onOpenHabits() },
-            ToolCellData("widget", "桌面组件", "Widgets", "4×4 / DDL", "Widget", Icons.Rounded.Widgets, Amber, AmberSoft) { onOpenWidget() },
-            ToolCellData("focus", "专注小镇", "Focus", "经典/小镇版", "Modes", Icons.Rounded.Timer, Coral, CoralSoft) { onOpenFocus() },
-            ToolCellData("cloud", "账号与排行", "Account", "工分榜", "Rank", Icons.Rounded.Person, Teal, TealSoft) { onOpenCloud() }
-        )
-
-        listOf(
-            Triple("📚 学习与生活记录", "学习工具、日记回忆录与独立矩阵工具下载", groupA),
-            Triple("🧭 小秘书与效率（日历里也有对应入口）", "不单独占首页卡片，融在日历与任务场景里", groupB),
-            Triple("📱 设备、课表与协作", "跨设备与专注入口", groupC)
-        ).forEachIndexed { gi, (gtitle, gsub, cells) ->
-            item(key = "toolGroup_$gi") {
-                Column(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(CardWhite)
-                        .border(1.dp, Line.copy(alpha = 0.85f), RoundedCornerShape(26.dp)).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Text(gtitle, fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Text(gsub, fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
-                    cells.chunked(3).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            row.forEach { t ->
-                                ToolGridCell(
-                                    title = AppLang.t(t.title, t.titleEn.ifBlank { t.title }),
-                                    hint = AppLang.t(t.hint, t.hintEn.ifBlank { t.hint }),
-                                    icon = t.icon, tint = t.tint, tintBg = t.tintBg, onClick = t.onClick,
-                                    modifier = Modifier.weight(1f)
-                                )
+        item(key = "toolsCollapsible") {
+            var toolsOpen by remember { mutableStateOf(false) }
+            val catalog = com.zhaoxi.app.data.ProjectCatalog
+            val groupA = listOf(
+                ToolCellData("diary", "日记本", "Diary", "心情 · 照片", "Mood", Icons.Rounded.Edit, Amber, AmberSoft) { showDiary = true },
+                ToolCellData("memories", "回忆录", "Memories", "任务纪念", "Photos", Icons.Rounded.PhotoLibrary, Coral, CoralSoft) { showMemories = true },
+                ToolCellData("review", "一周复盘", "Review", "周报导出", "Recap", Icons.Rounded.Insights, Teal, TealSoft) { showReview = true },
+                ToolCellData("matrix", "矩阵化简器", "Matrix", "独立下载", "Get", Icons.Rounded.Download, Violet, VioletSoft) { catalog.byId("matrix")?.let { onOpenTool(it) } }
+            )
+            val groupB = listOf(
+                ToolCellData("ai_bridge", "AI 助手", "AI bridge", "记忆搬运", "Bridge", Icons.Rounded.AutoAwesome, Violet, VioletSoft) { toolAiBridgeOpen = true },
+                ToolCellData("place", "地图搜点", "Map", "找地点", "POI", Icons.Rounded.Language, Teal, TealSoft) { toolPlaceOpen = true },
+                ToolCellData("remote", "远控互传", "Remote", "传文件", "Files", Icons.Rounded.TouchApp, Teal, TealSoft) { onOpenRemote() }
+            )
+            val groupC = listOf(
+                ToolCellData("courses", "课表考试", "Courses", "课表准考证", "Schedule", Icons.Rounded.CalendarMonth, Violet, VioletSoft) { onOpenCourses() },
+                ToolCellData("habits", "习惯日历", "Habits", "打卡标签", "Tags", Icons.Rounded.TrackChanges, Teal, TealSoft) { onOpenHabits() },
+                ToolCellData("widget", "桌面组件", "Widgets", "DDL 小组件", "Widget", Icons.Rounded.Widgets, Amber, AmberSoft) { onOpenWidget() }
+            )
+            val shape = RoundedCornerShape(26.dp)
+            Column(
+                Modifier.fillMaxWidth().clip(shape).background(CardWhite)
+                    .border(1.dp, Line.copy(alpha = 0.85f), shape).padding(14.dp)
+                    .animateContentSize()
+            ) {
+                Row(Modifier.fillMaxWidth().clickable { toolsOpen = !toolsOpen }, verticalAlignment = Alignment.CenterVertically) {
+                    Text("小工具", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                    Text(if (toolsOpen) "收起 ∧" else "展开 ∨", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal)
+                }
+                if (toolsOpen) {
+                    Spacer(Modifier.height(12.dp))
+                    listOf(Pair("生活与记录", groupA), Pair("小件与协作", groupB), Pair("课表与桌面", groupC)).forEach { (title, cells) ->
+                        Text(title, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkSoft, modifier = Modifier.padding(top = 6.dp, bottom = 7.dp))
+                        cells.chunked(3).forEach { row ->
+                            Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                row.forEach { t ->
+                                    ToolGridCell(
+                                        title = AppLang.t(t.title, t.titleEn.ifBlank { t.title }),
+                                        hint = AppLang.t(t.hint, t.hintEn.ifBlank { t.hint }),
+                                        icon = t.icon, tint = t.tint, tintBg = t.tintBg, onClick = t.onClick,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                             }
-                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -742,6 +731,29 @@ fun ProfileScreen(
                             }
                         }
                     )
+                    // 字体大小（适老大字）：全局即时生效
+                    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("字体大小", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Text("眼睛看着吃力时调大，所有页面同步放大", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            listOf(Triple(1f, "标准", "100%"), Triple(1.18f, "舒适", "118%"), Triple(1.35f, "长辈大字", "135%")).forEach { (f, label, pct) ->
+                                val on = kotlin.math.abs(com.zhaoxi.app.ui.theme.UiFontScale.factor - f) < 0.03f
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) InkSolid else PaperDeep)
+                                        .clickable { com.zhaoxi.app.ui.theme.UiFontScale.set(context, f); onBanner("字体已切换为「$label」") }.padding(vertical = 9.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(label, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink)
+                                    Text(pct, fontFamily = Sans, fontSize = 10.sp, color = if (on) Color.White.copy(alpha = 0.8f) else InkFaint)
+                                }
+                            }
+                        }
+                    }
                     // 外观：跟随系统 / 浅色 / 深色（立即生效）
                     SettingRow(
                         icon = Icons.Rounded.Bedtime,
@@ -1072,6 +1084,10 @@ fun ProfileScreen(
 
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.14.3" to "小镇节日扩充为 22 个（中国节日 14 个最优先）：新增元宵、龙抬头、清明、端午、七夕、中秋、重阳、腊八、冬至、劳动节、儿童节以及国际劳动节/儿童节、愚人节、母亲节、父亲节、感恩节；内置 2020–2060 精确农历与节气换算（含闰月，不再局限 2026–2028 春节），每个节日配专属场景装饰（荷花灯/舞龙风筝/青团细雨/镜湖龙舟/鹊桥孔明灯/圆月玉兔月饼/菊花茱萸/腊八粥/饺子汤圆/风车糖果/康乃馨/火鸡丰收等）与居民祝福语，节庆面板按「中国节日 / 世界大节」分组可任意预览；清明与复活节重叠时中国清明优先。",
+            "v2.14.2" to "专注小镇建模与动画精修：按地面纵深排序绘制消除穿模、道路全网整改不再穿过巧工阁等建筑与农田、路灯树木道具不重复不压路、补齐菜摊/粮肉铺/音乐长椅/小菜畦/宝箱/小船等画面、热点与居民移动位置同步、地图标签全部深底浅字高对比；横屏全屏只认摇杆与互动键，点画面绝不误触移动；钓鱼彻底去掉连点稳线改为纯看漂提竿（假动作试探漂+品质越高提竿区间越窄），扩充 17 种渔获分普通/优良/稀有/传说四品质，支持直接卖工分、吃掉加饱腹或送居民好友加好感，新增鱼篓页统一处理渔获；新增圣诞帽申领（全镇居民一起戴）、彩花球喷彩带互动与邻居送祝福、圣诞姜饼领取、各节日专属装饰与 NPC 祝福语，节庆面板可随时预览各节日镇景；专注页小镇互动上移到专注主线上方，删掉直接种菜只保留一起专注同服。",
+            "v2.14.1" to "时间框架 NLP 重构（大概时间与具体时间合并为时间框架、与纯内容一对一配对，不按逗号硬切，放假休息与悬空时间片段绝不成任务也不粘标题）；今日两主卡整卡点击开合、去全部过程解释话术与置信度标签；设置新增全局字体大小（标准/舒适/长辈大字）；日历标题一行不换行、右侧「＋拆解/智能排期」上下排，调休平移与短信/通知行程线索收进右上角小窗口；会议识别移入任务详情直接回填本任务；快截止取消屏中弹窗改系统通知且只针对现存任务，排期不拉超 3 天老任务并排期后自动跳到今天；新增用户授权、纯本地的短信与通知行程线索确认导入；天气定位修复省份写死北京并接高德/逆地理省市区，不用带伞显绿色并标下雨时段，坐垫改提醒带纸巾/抹布；小工具合并一个展开收起并去重；专注切换防超屏、计时中收起小镇玩法防分心、新增英语阅读角自动打卡加工分联动今日英语任务；优化咖啡馆/虫鸣/列车/风声/海浪白噪音真实音色。",
+
             "v2.14.0" to "矩阵化简器改为独立外链（MatrixReducer Releases 下载安装 + SHA-256 校验，不再内嵌 matrix.html）；今日页极简重排：天气与今日目标合并为有主体视觉的一张卡（坐垫附白话解释），今日安排只放两个主卡（最近进程 / 最近安排，已完成不显示、生日纪念日优先排前、只展开最近一个），底部健康饮水+每日英语+今晚吃什么合成可展开收纳的一块，底下新增按档案兴趣推荐的新闻与实用知识卡（免 Key API + 缓存防限流）；日历二级页紧贴「日历 | 记账」，历史挪右上角小胶囊、手机日历连接收进右上角设置弹窗；智能拆解标题本地名词精修 + Agnes AI 免费模型（agnes-3.0-flash / agnes-2.5-flash）二次润色标题（填免费 Key 自动润色，国内网关直连）；冲突 NLP 确认（保留/替换/删掉）与提前提醒（10分/30分/1小时/1天等真实多闹钟）；手机 AI 助手桥接（导出提示词/分享/长按处理/剪贴板一键导入）；任务详情拍照留念自动写入回忆录；专注双版本切换（经典专注极简只露专注本体，强制/白名单/白噪音收进折叠；小镇一键开工计时卡置顶）；白噪音取消勾选立即停对应音色且修复停止崩溃；游戏厅改本机工分/时长记录前三并去掉瞬移导览；我的支持上传头像照片与改名，修复设置切换瞬间抖动；新增云端 AI 配额框架：服务端安全持有 Agnes Key（不打包进 APK），AI 智能拆解每用户每天免费 2 次（本地 NLP 拆解永久免费不限次），低置信（<85%）照片 OCR AI 文字复核每用户每月免费 4 次（只发去敏文字不上传照片，失败自动退回次数），额外次数支持邀请码/卡密兑换与购买加油包下单（原子防重复入账）。",
             "v2.13.0" to "Star 真实核验（公开名单查询 + 临时 Token 本人核验 + 云端防重，未登录也可先查）；白噪音扩至 12 种音色可任意混音与定时；2048 方块移动/合并/弹出动画、舒尔特变种与游戏排行；今日页扁平签到栏、课程/天气/安排上移、英语与今晚吃什么同行，小秘书融入详情/地图/账单等场景；历史任务自动归入「历史」，新用户纯净 0 示例；手机日历改用 Instances 展开重复生日，生日蛋糕气球与专属生日帽寿星 NPC；小镇地图扩至 1280×820、12 块精细农场、58 个交互热区、居民闲逛动画、精确节日日期与公告栏；App 与网页共用同一服主世界（局域网服主/加入、云端房间码、PC 也能开服）；作坊手册与小镇生活合并；高德 Key 零基础 5 步教程与真实测试；全局弹窗与页面切换过渡动画。",
             "v2.12.0" to "小镇扩建为 760×460 大地图（新增东操场/风车丘/东菜园与互动）、节日与生日装饰、修复喷泉造型与钓鱼误点；接入手机系统日历（含生日标记）；新增小组任务与好友码、会议通知/截图 OCR 识别会议号、任务地点与行程秘书（高德通勤 + 碎片时间 + 饭点餐厅）、DDL 截止日期漏斗桌面小组件、请假调休整体平移、微信/支付宝 CSV 账单导入、专注白噪音（雨声/白噪/低频）；头像与 Star 奖励；智能拆解休息句不再并入标题。",

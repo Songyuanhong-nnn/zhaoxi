@@ -16,7 +16,7 @@ const todayIso=()=>iso(new Date());
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const KEY='zhaoxi_web_v1';
-const APP_VERSION='2.13.0';
+const APP_VERSION='2.14.3';
 // 朝夕 MCP 服务（小爱同学等 AI Agent 用；App/网页版通过同一份状态做双向同步）
 const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp';
 
@@ -606,6 +606,8 @@ function waterTick(){
 
 /* ---------- 设置：更新日志与功能说明 / AI 智能体联动自检 ---------- */
 const WHATSNEW=[
+  ['v2.14.3','2026-12-28','小镇扩充至 22 个中外节日（14 个中国节日最优先，内置精确农历与节气换算 2020–2060），每个节日专属装饰与居民祝福；钓鱼重做纯看漂提竿（品质越高提竿区间越窄，17 种渔获可卖/吃/送朋友）；共享世界道路全网整改不穿建筑、碰撞对齐；小镇布局与网页节日同步。'],
+  ['v2.14.0','2026-12-28','今日页天气与目标主卡合一、只放最近进程与最近安排两卡；日历紧贴「日历｜记账」；云端 AI 拆解每日免费 2 次与低置信 OCR 复核每月 4 次（Key 只在服务端），邀请码与加油包；冲突确认、提前提醒、AI 助手桥接、任务拍照进回忆录、经典/小镇双专注、矩阵化简器外链下载。'],
   ['v2.13.0','2026-12-28','网页用户可进入服主共享小镇（云端房间/局域网服主/PC 开服），独立 NPC 操控与网页种菜/套圈/钓鱼；1280×820 大地图、12 块精细农场、精确节日与生日帽寿星 NPC；新用户纯净 0 示例，历史任务归过去。'],
   ['v2.12.0','2026-12-28','小镇扩建与节日/生日装饰、手机日历同步、小组任务与好友码、会议 OCR、行程秘书、DDL 小组件、请假调休平移、账单 CSV 导入、专注白噪音、智能拆解休息句修复。'],
   ['v2.11.0','2026-12-28','账号安全升级：注册二次确认、显示密码、找回密码；最小化云同步；今晚吃什么（随机 + 云端评分 + 高德可选）；CET4/CET6 本地词库；每日英语新闻官网同步 + 在线翻译；屏幕使用提醒设置。'],
@@ -1433,95 +1435,122 @@ function placeAct(a){
 }
 function placeChat(id){ closeModal(); setTimeout(()=>{ openChat(id); },80); }
 
-/* ---------- 钓鱼小游戏（看漂速提 / 连点稳线：区间随时间收窄，必须狂点把浮标维持在区间内） ---------- */
+/* ---------- v2.14.2 钓鱼小游戏：纯看漂提竿（品质越高区间越窄，可卖/吃/送） ---------- */
 let fishTimer=null, fishTick2=null, fishState=null;
-const FISH_NEED=5.0, FISH_ZONE_W0=30, FISH_ZONE_WMIN=7;
-function fishZoneOf(f){
-  const dur=f&&f.dur||0;
-  const w=Math.max(FISH_ZONE_WMIN, FISH_ZONE_W0-dur*0.95); // 每秒收窄约 0.95%，越拖越窄
-  const c=54+Math.sin(dur*1.15)*7; // 区间缓慢左右摆动
-  const a=Math.max(2,Math.min(98-w,c-w/2));
-  return [a,a+w];
+const FISH_QS={
+  common:{zh:'普通',en:'Common',w:36,ms:2400,cycle:1900,bg:'#2C4A57',fg:'#FFFFFF',col:'#8FD3E8',wgt:52},
+  fine:{zh:'优良',en:'Fine',w:27,ms:2000,cycle:1600,bg:'#1F5C36',fg:'#FFFFFF',col:'#5CE08A',wgt:29},
+  rare:{zh:'稀有',en:'Rare',w:19,ms:1600,cycle:1350,bg:'#4A2B7A',fg:'#FFFFFF',col:'#C49BFF',wgt:14},
+  legendary:{zh:'传说',en:'Legendary',w:12,ms:1250,cycle:1100,bg:'#7A4500',fg:'#FFF3C4',col:'#FFC93C',wgt:5}
+};
+const FISH_POOL=[
+  {id:'fish_carp',q:'common'},{id:'fish_bleak',q:'common'},{id:'fish_bream',q:'common'},{id:'fish_tilapia',q:'common'},{id:'fish_bitterling',q:'common'},
+  {id:'fish_grass',q:'fine'},{id:'fish_bass',q:'fine'},{id:'fish_mandarin',q:'fine'},{id:'fish_trout',q:'fine'},{id:'fish_blackcarp',q:'fine'},
+  {id:'fish_koi',q:'rare'},{id:'fish_redcarp',q:'rare'},{id:'fish_salmon',q:'rare'},{id:'fish_pompano',q:'rare'},
+  {id:'fish_star_koi',q:'legendary'},{id:'fish_moon_sturgeon',q:'legendary'},{id:'fish_golden_arowana',q:'legendary'}
+];
+function fishRollQuality(){
+  const r=Math.random()*100; return r<52?'common':r<81?'fine':r<95?'rare':'legendary';
 }
+function fishZoneFor(qKey,center){
+  const q=FISH_QS[qKey]; const hw=q.w/2; const c=clamp(center||50,hw+2,98-hw);
+  return [c-hw,c+hw];
+}
+function fishMarkerAt(elapsed,qKey){
+  const cyc=FISH_QS[qKey].cycle; const ph=(Math.max(0,elapsed)%cyc)/cyc;
+  return ph<0.5?ph*200:(1-ph)*200;
+}
+function fishZoneOf(f){ return fishZoneFor(f.qKey,f.center); }
+
 function fishHtml(){
-  const f=fishState||{phase:0,mode:null,line:null,itemId:null};
-  const item=f.itemId&&TD_AG?TD_AG.itemOf(f.itemId):null;
-  const zone=fishZoneOf(f); const zw=zone[1]-zone[0];
-  const emoji=f.phase===0?'🎣':f.phase===1?'…':f.phase===2?'❗':f.phase===3?(item?item.glyph:'🐟'):f.phase===5?'🎣':'💦';
-  const cap=f.phase===0?t('水面很平静，锦鲤在水下游来游去','The water is calm; koi drift underneath')
-    :f.phase===1?t('浮漂立在水面上，耐心等一等…','The float bobs on the surface — wait for it…')
-    :f.phase===2?t('有东西咬钩了！快提竿！',"Something's biting! Reel it in!")
-    :f.phase===3?t('收获啦！','Got it!')
-    :f.phase===5?t(`稳住！狂点把浮标顶在亮色区里（区间正缩到 ${zw.toFixed(0)}%），慢半拍就滑走`,'Steady! Tap fast to keep the marker in the bright zone (now '+zw.toFixed(0)+'%) — let go and it slips')
-    :t('慢了半拍，鱼跑掉了。','Too slow — it got away.');
+  const f=fishState||{phase:0,line:null,itemId:null};
+  const q=FISH_QS[f.qKey]||FISH_QS.common;
+  const item=f.itemId?TD_AG.itemOf(f.itemId):null;
+  const zone=fishZoneOf(f);
+  const emoji=f.phase===0?'🎣':f.phase===1||f.phase===6?'…':f.phase===2?'❗':f.phase===3?(item?item.glyph:'🐟'):'💦';
+  const cap=f.phase===0?t('浮漂轻轻晃动是在试探，真正猛地下沉（❗）才是咬钩！','Small twitches are nibbles — reel when the float plunges (❗)!')
+    :f.phase===1?(q.w<=19?t('漂尾泛出异彩……沉住气，等它咬实！','Colored glint on the float — wait for the real bite!'):t('浮漂立在水面上，耐心等一等，轻点试探先别动竿','Float is upright — ignore light twitches and wait'))
+    :f.phase===6?t('只是轻点试探！别被骗着提竿，继续盯紧水面……','Just a nibble test — hold steady, keep watching!')
+    :f.phase===2?t(`有东西咬钩了！品质 ${q.zh} 区间宽 ${q.w}%——指针进亮区立刻提竿！`,`Biting! ${q.en} zone is ${q.w}% wide — reel when the marker hits the bright band!`)
+    :f.phase===3?t('收获啦！可以马上卖工分、吃掉加饱腹，或送给居民朋友。','Caught! Sell for coins, eat for fullness, or gift a friend.')
+    :t('鱼跑掉了，再甩一竿盯着漂尾看吧。','It got away — cast again and watch the float.');
   let footer='';
   if(f.phase===0){
-    footer=`<div class="fish-modes">
-      <button class="fish-mode" data-act="fishCast"><b>🎣 ${t('看漂 · 时机','Watch & reel')}</b><small>${t('浮漂下沉的一瞬间点「提竿」，手快就行','Tap Reel the instant the float dips — quick reflexes')}</small></button>
-      <button class="fish-mode" data-act="fishStartClick"><b>👆 ${t('连点 · 稳线','Tap & hold the zone')}</b><small>${t('狂点把浮标顶住，亮色区间会随时间越来越窄；累计稳在区内 5 秒即上钩','Tap fast to hold the marker inside a zone that shrinks over time; stay in it for 5 s to land the fish')}</small></button>
-    </div>`;
+    footer=`<button class="btn block" style="background:var(--ink-solid);color:var(--lime);height:50px;font-size:15px" data-act="fishCast">🎣 ${t('甩竿开钓','Cast line')}</button>`;
+  }else if(f.phase===1||f.phase===6||f.phase===2){
+    footer=`${f.phase===2?`<div class="fish-zonebar" id="fishZoneBar"><div class="fish-safe" id="fishSafe" style="left:${zone[0]}%;width:${(zone[1]-zone[0])}%;background:${q.col}"></div><div class="fish-mark" id="fishMark"></div></div>`:''}
+      <button class="btn block" style="margin-top:${f.phase===2?'10':'0'}px;height:${f.phase===2?'54':'44'}px;font-size:${f.phase===2?'16':'13'}px;background:${f.phase===2?'var(--lime)':'var(--paper2)'};color:${f.phase===2?'#14231D':'var(--ink2)'}" data-act="fishReel">${f.phase===2?'⚡ '+t('提竿！（看准亮区）','⚡ Reel in!'):t('提竿（未咬钩，慎点）','Reel (not biting yet)')}</button>`;
+  }else{
+    const price=item?TD_AG.priceOf(item.id):0;
+    const canEat=item&&((TD_AG.FOOD&&TD_AG.FOOD[item.id])||(TD_AG.DRINK&&TD_AG.DRINK[item.id]));
+    const bagHas=f.itemId&&town&&town.agents.bagCount(f.itemId)>0;
+    footer=`${f.consumed?`<div class="info-line" style="color:var(--teal);font-weight:700">✅ ${esc(f.consumed)}</div>`:(bagHas&&item?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+        <button class="btn soft" style="flex:1" data-act="fishSell">💰 ${t('卖 +','Sell +')}${price}</button>
+        ${canEat?`<button class="btn soft" style="flex:1" data-act="fishEat">🍽 ${t('吃掉','Eat')}</button>`:''}
+        <button class="btn soft" style="flex:1" data-act="fishGiftToggle">${f.giftOpen?'▴':'🎁 '+t('送朋友')}</button>
+      </div>`:'') }
+      ${f.giftOpen&&!f.consumed&&bagHas?`<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px">${town.agents.people.map(p=>`<button class="chip" data-act="fishGiftTo" data-arg="${p.def.id}">${esc(p.def.zh)}</button>`).join('')}</div>`:''}
+      <div style="display:flex;gap:8px"><button class="btn" style="flex:1.3;background:var(--ink-solid);color:var(--lime)" data-act="fishAgain">${t('再钓一竿','Cast again')}</button><button class="btn soft" style="flex:1" data-act="fishDone">${t('收竿','Done')}</button></div>`;
   }
-  else if(f.phase===1) footer=`<div class="info-line" style="text-align:center">${t('等鱼咬钩……握稳鱼竿','Waiting for a bite… hold steady')}</div>`;
-  else if(f.phase===2) footer=`<button class="btn block" style="background:var(--coral);color:#fff;height:46px" data-act="fishReel">${t('提竿！','Reel in!')}</button>`;
-  else if(f.phase===5) footer=`<div class="fish-zonebar" id="fishZoneBar"><div class="fish-safe" id="fishSafe" style="left:${zone[0]}%;width:${zw}%"></div><div class="fish-mark" id="fishMark" style="left:${clamp(f.marker,0,100)}%"></div></div>
-    <div class="progress" style="margin:8px 0 4px"><i id="fishHold" style="width:${Math.min(100,f.hold/FISH_NEED*100)}%;background:linear-gradient(90deg,var(--coral),var(--lime))"></i></div>
-    <div class="info-line" id="fishHoldTxt" style="text-align:center;margin:0 0 8px">${t('稳线时间','Steady')} ${f.hold.toFixed(1)} / ${FISH_NEED.toFixed(1)} s</div>
-    <button class="btn block fish-tap-btn" id="fishTapBtn" style="background:var(--lime);color:#14231D;height:58px;font-size:16px;touch-action:manipulation" data-act="fishTap">👆 ${t('狂点！把浮标顶在区间里','Tap fast! Keep it in the zone')}</button>`;
-  else footer=`<div style="display:flex;gap:8px;flex-wrap:wrap">${(f.itemId&&f.itemId!=='old_boot')?`<button class="btn soft" style="flex:1;height:46px" data-act="fishSell">💰 ${t('卖掉 ','Sell ')}${TD_AG.priceOf(f.itemId)} ${t('工分','coins')}</button>`:''}${f.itemId==='fish_carp'?`<button class="btn soft" style="flex:1;height:46px" data-act="fishCook">🍲 ${t('下锅煮汤','Cook soup')}</button>`:''}<button class="btn" style="flex:1;height:46px;background:var(--ink-solid);color:#fff" data-act="fishAgain">${t('再钓一次','Cast again')}</button><button class="btn soft" style="flex:1;height:46px" data-act="fishDone">${t('收竿','Done')}</button></div>`;
-  return `<div class="chat-head"><div style="flex:1"><b>${t('池塘边 · 钓鱼','By the pond · Fishing')}</b><small>${t('鲫鱼、锦鲤、星砂……钓上来能卖工分，鲫鱼还能回家下锅煮汤','Crucian carp, koi, star sand… sell your catch for coins, or take carp home and cook soup')}</small></div><button class="btn soft sm" data-act="fishDone" aria-label="close">✕</button></div>
-    <div class="fish-pond" style="border-radius:20px;background:linear-gradient(180deg,#5FB6D8,#3E8FB0);height:104px;position:relative;display:grid;place-items:center;margin-bottom:12px;overflow:hidden"><div style="font-size:36px">${emoji}</div><div style="position:absolute;bottom:8px;left:8px;right:8px;text-align:center;color:#fff;font-size:11px;text-shadow:0 1px 2px rgba(0,0,0,.35)">${esc(cap)}</div></div>
-    ${f.line?`<div style="font-size:12px;line-height:1.6;margin-bottom:10px">${esc(t(f.line.zh,f.line.en))}</div>`:''}${footer}`;
+  const qbar=Object.keys(FISH_QS).map(k=>{const qq=FISH_QS[k];return `<span style="flex:1;background:${qq.bg};color:${qq.fg};border-radius:8px;padding:4px 2px;text-align:center;font-size:10px;font-weight:700">${t(qq.zh,qq.en)} ${qq.w}%</span>`;}).join('');
+  return `<div class="chat-head"><div style="flex:1"><b>${t('池塘边 · 看漂提竿','Watch-bite Fishing')}</b><small>${t('没有连点稳线：看漂抓时机，品质越高区间越窄','Pure float watching — no tap-steady; rarer fish have narrower zones')}</small></div><button class="btn soft sm" data-act="fishDone" aria-label="close">✕</button></div>
+    <div class="fish-pond" style="border-radius:20px;background:linear-gradient(180deg,#0F3D57,#1D6D8E);height:108px;position:relative;display:grid;place-items:center;margin-bottom:10px;overflow:hidden"><div style="font-size:38px">${emoji}</div><div style="position:absolute;bottom:0;left:0;right:0;background:rgba(11,31,32,.9);color:#FFF6D6;font-size:11px;font-weight:700;padding:6px 8px;text-align:center">${esc(cap)}</div></div>
+    <div style="display:flex;gap:4px;margin-bottom:10px">${qbar}</div>
+    ${f.line?`<div style="font-size:12px;line-height:1.6;margin-bottom:10px;color:var(--ink)">${esc(t(f.line.zh,f.line.en))}</div>`:''}
+    ${f.phase===3&&item?`<div style="margin-bottom:10px;font-weight:700;color:var(--ink)">${item.glyph} ${esc(t(item.zh,item.en))} · <span style="background:${q.bg};color:${q.fg};border-radius:8px;padding:2px 7px;font-size:11px">${t(q.zh,q.en)}</span></div>`:''}
+    ${footer}`;
 }
 function refreshFish(){ openModal(fishHtml()); }
 function stopFishTimers(){ clearTimeout(fishTimer); fishTimer=null; if(fishTick2){clearInterval(fishTick2);fishTick2=null;} }
-function fishSet(phase){
-  if(!fishState) return;
-  fishState.phase=phase; refreshFish(); clearTimeout(fishTimer); fishTimer=null;
-  if(phase===1){ fishTimer=setTimeout(()=>{ if(fishState&&fishState.phase===1){ fishState.phase=2; refreshFish(); fishTimer=setTimeout(()=>{ if(fishState&&fishState.phase===2){ fishState.phase=4; refreshFish(); } },1350); } },900+Math.random()*2300); }
-}
-function openFish(){ ensureTown(); stopFishTimers(); fishState={phase:0,mode:null,line:null,itemId:null}; refreshFish(); }
-function closeFish(){ stopFishTimers(); fishState=null; closeModal(); }
-function fishInZone(f){ const z=fishZoneOf(f); return f.marker>=z[0]&&f.marker<=z[1]; }
-function startFishClick(){
-  if(!fishState) return; stopFishTimers();
-  fishState={phase:5,mode:'click',line:null,itemId:null,marker:54,hold:0,dur:0,lastTap:0,taps:0};
+function startFishCast(){
+  if(!fishState||!town) return; stopFishTimers();
+  const qk=fishRollQuality(), q=FISH_QS[qk];
+  fishState={phase:1,qKey:qk,center:50,line:null,itemId:null,bites:q.w<=19?1:(Math.random()<0.35?1:0),biteStart:0,giftOpen:false,consumed:null};
   refreshFish();
-  fishTick2=setInterval(()=>{
-    const f=fishState; if(!f||f.phase!==5){ clearInterval(fishTick2); fishTick2=null; return; }
-    const dt=0.04; f.dur+=dt;
-    const gravity=15+f.dur*1.5; // 越拖越沉，必须越点越快
-    f.marker=Math.max(0,f.marker-gravity*dt);
-    const inZone=fishInZone(f);
-    f.hold=inZone?Math.min(FISH_NEED,f.hold+dt):Math.max(0,f.hold-dt*1.5);
-    updateFishDom(inZone);
-    if(f.hold>=FISH_NEED){ playSfx('fish'); landedFish(); }
-    else if(f.marker<=0.01){ clearInterval(fishTick2); fishTick2=null; playSfx('fail'); f.phase=4; f.line={zh:'浮标一路滑到最左边，鱼线松了，鱼跑了。下次点快一点！',en:'The marker slid all the way left and the line went slack — it got away. Tap faster next time!'}; refreshFish(); }
-  },40);
+  const waitNext=(ms)=>{
+    clearTimeout(fishTimer);
+    fishTimer=setTimeout(()=>{
+      if(!fishState) return;
+      if(fishState.bites>0){ fishState.bites--; fishState.phase=6; refreshFish(); fishTimer=setTimeout(()=>{ if(fishState&&fishState.phase===6){ fishState.phase=1; refreshFish(); waitNext(900+Math.random()*1100); } },620); }
+      else {
+        const hw=q.w/2, minC=hw+6, maxC=94-hw;
+        fishState.center=minC+(maxC-minC)*Math.random();
+        fishState.phase=2; fishState.biteStart=Date.now(); refreshFish();
+        fishTick2=setInterval(()=>{
+          if(!fishState||fishState.phase!==2){ clearInterval(fishTick2); fishTick2=null; return; }
+          const m=$('#fishMark'); if(m) m.style.left=fishMarkerAt(Date.now()-fishState.biteStart,fishState.qKey)+'%';
+        },28);
+        fishTimer=setTimeout(()=>{ if(fishState&&fishState.phase===2){ stopFishTimers(); fishState.phase=4; fishState.line={zh:'浮漂浮回原位，这条鱼偷吃完饵溜走了。',en:'The float rose back — the fish took the bait and slipped away.'}; playSfx('fail'); refreshFish(); } },q.ms);
+      }
+    },ms);
+  };
+  waitNext(1400+Math.random()*1700);
 }
-function updateFishDom(inZone){
-  const f=fishState; if(!f) return;
-  const z=fishZoneOf(f);
-  const m=$('#fishMark'), h=$('#fishHold'), ht=$('#fishHoldTxt'), sf=$('#fishSafe'), bar=$('#fishZoneBar');
-  if(sf){ sf.style.left=z[0]+'%'; sf.style.width=(z[1]-z[0])+'%'; }
-  if(bar) bar.classList.toggle('warn',(z[1]-z[0])<11);
-  if(m){ m.style.left=clamp(f.marker,0,100)+'%'; m.classList.toggle('in',!!inZone); }
-  if(h) h.style.width=Math.min(100,f.hold/FISH_NEED*100)+'%';
-  if(ht) ht.textContent=t('稳线时间','Steady')+' '+f.hold.toFixed(1)+' / '+FISH_NEED.toFixed(1)+' s · '+t('区间','zone')+' '+(z[1]-z[0]).toFixed(0)+'%'+(inZone?'':' · '+t('快滑出去了！','Slipping out!'));
+function reelFishOnce(){
+  if(!fishState||!town) return;
+  if(fishState.phase===1||fishState.phase===6){
+    stopFishTimers(); fishState.phase=4;
+    fishState.line={zh:'提竿太早啦，鱼还没咬实就被惊跑了！看到 ❗ 再提。',en:'Too early — the fish was startled before biting. Reel on ❗!'};
+    playSfx('fail'); refreshFish(); return;
+  }
+  if(fishState.phase!==2) return;
+  const qk=fishState.qKey, q=FISH_QS[qk];
+  const m=fishMarkerAt(Date.now()-fishState.biteStart,qk), z=fishZoneOf(fishState);
+  stopFishTimers();
+  if(m<z[0]||m>z[1]){
+    fishState.phase=4; fishState.line={zh:'指针没落在亮区里，鱼吐钩跑了。再试一次！',en:'Marker outside the bright zone — it got away.'};
+    playSfx('fail'); refreshFish(); return;
+  }
+  const pool=FISH_POOL.filter(x=>x.q===qk); const sp=pool[Math.floor(Math.random()*pool.length)];
+  town.agents.addItem(sp.id,1); town.agents.bump(Date.now(),'fish_good'); town.agents.bump(Date.now(),'fish_any');
+  const perfect=Math.abs(m-(z[0]+z[1])/2)<=(z[1]-z[0])*0.19;
+  if(perfect){ S.focus.coins=(S.focus.coins||0)+Math.max(1,Math.round(TD_AG.priceOf(sp.id)*0.3)); save(); }
+  fishState.itemId=sp.id; fishState.phase=3; fishState.consumed=null;
+  fishState.line={zh:(perfect?'完美提竿正中甜心区！额外奖励工分。':'提竿命中！')+'钓到了 '+TD_AG.itemOf(sp.id).zh+'，已放进鱼篓。',en:'Landed a '+TD_AG.itemOf(sp.id).en+'! Kept in your creel.'};
+  worldNote('fish',{id:sp.id}); playSfx('fish'); refreshFish(); render();
 }
-function fishTap(){
-  const f=fishState; if(!f||f.phase!==5) return;
-  const now=Date.now(); f.taps=(f.taps||0)+1; f.lastTap=now;
-  f.marker=Math.min(100,f.marker+7.2);
-  updateFishDom(fishInZone(f));
-  const btn=$('#fishTapBtn'); if(btn){ btn.classList.remove('tap'); void btn.offsetWidth; btn.classList.add('tap'); }
-  if(f.taps%4===0) playSfx('click');
-}
-function landedFish(){
-  if(fishTick2){clearInterval(fishTick2);fishTick2=null;}
-  if(!fishState||!town||!town.agents) return;
-  const g=town.agents.fish(Date.now());
-  fishState.line={zh:g.line.zh,en:g.line.en}; fishState.itemId=g.itemId; fishState.phase=3; worldNote('fish',{id:g.itemId}); refreshFish(); render();
-}
+function openFish(){ ensureTown(); stopFishTimers(); fishState={phase:0,qKey:'common',center:50,line:null,itemId:null}; refreshFish(); }
+function closeFish(){ stopFishTimers(); fishState=null; closeModal(); }
 
 function renderManual(tab){
   const owned=new Set(S.focus.owned||[]), coins=S.focus.coins||0;
@@ -2761,12 +2790,13 @@ const ACTIONS={
   placeChat(a){ placeChat(a); },
   claimTownQuest(a){ if(!town||!town.agents)return; const r=town.agents.claimQuest(a,Date.now()); if(r>0){ S.focus.coins=(S.focus.coins||0)+r; save(); toast(t(`委托完成 · 工分 +${r}`,`Order complete · +${r} coins`)); render(); } },
   openFish(){ openFish(); },
-  fishCast(){ fishSet(1); },
-  fishStartClick(){ startFishClick(); },
-  fishTap(){ fishTap(); },
-  fishReel(){ if(!fishState||fishState.phase!==2||!town)return; clearTimeout(fishTimer); const g=town.agents.fish(Date.now()); fishState.line={zh:g.line.zh,en:g.line.en}; fishState.itemId=g.itemId; worldNote('fish',{id:g.itemId}); fishSet(3); render(); },
-  fishAgain(){ if(!fishState)return; stopFishTimers(); fishState={phase:0,mode:null,line:null,itemId:null}; refreshFish(); },
-  fishSell(){ if(!fishState||!fishState.itemId||!town)return; const r=town.agents.sell(fishState.itemId,Date.now()); if(r.ok){ S.focus.coins=(S.focus.coins||0)+r.coins; save(); fishState.line={zh:r.zh,en:r.en}; fishState.itemId=null; refreshFish(); render(); toast(t('工分 +'+r.coins,'+'+r.coins+' coins')); } },
+  fishCast(){ startFishCast(); },
+  fishReel(){ reelFishOnce(); },
+  fishAgain(){ startFishCast(); },
+  fishEat(){ if(!fishState||!fishState.itemId||!town)return; const id=fishState.itemId; const r=town.agents.eatItem(id,Date.now()); if(r.ok){ S.life.fullness=Math.min(100,(S.life.fullness==null?100:S.life.fullness)+r.full); save(); playSfx('ok'); fishState.consumed=t('吃掉了'+r.item.zh+'，饱腹 +'+r.full,'Ate '+r.item.en+' — fullness +'+r.full); fishState.giftOpen=false; refreshFish(); render(); } },
+  fishGiftToggle(){ if(!fishState)return; fishState.giftOpen=!fishState.giftOpen; refreshFish(); },
+  fishGiftTo(a){ if(!fishState||!fishState.itemId||!town)return; const id=fishState.itemId; const line=town.agents.give(a,id,Date.now()); const p=town.agents.person(a); fishState.consumed=t('送给了'+p.def.zh+'：'+line.zh,'Gave to '+p.def.en+': '+line.en); fishState.giftOpen=false; if(p) worldNote('gift',{id:a}); playSfx('ok'); refreshFish(); render(); },
+  fishSell(){ if(!fishState||!fishState.itemId||!town)return; const r=town.agents.sell(fishState.itemId,Date.now()); if(r.ok){ S.focus.coins=(S.focus.coins||0)+r.coins; save(); fishState.consumed=r.zh; fishState.giftOpen=false; refreshFish(); render(); toast(t('工分 +'+r.coins,'+'+r.coins+' coins')); } },
   fishCook(){ if(!fishState||fishState.itemId!=='fish_carp'||!town)return; const r=town.agents.cook('fish_soup',Date.now()); if(r.ok){ S.life.cooks=(S.life.cooks||0)+1; save(); fishState.line={zh:r.zh,en:r.en}; fishState.itemId=null; refreshFish(); render(); } },
   sellItem(a){ sellItem(a); },
   cookDish(a){ cookDish(a); },

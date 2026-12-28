@@ -1,7 +1,6 @@
 package com.zhaoxi.app.focus
 
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -12,40 +11,69 @@ data class NoisePreset(val id: String, val zh: String, val en: String, val glyph
 val NOISE_PRESETS: List<NoisePreset> = listOf(
     NoisePreset("rain", "细雨绵绵", "Gentle rain", "🌧", "细密雨点落在屋檐，适合阅读和写作业"),
     NoisePreset("storm", "雷雨远响", "Distant storm", "⛈", "低沉远雷加雨幕，隔绝宿舍与办公室杂音"),
-    NoisePreset("ocean", "海浪呼吸", "Ocean waves", "🌊", "每 9 秒一次潮起潮落，适合慢呼吸"),
-    NoisePreset("stream", "山涧溪流", "Forest stream", "🏞", "流动的水声与细小气泡，清爽不闷"),
-    NoisePreset("wind", "松林风声", "Pine wind", "🍃", "柔和的风穿过树叶，起伏缓慢"),
-    NoisePreset("fire", "壁炉篝火", "Fireplace", "🔥", "温暖低频底火配偶发噼啪火星"),
-    NoisePreset("cafe", "咖啡馆氛围", "Quiet café", "☕", "压低的环境人声底噪与轻杯碟声"),
-    NoisePreset("train", "夜行列车", "Night train", "🚆", "规律的铁轨节奏，催眠但不抢注意力"),
-    NoisePreset("night", "夏夜虫鸣", "Summer night", "🌙", "很轻的夜晚虫鸣与草叶声"),
-    NoisePreset("white", "纯净白噪", "White noise", "⚪", "均匀全频噪声，屏蔽说话声最明显"),
-    NoisePreset("pink", "柔和粉噪", "Pink noise", "🌸", "比白噪柔和，像稳定的自然背景音"),
-    NoisePreset("brown", "深棕低频", "Brown noise", "🟤", "低频厚重、类似瀑布远端，适合睡眠")
+    NoisePreset("ocean", "海浪呼吸", "Ocean waves", "🌊", "潮起涌浪与冲岸泡沫，9 秒一循环"),
+    NoisePreset("stream", "山涧溪流", "Forest stream", "🏞", "流动水声与清脆气泡，清爽不闷"),
+    NoisePreset("wind", "松林风声", "Pine wind", "🍃", "风吹过松林的呼啸声，频率与强弱随阵风起伏"),
+    NoisePreset("fire", "壁炉篝火", "Fireplace", "🔥", "温暖低频炭火声配密集随机噼啪火星"),
+    NoisePreset("cafe", "咖啡馆氛围", "Quiet café", "☕", "压低的人群交谈嗡嗡声与偶发杯碟轻响"),
+    NoisePreset("train", "夜行列车", "Night train", "🚆", "「哐当-哐当」规律铁轨节奏与车厢低频滚动"),
+    NoisePreset("night", "夏夜虫鸣", "Summer night", "🌙", "清晰的蟋蟀「唧唧唧」鸣叫串，伴随极轻草叶声"),
+    NoisePreset("white", "纯净白噪", "White noise", "⚪", "全频均匀噪声，屏蔽人声最彻底"),
+    NoisePreset("pink", "柔和粉噪", "Pink noise", "🌸", "每倍频程等能量，柔和均衡像雨夜风声"),
+    NoisePreset("brown", "深棕低频", "Brown noise", "🟤", "深沉低频隆隆声，像远处瀑布与机舱底音")
 )
 
 fun noisePresetName(id: String): String = NOISE_PRESETS.firstOrNull { it.id == id }?.zh ?: id
 
-/** 纯 Kotlin 离线合成器：不依赖 Android 类，便于单元测试音色与混音边界。 */
+/** 状态可变滤波器（每个音色独立持有实例，多音色混音不串滤波状态）。 */
+private class Svf {
+    var lp = 0.0
+    var bp = 0.0
+    fun step(x: Double, cutoffHz: Double, rate: Int, damping: Double = 0.5): Double {
+        val f = (2.0 * sin(PI * cutoffHz.coerceIn(40.0, rate * 0.42) / rate)).coerceIn(0.01, 0.65)
+        val hp = x - lp - damping * bp
+        bp += f * hp
+        lp += f * bp
+        return lp
+    }
+    fun highPass(x: Double, cutoffHz: Double, rate: Int, damping: Double = 0.5): Double {
+        val lpOut = step(x, cutoffHz, rate, damping)
+        return x - lpOut - damping * bp
+    }
+}
+
 class NoiseDsp(private val rate: Int = 22050, private val seed: Long = System.nanoTime()) {
     private val rng = Random(seed)
     private var b0 = 0.0; private var b1 = 0.0; private var b2 = 0.0
     private var b3 = 0.0; private var b4 = 0.0; private var b5 = 0.0; private var b6 = 0.0
     private var brown = 0.0
-    private var lpFast = 0.0; private var lpMid = 0.0; private var lpSlow = 0.0
-    private var phase = 0.0
-    private var samples = 0L
-    private var dropEnv = 0.0
-    private var crackEnv = 0.0
-    private var murmurEnv = 0.0
-    private var murmurFreq = 220.0
-    private var thunderEnv = 0.0
-    private var nextThunder = 2.0
-    private var bubbleEnv = 0.0
-    private var bubbleFreq = 500.0
 
-    private fun pink(): Double {
-        val w = rng.nextDouble(-1.0, 1.0)
+    private val rainLp = Svf()
+    private val stormThunderLp = Svf()
+    private val oceanLowLp = Svf()
+    private val oceanFoamSvf = Svf()
+    private val streamSvf = Svf()
+    private val windSvf = Svf()
+    private val fireLow = Svf()
+    private val cafeV1 = Svf()
+    private val cafeV2 = Svf()
+    private val cafeV3 = Svf()
+    private val trainLow = Svf()
+
+    private var phase = 0.0
+    private var thunderEnv = 0.0
+    private var nextThunder = 2.5
+    private var bubbleEnv = 0.0
+    private var bubbleFreq = 650.0
+    private var crackEnv = 0.0
+    private var crackDecay = 90.0
+
+    private var syl1 = 0.0; private var syl2 = 0.0; private var syl3 = 0.0
+    private var sylTimer = 0.0
+    private var clinkEnv = 0.0
+    private var nextClink = 3.0
+
+    private fun pink(w: Double): Double {
         b0 = 0.99886 * b0 + w * 0.0555179
         b1 = 0.99332 * b1 + w * 0.0750759
         b2 = 0.96900 * b2 + w * 0.1538520
@@ -57,84 +85,107 @@ class NoiseDsp(private val rate: Int = 22050, private val seed: Long = System.na
         return p * 0.11
     }
 
-    private fun brn(): Double {
-        brown = (brown + rng.nextDouble(-1.0, 1.0) * 0.035).coerceIn(-0.85, 0.85)
-        return brown * 0.75
+    private fun brn(w: Double): Double {
+        brown = (brown + w * 0.035).coerceIn(-0.9, 0.9)
+        return brown * 0.8
     }
 
-    private fun lp(input: Double, alpha: Double, kind: Int): Double {
-        when (kind) {
-            0 -> { lpFast += alpha * (input - lpFast); return lpFast }
-            1 -> { lpMid += alpha * (input - lpMid); return lpMid }
-            else -> { lpSlow += alpha * (input - lpSlow); return lpSlow }
-        }
+    private fun rainLayer(w: Double, p: Double, scale: Double): Double {
+        val hp = rainLp.highPass(w, 1400.0, rate, 0.7) * 0.24 + (w - rainLp.lp) * 0.12
+        val drop = if (rng.nextDouble() < 0.0012) rng.nextDouble(-0.25, 0.25) else 0.0
+        return (hp + p * 0.22 + drop) * scale
     }
 
-    /** 生成单帧 [-0.9, 0.9]；同时勾选多个音色时自动做能量归一化，不削波。 */
     fun nextSample(active: Set<String>, volume: Float): Double {
         if (active.isEmpty()) return 0.0
         val dt = 1.0 / rate
         phase += dt
         val w = rng.nextDouble(-1.0, 1.0)
-        val p = pink()
-        val br = brn()
-        lpFast = lp(w, 0.18, 0)
-        lpMid = lp(w, 0.06, 1)
-        lpSlow = lp(br, 0.025, 2)
+        val p = pink(w)
+        val br = brn(w)
         var sum = 0.0
         var weight = 0.0
+
         for (id in active) {
             weight += 1.0
-            sum += when (id) {
-                "rain" -> p * 0.55 + lpFast * 0.16 + w * 0.025
+            val v = when (id) {
+                "rain" -> rainLayer(w, p, 1.0)
                 "storm" -> {
                     nextThunder -= dt
-                    if (nextThunder <= 0) { thunderEnv = 1.0; nextThunder = rng.nextDouble(7.0, 16.0) }
-                    thunderEnv *= exp(-dt * 0.55)
-                    p * 0.42 + lpSlow * (1.2 + thunderEnv * 5.0) * (0.35 + thunderEnv)
+                    if (nextThunder <= 0) { thunderEnv = 1.0; nextThunder = rng.nextDouble(7.0, 15.0) }
+                    thunderEnv *= exp(-dt * 0.42)
+                    val rumble = stormThunderLp.step(br * 1.8 + w * 0.12, 130.0, rate, 0.8) * (0.35 + thunderEnv * 2.6)
+                    rainLayer(w, p, 0.85) * 0.8 + rumble
                 }
                 "ocean" -> {
-                    val swell = (0.5 + 0.5 * sin(2.0 * PI * phase / 9.0)).let { it * it }
-                    (lpMid * 3.2 + lpFast * 0.5) * (0.18 + swell * 0.95) + br * 0.2
+                    val cyc = (phase % 9.0) / 9.0
+                    val swell = sin(PI * cyc).let { it * it }
+                    val foam = sin(PI * ((cyc + 0.12) % 1.0)).let { it * it * it }
+                    val lowSurge = oceanLowLp.step(p * 2.0 + br, 420.0, rate, 0.7) * (0.4 + swell * 1.6)
+                    val foamHiss = oceanFoamSvf.highPass(w, 1200.0, rate, 0.7) * foam * 0.22
+                    lowSurge + foamHiss
                 }
                 "stream" -> {
-                    if (rng.nextDouble() < dt * 22) { bubbleEnv = 0.12; bubbleFreq = rng.nextDouble(380.0, 1050.0) }
-                    bubbleEnv *= exp(-dt * 38.0)
-                    lpFast * 0.55 + p * 0.35 + sin(2 * PI * bubbleFreq * phase) * bubbleEnv
+                    if (rng.nextDouble() < dt * 28) { bubbleEnv = 0.16; bubbleFreq = rng.nextDouble(480.0, 1450.0) }
+                    bubbleEnv *= exp(-dt * 42.0)
+                    val water = streamSvf.step(w, 1350.0 + 250.0 * sin(2 * PI * phase / 3.0), rate, 0.45) * 0.65
+                    water + sin(2 * PI * bubbleFreq * phase) * bubbleEnv + p * 0.18
                 }
                 "wind" -> {
-                    val gust = 0.45 + 0.35 * sin(2 * PI * phase / 13.0) + 0.2 * sin(2 * PI * phase / 5.3)
-                    lpMid * 2.6 * gust.coerceIn(0.15, 1.2) + br * 0.15
+                    val gust = (0.5 + 0.32 * sin(2 * PI * phase / 11.0) + 0.18 * sin(2 * PI * phase / 4.3)).coerceIn(0.12, 1.0)
+                    val center = 380.0 + 360.0 * gust
+                    windSvf.step(w, center, rate, 0.22) * 1.9 * gust
                 }
                 "fire" -> {
-                    if (rng.nextDouble() < dt * 7.5) crackEnv = rng.nextDouble(0.25, 0.7)
-                    crackEnv *= exp(-dt * 65.0)
-                    br * 0.42 + crackEnv * rng.nextDouble(-1.0, 1.0) * 0.45 + lpFast * 0.08
+                    if (rng.nextDouble() < dt * 14) { crackEnv = rng.nextDouble(0.3, 0.95); crackDecay = rng.nextDouble(65.0, 160.0) }
+                    crackEnv *= exp(-dt * crackDecay)
+                    fireLow.step(br, 220.0, rate, 0.9) * 0.9 + crackEnv * w * 0.55 + p * 0.08
                 }
                 "cafe" -> {
-                    if (rng.nextDouble() < dt * 2.2) { murmurEnv = 0.10; murmurFreq = rng.nextDouble(150.0, 310.0) }
-                    murmurEnv *= exp(-dt * 3.2)
-                    val babble = (sin(2 * PI * murmurFreq * phase) * 0.6 + sin(2 * PI * murmurFreq * 1.37 * phase) * 0.4) * murmurEnv
-                    lpMid * 1.3 + babble
+                    sylTimer -= dt
+                    if (sylTimer <= 0) {
+                        sylTimer = rng.nextDouble(0.10, 0.26)
+                        syl1 = if (rng.nextDouble() < 0.72) rng.nextDouble(0.35, 1.0) else 0.05
+                        syl2 = if (rng.nextDouble() < 0.65) rng.nextDouble(0.25, 0.85) else 0.04
+                        syl3 = if (rng.nextDouble() < 0.45) rng.nextDouble(0.15, 0.6) else 0.02
+                    }
+                    val v1 = cafeV1.step(p, 380.0 + 60.0 * sin(2 * PI * phase / 1.7), rate, 0.35) * syl1 * 3.2
+                    val v2 = cafeV2.step(p, 900.0, rate, 0.4) * syl2 * 3.8
+                    val v3 = cafeV3.step(p, 1650.0, rate, 0.45) * syl3 * 4.2
+                    nextClink -= dt
+                    if (nextClink <= 0) { clinkEnv = 0.06; nextClink = rng.nextDouble(4.0, 11.0) }
+                    clinkEnv *= exp(-dt * 18.0)
+                    val cup = (sin(2 * PI * 2650.0 * phase) * 0.7 + sin(2 * PI * 4120.0 * phase) * 0.3) * clinkEnv
+                    (v1 + v2 + v3) * 0.5 + cup
                 }
                 "train" -> {
-                    val cyc = phase % 1.4
-                    val click1 = if (cyc < 0.09) exp(-cyc * 45) else 0.0
-                    val click2 = if (cyc > 0.22 && cyc < 0.31) exp(-(cyc - 0.22) * 45) else 0.0
-                    (click1 + click2) * lpFast * 2.4 + br * 0.45
+                    val cyc = phase % 1.32
+                    val thump1 = if (cyc < 0.11) exp(-cyc * 38.0) else 0.0
+                    val thump2 = if (cyc in 0.15..0.26) exp(-(cyc - 0.15) * 38.0) else 0.0
+                    val thump3 = if (cyc in 0.66..0.77) exp(-(cyc - 0.66) * 38.0) else 0.0
+                    val thump4 = if (cyc in 0.81..0.92) exp(-(cyc - 0.81) * 38.0) else 0.0
+                    val impact = thump1 * 1.1 + thump2 * 0.85 + thump3 * 1.05 + thump4 * 0.8
+                    val boom = sin(2 * PI * 82.0 * phase) * impact * 0.38 + trainLow.step(w, 260.0, rate, 0.7) * impact * 2.2
+                    (boom + trainLow.lp * 0.7).coerceIn(-0.9, 0.9)
                 }
                 "night" -> {
-                    val cyc = phase % 1.6
-                    val pulse = if (cyc < 0.21) (sin(cyc * PI / 0.05).coerceIn(0.0, 1.0)) else 0.0
-                    sin(2 * PI * 3450.0 * phase) * pulse * 0.055 + lpMid * 0.35
+                    val cyc = phase % 0.98
+                    var env = 0.0
+                    for (k in 0 until 4) {
+                        val start = k * 0.042
+                        if (cyc >= start && cyc < start + 0.021) {
+                            env = sin(PI * ((cyc - start) / 0.021))
+                        }
+                    }
+                    sin(2 * PI * 4350.0 * phase) * env * 0.18 + p * 0.06
                 }
                 "white" -> w * 0.22
                 "pink" -> p * 1.15
                 "brown" -> br * 1.1
                 else -> p
             }
+            sum += v
         }
-        samples++
         val norm = if (weight > 1.0) 1.0 / sqrt(weight) else 1.0
         return (sum * norm * volume.coerceIn(0f, 1f).toDouble()).coerceIn(-0.92, 0.92)
     }

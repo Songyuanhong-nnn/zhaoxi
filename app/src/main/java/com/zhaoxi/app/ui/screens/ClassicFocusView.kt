@@ -199,7 +199,7 @@ fun ClassicFocusView(
             Row(Modifier.fillMaxWidth().clickable { advOpen = !advOpen }, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("⚙ 专注设置与工具", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Text("强制专注 · 专注白名单 · 白噪音（默认收起）", fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
+                    Text("专注模式 · 白名单 · 白噪音", fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
                 }
                 Text(if (advOpen) "收起 ∧" else "展开 ∨", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
             }

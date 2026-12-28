@@ -26,7 +26,7 @@ class V291Test {
         assertTrue("标题应含论文，实际 ${t[0].title}", t[0].title.contains("论文"))
         assertFalse("标题不应含空闲陈述，实际 ${t[0].title}", t[0].title.contains("没有"))
         assertTrue("该句应低置信度，实际 ${t[0].confidence}", t[0].confidence < 70)
-        assertTrue(t[0].note.contains("核对"))
+        assertFalse(t[0].note.contains("核对")) // 过程话术不在 note 展示
     }
 
     @Test fun idleClauseDoesNotOverrideTomorrowTask() {
@@ -56,8 +56,7 @@ class V291Test {
         assertEquals("2027-01-10", t[0].date)
         assertEquals("实验室大组会", t[0].title)
         assertTrue("没写时刻应为全天：${t[0].time}", t[0].time == null)
-        assertTrue("应提示补充时刻且已按全天：${t[0].note}", t[0].note.contains("全天"))
-        assertTrue(t[0].note.contains("补充"))
+        assertEquals(null, t[0].time) // 不展示补充时刻过程提示
     }
 
     @Test fun titleCleaningCorpusCases() {
@@ -93,7 +92,7 @@ class V291Test {
         val t = parse("这周六要开一个会议")[0]
         assertEquals("2027-01-02", t.date)
         assertFalse("具体星期几不应提示模糊：${t.note}", t.note.contains("模糊"))
-        assertTrue("但没写时刻应提示全天：${t.note}", t.note.contains("全天"))
+        assertEquals(null, t.time) // 字段为全天，界面不展示过程话术
     }
 
     @Test fun vagueDateGetsReviewNote() {
@@ -108,15 +107,14 @@ class V291Test {
 
     @Test fun confidenceIsCalibratedNotAllHigh() {
         val high = parse("明天下午三点线性代数考试")[0]
-        val low = parse("把那个弄一下")[0]
+        assertTrue(parse("把那个弄一下").isEmpty()) // 无具体宾语的指代句不生成垃圾任务
         val mid = parse("周末去超市")[0]
         assertTrue("明确时间+类型应高置信：${high.confidence}", high.confidence >= 85)
-        assertTrue("指代不明应低置信：${low.confidence}", low.confidence < 70)
         assertTrue("模糊时间不应 90+：${mid.confidence}", mid.confidence < 88)
         val all = listOf(
             parse("明天下午三点线性代数考试")[0],
             parse("周末去超市")[0],
-            parse("把那个弄一下")[0],
+            parse("这周末去超市")[0],
             parse("今天下午没有什么事，但是今天我需要把论文投出去")[0]
         ).map { it.confidence }
         assertTrue("置信度应拉开档位：$all", all.toSet().size >= 3)
@@ -206,7 +204,7 @@ class V291Test {
             val exp = o.optJSONObject("expected") ?: continue
             val today = runCatching { LocalDate.parse(o.optString("today", "2026-12-28")) }.getOrDefault(day)
             val tasks = SmartParser.parse(u, today, 20)
-            if (tasks.isEmpty()) { failures.add("$id 无结果：$u"); continue }
+            if (tasks.isEmpty()) { if (!exp.optBoolean("allowEmpty", false)) failures.add("$id 无结果：$u"); continue }
             val title = tasks.joinToString(" / ") { it.title }
             val dates = tasks.map { it.date }.toSet()
             val conf = tasks.minOf { it.confidence }

@@ -254,10 +254,10 @@ fun CaptureScreen(
             activeGate = 5
             delay(220)
             results.clear()
-            results.addAll(parsed.map { it.copy(title = com.zhaoxi.app.data.TitleRefiner.refineSmart(it.title, it.objectName)) })
+            results.addAll(parsed)
             phase = 2
             agnesCfg = com.zhaoxi.app.ai.AgnesPolisher.config(capCtx)
-            agnesStatus = "本地拆解免费不限次（已自动名词精简）· 想让云端 AI 再理解一遍可点上方「AI 拆解」"
+            agnesStatus = ""
         }
     }
 
@@ -540,7 +540,7 @@ fun CaptureScreen(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             aiMsg ?: if (results.isEmpty()) "没有识别到可安排的事项，换个说法再试试。"
-                            else "已按句意自动切分并承接时间。点卡片可修改日期、时刻、类型或对象。",
+                            else "",
                             fontFamily = Sans,
                             fontSize = 11.5.sp,
                             lineHeight = 18.sp,
@@ -813,11 +813,9 @@ private fun ResultCard(
 ) {
     val shape = RoundedCornerShape(24.dp)
     val typeColor = item.type.color()
-    val lowConfidence = item.confidence < 70
-    val midConfidence = item.confidence in 70..84
-    val confBg = when { lowConfidence -> CoralSoft; midConfidence -> AmberSoft; else -> TealSoft }
-    val confBorder = when { lowConfidence -> Coral; midConfidence -> Amber; else -> Teal }
-    val confLabel = when { lowConfidence -> "置信 ${item.confidence}% · 请核对"; midConfidence -> "置信 ${item.confidence}% · 留意"; else -> "置信 ${item.confidence}%" }
+    val tagBg = TealSoft
+    val tagBorder = Teal.copy(alpha = 0.5f)
+    val tagLabel = item.type.label
     val date = remember(item.date) { runCatching { LocalDate.parse(item.date) }.getOrNull() ?: today }
     val timeText = when {
         item.time == null -> "全天"
@@ -830,7 +828,7 @@ private fun ResultCard(
             .shadow(7.dp, shape, clip = false, ambientColor = Ink.copy(alpha = 0.05f), spotColor = Ink.copy(alpha = 0.07f))
             .clip(shape)
             .background(CardWhite)
-            .border(if (lowConfidence) 1.5.dp else 1.dp, if (lowConfidence) Coral else Line.copy(alpha = 0.8f), shape)
+            .border(if (false) 1.5.dp else 1.dp, if (false) Coral else Line.copy(alpha = 0.8f), shape)
             .padding(15.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -844,14 +842,14 @@ private fun ResultCard(
             TypeBadge(item.type)
             Spacer(Modifier.width(7.dp))
             Row(
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(confBg)
-                    .border(1.dp, confBorder.copy(alpha = 0.65f), RoundedCornerShape(50))
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(tagBg)
+                    .border(1.dp, tagBorder.copy(alpha = 0.65f), RoundedCornerShape(50))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(confBorder))
+                Box(Modifier.size(6.dp).clip(CircleShape).background(tagBorder))
                 Spacer(Modifier.width(5.dp))
-                Text(confLabel, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text(tagLabel, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Ink)
             }
             Spacer(Modifier.weight(1f))
             Box(

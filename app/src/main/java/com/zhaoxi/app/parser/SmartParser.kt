@@ -92,7 +92,7 @@ object SmartParser {
         return r.isEmpty()
     }
 
-    private fun preprocessColloquial(normalized: String, today: LocalDate, relShift: Int): List<String> {
+    internal fun preprocessColloquial(normalized: String, today: LocalDate, relShift: Int): List<String> {
         var s = normalized.replace(CMD_ONLY_RE, " ").replace(Regex("([，,。；;！!？?])[，,、\\s]+(?=[，,。；;！!？?])"), "$1")
         // 「<日期>的一个星期之内」→ 「<日期>持续7天」
         val winRe = Regex("(?:的)?(?:一|1)?个?(?:星期|礼拜|周)(?:之内|以内|内|期间)")
@@ -127,6 +127,12 @@ object SmartParser {
     // ------------------------------------------------------------------ 入口
 
     fun parse(input: String, today: LocalDate = LocalDate.now(), nowHour: Int = if (today == LocalDate.now()) LocalTime.now().hour else 12): List<TaskItem> {
+        // v2.14：改用时间框架 NLP 引擎（大概时间+具体时间合框 + 内容与框架语义配对，不靠逗号切分、不粘放假/时间碎片）
+        return TimeFrameNlp.parse(input, today, nowHour)
+    }
+
+    @Deprecated("Kept private for reference; use TimeFrameNlp via parse()")
+    private fun legacyParse(input: String, today: LocalDate, nowHour: Int): List<TaskItem> {
         // 凌晨 0–4 点说「明天 / 后天 / 大后天」时，人还没睡，默认指的是新一天里的今天 / 明天 / 后天
         val relShift = if (nowHour in 0..3) -1 else 0
         val original = input.trim()
@@ -654,7 +660,7 @@ object SmartParser {
 
     // ------------------------------------------------------------------ 时刻门
 
-    private data class TimeMatch(val time: LocalTime?, val phrase: String?, val clock: Boolean)
+    internal data class TimeMatch(val time: LocalTime?, val phrase: String?, val clock: Boolean)
 
     /** 时间区间：起点用于排期，终点写进备注，避免只取到起点丢信息。 */
     internal data class TimeRange(
@@ -793,7 +799,7 @@ object SmartParser {
         return minutes to m.value
     }
 
-    private fun parseTime(text: String, type: TaskType, deadline: Boolean): TimeMatch {
+    internal fun parseTime(text: String, type: TaskType, deadline: Boolean): TimeMatch {
         // 0. 时间区间优先：三点到五点半 / 14:00-16:00，取起点作为事项时刻
         parseTimeRange(text)?.let { r ->
             return TimeMatch(r.start, r.phrase, clock = true)
@@ -1114,7 +1120,7 @@ object SmartParser {
 
     // ------------------------------------------------------------------ 组装任务
 
-    private fun buildTask(
+    internal fun buildTask(
         segment: String,
         date: LocalDate,
         datePhrase: String?,

@@ -392,7 +392,6 @@ fun TodayScreen(
                         if (selectedIso == todayIso) "今日安排" else selectedDate.longLabel(today),
                         fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink
                     )
-                    Text("只展开离现在最近的一项 · 两个主卡 · 已完成不显示", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
                 }
                 Box(
                     Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable(onClick = onOpenCalendar)
@@ -415,63 +414,11 @@ fun TodayScreen(
             }
         }
 
-        @Composable
-        fun HighlightSlotCard(tag: String, subTag: String, item: com.zhaoxi.app.data.HighlightItem?, fallbackText: String) {
-            val open = item != null && activeOpenKey == item.key
-            val shape = RoundedCornerShape(22.dp)
-            Column(
-                Modifier.fillMaxWidth().clip(shape).background(if (item == null) CardWhite.copy(alpha = 0.65f) else CardWhite)
-                    .border(1.dp, if (open) Teal.copy(alpha = 0.6f) else Line, shape).padding(horizontal = 14.dp, vertical = 12.dp)
-                    .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.85f))
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.clip(RoundedCornerShape(50)).background(if (item != null) TealSoft else PaperDeep).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                                Text(tag, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
-                            }
-                            if (item != null) Text(item.typeLabel, fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
-                        }
-                        Spacer(Modifier.height(5.dp))
-                        Text(item?.title ?: fallbackText, fontFamily = Sans, fontSize = if (item != null) 15.sp else 12.5.sp, fontWeight = FontWeight.Bold, color = if (item != null) Ink else InkFaint, maxLines = 2)
-                        if (item != null) Text(item.subtitle, fontFamily = Sans, fontSize = 11.sp, color = InkSoft, modifier = Modifier.padding(top = 2.dp))
-                    }
-                    if (item != null) {
-                        Text(if (open) "收起 ∧" else "展开 ∨", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
-                            modifier = Modifier.clickable { manualOpenKey = if (open) "__none__" else item.key }.padding(6.dp))
-                    }
-                }
-                if (item != null && open) {
-                    Spacer(Modifier.height(8.dp))
-                    if (item.note.isNotBlank()) Text("备注：" + item.note, fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
-                    if (item.place.isNotBlank()) Text("地点：" + item.place, fontFamily = Sans, fontSize = 11.sp, color = Teal, modifier = Modifier.padding(top = 2.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (item.taskId != null) {
-                            val tk = tasks.firstOrNull { it.id == item.taskId }
-                            if (tk != null) {
-                                Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable { state.toggleTask(tk.id); manualOpenKey = "__none__" }.padding(horizontal = 11.dp, vertical = 6.dp)) {
-                                    Text("标记完成", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
-                                }
-                                Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenTask(tk) }.padding(horizontal = 11.dp, vertical = 6.dp)) {
-                                    Text("详情 / 通勤", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                }
-                            }
-                        } else {
-                            Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenCourses() }.padding(horizontal = 11.dp, vertical = 6.dp)) {
-                                Text("查看课表与考试", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         item(key = "highlightProcess") {
-            HighlightSlotCard("最近进程", pair.first, "近期没有进行中的进程", activeOpenKey, onOpenChange = { manualOpenKey = it }, tasks = tasks, onToggleTask = { state.toggleTask(it) }, onOpenTaskDetail = onOpenTask, onOpenCourses = onOpenCourses)
+            HighlightSlotCard("最近进程", pair.first, "近期暂无进程", activeOpenKey, onOpenChange = { manualOpenKey = it }, tasks = tasks, onToggleTask = { state.toggleTask(it) }, onOpenTaskDetail = onOpenTask, onOpenCourses = onOpenCourses)
         }
         item(key = "highlightTask") {
-            HighlightSlotCard("最近安排", pair.second, "暂时没有临近安排，点右上角去拆解或日历添加", activeOpenKey, onOpenChange = { manualOpenKey = it }, tasks = tasks, onToggleTask = { state.toggleTask(it) }, onOpenTaskDetail = onOpenTask, onOpenCourses = onOpenCourses)
+            HighlightSlotCard("最近安排", pair.second, "暂无临近安排", activeOpenKey, onOpenChange = { manualOpenKey = it }, tasks = tasks, onToggleTask = { state.toggleTask(it) }, onOpenTaskDetail = onOpenTask, onOpenCourses = onOpenCourses)
         }
 
         // 最底部三合一折叠：健康与饮水 + 每日英语 + 今晚吃什么（默认收起，可展开/收纳）
@@ -481,8 +428,7 @@ fun TodayScreen(
             Column(Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line, shape).padding(horizontal = 14.dp, vertical = 11.dp).animateContentSize()) {
                 Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("🌿 生活小卡（三块合一）", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Text("健康与饮水 · 每日英语 · 今晚吃什么（点击展开）", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                        Text("🌿 生活与英语", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
                     }
                     Text(if (open) "收起 ∧" else "展开 ∨", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
                 }
@@ -638,13 +584,24 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
     suspend fun load() {
         loading = true
         failed = false
-        val r = com.zhaoxi.app.weather.WeatherService.fetch(context)
+        val r = com.zhaoxi.app.weather.WeatherService.fetchAuto(context, forceLocate = retry > 0 && !com.zhaoxi.app.weather.WeatherService.isManualCity(context))
         r.onSuccess { bundle = it }.onFailure { failed = true }
         loading = false
     }
 
     LaunchedEffect(retry) {
-        if (bundle == null) load()
+        if (bundle == null || !com.zhaoxi.app.weather.WeatherService.isManualCity(context)) {
+            load()
+            // 第二阶段后台补全省市区名称（不阻塞温度显示）：用 IP 定位结果重新拉一次对应城市天气并刷新标签
+            if (!com.zhaoxi.app.weather.WeatherService.isManualCity(context)) {
+                val loc = kotlinx.coroutines.withTimeoutOrNull(12000L) { com.zhaoxi.app.weather.WeatherService.locateByIp(context) }
+                if (loc != null && loc.name.isNotBlank()) {
+                    com.zhaoxi.app.weather.WeatherService.saveCityInfo(context, loc)
+                    val r = com.zhaoxi.app.weather.WeatherService.fetch(context, loc)
+                    r.onSuccess { bundle = it }
+                }
+            }
+        }
     }
 
     val shape = RoundedCornerShape(26.dp)
@@ -657,30 +614,30 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
     var cushionExplain by remember { mutableStateOf(false) }
     Column(modifier = outerModifier) {
         if (bundle == null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("天气与穿搭", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Spacer(Modifier.weight(1f))
-                Text(
-                    when {
-                        loading -> "正在获取…"
-                        failed -> "暂时拿不到，点这里重试"
-                        else -> "点这里加载"
-                    },
-                    fontFamily = Sans, fontSize = 11.sp, color = InkSoft,
-                    modifier = Modifier.clickable { if (!loading) retry++ }
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "开启后会显示今天穿什么、要不要带伞。数据来自 Open-Meteo，不采集定位。",
-                fontFamily = Sans, fontSize = 11.sp, lineHeight = 17.sp, color = InkFaint
-            )
-            Spacer(Modifier.height(10.dp))
-            Box(
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { showCityPicker = true }
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-            ) {
-                Text("选择城市", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            if (goalSlot != null) {
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(TealSoft, LimeSoft)))
+                        .padding(horizontal = 13.dp, vertical = 13.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (loading) "🌤 天气加载中…" else "🌤 天气点这里加载", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink,
+                                modifier = Modifier.clickable(enabled = !loading) { retry++ })
+                            Text("点天气区域可换城市", fontFamily = Sans, fontSize = 10.sp, color = InkSoft,
+                                modifier = Modifier.clickable { showCityPicker = true }.padding(top = 3.dp))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.weight(1.1f)) { goalSlot.invoke() }
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (loading) "天气加载中…" else "天气未加载 · 点我重试", fontFamily = Sans, fontSize = 12.sp, color = InkSoft,
+                        modifier = Modifier.weight(1f).clickable(enabled = !loading) { retry++ })
+                    Text("选择城市", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
+                        modifier = Modifier.clickable { showCityPicker = true }.padding(6.dp))
+                }
             }
         } else {
             val b = bundle!!
@@ -732,54 +689,59 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
             }
             }
             Spacer(Modifier.height(11.dp))
-            // v2.9.0：三张结果卡统一高度，且去掉重复的「今天穿什么」单行（穿搭与带伞只出现一次）
+            // 三小格：穿搭 / 带伞（含预计下雨时段，不用带显绿色） / 坐垫（提醒带纸巾或抹布擦水）
             val cushion = remember(b) { com.zhaoxi.app.weather.WeatherService.cushion(b) }
+            val greenOk = if (CardWhite.red < 0.5f) androidx.compose.ui.graphics.Color(0xFF66BB6A) else androidx.compose.ui.graphics.Color(0xFF2E7D32)
             val cushionTint = when (cushion.level) {
                 com.zhaoxi.app.weather.CushionLevel.DAMP -> Coral
                 com.zhaoxi.app.weather.CushionLevel.SLIGHT -> Amber
-                else -> Teal
+                else -> greenOk
             }
+            val cushionValue = when (cushion.level) {
+                com.zhaoxi.app.weather.CushionLevel.DAMP -> "带纸巾/抹布"
+                com.zhaoxi.app.weather.CushionLevel.SLIGHT -> "可带包纸巾"
+                com.zhaoxi.app.weather.CushionLevel.DRY -> "座面干爽"
+            }
+            val umbrellaValue = if (advice.umbrellaNeeded) "要带伞" else "不用带伞"
+            val umbrellaSub = when {
+                b.rainWindow != null -> "${b.rainWindow} 有雨"
+                advice.umbrellaNeeded -> "降水概率 ${b.today.rainProb}%"
+                else -> ""
+            }
+            data class MiniInfo(val label: String, val value: String, val sub: String, val tint: androidx.compose.ui.graphics.Color, val isCushion: Boolean)
+            val cards = listOf(
+                MiniInfo("穿搭", advice.headline, "", Ink, false),
+                MiniInfo("带伞", umbrellaValue, umbrellaSub, if (advice.umbrellaNeeded) Coral else greenOk, false),
+                MiniInfo("坐垫 ?", cushionValue, if (cushion.level != com.zhaoxi.app.weather.CushionLevel.DRY) "擦水防潮" else "", cushionTint, true)
+            )
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(
-                    Triple(AppLang.t("穿搭", "Outfit"), advice.headline, Ink),
-                    Triple(AppLang.t("带伞", "Umbrella"), if (advice.umbrellaNeeded) AppLang.t("要带伞", "Take one") else AppLang.t("不用带", "Not needed"), if (advice.umbrellaNeeded) Coral else Teal),
-                    Triple(AppLang.t("坐垫 ?", "Cushion ?"), AppLang.t(cushion.title, when (cushion.level) {
-                        com.zhaoxi.app.weather.CushionLevel.DAMP -> "Likely damp"
-                        com.zhaoxi.app.weather.CushionLevel.SLIGHT -> "A bit damp"
-                        else -> "Dry"
-                    }), cushionTint)
-                ).forEach { (label, value, tint) ->
+                cards.forEach { c ->
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(if (label.startsWith("坐垫") && cushionExplain) TealSoft else Paper)
-                            .then(if (label.startsWith("坐垫")) Modifier.clickable { cushionExplain = !cushionExplain } else Modifier)
+                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp))
+                            .background(if (c.isCushion && cushionExplain) TealSoft else Paper)
+                            .then(if (c.isCushion) Modifier.clickable { cushionExplain = !cushionExplain } else Modifier)
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text(label, fontFamily = Sans, fontSize = 9.sp, color = InkFaint)
+                        Text(c.label, fontFamily = Sans, fontSize = 9.sp, color = InkFaint)
                         Spacer(Modifier.height(3.dp))
-                        Text(value, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tint, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(c.value, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = c.tint, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (c.sub.isNotBlank()) {
+                            Text(c.sub, fontFamily = Sans, fontSize = 9.sp, color = if (c.isCushion) c.tint else InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        }
                     }
                 }
             }
-            // 坐垫说明（解释清楚到底指什么）：只针对「坐垫」卡片触发
             if (cushionExplain) {
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(TealSoft).padding(horizontal = 10.dp, vertical = 8.dp)) {
                     Text(
-                        "「坐垫」是什么：它不是天气指标，而是「户外石凳 / 自行车座垫会不会又冷又潮」的提醒。冬天或雨后骑单车、电动车，或坐公园石凳、操场看台时，容易冻屁股或裤子沾潮，提示你带个垫子隔凉防潮；不需要买也不用天天用。",
+                        "「坐垫」看的是户外石凳、看台或单车座垫有没有雨水或返潮积水：下雨、湿度大或刚停雨时，提醒你在包里塞一包纸巾或一块小抹布，坐下、骑车前擦一擦就干，不用专门买垫子带着。",
                         fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = Ink
                     )
                 }
             }
-                val placedCount = todayTasks.count { !it.done && it.place.isNotBlank() }
-                if (placedCount > 0 && !embedded) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "🧭 顺路提醒：今天还有 $placedCount 个线下地点安排" + (if (advice.umbrellaNeeded) "，出门记得带伞，路上多留 10–15 分钟。" else "，点开任务卡片可一键算通勤并写好出发提醒。"),
-                        fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = Teal
-                    )
-                }
         }
     }
 
@@ -802,12 +764,15 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable(enabled = !locating) {
                             locating = true
                             scope.launch {
-                                val ci = com.zhaoxi.app.weather.WeatherService.locateByIp()
+                                com.zhaoxi.app.weather.WeatherService.markManualCity(context, false)
+                                val ci = com.zhaoxi.app.weather.WeatherService.locateBest(context)
                                 locating = false
                                 if (ci != null) {
                                     com.zhaoxi.app.weather.WeatherService.saveCityInfo(context, ci)
-                                    showCityPicker = false; bundle = null; failed = false; retry++
-                                } else msg = AppLang.t("自动定位失败，请直接搜索城市名", "Auto-locate failed — search the city instead")
+                                    val r = com.zhaoxi.app.weather.WeatherService.fetch(context, ci)
+                                    r.onSuccess { bundle = it }
+                                    showCityPicker = false; failed = false; retry++
+                                } else msg = AppLang.t("定位暂时没成功，可直接输入城市名", "Auto-locate failed — type city name")
                             }
                         }.padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1451,7 +1416,9 @@ private fun HighlightSlotCard(
     val shape = RoundedCornerShape(22.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(if (item == null) CardWhite.copy(alpha = 0.65f) else CardWhite)
-            .border(1.dp, if (open) Teal.copy(alpha = 0.6f) else Line, shape).padding(horizontal = 14.dp, vertical = 12.dp)
+            .border(1.dp, if (open) Teal.copy(alpha = 0.6f) else Line, shape)
+            .clickable(enabled = item != null) { if (item != null) onOpenChange(if (open) "__none__" else item.key) }
+            .padding(horizontal = 14.dp, vertical = 12.dp)
             .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.85f))
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1468,7 +1435,7 @@ private fun HighlightSlotCard(
             }
             if (item != null) {
                 Text(if (open) "收起 ∧" else "展开 ∨", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
-                    modifier = Modifier.clickable { onOpenChange(if (open) "__none__" else item.key) }.padding(6.dp))
+                    modifier = Modifier.padding(6.dp))
             }
         }
         androidx.compose.animation.AnimatedVisibility(visible = item != null && open, enter = androidx.compose.animation.fadeIn(tween(180)), exit = androidx.compose.animation.fadeOut(tween(140))) {
@@ -1484,7 +1451,7 @@ private fun HighlightSlotCard(
                                     Text("标记完成", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
                                 }
                                 Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenTaskDetail(tk) }.padding(horizontal = 11.dp, vertical = 6.dp)) {
-                                    Text("详情 / 通勤", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                    Text("详情", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
                                 }
                             }
                         } else {

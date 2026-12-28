@@ -44,40 +44,44 @@ function waterFarm(p, now) {
 }
 function approachPointMap(map, h) {
   let x = h.x, y = h.y + 18;
-  if (h.id === 'arcade') { x = 318; y = 236; }
-  else if (h.id.indexOf('plot_') === 0) { y = h.y + 19; }
-  else if (h.id === 'pier') { x = 906; y = 350; }
-  else if (h.id === 'boat') { x = 904; y = 408; }
-  else if (h.id === 'birthday_cake') { x = 180; y = 220; }
-  else if (h.id.indexOf('bdayNpc:') === 0 || h.id.indexOf('local:') === 0 || h.id.indexOf('agent:') === 0) { y = h.y + 15; }
-  else if (h.id === 'pond') { x = 152; y = 208; }
-  else if (h.id === 'garden') { x = 444; y = 254; }
-  else if (h.id === 'cafe_buy') { x = 118; y = 244; }
-  else if (h.id === 'bench') { x = 364; y = 212; }
-  else if (h.id === 'notice') { x = 134; y = 192; }
-  else if (h.id === 'library') { x = 400; y = 114; }
-  else if (h.id === 'cafe') { x = 84; y = 240; }
-  else if (h.id === 'canteen') { x = 238; y = 240; }
-  else if (h.id === 'dorm') { x = 396; y = 240; }
-  else if (h.id === 'cat') { x = 112; y = 246; }
-  else if (h.id === 'veggie') { x = 452; y = 280; }
-  else if (h.id === 'fountain') { x = 256; y = 204; }
-  else if (h.id === 'market_veg') { x = 224; y = 206; }
-  else if (h.id === 'market_store') { x = 240; y = 222; }
-  else if (h.id === 'pick_mush') { x = 182; y = 162; }
-  else if (h.id === 'pick_flower') { x = 300; y = 176; }
-  else if (h.id.indexOf('door_') === 0 || h.id.endsWith('_door')) { y = 114; }
+  const id = h.id;
+  if (id === 'arcade') { x = 318; y = 236; }
+  else if (id.indexOf('plot_') === 0) { y = h.y + 19; }
+  else if (id === 'pier') { x = 906; y = 350; }
+  else if (id === 'boat') { x = 904; y = 408; }
+  else if (id === 'birthday_cake') { x = 180; y = 218; }
+  else if (id === 'party_ball') { x = 312; y = 224; }
+  else if (id.indexOf('bdayNpc:') === 0 || id.indexOf('local:') === 0 || id.indexOf('agent:') === 0) { y = h.y + 15; }
+  else if (id === 'pond') { x = 136; y = 206; }
+  else if (id === 'cat') { x = 132; y = 242; }
+  else if (id === 'garden') { x = 452; y = 238; }
+  else if (id === 'cafe_buy') { x = 118; y = 238; }
+  else if (id === 'market_veg') { x = 158; y = 274; }
+  else if (id === 'market_store') { x = 444; y = 228; }
+  else if (id === 'bench') { x = 364; y = 212; }
+  else if (id === 'notice') { x = 134; y = 192; }
+  else if (id === 'library') { x = 400; y = 120; }
+  else if (id === 'cafe') { x = 84; y = 239; }
+  else if (id === 'canteen') { x = 238; y = 239; }
+  else if (id === 'dorm') { x = 396; y = 239; }
+  else if (id === 'veggie') { x = 452; y = 290; }
+  else if (id === 'fountain') { x = 256; y = 204; }
+  else if (id === 'pick_mush') { x = 182; y = 166; }
+  else if (id === 'pick_flower') { x = 300; y = 176; }
+  else if (id.indexOf('door_') === 0 || id.endsWith('_door')) { y = 120; }
   return { x: clamp(x, 12, map.width - 12), y: clamp(y, 44, map.height - 8) };
 }
 
 function waterWalkable(map, x, y) {
   if (x < 10 || x > map.width - 10 || y < 42 || y > map.height - 8) return false;
-  if (x >= 895 && x <= 934 && y >= 338 && y <= 366) return true; // 镜湖栈桥木板
+  if (x >= 895 && x <= 934 && y >= 338 && y <= 366) return true;
   for (const w of map.waters || []) {
     const dx = (x - w.x) / (w.rx + 3), dy = (y - w.y) / (w.ry + 3);
     if (dx * dx + dy * dy < 1) return false;
   }
-  const legacyBlocks = [[45, 123, 250, 298], [196, 280, 250, 298], [357, 435, 250, 298], [290, 346, 248, 298]];
+  const fdx = (x - 256) / 15, fdy = (y - 187) / 8;
+  if (fdx * fdx + fdy * fdy < 1) return false;
+  const legacyBlocks = [[45, 123, 242, 299], [196, 280, 242, 299], [357, 435, 242, 299], [290, 346, 242, 297]];
   for (const b of legacyBlocks) if (x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3]) return false;
   for (const o of map.obstacles || []) if (x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h) return false;
   return true;
@@ -90,42 +94,93 @@ function easterDate(y) {
   return { m: month, d: day };
 }
 function isoOf(y, m, d) { return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'); }
+const ZX_LUNAR_INFO = [0x07954,0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530,0x05aa0,0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45,0x0b5a0,0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0,0x14b63,0x09370,0x049f8,0x04970,0x064b0,0x168a6,0x0ea50,0x06b20,0x1a6c4,0x0aae0,0x092e0];
+const ZX_QM_DAY = [4,4,5,5,4,4,5,5,4,4,5,5,4,4,5,5,4,4,5,5,4,4,4,5,4,4,4,5,4,4,4,5,4,4,4,5,4,4,4,5,4];
+const ZX_WS_DAY = [21,21,22,22,21,21,22,22,21,21,22,22,21,21,22,22,21,21,22,22,21,21,22,22,21,21,22,22,21,21,22,22,21,21,22,22,21,21,21,22,21];
+const ZX_LUNAR_BASE = new Date(2020, 0, 25); // 农历2020正月初一
+function zxLunarMonth(y) { return (y >= 2020 && y <= 2060) ? ZX_LUNAR_INFO[y - 2020] & 0xf : 0; }
+function zxLeapDays(y) { const lm = zxLunarMonth(y); return lm ? ((ZX_LUNAR_INFO[y - 2020] & 0x10000) ? 30 : 29) : 0; }
+function zxDim(y, m) { return (y >= 2020 && y <= 2060 && m >= 1 && m <= 12 && (ZX_LUNAR_INFO[y - 2020] & (0x10000 >> m))) ? 30 : 29; }
+function zxDaysInYear(y) { let s = 348; for (let k = 0x8000; k > 0x8; k >>= 1) if (ZX_LUNAR_INFO[y - 2020] & k) s++; return s + zxLeapDays(y); }
+function lunarToSolarJS(ly, m, d, isLeap) {
+  isLeap = !!isLeap;
+  if (ly < 2020 || ly > 2060 || m < 1 || m > 12) return null;
+  const lmp = zxLunarMonth(ly);
+  if (isLeap && lmp !== m) return null;
+  const normD = zxDim(ly, m), maxD = isLeap ? zxLeapDays(ly) : normD;
+  if (d < 1 || d > maxD) return null;
+  let off = 0;
+  for (let y = 2020; y < ly; y++) off += zxDaysInYear(y);
+  for (let mm = 1; mm < m; mm++) { off += zxDim(ly, mm); if (lmp === mm) off += zxLeapDays(ly); }
+  if (isLeap) off += normD;
+  return new Date(2020, 0, 25 + off + d - 1);
+}
+function zxNthWeekday(y, m, jsDow, nth) {
+  const first = new Date(y, m - 1, 1);
+  const off = (jsDow - first.getDay() + 7) % 7;
+  return new Date(y, m - 1, 1 + off + (nth - 1) * 7);
+}
+function zxIso(d) { return isoOf(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
+function zxRangesForYear(year) {
+  const out = [];
+  const push = (theme, id, zh, st, en, dateText, act) => out.push({ theme, id, zh, start: st, end: en, sIso: zxIso(st), eIso: zxIso(en), dateText, act });
+  const lunarInYear = (ly, m, d, fn) => { const dt = lunarToSolarJS(ly, m, d); if (dt && dt.getFullYear() === year) fn(dt); };
+  for (const ly of [year - 1, year]) {
+    const cny = lunarToSolarJS(ly, 1, 1);
+    if (cny) {
+      const st = new Date(cny.getFullYear(), cny.getMonth(), cny.getDate() - 1), en = new Date(cny.getFullYear(), cny.getMonth(), cny.getDate() + 6);
+      if (st.getFullYear() === year || en.getFullYear() === year) push('LUNAR_NEW_YEAR', 'lunar', '春节', st, en,
+        `${st.getMonth() + 1}月${st.getDate()}日除夕–${en.getMonth() + 1}月${en.getDate()}日初六（初一${cny.getMonth() + 1}月${cny.getDate()}日）`, '红灯笼、春联、烟花与福字，居民互祝新春大吉。');
+    }
+    lunarInYear(ly, 1, 15, d => push('LANTERN', 'lantern', '元宵节', d, d, `农历正月十五（${d.getMonth() + 1}月${d.getDate()}日）`, '荷花灯与五彩花灯，共祝团团圆圆。'));
+    lunarInYear(ly, 2, 2, d => push('DRAGON_HEAD', 'dragon_head', '龙抬头', d, d, `农历二月初二（${d.getMonth() + 1}月${d.getDate()}日）`, '金龙风筝起舞，二月二抬头见喜。'));
+    lunarInYear(ly, 5, 5, d => push('DRAGON_BOAT', 'dragon_boat', '端午节', d, d, `农历五月初五（${d.getMonth() + 1}月${d.getDate()}日）`, '镜湖龙舟竞渡，粽子与艾草飘香。'));
+    lunarInYear(ly, 7, 7, d => push('QIXI', 'qixi', '七夕节', d, d, `农历七月初七（${d.getMonth() + 1}月${d.getDate()}日）`, '鹊桥相会、天灯升空。'));
+    lunarInYear(ly, 8, 15, d => push('MID_AUTUMN', 'mid_autumn', '中秋节', d, d, `农历八月十五（${d.getMonth() + 1}月${d.getDate()}日）`, '圆月高悬、月饼飘香、玉兔作伴。'));
+    lunarInYear(ly, 9, 9, d => push('DOUBLE_NINTH', 'double_ninth', '重阳节', d, d, `农历九月初九（${d.getMonth() + 1}月${d.getDate()}日）`, '菊花盛开、秋叶飘落，登高赏秋。'));
+    lunarInYear(ly, 12, 8, d => push('LABA', 'laba', '腊八节', d, d, `农历腊月初八（${d.getMonth() + 1}月${d.getDate()}日）`, '热腾腾的腊八粥，暖暖过冬。'));
+  }
+  const qm = ZX_QM_DAY[year - 2020] || 5, ws = ZX_WS_DAY[year - 2020] || 22;
+  push('QINGMING', 'qingming', '清明节', new Date(year, 3, qm), new Date(year, 3, qm), `${year}年4月${qm}日（清明节气）`, '柳枝新绿、春雨青团、珍惜春光。');
+  push('WINTER_SOLSTICE', 'winter_solstice', '冬至', new Date(year, 11, ws), new Date(year, 11, ws), `${year}年12月${ws}日（冬至节气）`, '饺子与汤圆上桌，温暖过冬。');
+  push('NEW_YEAR', 'newyear', '元旦新年', new Date(year, 11, 31), new Date(year + 1, 0, 2), `${year}年12月31日–${year + 1}年1月2日（元旦1月1日）`, '跨年烟花与灯笼。');
+  push('LABOR_DAY', 'labor_day', '劳动节', new Date(year, 4, 1), new Date(year, 4, 1), '5月1日（国际劳动节）', '红旗与花环致敬劳动者。');
+  push('CHILDRENS_DAY', 'childrens_day', '儿童节', new Date(year, 5, 1), new Date(year, 5, 1), '6月1日（儿童节）', '风车与糖果，童心常在。');
+  push('NATIONAL_DAY', 'national', '国庆假期', new Date(year, 9, 1), new Date(year, 9, 7), `${year}年10月1日–10月7日`, '五星红旗与红花飘扬，欢度国庆。');
+  push('VALENTINE', 'valentine', '情人节', new Date(year, 1, 14), new Date(year, 1, 14), '2月14日', '玫瑰拱门与爱心花瓣。');
+  push('APRIL_FOOLS', 'april_fools', '愚人节', new Date(year, 3, 1), new Date(year, 3, 1), '4月1日', '善意小玩笑与彩花球。');
+  const ea = easterDate(year), ed = new Date(year, ea.m - 1, ea.d), ed2 = new Date(year, ea.m - 1, ea.d + 1);
+  push('EASTER', 'easter', '复活节', ed, ed2, `${ea.m}月${ea.d}日（复活节主日）`, '彩蛋与小兔巡游。');
+  const md = zxNthWeekday(year, 5, 0, 2); push('MOTHERS_DAY', 'mothers_day', '母亲节', md, md, `5月第2个星期日（${md.getMonth() + 1}月${md.getDate()}日）`, '粉色康乃馨与爱心花墙。');
+  const fd = zxNthWeekday(year, 6, 0, 3); push('FATHERS_DAY', 'fathers_day', '父亲节', fd, fd, `6月第3个星期日（${fd.getMonth() + 1}月${fd.getDate()}日）`, '蓝金丝带与荣誉星章。');
+  push('HALLOWEEN', 'halloween', '万圣夜', new Date(year, 9, 31), new Date(year, 9, 31), '10月31日', '南瓜灯与小幽灵。');
+  const tg = zxNthWeekday(year, 11, 4, 4); push('THANKSGIVING', 'thanksgiving', '感恩节', tg, tg, `11月第4个星期四（${tg.getMonth() + 1}月${tg.getDate()}日）`, '火鸡、南瓜与金红枫叶。');
+  push('CHRISTMAS', 'christmas', '圣诞节', new Date(year, 11, 24), new Date(year, 11, 26), '12月24日–12月26日（圣诞日12月25日）', '圣诞树、花环、落雪与圣诞帽。');
+  return out;
+}
 function festivalFor(date) {
-  const y = date.getFullYear(), m = date.getMonth() + 1, d = date.getDate();
-  if (m === 12 && d >= 24 && d <= 26) return { id: 'christmas', zh: '圣诞节', dateText: '12月24日–26日（圣诞日12月25日）', act: '圣诞树亮灯、花环与落雪，面包房有姜饼。' };
-  if ((m === 12 && d === 31) || (m === 1 && d <= 2)) return { id: 'newyear', zh: '元旦新年', dateText: '12月31日–1月2日（元旦1月1日）', act: '跨年烟花、灯笼与广场倒数。' };
-  const lunar = [[2026, 2, 16, 22, 17], [2027, 2, 5, 11, 6], [2028, 1, 25, 31, 26]].find(r => {
-    const a = new Date(y, r[1] - 1, r[2]), b = new Date(y, r[1] - 1, r[3]); return date >= a && date <= b;
-  });
-  if (lunar) return { id: 'lunar', zh: '春节', dateText: `${lunar[1]}月${lunar[2]}日–${lunar[3]}日（初一${lunar[4]}日）`, act: '春联、红灯笼、烟花与团圆饭。' };
-  const e = easterDate(y);
-  const eDate = new Date(y, e.m - 1, e.d), e2 = new Date(y, e.m - 1, e.d + 1);
-  if (date.toDateString() === eDate.toDateString() || date.toDateString() === e2.toDateString()) return { id: 'easter', zh: '复活节', dateText: `${e.m}月${e.d}日（复活节主日）`, act: '草坪彩蛋与小兔巡游。' };
-  if (m === 10 && d >= 1 && d <= 7) return { id: 'national', zh: '国庆假期', dateText: '10月1日–10月7日', act: '东门红花与露天音乐会。' };
-  if (m === 10 && d === 31) return { id: 'halloween', zh: '万圣夜', dateText: '10月31日', act: '南瓜灯与糖果。' };
-  if (m === 2 && d === 14) return { id: 'valentine', zh: '情人节', dateText: '2月14日', act: '双色玫瑰花坛。' };
-  return null;
+  const iso = zxIso(date), y = date.getFullYear();
+  const all = zxRangesForYear(y);
+  const r = all.find(x => iso >= x.sIso && iso <= x.eIso);
+  if (!r) return null;
+  return { id: r.id, theme: r.theme, zh: r.zh, dateText: r.dateText, act: r.act };
 }
 function upcomingFestivals(now) {
   now = now || new Date();
-  const y = now.getFullYear(), out = [];
-  const add = (zh, start, end, desc) => {
-    const s = new Date(now.getFullYear(), start.m - 1, start.d), e = new Date(now.getFullYear(), end.m - 1, end.d);
-    const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const ss = s >= today0 ? s : new Date(now.getFullYear() + 1, start.m - 1, start.d);
-    out.push({ zh, dateText: `${ss.getFullYear()}年${ss.getMonth() + 1}月${ss.getDate()}日` + (end.d !== start.d || end.m !== start.m ? `–${end.m}月${end.d}日` : ''), days: Math.round((ss - today0) / 86400000), ongoing: s <= today0 && today0 <= e, desc });
-  };
-  add('圣诞节', { m: 12, d: 24 }, { m: 12, d: 26 }, '圣诞树、花环、落雪');
-  add('元旦新年', { m: 12, d: 31 }, { m: 1, d: 2 }, '跨年烟花');
-  const e = easterDate(y);
-  add('复活节', { m: e.m, d: e.d }, { m: e.m, d: e.d + 1 }, '草坪藏彩蛋');
-  add('万圣夜', { m: 10, d: 31 }, { m: 10, d: 31 }, '南瓜灯与糖果');
-  const lunar = [{ y: 2026, m: 2, d: 16, nd: 17 }, { y: 2027, m: 2, d: 5, nd: 6 }, { y: 2028, m: 1, d: 25, nd: 26 }];
-  lunar.forEach(l => {
-    const start = new Date(l.y, l.m - 1, l.d), today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    if (start >= today0) out.push({ zh: '春节', dateText: `${l.y}年${l.m}月${l.d}日起（${l.m}月${l.nd}日初一）`, days: Math.round((start - today0) / 86400000), ongoing: false, desc: '春联、灯笼、烟花' });
-  });
-  return out.sort((a, b) => (a.ongoing ? -9999 : a.days) - (b.ongoing ? -9999 : b.days)).slice(0, 5);
+  const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayIso = zxIso(today0), out = [];
+  const all = [];
+  for (let y = now.getFullYear() - 1; y <= now.getFullYear() + 3; y++) all.push.apply(all, zxRangesForYear(y));
+  const seen = new Set();
+  for (const r of all) {
+    if (r.eIso < todayIso) continue;
+    const key = r.theme + '|' + r.sIso; if (seen.has(key)) continue; seen.add(key);
+    const ongoing = r.sIso <= todayIso && todayIso <= r.eIso;
+    const st0 = new Date(r.start.getFullYear(), r.start.getMonth(), r.start.getDate());
+    out.push({ zh: r.zh, dateText: r.dateText, days: ongoing ? 0 : Math.round((st0 - today0) / 86400000), ongoing, desc: r.act });
+  }
+  out.sort((a, b) => ((b.ongoing ? 1 : 0) - (a.ongoing ? 1 : 0)) || (a.days - b.days));
+  return out.slice(0, 10);
 }
 const Core = { FarmCrops, cropOf, settleFarm, farmStage, waterFarm, approachPoint: approachPointMap, waterWalkable, easterDate, festivalFor, upcomingFestivals };
 
@@ -883,9 +938,8 @@ function mount(rootEl, opts) {
     for (let gx = 0; gx < 64; gx++) for (let gy = 0; gy < 41; gy++) if ((gx + gy) % 2 === 0) R(gx * 20, gy * 20, 20, 20, '#8FCC6E');
 
     // 路网（老城主街 + 北门大道 + 东门大街 + 农场环路 + 南区路）
-    const roads = [[0, 112, map.width, 22], [24, 224, 432, 14], [480, 40, 12, 730], [790, 112, 12, 420], [0, 36, map.width, 16], [24, 488, 1210, 16], [48, 736, 1180, 14]];
-    roads.forEach(rd => { R(rd[0], rd[1], rd[2], rd[3], '#E6D3A3'); R(rd[0], rd[1], rd[2], 2, '#D3BE8A'); });
-    R(232, 52, 18, 172, '#E6D3A3');
+    const roads = (map.roads && map.roads.length ? map.roads.map(r => [r.x, r.y, r.w, r.h]) : [[0, 112, map.width, 22], [24, 224, 432, 14]]);
+    roads.forEach(rd => { R(rd[0], rd[1], rd[2], rd[3], '#E6D3A3'); if (rd[3] > 4) R(rd[0], rd[1], rd[2], 2, '#D3BE8A'); });
     // 广场
     R(150, 150, 180, 74, '#DCCFA8');
     for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) R(152 + i * 29.7, 152 + j * 24, 26, 20.6, (i + j) % 2 ? '#D9CBA4' : '#E6D9B8');
@@ -1019,25 +1073,45 @@ function mount(rootEl, opts) {
     // 套圈摊道具
     R(546, 188, 38, 6, '#B9803F'); C(558, 188, 2.5, '#E8563F'); C(571, 188, 2.5, '#2F8F83'); O(553, 196, 5, 2, 'rgba(232,86,63,.5)');
 
-    // 节日装饰（只在精确节期出现）
+    // 节日装饰（只在精确节期出现；中国节日优先，22 个节日主题）
     const fest = festivalFor(new Date());
     if (fest) {
       if (fest.id === 'christmas') {
-        // 广场右侧大圣诞树 + 彩球 + 灯串 + 飘雪
         for (let k = 0; k < 4; k++) R(336 + k * 3, 148 - k * 11, 40 - k * 6, 13, k % 2 ? '#258457' : '#1E7A4D');
         R(352, 148, 7, 10, '#6D4C41'); C(355, 96, 4, '#FFD86B');
         [[344, 140], [364, 132], [349, 121], [360, 111]].forEach(p => C(p[0], p[1], 2, '#FF6B6B'));
         for (let k = 0; k < 36; k++) { const sx = (k * 71 + t * 9) % map.width, sy = (k * 43 + t * 17) % map.height; C(sx, sy, 1.6, 'rgba(255,255,255,.85)'); }
-      } else if (fest.id === 'lunar' || fest.id === 'newyear') {
+      } else if (fest.id === 'lunar' || fest.id === 'newyear' || fest.id === 'lantern' || fest.id === 'mid_autumn') {
         [[150, 145], [330, 145], [480, 132], [790, 132], [980, 132]].forEach(p => { C(p[0], p[1], 5, '#D63A2F'); R(p[0] - 3, p[1] - 6, 6, 2, '#FFD86B'); });
         for (let f = 0; f < 3; f++) { const ph = (t * .35 + f * .3) % 1; if (ph < .75) for (let k = 0; k < 10; k++) { const a = k * .63, rr = ph * 38; C(150 + f * 380 + Math.cos(a) * rr, 42 + Math.sin(a) * rr, 1.8, k % 2 ? '#FFD86B' : '#FF6B6B'); } }
+        if (fest.id === 'mid_autumn') { C(256, 52, 34, 'rgba(255,216,107,.2)'); C(256, 52, 23, '#FFE082'); C(216, 194, 6, '#F7F4EC'); C(221, 189, 4, '#F7F4EC'); }
+        if (fest.id === 'lantern') { [[56,188],[88,196],[72,203]].forEach(p => { O(p[0], p[1], 6, 3, '#FFB3C7'); C(p[0], p[1] - 1, 2.4, '#FFE27A'); }); }
       } else if (fest.id === 'easter') {
         for (let k = 0; k < 8; k++) O(170 + k * 42, 214 + (k % 2) * 8, 4, 5.5, ['#F2B8E8', '#FFE27A', '#9FE2BF', '#B8C8FF'][k % 4]);
       } else if (fest.id === 'halloween') {
         for (let k = 0; k < 6; k++) O(170 + k * 35, 226, 6, 5, '#FF8A24');
+      } else if (fest.id === 'national') {
+        [[150,145],[330,145],[480,132],[790,132]].forEach(p => { R(p[0] - 9, p[1], 9, 7, '#E02828'); C(p[0] - 7, p[1] + 2, 1.2, '#FFE27A'); });
+      } else {
+        // 其余节日：统一在广场东侧 (412,196) 净地摆放主题色花环/气球装饰与高对比横幅
+        const palMap = {
+          dragon_head: ['#FFC93C', '#E8483F'], qingming: ['#7BD66F', '#4FA86B'], dragon_boat: ['#E8483F', '#3F9B54'],
+          qixi: ['#D65DB1', '#C49BFF'], double_ninth: ['#FFC93C', '#B57BE8'], laba: ['#D63A2F', '#FF9F43'],
+          winter_solstice: ['#FFFFFF', '#67A8FF'], labor_day: ['#D63A2F', '#FFC93C'], childrens_day: ['#FF5D73', '#4CC9F0'],
+          april_fools: ['#9B5DE5', '#FFC93C'], mothers_day: ['#FF7FA8', '#FFB3C7'], fathers_day: ['#2B5EA7', '#FFC93C'],
+          thanksgiving: ['#E87A24', '#FFC93C'], valentine: ['#FF6B8B', '#FFB3C7']
+        };
+        const cols = palMap[fest.id] || ['#FF6B8B', '#FFD86B'];
+        for (let k = 0; k < 8; k++) {
+          const a = k * Math.PI / 4, rx = 412 + Math.cos(a) * 20, ry = 186 + Math.sin(a) * 14;
+          C(rx, ry, 5, cols[k % 2]);
+        }
+        for (let k = 0; k < 18; k++) {
+          const px2 = (k * 73 + t * 14) % map.width, py2 = (k * 41 + t * 20) % 360;
+          C(px2, py2, 1.8, cols[k % 2]);
+        }
       }
-      // 写有明确日期的小木牌（不用大字糊屏）
-      R(405, 156, 96, 16, '#8A5A34'); R(407, 158, 92, 12, '#F7F1E3'); T(`${fest.zh} · ${fest.dateText.slice(0, 12)}`, 453, 167, 6.2, '#7A3B1E');
+      drawLabel(`${fest.zh} · 节日快乐`, 256, 136, 'rgba(182,42,66,.95)', '#FFF7C8', 8);
     }
 
     // 生日派对：蛋糕、气球拱门、纸屑、戴生日帽且名字写在头上的专属 NPC

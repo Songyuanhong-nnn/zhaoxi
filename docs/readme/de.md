@@ -46,19 +46,13 @@ Zhaoxi ist eine **local-first** Planungs- und Fokus-App. Ein Satz genügt: vier 
 | Dateitransfer | Eigener Kanal (TCP 47812 / Bluetooth), bis 2 GB, SHA-256 geprüft, in beide Richtungen |
 | Update & Backup | GitHub-Release-Prüfung und Installation in der App; JSON-Export / -Import |
 
-## Neu in v2.14.0
+## Neu in v2.14.3
 
-- **Gemeinsame Pixel-Stadt auf Android, Web und PC**: LAN-Welt hosten oder beitreten (Handy, Browser oder Windows-PC können hosten) sowie Cloud-Raumcodes. Jede Person steuert einen eigenen NPC auf einer 1280×820-Karte mit 12 Ackerfeldern, 58 Interaktionspunkten, Geburtstags-NPCs und exakten Festtagsterminen. Im Web „进入共享世界“ öffnen.
-- **Echte GitHub-Star-Prüfung**: öffentliche Abfrage der Star-Liste (nur Lesezugriff) und Identitätsprüfung per temporärem Token (wird nicht gespeichert), serverseitige Doppelprüfung von GitHub-ID und Konto vor +20 Münzen.
-- **Fokus & Bedienung**: 12 mischbare Weißrausch-Klänge mit Timer, animiertes 2048 inkl. Gleit-/Merge-Animation, Schulte-Varianten und Ranglisten, neu geordnete Heute-Ansicht, Assistent in Aufgabendetails/Karte/Kasse integriert, sauberer Start ohne Beispielaufgaben, Vergangenheit unter „Verlauf“, Übergangsanimationen überall.
-- **Amap-Key-Anleitung für Einsteiger**: 5-Schritte-Anleitung für einen Web-Service-Key mit Live-Test und Fehlercode-Erklärung.
-
-## Neu in v2.14.0
-
-- **Heute & Kalender aufgeräumt**: Wetter + Tagesziel in einer Karte (inkl. Kissen-Erklärung); Heute zeigt nur zwei Karten (nächster Prozess / nächste Aufgabe, Geburtstage zuerst, Erledigtes ausgeblendet, nur Nächstes aufgeklappt); Gesundheit/Englisch/Abendessen als eine einklappbare Karte; Interessen-News; Kalender mit engen Tabs Kalender | Kasse, Verlauf und Handykalender oben rechts.
-- **Nomina-Titel & Cloud-AI-Kontingent (Schlüssel nur auf dem Server)**: lokale Titelbereinigung; Agnes-AI-Analyse **2×/Tag pro Nutzer gratis** (lokale Analyse unbegrenzt gratis) und KI-Korrektur bei unsicherer Foto-OCR (<85 %) **4×/Monat gratis** (nur maskierter Text, keine Bilder, Erstattung bei Fehlern). Extracredits per **Einladungscode** oder **Guthabenpaket** (manipulationssicher).
-- **Konflikte, Vorab-Erinnerungen & KI-Assistent**: Überschneidungen bestätigen (Behalten/Ersetzen/Löschen), Erinnerungen 10/30 Min, 1 Std, 1 Tag vorher; Teilen, Text verarbeiten, Zwischenablage und KI-Gedächtnis-Prompt.
-- **MatrixReducer extern & zwei Fokus-Modi**: Matrix-Tool direkt aus MatrixReducer-Releases installieren (SHA-256); Umschalten zwischen minimalistischer Klassik-Fokus und Stadtmodus (Sofortstart); Weißrauschen ohne Absturz; Foto-Erinnerungen im Gedächtnisarchiv, Profilbild & Name ändern, ruckelfreie Einstellungsanimation. JUnit **267** Tests grün.
+- **22 Feste weltweit, 14 chinesische Feste zuerst**: Frühlingsfest, Laternenfest, Qingming, Drachenboot, Mittherbst usw. plus 8 internationale Feste. Eingebauter **genauer Mondkalender & Sonnenzeitpunkte 2020–2060** (inkl. Schaltmonate, alle 14.952 Tage geprüft), eigene Dekorationen und Segenswünsche, Vorschau im Festival-Menü.
+- **Kein Clipping mehr & Tiefensortierung**: Straßen überqueren keine Gebäude oder Felder mehr; Figuren laufen korrekt hinter Häusern; Kollisionen ergänzt, hohe Textkontraste (WCAG ≥ 4,5).
+- **Querformat gegen Fehltipps geschützt**: nur Joystick und Aktionsknopf steuern die Figur, Tippen auf die Karte bewegt sie nicht.
+- **Angelspiel neu: Pose beobachten**: statt Dauerklicken jetzt Bissfenster & Qualitätszonen (36 %/27 %/19 %/12 %); **17 Fischarten** verkaufen, essen oder Freunden schenken (auch im Web).
+- Weihnachtsmütze für alle, Konfetti, Lebkuchen & Geburtstagstorte; Karte über dem Timer. **290** JUnit-Tests grün.
 
 ## Download & Nutzung
 
@@ -66,8 +60,8 @@ Zhaoxi ist eine **local-first** Planungs- und Fokus-App. Ein Satz genügt: vier 
 
 | Plattform | Weg | Hinweis |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ca. 19.0 MB, Offline-OCR enthalten |
-| Windows | `zhaoxi-pc-v2.14.0.exe` (Releases) | Doppelklick startet dieselbe Web-App im Edge-/Chrome-App-Fenster |
+| Android | [`zhaoxi-v2.14.3.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ca. 19.1 MB, Offline-OCR enthalten |
+| Windows | `zhaoxi-pc-v2.14.3.exe` (Releases) | Doppelklick startet dieselbe Web-App im Edge-/Chrome-App-Fenster |
 | iPhone / iPad | Web-App öffnen → Teilen → Zum Home-Bildschirm | PWA, offline nutzbar; natives Gehäuse via iOS-Quellpaket in Xcode signieren |
 | Beliebiges System | Web-App im Browser öffnen | Plattformübergreifende PWA; teilt den WLAN-Fokusraum mit Android |
 
@@ -87,9 +81,9 @@ Zhaoxi ist eine **local-first** Planungs- und Fokus-App. Ein Satz genügt: vier 
 
 - **Daten & Datenschutz**: Standardmäßig bleibt alles auf dem Gerät. KI und MCP sind optional; JSON-Backup für Gerätewechsel.
 - **Plattformgrenzen**: Erzwungener Fokus im Web ist durch die Browser-Sandbox begrenzt (Tab-Wechsel wird protokolliert). iOS ist PWA oder selbst signierte Quelle. HarmonyOS NEXT kann kein Android-APK installieren.
-- **Build**: `gradle :app:testDebugUnitTest` führt 267 Unit-Tests aus; `gradle :app:assembleRelease` baut das APK. Web-App in `webapp/` (Node 18+, `node webapp/server.mjs` startet einen LAN-Raum).
+- **Build**: `gradle :app:testDebugUnitTest` führt 290 Unit-Tests aus; `gradle :app:assembleRelease` baut das APK. Web-App in `webapp/` (Node 18+, `node webapp/server.mjs` startet einen LAN-Raum).
 - **Stack**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
-- **Changelog**: Alle Änderungen in [CHANGELOG.md](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md). Aktuelle Version: v2.14.0.
+- **Changelog**: Alle Änderungen in [CHANGELOG.md](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md). Aktuelle Version: v2.14.3.
 
 ---
 

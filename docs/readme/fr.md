@@ -46,19 +46,13 @@ Zhaoxi est une application de planning et de concentration **local-first**. Une 
 | Transfert de fichiers | Canal dédié (TCP 47812 / Bluetooth), jusqu’à 2 Go, SHA-256, bidirectionnel |
 | Mise à jour & sauvegarde | Vérification et installation GitHub Release dans l’app ; export / import JSON |
 
-## Nouveautés de la v2.14.0
+## Nouveautés de la v2.14.3
 
-- **Village pixel partagé Android · Web · PC** : hébergez ou rejoignez un monde LAN (téléphone, navigateur ou PC Windows peuvent héberger) ou une salle cloud. Chacun pilote son propre PNJ sur une carte 1280×820 avec 12 parcelles détaillées, 58 points d'interaction, PNJ anniversaire et dates de fêtes exactes. Sur le Web, cliquez sur « 进入共享世界 ».
-- **Vérification réelle du Star GitHub** : consultation publique de la liste des étoiles (sans récompense) et vérification personnelle par jeton temporaire (jamais enregistré), avec déduplication serveur par ID GitHub et compte avant d'accorder +20 pièces.
-- **Concentration et interface** : 12 bruits blancs à mixer avec minuteur, 2048 animé (glissement, fusion, apparition), variantes Schulte et classements, page Aujourd'hui réorganisée, assistant intégré aux détails, à la carte, au carnet de comptes et à la saisie, initialisation vierge sans exemple pour les nouveaux comptes, tâches passées archivées et transitions animées partout.
-- **Guide Amap pour débutants** : 5 étapes illustrées pour obtenir une clé Web Service avec test réel et explication des codes d'erreur.
-
-## Nouveautés de la v2.14.0
-
-- **Aujourd'hui et Calendrier simplifiés** : météo + objectif réunis dans une carte principale (coussin expliqué) ; deux cartes seulement dans l'agenda (processus proche / tâche proche, anniversaires en tête, terminés masqués, une seule dépliée) ; santé, anglais et dîner réunis dans un bloc repliable ; actualités selon la spécialité ; calendrier réduit à « Calendrier | Comptes », historique et synchro en haut à droite.
-- **Titres nominaux & quotas IA (clé côté serveur)** : titres locaux épurés ; découpage Agnes IA **2×/jour gratuits par utilisateur** (découpage local illimité gratuit) et vérification IA des OCR de photos peu sûrs (<85 %) **4×/mois gratuits** (texte masqué uniquement, remboursement automatique en cas d'échec). Crédits supplémentaires par **code d'invitation** ou **pack de crédits** (anti-doublon).
-- **Conflits, rappels avancés et passerelle IA** : doublons/chevauchements confirmés (garder/remplacer/supprimer), rappels 10 min, 30 min, 1 h, 1 jour avant ; partage, traitement de texte sélectionné, presse-papiers et prompt d'export mémoire IA.
-- **MatrixReducer externe et double mode focus** : installation directe depuis les Releases de MatrixReducer (SHA-256) ; bascule entre Focus Classique minimal (réglages repliés) et Mode Ville (démarrage en un clic) ; bruits blancs décochés coupés sans crash ; photos souvenirs vers le Hall des souvenirs, avatar photo et pseudo modifiable, transition des réglages fluide. **267** tests JUnit passent.
+- **22 fêtes dans le monde, 14 fêtes chinoises en priorité** : Nouvel An lunaire, Fête des Lanternes, Qingming, Duanwu, Qixi, Fête de la Mi-Automne… plus 8 fêtes internationales. **Calendrier lunaire chinois exact 2020–2060** intégré (mois intercalaires inclus, 14 952 jours vérifiés), décorations et vœux dédiés, aperçu immédiat.
+- **Fini le clipping, rendu trié par profondeur** : routes reconstruites sans traverser bâtiments ni champs, collisions complètes, étiquettes à fort contraste (WCAG ≥ 4,5).
+- **Mode paysage sécurisé** : seuls le joystick et le bouton d'action contrôlent le personnage ; toucher l'écran ne le déplace plus.
+- **Pêche au flotteur rénovée** : plus de clic rapide, observation du flotteur avec appâts-tests et zones de réussite selon la rareté (36 % → 12 %) ; **17 espèces de poissons** à vendre, manger ou offrir à des amis (web inclus).
+- Bonnet de Père Noël partagé, confettis, pain d'épices, gâteau d'anniversaire ; carte déplacée au-dessus du minuteur. **290** tests JUnit passent.
 
 ## Téléchargement & utilisation
 
@@ -66,8 +60,8 @@ Zhaoxi est une application de planning et de concentration **local-first**. Une 
 
 | Plateforme | Comment | Remarque |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~18.9 Mo, OCR hors ligne inclus |
-| Windows | `zhaoxi-pc-v2.14.0.exe` (Releases) | Double-clic : ouvre la même app web dans une fenêtre Edge / Chrome |
+| Android | [`zhaoxi-v2.14.3.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~18.9 Mo, OCR hors ligne inclus |
+| Windows | `zhaoxi-pc-v2.14.3.exe` (Releases) | Double-clic : ouvre la même app web dans une fenêtre Edge / Chrome |
 | iPhone / iPad | Ouvrir l’[app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Partager → Sur l’écran d’accueil | PWA, hors ligne ; coque native via le paquet source iOS signé dans Xcode |
 | Tout OS | Ouvrir l’[app web](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) dans un navigateur | PWA multiplateforme ; partage la salle de concentration Wi-Fi avec Android |
 
@@ -87,9 +81,9 @@ Zhaoxi est une application de planning et de concentration **local-first**. Une 
 
 - **Données & confidentialité**: Tout reste sur l’appareil par défaut. L’IA et MCP sont facultatifs ; une sauvegarde JSON permet de changer d’appareil.
 - **Limites des plateformes**: La concentration forcée du web dépend du bac à sable du navigateur (les changements d’onglet sont journalisés). iOS : PWA ou source auto-signée. HarmonyOS NEXT n’installe pas les APK Android.
-- **Compilation**: `gradle :app:testDebugUnitTest` exécute 267 tests unitaires ; `gradle :app:assembleRelease` construit l’APK. App web dans `webapp/` (Node 18+, `node webapp/server.mjs` ouvre une salle LAN).
+- **Compilation**: `gradle :app:testDebugUnitTest` exécute 290 tests unitaires ; `gradle :app:assembleRelease` construit l’APK. App web dans `webapp/` (Node 18+, `node webapp/server.mjs` ouvre une salle LAN).
 - **Pile technique**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose ; minSdk 26, targetSdk 35.
-- **Journal**: Détails par version dans [CHANGELOG.md](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md). Version actuelle : v2.14.0.
+- **Journal**: Détails par version dans [CHANGELOG.md](https://github.com/songyuanhong-nnn/zhaoxi/blob/main/CHANGELOG.md). Version actuelle : v2.14.3.
 
 ---
 

@@ -456,6 +456,34 @@ private fun TaskDetailContent(
             Spacer(Modifier.height(12.dp))
             com.zhaoxi.app.ui.screens.TaskCommuteInlineCard(task = task, onAddTasks = onAddTasks)
         }
+        var meetingFillOpen by remember(task.id) { mutableStateOf(false) }
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PaperDeep)
+                .clickable { meetingFillOpen = true }.padding(horizontal = 13.dp, vertical = 11.dp)
+        ) {
+            Text("📹 截图 / 粘贴识别会议号与时间，填入本任务", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+        }
+        if (meetingFillOpen) {
+            com.zhaoxi.app.ui.screens.MeetingOcrSheet(
+                state = state,
+                onClose = { meetingFillOpen = false },
+                commitOverride = { items ->
+                    meetingFillOpen = false
+                    val m = items.firstOrNull()
+                    if (m != null) {
+                        val mergedNote = listOf(task.note, m.note).filter { s -> s.isNotBlank() }.distinct().joinToString(System.lineSeparator())
+                        onUpdate(task.copy(
+                            date = m.date.ifBlank { task.date },
+                            time = m.time ?: task.time,
+                            note = mergedNote,
+                            raw = m.raw.ifBlank { task.raw }
+                        ))
+                        onBanner("已把识别到的会议信息填入当前任务")
+                    }
+                }
+            )
+        }
         Spacer(Modifier.height(12.dp))
         if (state != null) {
             TaskMemoryCard(task = task, state = state, onUpdateTask = onUpdate, onBanner = onBanner)

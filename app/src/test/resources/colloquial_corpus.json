@@ -277,8 +277,8 @@
       "titleContains": [],
       "titleMustNotContain": [],
       "type": null,
-      "lowConfidence": true,
-      "ambiguous": true
+      "ambiguous": true,
+      "allowEmpty": true
     },
     "note": "纯指代无实体，必须低置信度并要求澄清，不能编造标题"
   },

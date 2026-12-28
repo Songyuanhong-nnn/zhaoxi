@@ -103,7 +103,7 @@ const server=http.createServer((req,res)=>{
     peers.set(name,{name,level:num(p.level,1),minutes:num(p.minutes,0),task:String(p.task||'').slice(0,16),focusing:p.focus==='1',source:p.source==='app'?'app':'web',seen:now,x:Math.round(numf(p.x,236)),y:Math.round(numf(p.y,182))});
     json(res,{ok:true,ts:now,players:avatarList(),birthdays:[]}); return;
   }
-  if(route==='/api/ping'){ json(res,{ok:true,app:'zhaoxi-host',version:'2.14.0',avatar:true,room:hostAlive()}); return; }
+  if(route==='/api/ping'){ json(res,{ok:true,app:'zhaoxi-host',version:'2.14.3',avatar:true,room:hostAlive()}); return; }
   if(route==='/state'){ json(res,roomJson()); return; }
   if(route==='/api/host'){
     const p=q(req.url);
@@ -161,7 +161,7 @@ function listen(port,tries=0){
   });
   server.listen(port,'0.0.0.0',()=>{
     const ips=lanIPs();
-    console.log('\n朝夕 Zhaoxi · 跨端主机已启动（v2.14.0）');
+    console.log('\n朝夕 Zhaoxi · 跨端主机已启动（v2.14.3）');
     console.log('  本机浏览器:  http://localhost:'+port+'/');
     for(const ip of ips) console.log('  同一 WiFi 的同学（手机 / 电脑 / Android App）:  http://'+ip+':'+port+'/');
     console.log('  Android App 「一起专注 → 加入」填: '+((ips[0]||'127.0.0.1')+':'+port));

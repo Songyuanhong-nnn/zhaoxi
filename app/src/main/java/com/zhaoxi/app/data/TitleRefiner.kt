@@ -52,6 +52,10 @@ object TitleRefiner {
         Regex("""^去(跑步|健身|游泳|运动|散步|体检|面试|实习)$""").matchEntire(s)?.let { m -> s = m.groupValues[1] }
 
         s = s.trim('，', '。', '、', '；', ' ', '-', '：', ':')
+        s = s.replace(Regex("^\\d+(?:\\.\\d+)?(?:小时|分钟)"), "")
+        s = s.replace(Regex("(.{1,10})投出去$"), "$1投稿")
+        s = s.replace(Regex("(.{1,10}?)(?:上去|下来|出去|进去)$"), "$1")
+        s = s.replace(Regex("(.{1,8})投$"), "$1投稿")
         return s.ifBlank { raw.trim().take(24) }
     }
 

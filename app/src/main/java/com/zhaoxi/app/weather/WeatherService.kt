@@ -69,21 +69,25 @@ data class CityInfo(
     val admin1: String = "",
     val timezone: String = "",
     val lat: Double,
-    val lon: Double
+    val lon: Double,
+    val district: String = ""
 ) {
+    private fun shortAdmin(s: String): String = s.replace(Regex("(?:省|市|自治区|壮族自治区|回族自治区|维吾尔自治区)$"), "").trim()
     val label: String
         get() {
             val prov = admin1.trim()
             val sameProv = prov.isBlank() || prov == name || name.startsWith(prov) || prov.startsWith(name)
+            val dt = district.trim()
             return when {
-                country.isNotBlank() && country != "中国" && country != name -> if (sameProv) name + " · " + country else name + " · " + prov + " · " + country
-                !sameProv -> name + " · " + prov
-                else -> name
+                country.isNotBlank() && country != "中国" && country != name ->
+                    (if (sameProv) name + " · " + country else name + " · " + prov + " · " + country) + (if (dt.isNotBlank() && dt != name && !sameProv) " · $dt" else "")
+                !sameProv -> name + " · " + prov + (if (dt.isNotBlank() && dt != name) " · $dt" else "")
+                else -> name + (if (dt.isNotBlank() && dt != name) " · $dt" else "")
             }
         }
 
     fun toJson(): JSONObject = JSONObject().apply {
-        put("name", name); put("country", country); put("admin1", admin1)
+        put("name", name); put("country", country); put("admin1", admin1); put("district", district)
         put("timezone", timezone); put("lat", lat); put("lon", lon)
     }
 
@@ -98,7 +102,8 @@ data class CityInfo(
                 admin1 = o.optString("admin1", ""),
                 timezone = o.optString("timezone", ""),
                 lat = o.optDouble("lat", 33.59),
-                lon = o.optDouble("lon", 119.02)
+                lon = o.optDouble("lon", 119.02),
+                district = o.optString("district", "")
             )
         }
     }
@@ -150,10 +155,12 @@ object WeatherService {
         val raw = prefs.getString(CITY_JSON, null)
         val parsed = runCatching { CityInfo.fromJson(JSONObject(raw ?: "")) }.getOrNull()
         if (parsed != null) return parsed
-        val name = prefs.getString(CITY_KEY, "北京") ?: "北京"
+        val hasSaved = prefs.contains(CITY_JSON) || prefs.contains(CITY_KEY)
+        val name = prefs.getString(CITY_KEY, if (hasSaved) "淮安" else "").orEmpty()
         val lat = prefs.getString(LAT_KEY, null)?.toDoubleOrNull() ?: CITIES[name]?.first ?: 33.59
         val lon = prefs.getString(LON_KEY, null)?.toDoubleOrNull() ?: CITIES[name]?.second ?: 119.02
-        return CityInfo(name = name, admin1 = "北京", country = "中国", timezone = "Asia/Shanghai", lat = lat, lon = lon)
+        // 修复旧版兜底把 admin1 写死成「北京」的 bug：未知省份留空由逆地理编码补全，绝不硬写北京
+        return CityInfo(name = name, admin1 = "", country = "中国", timezone = "Asia/Shanghai", lat = lat, lon = lon)
     }
 
     fun savedCity(context: android.content.Context): String = savedCityInfo(context).name
@@ -167,9 +174,130 @@ object WeatherService {
             .apply()
     }
 
+    fun markManualCity(context: android.content.Context, manual: Boolean = true) {
+        context.getSharedPreferences(CACHE_PREFS, android.content.Context.MODE_PRIVATE).edit().putBoolean("manual_city", manual).apply()
+    }
+
+    fun isManualCity(context: android.content.Context): Boolean =
+        context.getSharedPreferences(CACHE_PREFS, android.content.Context.MODE_PRIVATE).getBoolean("manual_city", false)
+
+    private fun amapKey(context: android.content.Context): String =
+        runCatching { context.getSharedPreferences("zhaoxi_food", android.content.Context.MODE_PRIVATE).getString("amap_key", "").orEmpty().trim() }.getOrDefault("")
+
+    private fun httpGet(u: String, timeout: Int = 8000): String? = runCatching {
+        val conn = (URL(u).openConnection() as HttpURLConnection).apply {
+            connectTimeout = minOf(timeout, 3500); readTimeout = 4200
+            setRequestProperty("User-Agent", "ZhaoxiWeather/2.14 (Android)")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9")
+        }
+        try {
+            if (conn.responseCode !in 200..299) return null
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally { conn.disconnect() }
+    }.getOrNull()
+
+    private fun jsonStrOrNull(o: JSONObject?, key: String): String {
+        if (o == null || !o.has(key) || o.isNull(key)) return ""
+        val v = o.opt(key)
+        return when (v) {
+            is String -> v.trim()
+            is org.json.JSONArray -> if (v.length() > 0) v.optString(0, "").trim() else ""
+            else -> v?.toString()?.trim().orEmpty()
+        }
+    }
+
+    /** 经纬度逆地理编码：高德 regeo（有 Key 时精确到区）→ Nominatim → Android Geocoder，返回真实省市区。 */
+    suspend fun reverseGeocode(context: android.content.Context, lat: Double, lon: Double): CityInfo? = withContext(Dispatchers.IO) {
+        val k = amapKey(context)
+        if (k.isNotBlank()) {
+            httpGet("https://restapi.amap.com/v3/geocode/regeo?key=$k&location=$lon,$lat&extensions=base&output=json")?.let { t ->
+                val o = runCatching { JSONObject(t) }.getOrNull()
+                if (o?.optString("status") == "1") {
+                    val ac = o.optJSONObject("regeocode")?.optJSONObject("addressComponent")
+                    val prov = jsonStrOrNull(ac, "province")
+                    var city = jsonStrOrNull(ac, "city")
+                    if (city.isBlank()) city = prov
+                    val dist = jsonStrOrNull(ac, "district")
+                    val nm = city.replace(Regex("市$"), "").let { if (prov.isNotBlank() && it == prov.replace(Regex("省$"), "")) city else city }
+                    if (nm.isNotBlank() || dist.isNotBlank()) {
+                        return@withContext CityInfo(name = normalizeChineseCity(if (dist.isNotBlank() && city.isBlank()) dist else city), country = "中国", admin1 = normalizeChineseProvince(prov), district = normalizeChineseCity(dist), timezone = "Asia/Shanghai", lat = lat, lon = lon)
+                    }
+                }
+            }
+        }
+        // Nominatim 逆编码
+        httpGet("https://nominatim.openstreetmap.org/reverse?lat=$lat&lon=$lon&format=json&zoom=14&accept-language=zh-CN&namedetails=1")?.let { t ->
+            val o = runCatching { JSONObject(t) }.getOrNull()
+            val ad = o?.optJSONObject("address")
+            if (ad != null) {
+                val nd = o.optJSONObject("namedetails")
+                fun pickZh(vararg keys: String): String {
+                    for (k in keys) {
+                        val v = ad.optString(k, "").trim()
+                        if (v.isNotBlank() && v.any { it in '\u4e00'..'\u9fa5' }) return v
+                        if (nd != null) {
+                            val zh = nd.optString("name:zh", "").trim()
+                            if (zh.isNotBlank() && zh != v) return zh
+                        }
+                    }
+                    for (k in keys) { val v = ad.optString(k, "").trim(); if (v.isNotBlank()) return v }
+                    return ""
+                }
+                val prov = pickZh("state", "province", "region")
+                val city = pickZh("city", "town", "county", "municipality", "prefecture")
+                val dist = pickZh("suburb", "city_district", "district", "borough")
+                if (prov.isNotBlank() || city.isNotBlank()) {
+                    val nm = normalizeChineseCity(city.ifBlank { prov })
+                    val pp = normalizeChineseProvince(prov)
+                    val dd = normalizeChineseCity(dist)
+                    val finalName = if (nm == pp && dd.isNotBlank()) dd else nm
+                    return@withContext CityInfo(name = finalName, country = "中国", admin1 = pp, district = dd, timezone = "Asia/Shanghai", lat = lat, lon = lon)
+                }
+            }
+        }
+        // Geocoder 兜底
+        runCatching {
+            @Suppress("DEPRECATION")
+            val addrs = android.location.Geocoder(context, java.util.Locale.SIMPLIFIED_CHINESE).getFromLocation(lat, lon, 1)
+            val a = addrs?.firstOrNull()
+            if (a != null) {
+                val prov = a.adminArea.orEmpty()
+                val city = a.locality.orEmpty().ifBlank { prov }
+                val dist = a.subLocality.orEmpty()
+                if (prov.isNotBlank() || city.isNotBlank()) {
+                    return@withContext CityInfo(name = normalizeChineseCity(city.ifBlank { dist }), country = "中国", admin1 = normalizeChineseProvince(prov), district = normalizeChineseCity(dist), timezone = "Asia/Shanghai", lat = lat, lon = lon)
+                }
+            }
+        }
+        null
+    }
+
+    /** 最佳定位：有定位权限且系统有近期 GPS/网络坐标时优先反解省市区，否则用高德/IP 定位。 */
+    suspend fun locateBest(context: android.content.Context): CityInfo? {
+        val fine = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val coarse = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (fine || coarse) {
+            val loc = runCatching {
+                val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+                val providers = lm.getProviders(true)
+                val now = System.currentTimeMillis()
+                providers.mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+                    .filter { now - it.time < 30 * 60_000L }
+                    .maxByOrNull { it.time }
+            }.getOrNull()
+            if (loc != null) {
+                val r = reverseGeocode(context, loc.latitude, loc.longitude)
+                if (r != null) return r
+            }
+        }
+        return locateByIp(context)
+    }
+
     fun saveCity(context: android.content.Context, city: String) {
         val name = city.trim()
         val coords = CITIES[name] ?: return
+        markManualCity(context, true)
         saveCityInfo(context, CityInfo(name = name, country = "中国", timezone = "Asia/Shanghai", lat = coords.first, lon = coords.second))
     }
 
@@ -209,7 +337,7 @@ object WeatherService {
                     java.net.URLEncoder.encode(q, "UTF-8") + "&count=6&language=zh&format=json"
             )
             val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"; connectTimeout = 8000; readTimeout = 10000
+                requestMethod = "GET"; connectTimeout = 3500; readTimeout = 4500
                 setRequestProperty("Accept", "application/json")
             }
             val text = try { conn.inputStream.bufferedReader().use { it.readText() } } finally { conn.disconnect() }
@@ -390,44 +518,126 @@ object WeatherService {
      * v2.9.0：自动定位（IP 定位城市 → Open-Meteo 补坐标）。不申请定位权限，不采集 GPS。
      * 先试国内 IP 库，再试国际 IP 库；得到城市名后用地理编码查到坐标，覆盖全国地级市 / 县。
      */
-    suspend fun locateByIp(): CityInfo? = withContext(Dispatchers.IO) {
-        fun fetchText(u: String): String? = runCatching {
-            val conn = (URL(u).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 6000; readTimeout = 6000
-                setRequestProperty("User-Agent", "Zhaoxi/2.9")
+    suspend fun locateByIp(context: android.content.Context): CityInfo? = withContext(Dispatchers.IO) {
+        val key = amapKey(context)
+        // 1) 高德 IP 定位（填了高德 Key 时国内省市最准，且接口国内秒达）
+        if (key.isNotBlank()) {
+            httpGet("https://restapi.amap.com/v3/ip?key=$key&output=json", 3500)?.let { t ->
+                val o = runCatching { JSONObject(t) }.getOrNull()
+                if (o?.optString("status") == "1") {
+                    val prov = jsonStrOrNull(o, "province").removeSuffix("省").ifBlank { "中国" }
+                    val city = jsonStrOrNull(o, "city").removeSuffix("市").ifBlank { prov }
+                    val co = cityCoords(city)
+                    if (co != null) return@withContext CityInfo(name = city, country = "中国", admin1 = prov, timezone = "Asia/Shanghai", lat = co.first, lon = co.second)
+                }
             }
-            val t = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
-            t
-        }.getOrNull()
+        }
 
-        val candidates = ArrayList<String>()
-        // 1) ipip.net（国内城市）
-        fetchText("https://myip.ipip.net/json")?.let { t ->
+        // 2) ipip.net（国内运营商级省市中文名，实测 <200ms 返回「中国/江苏/淮安」）+ 坐标查 Open-Meteo 地理编码
+        var prov = ""; var city = ""; var dist = ""
+        httpGet("https://myip.ipip.net/json", 3500)?.let { t ->
             val loc = runCatching { JSONObject(t).optJSONObject("data")?.optJSONArray("location") }.getOrNull()
-            val city = loc?.optString(2).orEmpty().removeSuffix("市").trim()
-            val prov = loc?.optString(1).orEmpty().removeSuffix("省").trim()
-            if (city.isNotBlank()) candidates.add(city)
-            if (prov.isNotBlank() && prov != city) candidates.add(prov)
-            loc?.optString(0).orEmpty().trim().let { if (it.isNotBlank()) candidates.add(it) }
-        }
-        // 2) ipwho.is（国际）
-        fetchText("https://ipwho.is/")?.let { t ->
-            val o = runCatching { JSONObject(t) }.getOrNull()
-            if (o != null && o.optBoolean("success", true)) {
-                o.optString("city").trim().takeIf { it.isNotBlank() }?.let { candidates.add(it) }
-                o.optString("region").trim().takeIf { it.isNotBlank() }?.let { candidates.add(it) }
-                o.optString("country").trim().takeIf { it.isNotBlank() }?.let { candidates.add(it) }
+            if (loc != null) {
+                prov = loc.optString(1, "").trim()
+                city = loc.optString(2, "").trim()
+                dist = loc.optString(3, "").trim() // ipip location: [国家,省,市,区/县,运营商]，第4位是运营商不能当区名
             }
         }
-        for (name in candidates) {
-            CITIES[name]?.let { c ->
-                return@withContext CityInfo(name = name, country = if (name in CITIES) "中国" else "", lat = c.first, lon = c.second)
+        // 3) ipinfo.io 提供经纬度与省市英文名兜底（约 700ms 返回 loc "lat,lon"）
+        var locLat = Double.NaN; var locLon = Double.NaN
+        if (city.isBlank()) {
+            httpGet("https://ipinfo.io/json", 3500)?.let { t ->
+                val o = runCatching { JSONObject(t) }.getOrNull()
+                if (o != null) {
+                    val locS = o.optString("loc", "")
+                    val parts = locS.split(",")
+                    if (parts.size == 2) {
+                        locLat = parts[0].toDoubleOrNull() ?: Double.NaN
+                        locLon = parts[1].toDoubleOrNull() ?: Double.NaN
+                    }
+                    if (city.isBlank()) city = o.optString("city", "")
+                    if (prov.isBlank()) prov = o.optString("region", "")
+                }
             }
-            val searched = searchCity(name).firstOrNull()
-            if (searched != null) return@withContext searched
+        }
+
+        if (city.isNotBlank()) {
+            val nm = city.removeSuffix("市")
+            val co = cityCoords(nm) ?: if (!locLat.isNaN()) locLat to locLon else null
+            if (co != null) {
+                val provShort = normalizeChineseProvince(prov)
+                return@withContext CityInfo(
+                    name = normalizeChineseCity(nm), country = "中国", admin1 = provShort,
+                    district = normalizeChineseCity(dist),
+                    timezone = "Asia/Shanghai", lat = co.first, lon = co.second
+                )
+            }
+        }
+        if (!locLat.isNaN()) {
+            return@withContext CityInfo(name = normalizeChineseCity(city.ifBlank { "当前位置" }), country = "中国", admin1 = normalizeChineseProvince(prov), timezone = "Asia/Shanghai", lat = locLat, lon = locLon)
         }
         null
+    }
+
+    private suspend fun cityCoords(city: String): Pair<Double, Double>? {
+        val nm = city.removeSuffix("市").trim()
+        CITIES[nm]?.let { return it }
+        return searchCity(nm).firstOrNull()?.let { it.lat to it.lon }
+    }
+
+    /** 自动定位并拉取天气：未手动选城市时先尽力定位省市区，再拉逐小时天气。 */
+    suspend fun fetchAuto(context: android.content.Context, forceLocate: Boolean = false): Result<WeatherBundle> {
+        val manual = isManualCity(context)
+        val target: CityInfo = if (!manual || forceLocate) {
+            val loc = kotlinx.coroutines.withTimeoutOrNull(4500L) { locateBest(context) }
+            if (loc != null) { saveCityInfo(context, loc); loc } else {
+                val saved = savedCityInfo(context)
+                // 定位超时立即回退已存坐标拉天气，不阻塞秒级出天气；名称不写死错误省份
+                if (saved.name.isBlank()) saved.copy(name = "本地") else saved
+            }
+        } else savedCityInfo(context)
+        return fetch(context, target)
+    }
+
+    private val PROVINCE_PINYIN = mapOf(
+        "beijing" to "北京", "tianjin" to "天津", "shanghai" to "上海", "chongqing" to "重庆",
+        "hebei" to "河北", "shanxi" to "山西", "shaanxi" to "陕西", "shandong" to "山东", "henan" to "河南",
+        "hubei" to "湖北", "hunan" to "湖南", "jiangsu" to "江苏", "zhejiang" to "浙江", "anhui" to "安徽",
+        "jiangxi" to "江西", "fujian" to "福建", "taiwan" to "台湾", "guangdong" to "广东", "hainan" to "海南",
+        "sichuan" to "四川", "guizhou" to "贵州", "yunnan" to "云南", "shaxi" to "陕西", "gansu" to "甘肃",
+        "qinghai" to "青海", "liaoning" to "辽宁", "jilin" to "吉林", "heilongjiang" to "黑龙江",
+        "guangxi" to "广西", "neimenggu" to "内蒙古", "inner mongolia" to "内蒙古", "xinjiang" to "新疆",
+        "xizang" to "西藏", "tibet" to "西藏", "ningxia" to "宁夏", "hong kong" to "中国香港", "macao" to "中国澳门", "macau" to "中国澳门"
+    )
+
+    private val CITY_PINYIN = mapOf(
+        "nanjing" to "南京", "suzhou" to "苏州", "wuxi" to "无锡", "xuzhou" to "徐州", "changzhou" to "常州",
+        "nantong" to "南通", "yangzhou" to "扬州", "zhenjiang" to "镇江", "yancheng" to "盐城", "taizhou" to "泰州",
+        "suqian" to "宿迁", "lianyungang" to "连云港", "huaian" to "淮安", "huai'an" to "淮安", "beijing" to "北京",
+        "shanghai" to "上海", "tianjin" to "天津", "chongqing" to "重庆", "hangzhou" to "杭州", "ningbo" to "宁波",
+        "guangzhou" to "广州", "shenzhen" to "深圳", "wuhan" to "武汉", "chengdu" to "成都", "xian" to "西安", "xi'an" to "西安"
+    )
+
+    private fun hasHanText(t: String): Boolean = t.any { it in '\u4e00'..'\u9fa5' }
+
+    fun normalizeChineseProvince(raw: String): String {
+        val s = raw.trim()
+        if (s.isBlank()) return s
+        if (hasHanText(s)) return s.removeSuffix("省").let { if (s.endsWith("市") && s.length <= 3) s else it }.let { raw.trim() }
+        val key = s.lowercase(java.util.Locale.US)
+            .replace(Regex("\\s+(sheng|shi|province|municipality|autonomous region)$"), "")
+            .replace(Regex("^(jiangsu|zhejiang).*"), "$1")
+        if (key == "shanxi") return "山西"
+        if (key == "shaanxi") return "陕西"
+        return PROVINCE_PINYIN[key] ?: PROVINCE_PINYIN.entries.firstOrNull { key.startsWith(it.key) }?.value ?: s
+    }
+
+    fun normalizeChineseCity(raw: String): String {
+        val s = raw.trim()
+        if (s.isBlank() || hasHanText(s)) return s
+        val key = s.lowercase(java.util.Locale.US)
+            .replace(Regex("\\s+(shi|city)$"), "").trim()
+        return CITY_PINYIN[key] ?: s.removeSuffix(" City")
     }
 
     // ---------------------------------------------------------- 穿搭建议

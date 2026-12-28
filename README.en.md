@@ -46,19 +46,13 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 | File transfer | Separate file channel (TCP 47812 / Bluetooth), up to 2 GB, SHA-256 checked, both directions |
 | Update & backup | In-app GitHub Release check and install; JSON export / import backup |
 
-## What's new in v2.14.0
+## What's new in v2.14.3
 
-- **Shared pixel town across Android, Web & PC**: host or join a LAN world (Android, browser or Windows PC can all host), or join a cloud room code. Every user controls an own NPC on a 1280×820 map with 12 detailed farms, 58 interactive hotspots, birthday NPCs and exact festival dates. Open "进入共享世界" on the web to play.
-- **Real GitHub Star verification**: public lookup of a user's starred repos (query only), plus personal verification via a temporary GitHub token (never persisted) and server-side deduplication per GitHub ID and account before granting +20 coins.
-- **Focus & polish**: 12 mixable white-noise timbres with timer; animated 2048 tile slides/merges/pop-ins, Schulte variants and leaderboards; flatter Today header, moved-up courses/weather/tasks, English & dinner side by side; assistant features embedded into task details, map picker, ledger and capture; pure zero-sample onboarding for new users and past tasks filed as history; animated dialogs and screen transitions.
-- **Beginner Amap (Gaode) API key guide**: 5-step illustrated walkthrough for a Web Service key with live connection test and error-code hints.
-
-## What's new in v2.14.0
-
-- **Simpler Today & Calendar**: weather + daily goal merged into one hero card (with plain-language cushion explanation); Today agenda shows only two cards (nearest process & nearest task, birthdays first, completed hidden, only nearest auto-expanded); Health/English/Dinner merged into one collapsible block; interest-based news & knowledge feed; Calendar has tight Calendar | Ledger tabs with History and phone-calendar sync tucked into top-right controls.
-- **Noun titles & AI quotas (key stays server-side)**: local NLP noun-style title cleanup; cloud Agnes AI deep parsing free **2×/day per user** (local parsing always free & unlimited) and low-confidence (<85%) photo OCR AI verification free **4×/month per user** (text-only, desensitized, auto-refund on failure). Extra credits via **invite codes** or **credit packages** (server-side dedup & idempotent fulfillment).
-- **Conflict prompts, advance alarms & AI assistant bridge**: overlap/duplicate confirmation (keep / replace / delete), advance reminders (10m / 30m / 1h / 1d), share-to-parse, long-press "process text", clipboard import and AI memory export prompt.
-- **External MatrixReducer & dual focus modes**: matrix tool removed from APK and installed from MatrixReducer GitHub Releases (SHA-256 verified); switch between minimal Classic Focus (forced mode / whitelist folded in settings) and Town mode (one-tap timer above map); white-noise uncheck stops immediately without crashes; photo memories from task details into Memory Hall; avatar photo & rename; fixed task-visibility scroll and settings transition jitter. JUnit **267** tests pass.
+- **22 festivals worldwide, 14 Chinese festivals first**: Lunar New Year, Lantern, Dragon Head, Qingming, Dragon Boat, Qixi, Mid-Autumn, Double Ninth, Laba, Winter Solstice, New Year, Labour Day, Children's Day and National Day, plus 8 world festivals (Valentine's, April Fools', Easter, Mother's, Father's, Halloween, Thanksgiving, Christmas). Built-in exact **Chinese lunar & solar-term calendar (2020–2060, leap months verified across all 14,952 days)**; custom decorations, NPC blessings and live preview in a grouped festival panel.
+- **No clipping & Y-sorted town**: roads rebuilt and unit-tested to never cross buildings or farms; depth-sorted drawing behind roofs; full prop collisions and missing stalls/boats drawn; high-contrast labels (WCAG ≥ 4.5).
+- **Landscape tap lock**: in landscape fullscreen only the joystick and Act button control the character — tapping the map never moves you.
+- **Watch-bite fishing**: tap-steady removed; fake nibbles + quality-scaled reel zones (36% / 27% / 19% / 12%); **17 fish species** to sell for coins, eat for fullness or gift NPC friends, plus creel batch-sell (web & shared worlds synced).
+- **Festive & UI polish**: Santa hats for all, pom-pom confetti with blessings, Christmas gingerbread, birthday cake; map moved above timer, direct-plant shortcut removed; includes v2.14.1/v2.14.0 AI quota and NLP upgrades (full history in `CHANGELOG.md`). **290** JUnit tests pass.
 
 ## Download & usage
 
@@ -66,8 +60,8 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 
 | Platform | How | Notes |
 |---|---|---|
-| Android | [`zhaoxi-v2.14.0.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~19.0 MB, offline OCR included |
-| Windows | `zhaoxi-pc-v2.14.0.exe` (Releases) | Double-click; opens the same web app in an Edge / Chrome app window |
+| Android | [`zhaoxi-v2.14.3.apk`](https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest) | Android 8.0+, arm64-v8a, ~19.1 MB, offline OCR included |
+| Windows | `zhaoxi-pc-v2.14.3.exe` (Releases) | Double-click; opens the same web app in an Edge / Chrome app window |
 | iPhone / iPad | Open the [web app](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) → Share → Add to Home Screen | PWA, works offline; build the iOS source package with Xcode for a native shell |
 | Any OS | Open the [web app](https://songyuanhong-nnn.github.io/zhaoxi/webapp/) in a browser | Cross-platform PWA; shares the same Wi-Fi focus room with Android |
 
@@ -87,9 +81,9 @@ Zhaoxi is a **local-first** planner and focus app. Drop in one sentence and four
 
 - **Data & privacy**: Everything is stored on-device by default. AI and MCP are optional. Export a JSON backup to move devices.
 - **Platform limits**: Enforced focus in the web app is limited by the browser sandbox (tab switches are logged). iOS is PWA or self-signed source. HarmonyOS NEXT cannot install Android APK.
-- **Build**: `gradle :app:testDebugUnitTest` runs 267 unit tests; `gradle :app:assembleRelease` builds the APK. Web app lives in `webapp/` (Node 18+, `node webapp/server.mjs` starts a LAN room).
+- **Build**: `gradle :app:testDebugUnitTest` runs 290 unit tests; `gradle :app:assembleRelease` builds the APK. Web app lives in `webapp/` (Node 18+, `node webapp/server.mjs` starts a LAN room).
 - **Stack**: JDK 21 · Gradle 8.13 · AGP 8.12 · Kotlin 2.2 · Jetpack Compose; minSdk 26, targetSdk 35.
-- **Changelog**: See [CHANGELOG.md](CHANGELOG.md) for every release. Current version: v2.14.0.
+- **Changelog**: See [CHANGELOG.md](CHANGELOG.md) for every release. Current version: v2.14.3.
 
 ---
 

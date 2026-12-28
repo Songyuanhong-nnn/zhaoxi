@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -94,7 +95,19 @@ private const val TOWN_H = TownMapSpec.HEIGHT
 /** 生日帽专属 NPC 的实时位置（绕着生日蛋糕缓慢走动，保证热点与绘制一致）。 */
 private fun birthdayNpcWorldPos(index: Int, nowMs: Long): Offset {
     val t = nowMs / 1000f
-    return Offset(180f + cos(t * 0.75f + index * 2.1f) * 34f, 208f + sin(t * 1.5f + index) * 7f)
+    val rawX = 180f + cos(t * 0.62f + index * 2.1f) * 50f
+    val rawY = 200f + sin(t * 1.24f + index * 2.1f) * 23f
+    val w = TownWorldGeometry.nearestWalkable(TownScene.TOWN, rawX, rawY, 40f)
+    return w
+}
+
+/** 五位特色居民实时位置：热点与绘制共用同一个时钟与函数，避免「点到的是旧位置」的错位。 */
+private fun localNpcWorldPos(n: LocalNpcSpec, nowMs: Long): Offset {
+    val t = nowMs / 1000f
+    val rawX = n.x + sin(t * 0.36f) * n.rx
+    val rawY = n.y + sin(t * 0.684f) * n.ry
+    val w = TownWorldGeometry.nearestWalkable(TownScene.TOWN, rawX, rawY, 36f)
+    return w
 }
 
 /** 小镇与室内的可切换场景。 */
@@ -128,6 +141,13 @@ class TownGameState {
     var joyX by mutableFloatStateOf(0f)
     var joyY by mutableFloatStateOf(0f)
     var autoTarget by mutableStateOf<Offset?>(null)
+    var camX = Float.NaN
+    var camY = Float.NaN
+    var autoStuckMs = 0L
+    var autoLastDist = Float.MAX_VALUE
+    var cheerUntil by mutableLongStateOf(0L)
+    val cheerBursts = mutableStateListOf<Long>()
+    var santaHat by mutableStateOf(false)
     var autoHotspotId by mutableStateOf<String?>(null)
     var toast by mutableStateOf<String?>(null)
     var toastSeq by mutableIntStateOf(0)
@@ -145,8 +165,19 @@ class TownGameState {
     val peerLerp = HashMap<String, Offset>()
     fun jumpTo(x: Float, y: Float) {
         autoTarget = null; autoHotspotId = null
-        px = x.coerceIn(14f, TOWN_W - 14f); py = y.coerceIn(46f, TOWN_H - 12f)
+        val w = TownWorldGeometry.nearestWalkable(scene, x, y)
+        px = w.x; py = w.y
+        camX = Float.NaN
         moving = false
+    }
+
+    fun triggerCheer(shortTag: String) {
+        val now = System.currentTimeMillis()
+        cheerBursts.add(now)
+        while (cheerBursts.size > 5) cheerBursts.removeAt(0)
+        cheerUntil = now + 2600L
+        emote = shortTag
+        emoteUntil = now + 3800L
     }
 
     fun say(msg: String) {
@@ -158,6 +189,7 @@ class TownGameState {
         scene = target
         joyX = 0f; joyY = 0f
         autoTarget = null; autoHotspotId = null
+        camX = Float.NaN
         val p = spawnOf(target)
         px = p.x; py = p.y
         facing = 1
@@ -171,8 +203,11 @@ class TownGameState {
 
     /** 让主角自动走到某个点；到底后若带了互动点就触发互动。 */
     fun walkTo(x: Float, y: Float, hotspotId: String? = null) {
-        autoTarget = Offset(x, y)
+        val w = TownWorldGeometry.nearestWalkable(scene, x, y)
+        autoTarget = w
         autoHotspotId = hotspotId
+        autoStuckMs = 0L
+        autoLastDist = Float.MAX_VALUE
     }
 
     /** 去木工坊：先走到门口再自动进门。 */
@@ -207,12 +242,19 @@ private fun agentSpots(agents: TownAgents): List<Hotspot> =
 
 /** 场景内可互动点（与绘制坐标一一对应）。 */
 private fun spotsOf(scene: TownScene, tier: Int, owned: Set<String>, running: Boolean, agents: TownAgents, peers: List<com.zhaoxi.app.world.WorldPeer> = emptyList(), birthdays: List<com.zhaoxi.app.data.BirthdayPerson> = emptyList()): List<Hotspot> = when (scene) {
-    TownScene.TOWN -> townSpots() + agentSpots(agents) + peers.take(12).mapIndexed { i, pr ->
+    TownScene.TOWN -> {
+        val nowMs = System.currentTimeMillis()
+        val base = townSpots().filterNot { it.id.startsWith("local:") } + TownMapSpec.localNpcs.map { n ->
+            val p = localNpcWorldPos(n, nowMs)
+            Hotspot("local:" + n.id, p.x, p.y, 24f, "和${n.name}聊聊", "Talk to ${n.name}")
+        }
+        base + agentSpots(agents) + peers.take(12).mapIndexed { i, pr ->
         Hotspot("peer:$i", pr.x, pr.y, 24f, "和${pr.name}打招呼", "Greet ${pr.name}")
     } + birthdays.take(4).mapIndexed { i, b ->
         val p = birthdayNpcWorldPos(i, System.currentTimeMillis())
         Hotspot("bdayNpc:$i", p.x, p.y, 24f, "祝${b.name}生日快乐", "Wish ${b.name} happy birthday")
     } + (if (birthdays.isNotEmpty()) listOf(Hotspot("birthday_cake", 180f, 202f, 22f, "在生日蛋糕前许愿", "Make a birthday wish")) else emptyList())
+    }
     TownScene.WORKSHOP -> listOf(
         Hotspot("workbench", 180f, 124f, 44f, if (running) "看看刨床" else "开工 · 开始专注", if (running) "Watch the bench" else "Start focus"),
         Hotspot("toolwall", 86f, 88f, 30f, "看看工具墙", "Inspect tool wall"),
@@ -329,7 +371,7 @@ fun TownGame(
     enforced: Boolean,
     onRequestStart: () -> Unit,
     onChat: (String) -> Unit,
-    onFish: () -> Unit = {},
+    onFish: (String) -> Unit = {},
     onBuyCoffee: () -> Unit = {},
     onBuyMeal: () -> Unit = {},
     onAffinityChanged: () -> Unit = {},
@@ -348,6 +390,9 @@ fun TownGame(
     val tier = tierOf(owned)
     val wetCtx = androidx.compose.ui.platform.LocalContext.current
     val todayTheme = remember { com.zhaoxi.app.data.TownFestival.themeFor(java.time.LocalDate.now()) }
+    var festivalPreview by remember { mutableStateOf<com.zhaoxi.app.data.TownTheme?>(null) }
+    val activeTheme = festivalPreview ?: todayTheme
+    var festivalOpen by remember { mutableStateOf(false) }
     val farmStore = remember { com.zhaoxi.app.data.TownFarmStore(wetCtx) }
     var liveFarm by remember { mutableStateOf(farmStore.state.plots) }
     LaunchedEffect(Unit) {
@@ -381,6 +426,7 @@ fun TownGame(
     val spots = remember(pulse, state.scene, tier, running, owned, peers, activeBdays) { spotsOf(state.scene, tier, owned, running, agents, peers, activeBdays) }
     val minuteNow = agents.minuteOfDay(System.currentTimeMillis())
 
+    LaunchedEffect(landscape, state.scene) { state.camX = Float.NaN }
     // 每帧驱动：摇杆 / 自动寻路 / 居民模拟
     LaunchedEffect(state.scene, landscape) {
         var last = 0L
@@ -394,6 +440,7 @@ fun TownGame(
                 state.tickMs = now / 1_000_000L
                 val wallMs = System.currentTimeMillis()
                 if (state.emoteUntil > 0L && wallMs > state.emoteUntil) state.emote = ""
+                state.cheerBursts.removeAll { wallMs - it > 2900L }
                 if (wallMs < state.trackRunUntil && state.scene == TownScene.TOWN) {
                     state.trackAngle += dt * 2.7f
                     state.px = 636f + cos(state.trackAngle) * 50f
@@ -413,7 +460,15 @@ fun TownGame(
                         val dx = t.x - state.px
                         val dy = t.y - state.py
                         val dist = sqrt(dx * dx + dy * dy)
-                        if (dist < 2.2f) {
+                        if (dist <= state.autoLastDist - 0.8f || dist < 2.2f) {
+                            state.autoLastDist = dist
+                            state.autoStuckMs = 0L
+                        } else state.autoStuckMs += (dt * 1000f).toLong()
+                        if (state.autoStuckMs > 1600L) {
+                            state.autoTarget = null; state.autoHotspotId = null
+                            state.autoStuckMs = 0L
+                            vx = 0f; vy = 0f
+                        } else if (dist < 2.2f) {
                             state.autoTarget = null
                             val hid = state.autoHotspotId
                             state.autoHotspotId = null
@@ -443,6 +498,26 @@ fun TownGame(
             }
         }
     }
+    // 节庆与生日期间：附近居民时不时冒出一句祝福语（不覆盖正在进行的聊天）
+    LaunchedEffect(activeTheme, activeBdays, state.scene) {
+        while (true) {
+            kotlinx.coroutines.delay(9000L)
+            if (state.scene == TownScene.TOWN && (activeTheme != com.zhaoxi.app.data.TownTheme.NONE || activeBdays.isNotEmpty())) {
+                val nowMs = System.currentTimeMillis()
+                val tag = when {
+                    activeBdays.isNotEmpty() -> "祝${activeBdays.first().name.take(4)}生日快乐！"
+                    else -> com.zhaoxi.app.data.TownParty.festivalGreetingTag(activeTheme)?.first ?: ""
+                }
+                if (tag.isNotBlank()) {
+                    agents.people.filter { it.locId != "dorm" && it.bubbleUntil < nowMs }
+                        .shuffled().take(2).forEach { p ->
+                            agents.pushBubble(p.def.id, com.zhaoxi.app.town.AgentLine(tag, tag), nowMs, 4800L)
+                        }
+                }
+            }
+        }
+    }
+
     // 吃掉过期提示：每次 say() 重新计时
     LaunchedEffect(state.toastSeq) {
         if (state.toastSeq == 0) return@LaunchedEffect
@@ -460,6 +535,31 @@ fun TownGame(
     var birthdayCheer by remember { mutableStateOf<com.zhaoxi.app.data.BirthdayPerson?>(null) }
     var wideView by remember { mutableStateOf(false) }
     val cdPrefs = remember { wetCtx.getSharedPreferences("zhaoxi_town_cd", Context.MODE_PRIVATE) }
+    LaunchedEffect(Unit) { state.santaHat = cdPrefs.getBoolean("santa_hat", false) }
+
+    fun doPartyCheer() {
+        val nowMs = System.currentTimeMillis()
+        val names = activeBdays.map { it.name }
+        val tag = if (names.isNotEmpty()) "🎂 祝${names.first().take(4)}生日快乐！" else (com.zhaoxi.app.data.TownParty.festivalGreetingTag(activeTheme)?.first ?: "🎊 撒花庆祝！")
+        state.triggerCheer(tag)
+        val blessingPair = if (names.isNotEmpty()) Pair("祝${names.first()}生日快乐，天天开心！", "Happy birthday!")
+            else (com.zhaoxi.app.data.TownParty.festivalBlessing(activeTheme) ?: Pair("彩带飞起来啦，一起开心！", "Confetti!"))
+        val nearby = agents.people.filter { it.locId != "dorm" }
+            .sortedBy { (it.x - state.px) * (it.x - state.px) + (it.y - state.py) * (it.y - state.py) }.take(4)
+        nearby.forEachIndexed { i, p ->
+            val bLine = if (names.isNotEmpty()) com.zhaoxi.app.data.TownParty.BIRTHDAY_WISHES[(i + (nowMs % 5).toInt()).mod(com.zhaoxi.app.data.TownParty.BIRTHDAY_WISHES.size)]
+            else (if (i % 2 == 0) blessingPair else Pair(tag, tag))
+            agents.pushBubble(p.def.id, com.zhaoxi.app.town.AgentLine(bLine.first, bLine.second), nowMs, 5600L)
+        }
+        com.zhaoxi.app.audio.Sfx.play(wetCtx, "ok")
+        val key = "party_cheer_$todayIsoStr"
+        if (!cdPrefs.getBoolean(key, false)) {
+            cdPrefs.edit().putBoolean(key, true).apply()
+            addCoins(2)
+            state.emote = tag + " +2"
+            state.emoteUntil = nowMs + 3800L
+        }
+    }
     fun cooldownLeft(key: String, cdMs: Long): Long = (cdMs - (System.currentTimeMillis() - cdPrefs.getLong(key, 0L))).coerceAtLeast(0L)
     fun gather(key: String, cdMs: Long, itemId: String?, qty: Int, text: String, bonus: Int = 0) {
         val left = cooldownLeft(key, cdMs)
@@ -514,6 +614,7 @@ fun TownGame(
         BirthdayCheerDialog(
             person = person,
             onCheer = {
+                doPartyCheer()
                 val key = "bless_${todayIsoStr}_${person.name}"
                 if (!cdPrefs.getBoolean(key, false)) {
                     cdPrefs.edit().putBoolean(key, true).apply()
@@ -536,6 +637,7 @@ fun TownGame(
 
     fun interact(h: Hotspot) {
         state.say("")
+        state.autoTarget = null; state.autoHotspotId = null
         if (h.id.startsWith("agent:")) {
             onChat(h.id.removePrefix("agent:"))
             return
@@ -590,7 +692,8 @@ fun TownGame(
                 AppLang.t("小猫翻了个身，露出肚皮", "The cat rolls over, showing its belly"),
                 AppLang.t("小猫盯着池塘里的鱼，尾巴一甩一甩", "The cat eyes the fish in the pond, tail flicking")
             ).random())
-            "pond" -> onFish()
+            "party_ball" -> doPartyCheer()
+            "pond" -> onFish("pond")
             "garden" -> {
                 val r = agents.collectFlower(System.currentTimeMillis())
                 state.say(AppLang.t(r.zh, r.en))
@@ -624,7 +727,7 @@ fun TownGame(
             "farm_board" -> { farmDialogPlot = 0; farmDialogMode = "plot" }
             "barn" -> { farmDialogPlot = 0; farmDialogMode = "sell" }
             "farm_shed" -> { farmDialogPlot = 0; farmDialogMode = "sell" }
-            "pier" -> onFish()
+            "pier" -> onFish("lake")
             "bakery_door" -> localNpcOpen = TownMapSpec.localNpcs.first { it.id == "mai" }
             "shrine" -> localNpcOpen = TownMapSpec.localNpcs.first { it.id == "po" }
             "seed_shop" -> gather("seed_shop", 10 * 60_000L, "flower", 1, "🌷 花房小鹿送你一小束花苗（小野花 +1），还教你怎么挑饱满的种子。", 0)
@@ -682,12 +785,13 @@ fun TownGame(
         interact(h)
     }
 
-    val worldModifier = Modifier.fillMaxSize().pointerInput(state.scene, landscape, pulse) {
+    val worldModifier = if (landscape) Modifier.fillMaxSize() else Modifier.fillMaxSize().pointerInput(state.scene, landscape, pulse) {
         detectTapGestures { off ->
+            if (landscape) return@detectTapGestures // 横屏只认摇杆和互动键，点画面绝不触发控制
             val s = min(size.width / (if (wideView) 520f else 360f), size.height / (if (wideView) 346f else 240f))
             val vw = size.width / s
             val vh = size.height / s
-            val cam = townCamera(state.px, state.py, vw, vh)
+            val cam = if (!state.camX.isNaN()) Pair(state.camX, state.camY) else townCamera(state.px, state.py, vw, vh)
             val wx = off.x / s + cam.first
             val wy = off.y / s + cam.second
             if (state.scene == TownScene.TOWN) {
@@ -717,9 +821,12 @@ fun TownGame(
                 tier = tier, owned = owned, running = running, paused = paused,
                 progress = progress, enforced = enforced, nearId = near?.id,
                 landscape = landscape, agents = agents, minute = minuteNow.toFloat(),
-                wallMs = System.currentTimeMillis(), pal = townPal(skin),
-                peers = visualPeers, theme = todayTheme, birthdays = activeBdays,
-                farmPlots = liveFarm, wideView = wideView, playerAction = state.emote
+                wallMs = System.currentTimeMillis(), pal = townPal(skin), camState = state,
+                peers = visualPeers, birthdays = activeBdays,
+                farmPlots = liveFarm, wideView = wideView, playerAction = state.emote,
+                theme = activeTheme, playerSantaHat = state.santaHat || activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS,
+                npcSantaHat = state.santaHat || activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS,
+                cheerBursts = state.cheerBursts, cheerActive = System.currentTimeMillis() < state.cheerUntil
             )
         }
         if (sceneFade.value < 0.995f) {
@@ -743,10 +850,74 @@ fun TownGame(
             )
         }
 
+        // 左上第二排小工具条：彩花球 / 圣诞帽 / 节庆面板
+        Row(
+            Modifier.align(Alignment.TopStart).padding(start = if (landscape) 14.dp else 8.dp, top = if (landscape) 46.dp else 38.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            val chipBg = Color(0xE60B1F20)
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(chipBg).clickable { doPartyCheer() }.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) { Text("🎊 彩花球", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFF6D6)) }
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(if (state.santaHat || activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS) Lime else chipBg)
+                    .clickable {
+                        state.santaHat = !state.santaHat
+                        cdPrefs.edit().putBoolean("santa_hat", state.santaHat).apply()
+                        if (state.santaHat) state.say("🎄 你向小镇申领了一顶圣诞帽，戴上啦！小镇居民也陪你一起戴～")
+                    }.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (state.santaHat || activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS) "🎄 已戴圣诞帽" else "🎄 圣诞帽",
+                    fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold,
+                    color = if (state.santaHat || activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS) OnLime else Color(0xFFFFF6D6)
+                )
+            }
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(chipBg).clickable { festivalOpen = true }.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (activeTheme != com.zhaoxi.app.data.TownTheme.NONE) "🎉 " + com.zhaoxi.app.data.TownParty.labelShort(activeTheme) else "🎉 节庆活动",
+                    fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Lime
+                )
+            }
+        }
+
+        if (festivalOpen) {
+            var gingerState by remember { mutableStateOf(cdPrefs.getBoolean("ginger_xmas_$todayIsoStr", false)) }
+            FestivalPartyDialog(
+                activeTheme = activeTheme,
+                isPreview = festivalPreview != null,
+                santaHat = state.santaHat || activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS,
+                gingerbreadClaimed = gingerState,
+                onClaimGingerbread = {
+                    if (!gingerState) {
+                        cdPrefs.edit().putBoolean("ginger_xmas_$todayIsoStr", true).apply()
+                        agents.addItem("gingerbread", 1)
+                        gingerState = true
+                        onAffinityChanged()
+                        com.zhaoxi.app.audio.Sfx.play(wetCtx, "ok")
+                        state.say("🍪 面包房麦麦送你一块刚出炉的圣诞姜饼（已放进背包，可吃可送朋友）！")
+                    }
+                },
+                onPreviewTheme = { festivalPreview = it },
+                onClearPreview = { festivalPreview = null },
+                onToggleSantaHat = {
+                    state.santaHat = !state.santaHat
+                    cdPrefs.edit().putBoolean("santa_hat", state.santaHat).apply()
+                },
+                onCheer = { festivalOpen = false; doPartyCheer() },
+                onClose = { festivalOpen = false }
+            )
+        }
+
         // 提示气泡（互动结果）
         state.toast?.takeIf { it.isNotBlank() }?.let { msg ->
             Box(
-                Modifier.align(Alignment.TopCenter).padding(top = if (landscape) 54.dp else 48.dp, start = 26.dp, end = 26.dp)
+                Modifier.align(Alignment.TopCenter).padding(top = if (landscape) 12.dp else 80.dp, start = if (landscape) 230.dp else 24.dp, end = if (landscape) 140.dp else 24.dp)
                     .clip(RoundedCornerShape(14.dp)).background(Color(0xE614231D)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
                     .padding(horizontal = 11.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center
@@ -778,20 +949,21 @@ fun TownGame(
             }
             Joystick(
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 22.dp).size(126.dp),
-                onChange = { x, y -> state.joyX = x; state.joyY = y }
+                onChange = { x, y -> state.joyX = x; state.joyY = y; if (x != 0f || y != 0f) { state.autoTarget = null; state.autoHotspotId = null } }
             )
             Column(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    near?.let { AppLang.t(it.zh, it.en) } ?: AppLang.t("走近居民或门口可互动", "Walk near a resident or a door"),
+                    near?.let { AppLang.t(it.zh, it.en) } ?: AppLang.t("横屏：摇杆+互动键 · 点画面不动", "Joystick + Act · map tap disabled"),
                     fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                     color = if (near != null) Lime else Color.White.copy(alpha = 0.72f),
                     modifier = Modifier.padding(bottom = 8.dp).clip(RoundedCornerShape(50)).background(Color(0xCC0B1F20)).padding(horizontal = 11.dp, vertical = 5.dp)
                 )
                 PressBox(
                     onClick = {
+                        state.autoTarget = null; state.autoHotspotId = null
                         val h = nearestSpot(spots, state.px, state.py)
                         if (h != null) interact(h) else state.say(AppLang.t("再走近一点：居民、门、公告栏都能互动", "Step a little closer — residents, doors and the notice board all respond"))
                     },
@@ -848,7 +1020,7 @@ fun TownGame(
                 ) {
                     val kx = size.width / TOWN_W; val ky = size.height / TOWN_H
                     drawRect(Color(0xD9265938), size = size)
-                    drawRect(Color(0xE0E6D3A3), Offset(0f, 112f * ky), Size(size.width, 22f * ky))
+                    TownMapSpec.roads.forEach { rd -> drawRect(Color(0xE0E6D3A3), Offset(rd.x * kx, rd.y * ky), Size(rd.w * kx, rd.h * ky)) }
                     drawRect(Color(0xE0C6A46B), Offset(830f * kx, 546f * ky), Size(340f * kx, 170f * ky))
                     TownMapSpec.waters.forEach { w -> drawOval(Color(0xFF58B7DA), Offset((w.x - w.rx) * kx, (w.y - w.ry) * ky), Size(w.rx * 2 * kx, w.ry * 2 * ky)) }
                     visualPeers.take(20).forEach { pr -> drawCircle(Color(0xFF67E8F9), 3.dp.toPx(), Offset(pr.x * kx, pr.y * ky)) }
@@ -911,111 +1083,209 @@ private fun Joystick(modifier: Modifier = Modifier, onChange: (Float, Float) -> 
 }
 
 // ===================================================================== 绘制
-/** 小镇与室内共用的轻量绘制器：R/C/O/T/pill 为成员方法，避免局部函数在几百个调用点内联撑爆字节码。 */
+/** 小镇与室内共用的绘制器：缓存 Paint 减少每帧分配；标签全部高对比底+字。 */
 private class TownDrawEnv(
     val ds: DrawScope, val s: Float, val ox: Float, val oy: Float, val camX: Float, val camY: Float, val pal: TownPal
 ) {
+    private val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val shadowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xB0101E18.toInt(); textAlign = android.graphics.Paint.Align.CENTER
+    }
+    private val pillPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val fillPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
     fun sx(x: Float): Float = ox + (x - camX) * s
     fun sy(y: Float): Float = oy + (y - camY) * s
     fun R(x: Float, y: Float, w: Float, h: Float, c: Color) = ds.drawRect(c, Offset(sx(x), sy(y)), Size(w * s, h * s))
     fun C(cx: Float, cy: Float, r: Float, c: Color) = ds.drawCircle(c, r * s, Offset(sx(cx), sy(cy)))
     fun O(cx: Float, cy: Float, rx: Float, ry: Float, c: Color) = ds.drawOval(c, Offset(sx(cx - rx), sy(cy - ry)), Size(rx * 2f * s, ry * 2f * s))
+    fun line(x1: Float, y1: Float, x2: Float, y2: Float, c: Color, w: Float = 1.2f) =
+        ds.drawLine(c, Offset(sx(x1), sy(y1)), Offset(sx(x2), sy(y2)), strokeWidth = w * s)
+
+    fun pathTri(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float, c: Color) {
+        fillPaint.color = c.toArgb()
+        ds.drawContext.canvas.nativeCanvas.drawPath(android.graphics.Path().apply {
+            moveTo(sx(x1), sy(y1)); lineTo(sx(x2), sy(y2)); lineTo(sx(x3), sy(y3)); close()
+        }, fillPaint)
+    }
+
     fun T(text: String, x: Float, y: Float, size: Float, color: Color, bold: Boolean = false, center: Boolean = true) {
-        val p = android.graphics.Paint().apply {
-            this.color = color.toArgb(); textSize = size * s; isFakeBoldText = bold
-            textAlign = if (center) android.graphics.Paint.Align.CENTER else android.graphics.Paint.Align.LEFT
-            isAntiAlias = true
+        val p = textPaint
+        p.textSize = size * s; p.isFakeBoldText = bold
+        p.textAlign = if (center) android.graphics.Paint.Align.CENTER else android.graphics.Paint.Align.LEFT
+        val isLight = (0.299f * color.red + 0.587f * color.green + 0.114f * color.blue) > 0.62f
+        if (isLight) {
+            shadowPaint.textSize = size * s; shadowPaint.isFakeBoldText = bold; shadowPaint.textAlign = p.textAlign
+            ds.drawContext.canvas.nativeCanvas.drawText(text, sx(x) + 0.8f * s, sy(y) + 0.9f * s, shadowPaint)
         }
+        p.color = color.toArgb()
         ds.drawContext.canvas.nativeCanvas.drawText(text, sx(x), sy(y), p)
     }
+
     fun pill(text: String, cx: Float, baseY: Float, fsize: Float, bg: Color, fg: Color, bold: Boolean = false) {
-        val p = android.graphics.Paint().apply {
-            textSize = fsize * s; isFakeBoldText = bold; isAntiAlias = true; textAlign = android.graphics.Paint.Align.LEFT
-        }
-        val tw = p.measureText(text); val pad = 4.2f * s; val h = (fsize + 5.4f) * s
+        val p = pillPaint
+        p.textSize = fsize * s; p.isFakeBoldText = bold; p.textAlign = android.graphics.Paint.Align.LEFT
+        val tw = p.measureText(text); val pad = 4.4f * s; val h = (fsize + 5.6f) * s
+        // 标签锚点在视野外时直接不画，绝不把远处标签夹到屏幕边缘堆成一列
+        val anchorX = sx(cx); val anchorY = sy(baseY)
+        if (anchorX < -tw * 0.25f || anchorX > ds.size.width + tw * 0.25f || anchorY < 0f || anchorY > ds.size.height + h) return
         val maxLeft = (ds.size.width - tw - pad * 2f - 3f).coerceAtLeast(3f)
-        val left = (sx(cx) - tw / 2f - pad).coerceIn(3f, maxLeft)
-        val top = (sy(baseY) - h).coerceAtLeast(3f)
+        val left = (anchorX - tw / 2f - pad).coerceIn(3f, maxLeft)
+        val top = (anchorY - h).coerceIn(3f, (ds.size.height - h - 3f).coerceAtLeast(3f))
         ds.drawRoundRect(bg, Offset(left, top), Size(tw + pad * 2f, h), CornerRadius(h / 2f))
         p.color = fg.toArgb()
-        ds.drawContext.canvas.nativeCanvas.drawText(text, left + pad, top + h - 3.6f * s, p)
+        ds.drawContext.canvas.nativeCanvas.drawText(text, left + pad, top + h - 3.8f * s, p)
     }
 
-    private val darkFlag: Boolean get() = false
-fun tree(bx: Float, by: Float, sc: Float = 1f) {
-        with(ds) {
+    /** 深色底浅字地图标签（对比度由 TownParty 保证并写入单测）。 */
+    fun tag(text: String, cx: Float, baseY: Float, fsize: Float = 6.8f) =
+        pill(text, cx, baseY, fsize, Color(com.zhaoxi.app.data.TownParty.LABEL_BG), Color(com.zhaoxi.app.data.TownParty.LABEL_FG), bold = true)
 
-            R(bx - 2f * sc, by, 4f * sc, 11f * sc, Color(pal.trunk))
-            C(bx, by - 4f * sc, 9f * sc, Color(pal.leaf)); C(bx - 6f * sc, by - 1f * sc, 6f * sc, Color(pal.leaf))
-            C(bx + 6f * sc, by - 1f * sc, 6f * sc, Color(pal.leaf)); C(bx - 2f * sc, by - 8f * sc, 6f * sc, Color(pal.leaf2))
-            C(bx + 2f * sc, by - 5f * sc, 3f * sc, Color(pal.leaf3))
-        
+    fun tree(bx: Float, by: Float, sc: Float = 1f) {
+        O(bx + 1f, by + 11f * sc, 7f * sc, 2.4f * sc, Color(0x33103018))
+        R(bx - 2.2f * sc, by - 1f, 4.4f * sc, 12f * sc, Color(pal.trunk))
+        R(bx - 2.2f * sc, by - 1f, 1.4f * sc, 12f * sc, Color(pal.trunk).copy(alpha = 0.7f))
+        C(bx, by - 4f * sc, 9.4f * sc, Color(pal.leaf))
+        C(bx - 6.2f * sc, by - 1f * sc, 6.2f * sc, Color(pal.leaf))
+        C(bx + 6.2f * sc, by - 1f * sc, 6.2f * sc, Color(pal.leaf))
+        C(bx - 2f * sc, by - 8f * sc, 6.4f * sc, Color(pal.leaf2))
+        C(bx + 2.4f * sc, by - 4.5f * sc, 5.6f * sc, Color(pal.leaf2))
+        C(bx - 2.5f * sc, by - 6.5f * sc, 2.8f * sc, Color(pal.leaf3))
+    }
+
+    fun house(cx: Float, baseY: Float, w: Float, h: Float, roof: Color, wall: Color, signZh: String, signEn: String, lit: Boolean, accent: Color, doorLit: Boolean, glow: Boolean) {
+        val x = cx - w / 2f
+        val y = baseY - h
+        O(cx, baseY + 1f, w * 0.56f, 4.4f, Color(0x3D182A1C))
+        // 墙体 + 两侧立体阴影
+        R(x, y + h * 0.40f, w, h * 0.60f, wall)
+        R(x, y + h * 0.40f, w * 0.08f, h * 0.60f, Color(0x14000000))
+        R(x + w * 0.90f, y + h * 0.40f, w * 0.10f, h * 0.60f, Color(0x24000000))
+        R(x, baseY - 2.2f, w, 2.2f, Color(0x33000000))
+        // 烟囱
+        R(x + w * 0.74f, y - 1f, 6f, 12f, Color(0xFF9C5A3C)); R(x + w * 0.74f - 1f, y - 2f, 8f, 2.4f, Color(0xFF7A422A))
+        // 屋顶三层 + 瓦楞线 + 檐口高光
+        R(x - 4f, y + h * 0.24f, w + 8f, h * 0.18f, roof)
+        R(x + 2f, y + h * 0.10f, w - 4f, h * 0.17f, roof)
+        R(x + 8f, y - 2f, w - 16f, h * 0.14f, roof)
+        for (k in 1..4) {
+            val yy = y - 2f + k * (h * 0.44f) / 4.5f
+            val inset = (4 - k) * 1.4f
+            R(x - 2f + inset + 4f, yy, (w - inset * 2f).coerceAtLeast(8f), 0.9f, Color(0x22000000))
         }
+        R(x - 4f, y + h * 0.40f - 1.6f, w + 8f, 2.4f, Color(0xFF8A6A45))
+        R(x + 8f, y - 2f, w - 16f, 1.8f, Color.White.copy(alpha = 0.30f))
+        // 招牌（深底高对比）
+        val label = AppLang.t(signZh, signEn)
+        val signW = if (w >= 80f) 62f else 44f
+        R(cx - signW / 2f, y + h * 0.38f, signW, 11.4f, Color(com.zhaoxi.app.data.TownParty.SIGN_BG))
+        val fs = if (label.length > 5 && label.any { it.code < 128 }) 5.4f else 7.2f
+        T(label, cx, y + h * 0.38f + 8.3f, fs, Color(if (lit) com.zhaoxi.app.data.TownParty.SIGN_LIT_FG else com.zhaoxi.app.data.TownParty.SIGN_LOCKED_FG), bold = true)
+        // 窗与窗棂
+        val win = if (lit || glow) Color(0xFFFFE08A) else Color(0xFF9BB5B0)
+        R(x + w * 0.12f, y + h * 0.56f, w * 0.18f, h * 0.17f, win)
+        R(x + w * 0.70f, y + h * 0.56f, w * 0.18f, h * 0.17f, win)
+        R(x + w * 0.20f, y + h * 0.56f, 1.2f, h * 0.17f, Color(0xFF6B4A2E)); R(x + w * 0.78f, y + h * 0.56f, 1.2f, h * 0.17f, Color(0xFF6B4A2E))
+        R(x + w * 0.12f, y + h * 0.63f, w * 0.18f, 1.1f, Color(0xFF6B4A2E)); R(x + w * 0.70f, y + h * 0.63f, w * 0.18f, 1.1f, Color(0xFF6B4A2E))
+        // 门框与门板
+        R(cx - w * 0.12f, baseY - h * 0.30f, w * 0.24f, h * 0.30f, Color(0xFF8A6A45))
+        R(cx - w * 0.10f, baseY - h * 0.28f, w * 0.20f, h * 0.28f, if (doorLit || glow) Color(0xFF5B3A22) else Color(0xFF5E564B))
+        C(cx + w * 0.06f, baseY - h * 0.13f, 1.3f, Color(0xFFFFD86B))
+        if (lit || glow) C(cx, baseY - 2f, 14f, accent.copy(alpha = 0.13f))
     }
-fun house(cx: Float, baseY: Float, w: Float, h: Float, roof: Color, wall: Color, signZh: String, signEn: String, lit: Boolean, accent: Color, doorLit: Boolean, glow: Boolean) {
-        with(ds) {
 
-            val x = cx - w / 2f
-            val y = baseY - h
-            O(cx, baseY, w * 0.55f, 4f, Color(0x33203020))
-            R(x, y + h * 0.40f, w, h * 0.60f, wall)
-            R(x, y + h * 0.40f, w, 2f, Color(0xFF8A6A45))
-            // 屋顶
-            R(x - 4f, y + h * 0.24f, w + 8f, h * 0.18f, roof)
-            R(x + 2f, y + h * 0.10f, w - 4f, h * 0.17f, roof.copy(alpha = 0.94f))
-            R(x + 8f, y - 2f, w - 16f, h * 0.14f, roof.copy(alpha = 0.88f))
-            R(x + 8f, y - 2f, w - 16f, 1.8f, Color.White.copy(alpha = 0.22f))
-            // 招牌
-            val label = AppLang.t(signZh, signEn)
-            val signW = if (w >= 80f) 60f else 42f
-            R(cx - signW / 2f, y + h * 0.38f, signW, 11f, Color(0xFF14231D).copy(alpha = 0.9f))
-            val fs = if (label.length > 5 && label.any { it.code < 128 }) 5.5f else 7.4f
-            T(label, cx, y + h * 0.38f + 8.2f, fs, if (lit) Color(0xFFDDF26B) else Color(0xFF9AA69F), bold = true)
-            // 门窗
-            val win = if (lit || glow) Color(0xFFFFE08A) else Color(0xFF7E8B84)
-            R(x + w * 0.12f, y + h * 0.56f, w * 0.18f, h * 0.17f, win)
-            R(x + w * 0.70f, y + h * 0.56f, w * 0.18f, h * 0.17f, win)
-            R(x + w * 0.21f, y + h * 0.56f, 1.3f, h * 0.17f, Color(0xFF6B4A2E)); R(x + w * 0.70f, y + h * 0.56f, 1.3f, h * 0.17f, Color(0xFF6B4A2E))
-            R(cx - w * 0.10f, baseY - h * 0.28f, w * 0.20f, h * 0.28f, if (doorLit || glow) Color(0xFF5B3A22) else Color(0xFF6E6558))
-            C(cx + w * 0.06f, baseY - h * 0.13f, 1.4f, Color(0xFFFFD86B))
-            if (lit || glow) C(cx, baseY - 2f, 15f, accent.copy(alpha = 0.16f))
-        
+    fun frontHouse(cx: Float, topY: Float, w: Float, h: Float, wall: Color, strip: Color, awn1: Color, awn2: Color, signZh: String, signEn: String, accent: Color, glow: Boolean) {
+        val x = cx - w / 2f
+        O(cx, topY + h - 2f, w * 0.54f, 4f, Color(0x4018281C))
+        R(x, topY, w, h, wall)
+        R(x, topY + h - 5f, w, 5f, Color(0x22000000))
+        R(x + w - 4f, topY, 4f, h, Color(0x1A000000))
+        val n = 10; val sw = w / n
+        for (k in 0 until n) {
+            R(x + k * sw, topY, sw, 9f, if (k % 2 == 0) awn1 else awn2)
+            C(x + k * sw + sw / 2f, topY + 9f, sw / 2f, if (k % 2 == 0) awn1 else awn2)
         }
+        R(x, topY - 1.5f, w, 2.4f, strip)
+        val label = AppLang.t(signZh, signEn)
+        val signW = if (w >= 80f) 56f else 50f
+        R(cx - signW / 2f, topY - 14.5f, signW, 12.5f, Color(com.zhaoxi.app.data.TownParty.SIGN_BG))
+        T(label, cx, topY - 5.4f, 7f, Color(0xFFDDF26B), bold = true)
+        R(cx - 10f, topY + 11f, 20f, 23f, Color(0xFF4A3220))
+        R(cx - 7.4f, topY + 13.4f, 14.8f, 20f, Color(0xFFFFE2A6).copy(alpha = if (glow) 0.95f else 0.62f))
+        C(cx + 4.6f, topY + 23f, 1.2f, Color(0xFF6B4A2E))
+        R(cx - 12f, topY + 34f, 24f, 3f, Color(0xFFC9B685))
+        val win = if (glow) Color(0xFFFFE08A) else Color(0xFFBFE0E8)
+        R(x + 8f, topY + 15f, 16f, 14f, win); R(x + w - 24f, topY + 15f, 16f, 14f, win)
+        R(x + 15.4f, topY + 15f, 1.2f, 14f, Color(0xFF6B4A2E)); R(x + w - 16.6f, topY + 15f, 1.2f, 14f, Color(0xFF6B4A2E))
+        if (glow) C(cx, topY + 10f, 12f, accent.copy(alpha = 0.18f))
     }
-fun frontHouse(cx: Float, topY: Float, w: Float, h: Float, wall: Color, strip: Color, awn1: Color, awn2: Color, signZh: String, signEn: String, accent: Color, glow: Boolean) {
-        with(ds) {
 
-            val x = cx - w / 2f
-            O(cx, topY + h - 3f, w * 0.55f, 4f, Color(0x55203020))
-            R(x, topY, w, h, wall)
-            R(x, topY + h - 6f, w, 6f, Color(0x22000000))
-            // 雨棚（条纹）
-            val n = 10
-            val sw = w / n
-            for (k in 0 until n) {
-                R(x + k * sw, topY, sw, 9f, if (k % 2 == 0) awn1 else awn2)
-                R(x + k * sw + 1.4f, topY + 9f, sw - 2.8f, 2.4f, if (k % 2 == 0) awn1 else awn2)
+    fun santaHat(x: Float, by: Float, dir: Int) {
+        R(x - 6.8f, by - 30f, 13.6f, 3f, Color.White)
+        pathTri(x - 6.4f, by - 30f, x + 6.4f, by - 30f, x + dir * 3.4f, by - 40f, Color(0xFFD32F2F))
+        pathTri(x - 5f, by - 30f, x + 1f, by - 30f, x + dir * 3.4f, by - 40f, Color(0xFFE8483F))
+        C(x + dir * 3.4f, by - 40f, 2.4f, Color.White)
+    }
+
+    /** 统一 Q 版角色建模：摆腿、摆臂、鞋、衣领、双眼、发型、帽子与彩花球动作全部一致。 */
+    fun chibi(
+        x: Float, y: Float, dir: Int, walking: Boolean, t: Float, seed: Float,
+        shirt: Color, pants: Color, skin: Color, hair: Color,
+        strawHat: Boolean = false, santaHat: Boolean = false, partyHat: Color? = null,
+        cheering: Boolean = false, carryingPom: Boolean = false
+    ) {
+        val bob = if (cheering) abs(sin(t * 14f + seed)) * 2.2f else if (walking) abs(sin(t * 10f + seed)) * 1.5f else sin(t * 2.2f + seed) * 0.32f
+        val by = y - bob
+        O(x, y + 1.8f, 8.8f, 2.8f, Color(0x40203020))
+        val swing = if (walking) sin(t * 10f + seed) * 1.7f else 0f
+        // 腿与鞋（脚底正好落在 y）
+        R(x - 4.3f + swing * 0.3f, by - 5.5f, 3.2f, 4.2f, pants); R(x + 1.1f - swing * 0.3f, by - 5.5f, 3.2f, 4.2f, pants)
+        R(x - 4.5f + swing * 0.3f, by - 1.8f, 3.6f, 1.8f, Color(0xFF26221F)); R(x + 0.9f - swing * 0.3f, by - 1.8f, 3.6f, 1.8f, Color(0xFF26221F))
+        // 手臂（庆祝时高举彩花球）
+        if (cheering) {
+            R(x - 9.4f, by - 24.5f, 2.8f, 8.2f, skin); R(x + 6.6f, by - 24.5f, 2.8f, 8.2f, skin)
+            val cols = listOf(Color(0xFFFF5D73), Color(0xFFFFC93C), Color(0xFF4CC9F0), Color(0xFF9B5DE5))
+            for (k in 0..3) {
+                val a = t * 5f + k * 1.57f
+                C(x - 8f + cos(a) * 2.6f, by - 26.5f + sin(a) * 2f, 2.8f, cols[k])
+                C(x + 8f + cos(-a) * 2.6f, by - 26.5f + sin(-a) * 2f, 2.8f, cols[(k + 2) % 4])
             }
-            R(x, topY - 1f, w, 2.2f, strip)
-            // 招牌
-            val label = AppLang.t(signZh, signEn)
-            val signW = if (w >= 80f) 56f else 50f
-            R(cx - signW / 2f, topY - 14f, signW, 12f, Color(0xFF14231D).copy(alpha = 0.92f))
-            T(label, cx, topY - 5f, 7f, Color(0xFFF2F7E3), bold = true)
-            // 入口（雨棚下）
-            R(cx - 10f, topY + 11f, 20f, 22f, Color(0xFF3A2A1C))
-            R(cx - 7.4f, topY + 13.4f, 14.8f, 15f, Color(0xFFFFE2A6).copy(alpha = if (glow) 0.95f else 0.5f))
-            C(cx + 4.6f, topY + 23f, 1.2f, Color(0xFFFFD86B))
-            // 两侧橱窗
-            val win = if (glow) Color(0xFFFFE08A) else Color(0xFFB9D4DA)
-            R(x + 8f, topY + 15f, 16f, 14f, win); R(x + w - 24f, topY + 15f, 16f, 14f, win)
-            R(x + 15.4f, topY + 15f, 1.2f, 14f, Color(0xFF6B4A2E)); R(x + w - 16.6f, topY + 15f, 1.2f, 14f, Color(0xFF6B4A2E))
-            // 墙脚小牌
-            R(x + 8f, topY + 36f, 20f, 11f, Color(0xFF2A1A12)); R(x + 10f, topY + 38.4f, 16f, 1.4f, Color(0xFFFFE27A))
-            R(x + 10f, topY + 41.4f, 12f, 1.4f, Color(0xFFFFE27A).copy(alpha = 0.7f))
-            if (glow) C(cx, topY + 10f, 12f, accent.copy(alpha = 0.2f))
-        
+        } else {
+            R(x - 8.2f, by - 16.6f + swing * 0.4f, 2.6f, 8.2f, shirt); R(x + 5.6f, by - 16.6f - swing * 0.4f, 2.6f, 8.2f, shirt)
+            R(x - 8.2f, by - 10.4f + swing * 0.4f, 2.6f, 2.4f, skin); R(x + 5.6f, by - 10.4f - swing * 0.4f, 2.6f, 2.4f, skin)
+            if (carryingPom) {
+                C(x - 8f, by - 9f, 2.6f, Color(0xFFFF5D73)); C(x + 8f, by - 9f, 2.6f, Color(0xFF4CC9F0))
+            }
         }
+        // 身体
+        R(x - 5.8f, by - 17f, 11.6f, 11.6f, shirt)
+        R(x - 5.8f, by - 17f, 2f, 11.6f, Color(0x1F000000))
+        R(x - 2f, by - 17f, 4f, 2.6f, Color(0xFFE9DFC4).copy(alpha = 0.85f))
+        R(x - 5.8f, by - 6.8f, 11.6f, 1.4f, Color(0x33000000))
+        // 头与头发
+        R(x - 5.3f, by - 26.2f, 10.6f, 9.2f, skin)
+        R(x - 6f, by - 28.8f, 12f, 4.2f, hair)
+        R(x + if (dir > 0) -6f else 4.3f, by - 26.2f, 1.8f, 5f, hair)
+        R(x - 4f, by - 28.2f, 6f, 1.2f, Color.White.copy(alpha = 0.18f))
+        // 双眼 + 腮红
+        val ex = dir * 1.3f
+        R(x - 3.2f + ex, by - 23.2f, 1.25f, 1.8f, Color(0xFF1E1A17)); R(x + 1.4f + ex, by - 23.2f, 1.25f, 1.8f, Color(0xFF1E1A17))
+        C(x - 3.6f + ex, by - 20.6f, 1f, Color(0x55FF7A8A)); C(x + 3f + ex, by - 20.6f, 1f, Color(0x55FF7A8A))
+        if (strawHat && !santaHat) {
+            R(x - 8f, by - 29.5f, 16f, 2.6f, Color(0xFF5D4037)); R(x - 4.6f, by - 32f, 9.2f, 2.8f, Color(0xFF6D4C41))
+        } else if (santaHat) {
+            santaHat(x, by, dir)
+        } else if (partyHat != null) {
+            pathTri(x - 6.5f, by - 28.5f, x + 6.5f, by - 28.5f, x, by - 40f, partyHat)
+            R(x - 3f, by - 33f, 6f, 1.6f, Color(0xFFFFE27A))
+            C(x, by - 40f, 2f, Color.White)
+        }
+    }
+
+    fun heart(cx: Float, cy: Float, r: Float, c: Color) {
+        C(cx - r * 0.5f, cy - r * 0.3f, r * 0.55f, c)
+        C(cx + r * 0.5f, cy - r * 0.3f, r * 0.55f, c)
+        pathTri(cx - r * 1.02f, cy - r * 0.15f, cx + r * 1.02f, cy - r * 0.15f, cx, cy + r, c)
     }
 }
 
@@ -1029,325 +1299,87 @@ private fun DrawScope.drawScene(
     birthdays: List<com.zhaoxi.app.data.BirthdayPerson> = emptyList(),
     farmPlots: List<com.zhaoxi.app.data.FarmPlot> = emptyList(),
     wideView: Boolean = false,
-    playerAction: String = ""
+    playerAction: String = "",
+    playerSantaHat: Boolean = false,
+    npcSantaHat: Boolean = false,
+    cheerBursts: List<Long> = emptyList(),
+    cheerActive: Boolean = false,
+    camState: TownGameState? = null
 ) {
     val t = tickMs / 1000f
     val s = min(size.width / (if (wideView) 520f else 360f), size.height / (if (wideView) 346f else 240f))
     val viewW = size.width / s
     val viewH = size.height / s
     val isTown = scene == TownScene.TOWN
-    val cam: Pair<Float, Float> = if (isTown) townCamera(px, py, viewW, viewH) else Pair(0f, 0f)
+    val cam: Pair<Float, Float> = if (isTown) {
+        val target = townCamera(px, py, viewW, viewH)
+        val st = camState
+        if (st != null) {
+            if (st.camX.isNaN()) { st.camX = target.first; st.camY = target.second }
+            else {
+                st.camX += (target.first - st.camX) * 0.18f
+                st.camY += (target.second - st.camY) * 0.18f
+            }
+            Pair(st.camX, st.camY)
+        } else target
+    } else Pair(0f, 0f)
     val camX = cam.first; val camY = cam.second
     val ox = if (isTown) 0f else (size.width - 360f * s) / 2f
     val oy = if (isTown) 0f else (size.height - 240f * s) / 2f
     val env = TownDrawEnv(this, s, ox, oy, camX, camY, pal)
-    if (isTown) drawOutdoorTownScene(env, t, minute, tier, owned, running, paused, progress, enforced, nearId, landscape, agents, wallMs, px, py, peers, theme, birthdays, farmPlots, pal)
+    if (isTown) drawOutdoorTownScene(env, t, minute, tier, owned, running, paused, progress, enforced, nearId, landscape, agents, wallMs, px, py, facing, moving, playerAction, peers, theme, birthdays, farmPlots, pal, playerSantaHat, npcSantaHat, cheerBursts, cheerActive)
     else drawIndoorTownScene(env, scene, running, paused, progress, enforced, owned, t)
-    drawMainPlayerLayer(env, px, py, facing, moving, running, paused, progress, enforced, t, playerAction, isTown)
 }
 
 private fun DrawScope.drawOutdoorTownScene(
     env: TownDrawEnv, t: Float, minute: Float, tier: Int, owned: Set<String>, running: Boolean, paused: Boolean,
     progress: Float, enforced: Boolean, nearId: String?, landscape: Boolean, agents: TownAgents, wallMs: Long,
-    px: Float, py: Float, peers: List<com.zhaoxi.app.world.WorldPeer>,
+    px: Float, py: Float, facing: Int, moving: Boolean, playerAction: String, peers: List<com.zhaoxi.app.world.WorldPeer>,
     theme: com.zhaoxi.app.data.TownTheme, birthdays: List<com.zhaoxi.app.data.BirthdayPerson>,
-    farmPlots: List<com.zhaoxi.app.data.FarmPlot>, pal: TownPal
+    farmPlots: List<com.zhaoxi.app.data.FarmPlot>, pal: TownPal,
+    playerSantaHat: Boolean, npcSantaHat: Boolean, cheerBursts: List<Long>, cheerActive: Boolean
 ) {
-    with(env) {
+    val dark = lightAt(minute).second > 0.2f
 
-        // ============================================== 小镇
+    // ================================================= 第一层：地面（草地 / 路网 / 广场 / 水面 / 跑道 / 田垄）
+    with(env) {
         drawRect(Color(0xFF14231D), size = size)
-        drawRect(Color(pal.grass), Offset(sx(0f), sy(0f)), Size(TOWN_W * s, TOWN_H * s))
-        // 草地棋盘（20×20 格）
-        for (gx in 0 until 38) for (gy in 0 until 23) if ((gx + gy) % 2 == 0) R(gx * 20f, gy * 20f, 20f, 20f, Color(pal.grass2))
-        // 草地上的小点
-        listOf(24f to 140f, 140f to 146f, 366f to 142f, 462f to 180f, 20f to 196f, 188f to 144f, 300f to 142f, 254f to 244f).forEachIndexed { i, p ->
-            R(p.first, p.second, 2.2f, 2.2f, if (i % 2 == 0) Color(0xFFFFE27A) else Color(0xFF6FB356))
+        R(0f, 0f, TOWN_W, TOWN_H, Color(pal.grass))
+        for (gx in 0 until 64) for (gy in 0 until 41) if ((gx + gy) % 2 == 0) R(gx * 20f, gy * 20f, 20f, 20f, Color(pal.grass2))
+
+        // 所有道路统一来自 TownMapSpec.roads（已通过单测保证不穿过任何房屋、障碍、农田与树干）
+        TownMapSpec.roads.forEach { rd ->
+            R(rd.x, rd.y, rd.w, rd.h, Color(pal.road))
+            R(rd.x, rd.y, rd.w, min(2.2f, rd.h), Color(pal.roadEdge))
         }
-        // 主街（横向贯穿）
-        R(0f, 112f, TOWN_W, 22f, Color(pal.road)); R(0f, 112f, TOWN_W, 2.6f, Color(pal.roadEdge)); R(0f, 131.4f, TOWN_W, 2.6f, Color(pal.roadEdge))
-        listOf(46f, 112f, 178f, 244f, 310f).forEach { dx -> R(dx - 9f, 108f, 18f, 6f, Color(pal.road)) }
-        // 中央广场
+        // 门口脚垫（贴在主街路面上，不压门墙）
+        listOf(46f, 112f, 178f, 244f, 310f, 400f, 560f, 652f, 744f, 1025f).forEach { dx ->
+            R(dx - 9f, 112.2f, 18f, 4f, Color(pal.rim))
+        }
+
+        // 中心广场与东广场铺装
         R(150f, 150f, 180f, 74f, Color(pal.plaza))
         for (i in 0..5) for (j in 0..2) R(152f + i * 29.7f, 152f + j * 24f, 26f, 20.6f, Color(if ((i + j) % 2 == 0) pal.tile1 else pal.tile2))
-        // 南侧散步道 + 连接段
-        R(24f, 224f, 432f, 14f, Color(pal.road)); R(24f, 224f, 432f, 2f, Color(pal.roadEdge))
-        R(232f, 134f, 18f, 16f, Color(pal.road))
-        R(232f, 224f, 18f, 4f, Color(pal.plaza))
-        // 池塘
-        O(72f, 193f, 47f, 29f, Color(pal.water2))
-        O(72f, 193f, 43f, 25f, Color(pal.water))
-        O(72f, 190f, 34f, 15f, Color(0xFF6FC6E4).copy(alpha = 0.65f))
-        val ripple = ((t * 0.9f) % 1f)
-        drawCircle(Color(0xFFB9E9F7).copy(alpha = 0.7f * (1f - ripple)), radius = (7f + ripple * 28f) * s, center = Offset(sx(72f), sy(193f)), style = Stroke(1.2f * s))
-        R(58f, 186f, 10f, 3.4f, Color(0xFF3F9E62)); R(62f, 183f, 3f, 2.2f, Color(0xFF5CBD7C))
-        O(86f, 200f, 5f, 2.4f, Color(0xFFFF9A4A)); O(88.4f, 200f, 1.6f, 1.6f, Color(0xFFFFE08A))
-        O(54f, 201f, 4.2f, 2f, Color(0xFFF2EFE0)); O(56f, 201f, 1.4f, 1.4f, Color(0xFF2B2118))
-        O(72f, 198f, 6f, 1.6f, Color(0x66FFFFFF))
-        // 树
-        
-        tree(22f, 154f, 0.95f); tree(140f, 150f, 0.95f); tree(340f, 148f, 0.85f); tree(466f, 164f, 0.95f)
-        tree(12f, 236f, 0.8f); tree(468f, 224f, 0.85f); tree(126f, 240f, 0.75f)
-        // 花
-        listOf(120f to 150f, 330f to 214f, 360f to 160f, 70f to 152f, 190f to 148f, 214f to 214f, 300f to 146f, 448f to 240f).forEachIndexed { i, p ->
-            C(p.first, p.second, 1.5f, if (i % 3 == 0) Color(0xFFFF8A6E) else Color(0xFFFFE27A))
-        }
-
-        // 公告栏
-        R(124f, 160f, 3f, 26f, Color(0xFF7A5230)); R(143f, 160f, 3f, 26f, Color(0xFF7A5230))
-        R(120f, 152f, 30f, 22f, Color(0xFF9C6B3C)); R(122.4f, 154.4f, 25.2f, 17.2f, Color(0xFFF2E3C4))
-        R(124.4f, 156.4f, 8f, 6f, Color(0xFFFFE27A)); R(134.4f, 157.6f, 10f, 7f, Color(0xFFBFE3F2)); R(126f, 164.4f, 9f, 5f, Color(0xFFFFC9C0))
-        R(117f, 148f, 36f, 4.4f, Color(0xFF5B3A22))
-        T(AppLang.t("公告栏", "Notice"), 135f, 193f, 5.8f, Color(0xFFF7F4EC).copy(alpha = 0.9f), bold = true)
-
-        // ---------- 北排建筑
-        val dark = lightAt(minute).second > 0.2f
-        
-        house(46f, 112f, 46f, 46f, Color(0xFF8A5A34), Color(0xFFEAD9B8), "木工坊", "Carpentry", true, Color(0xFFFFC27A), true, dark)
-        house(112f, 112f, 42f, 42f, Color(0xFFC4693E), Color(0xFFF0DDC2), "陶窑", "Kiln", tier >= 2, Color(0xFFFF9A4A), tier >= 2, dark)
-        house(178f, 112f, 44f, 44f, Color(0xFF8A5AA8), Color(0xFFF2E4D2), "织造坊", "Weaving", tier >= 3, Color(0xFFF2B8E8), tier >= 3, dark)
-        house(244f, 112f, 44f, 44f, Color(0xFF2F7E78), Color(0xFFE6EFE9), "巧工阁", "Gadgets", tier >= 4, Color(0xFF8FE6D8), tier >= 4, dark)
-        house(310f, 112f, 44f, 46f, Color(0xFF3D5DBF), Color(0xFFE7E4D6), "星象台", "Star Deck", tier >= 5, Color(0xFF9DB4FF), tier >= 5, dark)
-        house(400f, 112f, 88f, 68f, Color(0xFF7A4B8F), Color(0xFFF1E7D8), "图书馆", "Library", true, Color(0xFFFFE3A8), true, dark)
-        // 图书馆：台阶 + 圆窗
-        R(382f, 112f, 36f, 3f, Color(0xFFE6D9B8)); R(386f, 115f, 28f, 2.4f, Color(0xFFD3C4A4))
-        C(400f, 86f, 5.4f, Color(0xFF14231D)); C(400f, 86f, 4.2f, Color(0xFFFFF2C9)); R(399.5f, 82.4f, 1f, 3.8f, Color(0xFF3D3D3D)); R(400f, 86f, 3f, 1f, Color(0xFF3D3D3D))
-        // 陶窑炊烟
-        if (tier >= 2) {
-            R(146f, 68f, 5f, 12f, Color(0xFF8A5A3C))
-            for (k in 0..2) {
-                val ph = ((t * 0.55f + k * 0.33f) % 1f)
-                C(148.5f + sin(ph * 6f) * 3f, 64f - ph * 18f, 2.6f - ph * 1.4f, Color(0xFFE4E4DC).copy(alpha = 0.5f * (1f - ph)))
-            }
-        }
-        if (tier >= 5) {
-            val glow = 0.5f + 0.5f * sin(t * 2.2f)
-            C(310f, 54f, 9f, Color(0xFF9DB4FF).copy(alpha = 0.25f + 0.3f * glow))
-            R(308f, 50f, 4f, 4f, Color(0xFFF2EDA6))
-        }
-        // 木工坊：专注时冒火星
-        if (running) {
-            val spark = (t * 1.7f) % 1f
-            C(46f + sin(spark * 9f) * 5f, 106f - spark * 12f, 1.6f, Color(0xFFFFD86B).copy(alpha = 1f - spark))
-            C(46f - cos(spark * 7f) * 4f, 104f - spark * 9f, 1.2f, Color(0xFFFF9A4A).copy(alpha = 1f - spark))
-        }
-
-        // ---------- 南排三家店（雨棚朝向广场）
-        
-        frontHouse(84f, 244f, 78f, 54f, Color(0xFFF3E3C8), Color(0xFF8A5A34), Color(0xFFC4693E), Color(0xFFF7EDD6), "咖啡馆", "Café", Color(0xFFFFC27A), dark)
-        frontHouse(238f, 244f, 84f, 54f, Color(0xFFEDE6D6), Color(0xFF2F7E78), Color(0xFF2F8F83), Color(0xFFF7EDD6), "食堂", "Canteen", Color(0xFFFFD98A), dark)
-        frontHouse(396f, 244f, 78f, 54f, Color(0xFFE4E9F2), Color(0xFF5B6B73), Color(0xFF7C5CBF), Color(0xFFF7EDD6), "宿舍", "Dorm", Color(0xFFBFC8FF), dark)
-        // v2.10 游戏厅：霓虹门面夹在食堂与宿舍之间
-        frontHouse(318f, 250f, 54f, 46f, Color(0xFF2B2550), Color(0xFF7A4BD0), Color(0xFF3D2F8F), Color(0xFFE8DFFF), "游戏厅", "Arcade", Color(0xFF67E8F9), true)
-        val neon = 0.55f + 0.45f * sin(t * 3.1f)
-        R(296f, 277f, 44f, 10f, Color(0xFF120E2E).copy(alpha = 0.92f))
-        T(AppLang.t("GAME · 2048", "GAME · 2048"), 318f, 284.6f, 5.6f, Color(0xFF67E8F9).copy(alpha = 0.55f + 0.45f * neon), bold = true)
-        C(296f, 260f, 3f, Color(0xFFFF6BD5).copy(alpha = 0.55f + 0.35f * neon))
-        C(340f, 260f, 3f, Color(0xFFFFE27A).copy(alpha = 0.45f + 0.4f * (1f - neon)))
-
-        // v2.10 小镇装饰：主街彩旗、广场气球、喷泉水花
-        for (seg in 0..5) {
-            val x1 = 132f + seg * 38f; val x2 = x1 + 38f
-            val sag = 8f + sin((seg + t * 0.25f)) * 0.8f
-            drawLine(Color(0xFF7A5230), Offset(sx(x1), sy(137f)), Offset(sx(x1 + 19f), sy(137f + sag)), strokeWidth = 1.2f * s)
-            drawLine(Color(0xFF7A5230), Offset(sx(x1 + 19f), sy(137f + sag)), Offset(sx(x2), sy(137f)), strokeWidth = 1.2f * s)
-            listOf(0f to Color(0xFFFF8A6E), 0.25f to Color(0xFFFFE27A), 0.5f to Color(0xFF67E8F9), 0.75f to Color(0xFFF2B8E8)).forEach { (k, c) ->
-                val px = x1 + 19f * k * 2f
-                val py = if (k <= 0.5f) 137f + sag * (k / 0.5f) else 137f + sag * ((1f - k) / 0.5f)
-                R(px - 1.8f, py, 3.6f, 4.4f, c)
-            }
-        }
-        // 喷泉：石盆 + 三层对称水弧（不再画成一根竖杆）
-        O(256f, 188f, 15f, 6f, Color(0xFF9A9484)); O(256f, 187f, 13f, 4.6f, Color(0xFFBFE3F2))
-        R(253.5f, 178f, 5f, 7f, Color(0xFFB8B2A0)); O(256f, 178f, 5.5f, 2.2f, Color(0xFFD6F0FA))
-        for (k in 0..5) {
-            val ph = ((t * 0.75f + k / 6f) % 1f)
-            val side = if (k % 2 == 0) 1f else -1f
-            val x = 256f + side * (3f + ph * (5f + (k % 3) * 3f))
-            val y = 176f - 12f * sin(ph * 3.14f) + ph * ph * 7f
-            C(x, y, 1.5f - ph * 0.7f, Color(0xFFCFEFFA).copy(alpha = 0.95f * (1f - ph)))
-        }
-        C(256f, 170f, 2.2f, Color(0xFFE6F7FD).copy(alpha = 0.8f))
-        // 气球（广场东侧）
-        listOf(348f to 166f, 356f to 160f, 340f to 158f).forEachIndexed { i, p ->
-            val hover = sin(t * 1.6f + i) * 2.2f
-            drawLine(Color(0xFF7A6A5A), Offset(sx(p.first), sy(p.second + 5f + hover)), Offset(sx(p.first + 1f), sy(p.second + 16f)), strokeWidth = 1f * s)
-            C(p.first, p.second + hover, 4.4f, listOf(Color(0xFFFF8A6E), Color(0xFFFFE27A), Color(0xFF67E8F9))[i])
-            C(p.first - 1.4f, p.second - 1.4f + hover, 1.2f, Color.White.copy(alpha = 0.65f))
-        }
-
-        // 路灯
-        val lamps = listOf(150f to 147f, 330f to 147f, 36f to 241f, 172f to 241f, 304f to 241f, 452f to 241f)
-        for ((lx, ly) in lamps) {
-            R(lx - 1.2f, ly, 2.4f, 16f, Color(0xFF33403B)); R(lx - 3.2f, ly - 2f, 6.4f, 2.4f, Color(0xFF33403B))
-            C(lx, ly + 1.6f, 4.4f, if (dark) Color(0xFFFFE9A8) else Color(0xFFE8E2D2))
-        }
-
-        // 花圃（可采小野花）
-        R(440f, 246f, 28f, 14f, Color(0xFFB58B5A)); R(442f, 248f, 24f, 10f, Color(0xFF6B4A2E))
-        for (k in 0..5) {
-            val fx = 444.5f + k * 3.8f; val fy = 251f + (k % 2) * 3f
-            R(fx, fy - 3f, 1f, 3f, Color(0xFF4E8F4E))
-            C(fx + 0.5f, fy - 3.6f, 1.5f, if (k % 3 == 0) Color(0xFFFF8A6E) else if (k % 3 == 1) Color(0xFFFFE27A) else Color(0xFFF2B8E8))
-        }
-        T(AppLang.t("花圃", "Flower bed"), 454f, 270f, 5.8f, Color(0xFFF7F4EC).copy(alpha = 0.85f), bold = true)
-        // 长椅
-        R(346f, 200f, 40f, 4f, Color(0xFF9C6B3C)); R(350f, 204f, 3f, 6f, Color(0xFF6B4A2E)); R(378f, 204f, 3f, 6f, Color(0xFF6B4A2E)); R(346f, 194f, 40f, 3f, Color(0xFFB9803F))
-        // 小猫（在池塘东南侧踱步）
-        val catX = 112f + sin(t * 0.8f) * 9f
-        val catY = 238f + abs(sin(t * 1.3f)) * 1.6f
-        O(catX, catY + 1f, 6f, 1.6f, Color(0x33203020))
-        R(catX - 4.5f, catY - 5.5f, 9f, 5.5f, Color(0xFFF2E3C4))
-        R(catX + 3f, catY - 8.5f, 5.5f, 5f, Color(0xFFF2E3C4)); R(catX + 3.2f, catY - 10f, 1.8f, 2f, Color(0xFFE8C89A)); R(catX + 6.2f, catY - 10f, 1.8f, 2f, Color(0xFFE8C89A))
-        R(catX + 5.8f, catY - 6.6f, 0.9f, 0.9f, Color(0xFF2B2118))
-        R(catX - 5.5f, catY - 4.5f + sin(t * 3f) * 1.2f, 4f, 1.2f, Color(0xFFE8C89A))
-        // 蝴蝶
-        for (k in 0..3) {
-            val bx = 120f + k * 78f + sin(t * 1.4f + k) * 16f
-            val by = 142f + cos(t * 1.9f + k * 2f) * 9f
-            O(bx, by, 2.4f, 1.8f, if (k % 2 == 0) Color(0xFFFFF2B8) else Color(0xFFF2B8E8))
-        }
-        // 已摆出的器物小摊（最多 8 件，沿广场下沿摆）
-        Workshop.items.filter { it.id in owned }.take(8).forEachIndexed { i, item ->
-            val sx2 = 206f + (i % 4) * 27f
-            val sy2 = 214f + (i / 4) * 11f
-            R(sx2, sy2 - 5f, 13f, 2.2f, Color(0xFF9C6B3C))
-            R(sx2 + 1.5f, sy2 - 3f, 2f, 3f, Color(0xFF6B4A2E)); R(sx2 + 9.5f, sy2 - 3f, 2f, 3f, Color(0xFF6B4A2E))
-            R(sx2 + 3.5f, sy2 - 10.4f, 6f, 5.4f, parseHex(item.colorHex, Teal))
-        }
-
-        // ---------- v2.12 节日与生日装饰
-        fun lantern(cx: Float, cy: Float) {
-            R(cx - 1f, cy - 7f, 2f, 5f, Color(0xFF5B3A22))
-            O(cx, cy, 5.2f, 4.4f, Color(0xFFD63A2F)); R(cx - 2.4f, cy - 5f, 4.8f, 1.4f, Color(0xFFFFD86B)); R(cx - 2.4f, cy + 4f, 4.8f, 1.4f, Color(0xFFFFD86B))
-            R(cx - 0.4f, cy + 5.4f, 0.8f, 3.2f, Color(0xFFFFD86B))
-        }
-        when (theme) {
-            com.zhaoxi.app.data.TownTheme.LUNAR_NEW_YEAR, com.zhaoxi.app.data.TownTheme.NEW_YEAR -> {
-                lantern(150f, 146f); lantern(330f, 146f); lantern(400f, 116f); lantern(238f, 236f)
-                // 春联
-                R(376f, 86f, 5f, 25f, Color(0xFFC62828)); R(419f, 86f, 5f, 25f, Color(0xFFC62828))
-                R(388f, 76f, 24f, 8f, Color(0xFFC62828)); T("春", 400f, 83f, 6.4f, Color(0xFFFFD86B), bold = true)
-                // 烟花
-                for (f in 0..2) {
-                    val ph = ((t * 0.32f + f * 0.33f) % 1f)
-                    val fx = 90f + f * 150f; val fy = 42f + f * 8f
-                    if (ph < 0.7f) for (k in 0..7) {
-                        val a = k * 0.785f; val rr = ph * 26f
-                        C(fx + cos(a) * rr, fy + sin(a) * rr, 1.8f * (1f - ph), if (k % 2 == 0) Color(0xFFFFD86B) else Color(0xFFFF8A6E))
-                    }
-                }
-            }
-            com.zhaoxi.app.data.TownTheme.CHRISTMAS -> {
-                // 圣诞树
-                for (k in 0..3) { R(20f + k * 2.2f, 132f - k * 8f, 26f - k * 4.4f, 10f, Color(0xFF1E7A4D)) }
-                R(30.4f, 132f, 4.4f, 8f, Color(0xFF6D4C41)); C(32.6f, 100f, 3f, Color(0xFFFFD86B))
-                listOf(32f to 122f, 38f to 114f, 27f to 108f).forEach { (x, y) -> C(x, y, 1.8f, Color(0xFFFF6B6B)) }
-                // 雪花
-                for (k in 0..22) {
-                    val sx = (k * 53f + t * 6f) % TOWN_W; val sy = (k * 31f + t * 11f) % TOWN_H
-                    C(sx, sy, 1.3f, Color.White.copy(alpha = 0.75f))
-                }
-                lantern(400f, 116f)
-            }
-            com.zhaoxi.app.data.TownTheme.EASTER -> {
-                // 彩蛋与小兔
-                val eggs = listOf(200f to 238f, 212f to 240f, 356f to 230f, 362f to 232f)
-                eggs.forEachIndexed { i, (ex, ey) -> O(ex, ey, 4f, 5.2f, listOf(Color(0xFFF2B8E8), Color(0xFFFFE27A), Color(0xFF9FE2BF), Color(0xFFB8C8FF))[i % 4]) }
-                O(170f, 236f, 5f, 4f, Color(0xFFF7F2E7)); O(170f, 229f, 4f, 4f, Color(0xFFF7F2E7)); R(166f, 224f, 2f, 5f, Color(0xFFF7F2E7)); R(170f, 223f, 2f, 6f, Color(0xFFF7F2E7)); C(171.6f, 229f, 0.8f, Color(0xFF2B2118))
-            }
-            com.zhaoxi.app.data.TownTheme.HALLOWEEN -> {
-                val eggs = listOf(180f to 232f, 300f to 234f, 460f to 220f)
-                eggs.forEach { (px, py) -> O(px, py, 5f, 4.4f, Color(0xFFFF8A24)); C(px - 1.6f, py - 1f, 1f, Color(0xFF2B2118)); C(px + 1.6f, py - 1f, 1f, Color(0xFF2B2118)) }
-            }
-            else -> {}
-        }
-        // 生日蛋糕与气球拱门在广场西侧空地（NPC 在光照层之后统一绘制，避免被压住）
-        val festInfo = com.zhaoxi.app.data.TownFestival.infoFor(java.time.LocalDate.now())
-        if (festInfo != null) {
-            // 木牌写清节日具体日期，不再只写一个「圣诞」字飘在天上
-            R(402f, 158f, 96f, 28f, Color(0xFF8A5A34)); R(405f, 161f, 90f, 22f, Color(0xFFFFF5DC))
-            T(festInfo.zh + " · " + festInfo.dateText.substringBefore("（").take(13), 450f, 175f, 5.8f, Color(0xFF7A3B1E), bold = true)
-        }
-
-        // ---------- v2.13 大地图精细扩建：路网 / 操场 / 套圈 / 北街新店 / 车站火车 / 镜湖栈桥 / 果园鸡舍蜂箱 / 12 块农田
-        // 扩展道路网
-        R(480f, 36f, 12f, 750f, Color(pal.road)); R(790f, 112f, 12f, 420f, Color(pal.road))
-        R(0f, 36f, TOWN_W, 16f, Color(pal.road)); R(0f, 50f, TOWN_W, 2f, Color(pal.roadEdge))
-        R(24f, 488f, 1210f, 16f, Color(pal.road)); R(48f, 736f, 1180f, 14f, Color(pal.road))
-        R(232f, 52f, 18f, 60f, Color(pal.road))
         R(490f, 144f, 290f, 60f, Color(pal.plaza))
 
-        // 东操场：四条跑道线 + 绿茵草坪 + 六名跑动的锻炼者
-        O(636f, 170f, 64f, 36f, Color(0xFFC86A4A)); O(636f, 170f, 56f, 31f, Color(0xFFE0937B))
-        O(636f, 170f, 48f, 26f, Color(0xFF4F9C62)); O(636f, 170f, 32f, 15f, Color(0xFF55A668))
-        for (k in 0..5) {
-            val ph = ((t * 0.22f + k * 0.16f) % 1f)
-            val ax = 636f + cos(ph * 6.283f) * (53f - k % 2 * 6f); val ay = 170f + sin(ph * 6.283f) * (29f - k % 2 * 4f)
-            C(ax, ay, 3.2f, listOf(Color(0xFFFFE27A), Color(0xFFFF8A6E), Color(0xFF67E8F9), Color(0xFFF2B8E8), Color.White, Color(0xFF95C9FF))[k])
-        }
-        T("东操场 · 跑步锻炼", 636f, 216f, 6.8f, Color(0xFFFFF4D8), bold = true)
-
-        // 大风车（四叶持续转动）
-        R(514f, 84f, 10f, 46f, Color(0xFFF3E8D2)); R(510f, 80f, 18f, 8f, Color(0xFF8A5A34))
-        for (k in 0..3) {
-            val a2 = t * 1.1f + k * 1.57f
-            drawLine(Color(0xFFFFF4D8), Offset(sx(519f), sy(82f)), Offset(sx(519f + cos(a2) * 22f), sy(82f + sin(a2) * 22f)), strokeWidth = 4.2f * s)
-            C(519f + cos(a2) * 20f, 82f + sin(a2) * 20f, 3f, Color(0xFFFFE27A))
-        }
-        T("风车丘", 519f, 140f, 6.5f, Color(0xFFFFF4D8), bold = true)
-
-        // 套圈摊（柜台、奖品桩、地上的彩圈）
-        R(548f, 188f, 38f, 6f, Color(0xFFB9803F)); R(552f, 178f, 30f, 10f, Color(0xFFFFE4A8))
-        listOf(555f to Color(0xFFFF6B6B), 566f to Color(0xFF2F8F83), 577f to Color(0xFF8A4FD6)).forEach { (px, pc) -> R(px - 2f, 172f, 4f, 16f, pc) }
-        drawOval(Color(0xFFFF8A6E), Offset(sx(553f), sy(196f)), Size(8f * s, 4f * s), style = Stroke(1.4f * s))
-        drawOval(Color(0xFF67E8F9), Offset(sx(568f), sy(198f)), Size(8f * s, 4f * s), style = Stroke(1.4f * s))
-        T("套圈摊", 566f, 213f, 6f, Color(0xFF3B2A18), bold = true)
-
-        // 新增建筑（与地图规格同源绘制，含面包房 / 书店 / 花房 / 车站 / 谷仓 / 农具棚 / 鸡舍）
-        TownMapSpec.buildings.forEach { b ->
-            when (b.en) {
-                "Barn" -> {
-                    val bx0 = b.x - b.w / 2f; val by0 = b.baseY - b.h
-                    R(bx0, by0 + 14f, b.w, b.h - 14f, Color(0xFFC94F3D))
-                    drawContext.canvas.nativeCanvas.drawPath(android.graphics.Path().apply {
-                        moveTo(sx(bx0 - 5f), sy(by0 + 16f)); lineTo(sx(b.x), sy(by0 - 8f)); lineTo(sx(bx0 + b.w + 5f), sy(by0 + 16f)); close()
-                    }, android.graphics.Paint().apply { color = android.graphics.Color.parseColor(b.roof); isAntiAlias = true })
-                    R(b.x - 12f, b.baseY - 25f, 24f, 25f, Color(0xFF5B2A22)); R(b.x - 8f, b.baseY - 21f, 16f, 17f, Color(0xFF8A3B2E))
-                    T("谷仓", b.x, b.baseY + 12f, 6.8f, Color(0xFFFFF3D6), bold = true)
-                }
-                else -> house(b.x, b.baseY, b.w, b.h, parseHex(b.roof, Teal), parseHex(b.wall, CardWhite), b.zh, b.en, true, Color(0xFFFFD86B), true, false)
-            }
-        }
-        // 车站环线小火车：三节车厢沿椭圆铁轨绕行
-        run {
-            val tcx = 1025f; val tcy = 146f
-            drawOval(Color(0xFF7A6B52), Offset(sx(tcx - 76f), sy(tcy - 15f)), Size(152f * s, 30f * s), style = Stroke(1.8f * s))
-            drawOval(Color(0xFFCFC4A4), Offset(sx(tcx - 72f), sy(tcy - 12f)), Size(144f * s, 24f * s), style = Stroke(1.2f * s))
-            for (car in 0..2) {
-                val a = -t * 0.55f - car * 0.28f
-                val x = tcx + cos(a) * 72f; val y = tcy + sin(a) * 12f
-                R(x - 7f, y - 5f, 14f, 7f, if (car == 0) Color(0xFF2F8F83) else Color(0xFFE0A33B))
-                R(x - 4f, y - 4f, 8f, 2.5f, Color(0xFFDDF4FA))
-            }
-        }
-        // 星愿神社红色鸟居
-        R(1142f, 78f, 66f, 6f, Color(0xFFD63A2F)); R(1148f, 89f, 54f, 4f, Color(0xFFD63A2F)); R(1152f, 84f, 5f, 28f, Color(0xFFB52920)); R(1193f, 84f, 5f, 28f, Color(0xFFB52920))
-
-        // 新地图树木（苹果树挂红果、花街树开粉花）与路灯
-        TownMapSpec.trees.forEach { tr ->
-            tree(tr.x, tr.y, tr.scale)
-            if (tr.kind == 2) {
-                listOf(-4f to -5f, 4f to -3f, 0f to 1f, 5f to -8f).forEach { (dx, dy) -> C(tr.x + dx * tr.scale, tr.y + dy * tr.scale, 1.7f, Color(0xFFE8483F)) }
-            } else if (tr.kind == 1) {
-                listOf(-5f to -3f, 4f to -6f, 1f to 0f).forEach { (dx, dy) -> C(tr.x + dx, tr.y + dy, 1.8f, Color(0xFFFFD6E4)) }
-            }
-        }
-        TownMapSpec.lamps.forEach { (lx, ly) ->
-            R(lx - 1.1f, ly, 2.2f, 15f, Color(0xFF33403B)); C(lx, ly, 3.6f, if (dark) Color(0xFFFFE9A8) else Color(0xFFF0E9D6))
+        // 草地小碎花点缀
+        listOf(24f to 140f, 140f to 146f, 366f to 142f, 462f to 180f, 20f to 196f, 188f to 144f, 300f to 142f, 254f to 244f, 400f to 206f).forEachIndexed { i, p ->
+            R(p.first, p.second, 2.2f, 2.2f, if (i % 2 == 0) Color(0xFFFFE27A) else Color(0xFF6FB356))
         }
 
-        // 镜湖：湖岸线、波光涟漪、木栈桥、小船、芦苇、鸭子
+        // 西池：池岸、碧水、游鱼、涟漪、荷叶
+        O(72f, 193f, 48f, 30f, Color(pal.water2))
+        O(72f, 193f, 44f, 26f, Color(pal.water))
+        O(72f, 190f, 34f, 15f, Color(0xFF6FC6E4).copy(alpha = 0.55f))
+        val fishA = t * 0.45f
+        O(72f + cos(fishA) * 22f, 193f + sin(fishA) * 10f, 5f, 2f, Color(0xFFFF9A4A))
+        O(72f - cos(fishA * 1.2f) * 18f, 194f + sin(fishA * 1.2f) * 9f, 4f, 1.8f, Color(0xFFFFF2D8))
+        val ripple = ((t * 0.9f) % 1f)
+        drawCircle(Color(0xFFB9E9F7).copy(alpha = 0.65f * (1f - ripple)), radius = (7f + ripple * 28f) * s, center = Offset(sx(72f), sy(193f)), style = Stroke(1.2f * s))
+        R(58f, 186f, 10f, 3.4f, Color(0xFF3F9E62)); R(62f, 183f, 3f, 2.2f, Color(0xFF5CBD7C))
+        tag("西池 · 钓鱼", 72f, 212f, 6.2f)
+
+        // 镜湖与木栈桥、湖上小船
         run {
             val lk = TownMapSpec.waters[1]
             O(lk.x, lk.y, lk.rx + 5f, lk.ry + 4f, Color(0xFF9FD08E)); O(lk.x, lk.y, lk.rx, lk.ry, Color(0xFF58B7DA))
@@ -1358,18 +1390,461 @@ private fun DrawScope.drawOutdoorTownScene(
             }
             R(896f, 342f, 74f, 18f, Color(0xFF9C6B3C)); for (p in 0..10) R(900f + p * 6.6f, 342f, 2f, 18f, Color(0xFF7A5230))
             R(899f, 336f, 3f, 8f, Color(0xFF5B3A22)); R(964f, 336f, 3f, 8f, Color(0xFF5B3A22))
-            val boatX = 1055f + sin(t * 0.35f) * 24f; val boatY = 368f + cos(t * 0.7f) * 8f
-            O(boatX, boatY, 13f, 5f, Color(0xFF8A5A34)); O(boatX, boatY - 1f, 10f, 3f, Color(0xFFC58B52)); R(boatX - 1f, boatY - 12f, 1.4f, 12f, Color(0xFF5B3A22))
             for (k in 0..7) { R(1120f + k * 4f, 298f + (k % 3), 1.2f, 13f, Color(0xFF5A8F46)); C(1120.6f + k * 4f, 297f + (k % 3), 1.4f, Color(0xFF9C6B3C)) }
             O(1010f, 350f, 4f, 2.5f, Color(0xFFFFF4D8)); C(1014f, 348f, 2f, Color(0xFFFFF4D8)); C(1015f, 348f, 0.8f, Color(0xFFFFA62B))
-            T("镜湖 · 栈桥钓鱼 / 坐小船", 1045f, 432f, 7f, Color(0xFFFFFDF2), bold = true)
+            tag("镜湖 · 栈桥钓鱼", 1045f, 428f)
         }
 
-        // 鸡舍围栏（留出门口可走进鸡群）、啄米小鸡、蜂箱蜜蜂、随风摆臂的稻草人、草垛箩筐
+        // 东操场跑道
+        O(636f, 170f, 64f, 36f, Color(0xFFC86A4A)); O(636f, 170f, 56f, 31f, Color(0xFFE0937B))
+        O(636f, 170f, 48f, 26f, Color(0xFF4F9C62)); O(636f, 170f, 32f, 15f, Color(0xFF55A668))
+        tag("东操场 · 跑步锻炼", 636f, 216f)
+
+        // 车站环线铁轨（车辆放排序层）
         run {
-            for (fx in 680..800 step 15) { R(fx.toFloat(), 542f, 2.4f, 9f, Color(0xFFA97B4A)); if (fx < 706 || fx > 732) R(fx.toFloat(), 646f, 2.4f, 9f, Color(0xFFA97B4A)) }
-            R(680f, 545f, 120f, 2f, Color(0xFFB98A55)); R(680f, 549f, 120f, 2f, Color(0xFFB98A55))
-            R(680f, 649f, 26f, 2f, Color(0xFFB98A55)); R(733f, 649f, 67f, 2f, Color(0xFFB98A55))
+            val tcx = 1025f; val tcy = 146f
+            drawOval(Color(0xFF7A6B52), Offset(sx(tcx - 76f), sy(tcy - 15f)), Size(152f * s, 30f * s), style = Stroke(1.8f * s))
+            drawOval(Color(0xFFCFC4A4), Offset(sx(tcx - 72f), sy(tcy - 12f)), Size(144f * s, 24f * s), style = Stroke(1.2f * s))
+        }
+
+        // 灌溉渠与 12 块农田
+        R(828f, 596f, 342f, 2.4f, Color(0xCC67BFE0)); R(828f, 652f, 342f, 2.4f, Color(0xCC67BFE0))
+        TownMapSpec.plots.forEach { pl ->
+            val fp0 = farmPlots.firstOrNull { it.index == pl.i } ?: com.zhaoxi.app.data.FarmPlot(pl.i)
+            val fp = com.zhaoxi.app.data.TownFarmLogic.settle(fp0, wallMs)
+            val st = if (fp.cropId.isBlank()) -1 else kotlin.math.floor(fp.growth).toInt().coerceIn(0, 4)
+            val x = pl.x; val y = pl.y
+            R(x - 36f, y - 15f, 72f, 30f, Color(0xFF8E6B42))
+            R(x - 33f, y - 12f, 66f, 24f, if (fp.watered) Color(0xFF5A3922) else Color(0xFF764D2D))
+            for (r in 0..2) R(x - 30f, y - 7f + r * 7f, 60f, 1.6f, if (fp.watered) Color(0xFF422816) else Color(0xFF5E3C22))
+            R(x - 38f, y - 17f, 11f, 7f, Color(0xFFF7F0D8)); T("${pl.i + 1}", x - 32.5f, y - 11.5f, 4.6f, Color(0xFF5A3A20), bold = true)
+            if (st >= 0) {
+                val crop = com.zhaoxi.app.data.farmCropOf(fp.cropId)
+                val sway = sin(t * 2.2f + pl.i) * 1.2f
+                for (k in 0 until 5) {
+                    val cx = x - 24f + k * 12f; val cy = y + if (k % 2 == 0) -3f else 4f
+                    when (st) {
+                        0 -> C(cx, cy, 1.4f, Color(0xFFEAD8A4))
+                        1 -> { R(cx - 0.7f, cy - 4f, 1.4f, 4.2f, Color(0xFF4E9B54)); O(cx - 2f, cy - 4f, 2.4f, 1.4f, Color(0xFF7BD66F)); O(cx + 2f, cy - 5f, 2.4f, 1.4f, Color(0xFF7BD66F)) }
+                        else -> {
+                            val h = if (st == 2) 7f else if (st == 3) 10f else 12f
+                            R(cx - 0.8f, cy - h, 1.6f, h, Color(0xFF3F8F4A))
+                            O(cx - 3f + sway * .3f, cy - h * .5f, 3.6f, 2f, Color(0xFF57B85E))
+                            O(cx + 3f + sway * .3f, cy - h * .72f, 3.6f, 2f, Color(0xFF6EC66E))
+                            if (st == 3) C(cx + sway * .4f, cy - h, 2.2f, Color(0xFFFFF1A8))
+                            if (st == 4) {
+                                val prodColor = when (crop.id) {
+                                    "tomato" -> Color(0xFFE8483F); "strawberry" -> Color(0xFFE42E4B)
+                                    "carrot" -> Color(0xFFF28C28); "pumpkin" -> Color(0xFFF09B24); else -> Color(0xFFC69B5A)
+                                }
+                                if (crop.id == "pumpkin") O(cx + sway * .3f, cy - 3f, 4.6f, 3.8f, prodColor)
+                                else { C(cx - 1.5f + sway * .3f, cy - h * .42f, 2.8f, prodColor); C(cx + 2f + sway * .3f, cy - h * .35f, 2.4f, prodColor) }
+                                C(cx - 2f, cy - h * .5f, 0.8f, Color.White.copy(alpha = 0.7f))
+                            }
+                        }
+                    }
+                }
+                if (st == 4) {
+                    val tw = (sin(t * 5f + pl.i) + 1f) * 0.5f
+                    C(x + 27f, y - 13f, 2f + tw * 2f, Color(0xFFFFEC6E).copy(alpha = 0.45f + tw * 0.5f))
+                    T("可收", x + 8f, y - 17f, 5f, Color(0xFFFFF6D6), bold = true)
+                }
+            }
+        }
+
+        // 新年 / 春节地面福字（在地面层，人物踩过自然遮挡）
+        if (theme == com.zhaoxi.app.data.TownTheme.LUNAR_NEW_YEAR || theme == com.zhaoxi.app.data.TownTheme.NEW_YEAR || theme == com.zhaoxi.app.data.TownTheme.LANTERN || theme == com.zhaoxi.app.data.TownTheme.MID_AUTUMN || theme == com.zhaoxi.app.data.TownTheme.LABA) {
+            R(222f, 162f, 16f, 16f, Color(0xFFC62828)); R(223.5f, 163.5f, 13f, 13f, Color(0xFFD63A2F))
+            T("福", 230f, 174.5f, 10f, Color(0xFFFFD86B), bold = true)
+        }
+
+        // 近处互动点地面光圈（画在脚下，不压人物）
+        if (nearId != null && !nearId.startsWith("agent:")) {
+            townSpots().firstOrNull { it.id == nearId }?.let { h ->
+                val pulse = 0.5f + 0.5f * sin(t * 4f)
+                drawCircle(Color(0xFFFFF27A).copy(alpha = 0.32f + 0.25f * pulse), radius = (12f + pulse * 4f) * s, center = Offset(sx(h.x), sy(h.y)), style = Stroke(1.8f * s))
+            }
+        }
+    }
+
+    // ================================================= 第二层：纵深排序对象（房屋 / 树 / 摊位 / NPC / 玩家）
+    val sorted = ArrayList<Pair<Float, () -> Unit>>(160)
+    fun add(sortY: Float, block: () -> Unit) { sorted.add(sortY to block) }
+
+    // 北排六栋主建筑（带圣诞花环 / 春节春联）
+    val northSpecs = listOf(
+        floatArrayOf(46f, 112f, 46f, 46f), floatArrayOf(112f, 112f, 42f, 42f), floatArrayOf(178f, 112f, 44f, 44f),
+        floatArrayOf(244f, 112f, 44f, 44f), floatArrayOf(310f, 112f, 44f, 46f)
+    )
+    val northColors = listOf(
+        arrayOf(0xFF8A5A34L, 0xFFEAD9B8L, 0xFFFFC27AL, "木工坊", "Carpentry"),
+        arrayOf(0xFFC4693EL, 0xFFF0DDC2L, 0xFFFF9A4AL, "陶窑", "Kiln"),
+        arrayOf(0xFF8A5AA8L, 0xFFF2E4D2L, 0xFFF2B8E8L, "织造坊", "Weaving"),
+        arrayOf(0xFF2F7E78L, 0xFFE6EFE9L, 0xFF8FE6D8L, "巧工阁", "Gadgets"),
+        arrayOf(0xFF3D5DBFL, 0xFFE7E4D6L, 0xFF9DB4FFL, "星象台", "Star Deck")
+    )
+    for (i in 0..4) {
+        val sp = northSpecs[i]; val col = northColors[i]
+        val open = when (i) { 0 -> true; 1 -> tier >= 2; 2 -> tier >= 3; 3 -> tier >= 4; else -> tier >= 5 }
+        add(112f) {
+            with(env) {
+                val cx = sp[0]; val baseY = sp[1]; val w = sp[2]; val h = sp[3]
+                house(cx, baseY, w, h, Color(col[0] as Long), Color(col[1] as Long), col[3] as String, col[4] as String, open, Color(col[2] as Long), open, dark)
+                if (theme == com.zhaoxi.app.data.TownTheme.CHRISTMAS) {
+                    drawCircle(Color(0xFF1E7A4D), radius = 4.2f * s, center = Offset(sx(cx), sy(baseY - 15f)), style = Stroke(2.2f * s))
+                    C(cx, baseY - 11f, 1.6f, Color(0xFFD32F2F))
+                }
+                if (i == 1 && tier >= 2) {
+                    R(146f, 68f, 5f, 12f, Color(0xFF8A5A3C))
+                    for (k in 0..2) {
+                        val ph = ((t * 0.55f + k * 0.33f) % 1f)
+                        C(148.5f + sin(ph * 6f) * 3f, 64f - ph * 18f, 2.6f - ph * 1.4f, Color(0xFFE4E4DC).copy(alpha = 0.5f * (1f - ph)))
+                    }
+                }
+                if (i == 4 && tier >= 5) {
+                    val glow = 0.5f + 0.5f * sin(t * 2.2f)
+                    C(cx, 54f, 9f, Color(0xFF9DB4FF).copy(alpha = 0.25f + 0.3f * glow))
+                    R(cx - 2f, 50f, 4f, 4f, Color(0xFFF2EDA6))
+                }
+                if (i == 0 && running) {
+                    val spark = (t * 1.7f) % 1f
+                    C(cx + sin(spark * 9f) * 5f, 106f - spark * 12f, 1.6f, Color(0xFFFFD86B).copy(alpha = 1f - spark))
+                }
+            }
+        }
+    }
+    add(112f) {
+        with(env) {
+            house(400f, 112f, 88f, 68f, Color(0xFF7A4B8F), Color(0xFFF1E7D8), "图书馆", "Library", true, Color(0xFFFFE3A8), true, dark)
+            C(400f, 86f, 5.4f, Color(0xFF14231D)); C(400f, 86f, 4.2f, Color(0xFFFFF2C9)); R(399.5f, 82.4f, 1f, 3.8f, Color(0xFF3D3D3D)); R(400f, 86f, 3f, 1f, Color(0xFF3D3D3D))
+            if (theme == com.zhaoxi.app.data.TownTheme.LUNAR_NEW_YEAR || theme == com.zhaoxi.app.data.TownTheme.NEW_YEAR) {
+                R(374f, 86f, 5f, 25f, Color(0xFFC62828)); R(421f, 86f, 5f, 25f, Color(0xFFC62828))
+                R(386f, 73f, 28f, 7f, Color(0xFFC62828)); T("春", 400f, 79f, 6f, Color(0xFFFFD86B), bold = true)
+            }
+        }
+    }
+
+    // 南排店铺（sortY 为墙基南沿，站在北侧雨棚外时房屋在前，绕到南面时人物在前）
+    add(298f) { with(env) { frontHouse(84f, 244f, 78f, 54f, Color(0xFFF3E3C8), Color(0xFF8A5A34), Color(0xFFC4693E), Color(0xFFF7EDD6), "咖啡馆", "Café", Color(0xFFFFC27A), dark) } }
+    add(298f) { with(env) { frontHouse(238f, 244f, 84f, 54f, Color(0xFFEDE6D6), Color(0xFF2F7E78), Color(0xFF2F8F83), Color(0xFFF7EDD6), "食堂", "Canteen", Color(0xFFFFD98A), dark) } }
+    add(298f) { with(env) { frontHouse(396f, 244f, 78f, 54f, Color(0xFFE4E9F2), Color(0xFF5B6B73), Color(0xFF7C5CBF), Color(0xFFF7EDD6), "宿舍", "Dorm", Color(0xFFBFC8FF), dark) } }
+    add(296f) {
+        with(env) {
+            frontHouse(318f, 250f, 54f, 46f, Color(0xFF2B2550), Color(0xFF7A4BD0), Color(0xFF3D2F8F), Color(0xFFE8DFFF), "游戏厅", "Arcade", Color(0xFF67E8F9), true)
+            val neon = 0.55f + 0.45f * sin(t * 3.1f)
+            R(296f, 277f, 44f, 10f, Color(0xFF120E2E))
+            T("GAME · 2048", 318f, 284.6f, 5.6f, Color(0xFF67E8F9).copy(alpha = 0.65f + 0.35f * neon), bold = true)
+            C(296f, 260f, 3f, Color(0xFFFF6BD5).copy(alpha = 0.55f + 0.35f * neon))
+        }
+    }
+
+    // 扩建建筑（同源 spec）
+    TownMapSpec.buildings.forEach { b ->
+        add(b.baseY) {
+            with(env) {
+                if (b.en == "Barn") {
+                    val bx0 = b.x - b.w / 2f; val by0 = b.baseY - b.h
+                    O(b.x, b.baseY + 1f, b.w * 0.55f, 4f, Color(0x3D182A1C))
+                    R(bx0, by0 + 14f, b.w, b.h - 14f, Color(0xFFC94F3D))
+                    R(bx0 + b.w - 6f, by0 + 14f, 6f, b.h - 14f, Color(0x22000000))
+                    pathTri(bx0 - 5f, by0 + 16f, b.x, by0 - 8f, bx0 + b.w + 5f, by0 + 16f, parseHex(b.roof, Teal))
+                    R(b.x - 12f, b.baseY - 25f, 24f, 25f, Color(0xFF5B2A22)); R(b.x - 8f, b.baseY - 21f, 16f, 17f, Color(0xFF8A3B2E))
+                    T("谷仓", b.x, b.baseY + 12f, 7f, Color(0xFFFFF6D6), bold = true)
+                } else {
+                    house(b.x, b.baseY, b.w, b.h, parseHex(b.roof, Teal), parseHex(b.wall, CardWhite), b.zh, b.en, true, Color(0xFFFFD86B), true, false)
+                }
+            }
+        }
+    }
+
+    // 树木（树干底部深度排序，树冠自然遮挡后方角色）
+    TownMapSpec.trees.forEach { tr ->
+        add(tr.y + 11f * tr.scale) {
+            with(env) {
+                tree(tr.x, tr.y, tr.scale)
+                if (tr.kind == 2) {
+                    listOf(-4f to -5f, 4f to -3f, 0f to 1f, 5f to -8f).forEach { (dx, dy) -> C(tr.x + dx * tr.scale, tr.y + dy * tr.scale, 1.7f, Color(0xFFE8483F)) }
+                } else if (tr.kind == 1) {
+                    listOf(-5f to -3f, 4f to -6f, 1f to 0f).forEach { (dx, dy) -> C(tr.x + dx, tr.y + dy, 1.8f, Color(0xFFFFD6E4)) }
+                }
+            }
+        }
+    }
+
+    // 风车（立柱在排序层，叶片半径控制在两房之间不穿墙）
+    add(106f) {
+        with(env) {
+            O(512f, 107f, 10f, 3f, Color(0x3D182A1C))
+            R(507f, 62f, 10f, 44f, Color(0xFFF3E8D2)); R(507f, 62f, 2.5f, 44f, Color(0x22000000))
+            R(504f, 58f, 16f, 6f, Color(0xFF8A5A34))
+            pathTri(503f, 58f, 512f, 48f, 521f, 58f, Color(0xFFA63A2E))
+            for (k in 0..3) {
+                val a2 = t * 1.1f + k * 1.57f
+                line(512f, 64f, 512f + cos(a2) * 20f, 64f + sin(a2) * 20f, Color(0xFFFFF4D8), 3.8f)
+                C(512f + cos(a2) * 19f, 64f + sin(a2) * 19f, 2.6f, Color(0xFFFFE27A))
+            }
+            C(512f, 64f, 2.6f, Color(0xFF6B4A2E))
+            tag("风车丘", 512f, 140f, 6.2f)
+        }
+    }
+
+    // 公告栏
+    add(180f) {
+        with(env) {
+            R(124f, 160f, 3f, 26f, Color(0xFF7A5230)); R(143f, 160f, 3f, 26f, Color(0xFF7A5230))
+            R(120f, 152f, 30f, 22f, Color(0xFF9C6B3C)); R(122.4f, 154.4f, 25.2f, 17.2f, Color(0xFFF2E3C4))
+            R(124.4f, 156.4f, 8f, 6f, Color(0xFFFFD86B)); R(134.4f, 157.6f, 10f, 7f, Color(0xFFBFE3F2)); R(126f, 164.4f, 9f, 5f, Color(0xFFFFC9C0))
+            R(117f, 148f, 36f, 4.4f, Color(0xFF5B3A22))
+            tag("公告栏", 135f, 146f, 6.2f)
+        }
+    }
+
+    // 长椅
+    add(210f) {
+        with(env) {
+            R(346f, 200f, 40f, 4f, Color(0xFF9C6B3C)); R(350f, 204f, 3f, 6f, Color(0xFF6B4A2E)); R(378f, 204f, 3f, 6f, Color(0xFF6B4A2E)); R(346f, 194f, 40f, 3.4f, Color(0xFFB9803F))
+        }
+    }
+
+    // 喷泉（三层水花弧线）
+    add(193f) {
+        with(env) {
+            O(256f, 190f, 16f, 6.5f, Color(0xFF9A9484)); O(256f, 188f, 13.5f, 4.8f, Color(0xFFBFE3F2))
+            R(253.5f, 178f, 5f, 8f, Color(0xFFB8B2A0)); O(256f, 178f, 5.5f, 2.2f, Color(0xFFD6F0FA))
+            for (k in 0..5) {
+                val ph = ((t * 0.75f + k / 6f) % 1f)
+                val side = if (k % 2 == 0) 1f else -1f
+                val x = 256f + side * (3f + ph * (5f + (k % 3) * 3f))
+                val y = 176f - 12f * sin(ph * 3.14f) + ph * ph * 7f
+                C(x, y, 1.5f - ph * 0.7f, Color(0xFFCFEFFA).copy(alpha = 0.95f * (1f - ph)))
+            }
+            C(256f, 170f, 2.2f, Color(0xFFE6F7FD).copy(alpha = 0.85f))
+        }
+    }
+
+    // 花圃与小菜畦（补齐原先只有热区没有画面的菜畦）
+    add(260f) {
+        with(env) {
+            R(440f, 246f, 28f, 14f, Color(0xFFB58B5A)); R(442f, 248f, 24f, 10f, Color(0xFF6B4A2E))
+            for (k in 0..5) {
+                val fx = 444.5f + k * 3.8f; val fy = 251f + (k % 2) * 3f
+                R(fx, fy - 3f, 1f, 3f, Color(0xFF4E8F4E))
+                C(fx + 0.5f, fy - 3.6f, 1.5f, if (k % 3 == 0) Color(0xFFFF8A6E) else if (k % 3 == 1) Color(0xFFFFE27A) else Color(0xFFF2B8E8))
+            }
+            tag("花圃 · 采花", 454f, 243f, 6f)
+        }
+    }
+    add(283f) {
+        with(env) {
+            R(438f, 267f, 30f, 15f, Color(0xFF8E6B42)); R(440f, 269f, 26f, 11f, Color(0xFF6B4A2E))
+            for (k in 0..4) {
+                val vx = 443f + k * 5f
+                O(vx - 1.2f, 273f, 2.4f, 1.5f, Color(0xFF6EC66E)); O(vx + 1.4f, 272f, 2.4f, 1.5f, Color(0xFF57B85E))
+                C(vx, 275.5f, 1.5f, if (k % 2 == 0) Color(0xFFE8483F) else Color(0xFFFF9F43))
+            }
+            tag("小菜畦", 452f, 296f, 6f)
+        }
+    }
+
+    // 菜摊（巷子净地）与粮肉铺（东侧草地净地）——补上原先看不见的摊位画面
+    add(262f) {
+        with(env) {
+            R(144f, 248f, 28f, 14f, Color(0xFF9C6B3C)); R(142f, 246f, 32f, 3f, Color(0xFFB9803F))
+            R(142f, 238f, 32f, 6f, Color(0xFF2F8F83))
+            for (k in 0..4) R(142f + k * 6.4f, 238f, 3.2f, 6f, Color(0xFFF7F4EC))
+            C(149f, 245f, 2.4f, Color(0xFFE8483F)); C(154f, 245f, 2.4f, Color(0xFFE8483F))
+            O(161f, 245f, 3.6f, 2.6f, Color(0xFF7BD66F)); O(166f, 244f, 3.2f, 2.4f, Color(0xFF57B85E))
+            tag("菜摊 · 时令菜", 158f, 235f, 6f)
+        }
+    }
+    add(216f) {
+        with(env) {
+            R(430f, 200f, 28f, 16f, Color(0xFF9C6B3C)); R(428f, 198f, 32f, 3f, Color(0xFFB9803F))
+            R(428f, 190f, 32f, 6f, Color(0xFFB03A2E))
+            for (k in 0..4) R(428f + k * 6.4f, 190f, 3.2f, 6f, Color(0xFFFFE8A8))
+            O(436f, 196f, 3.2f, 3.8f, Color(0xFFE8C89A)); O(443f, 196f, 3.2f, 3.8f, Color(0xFFE8C89A))
+            O(451f, 197f, 4f, 2.8f, Color(0xFFE07868))
+            tag("粮肉铺", 444f, 187f, 6f)
+        }
+    }
+
+    // 树下香菇丛、花坛野花、林间宝箱、湖岸小船（全部补齐画面，不再「隐形热区」）
+    add(158f) {
+        with(env) {
+            listOf(176f to 154f, 183f to 151f, 189f to 155f).forEach { (mx, my) ->
+                R(mx - 1.2f, my, 2.4f, 3.6f, Color(0xFFF2E3C4)); O(mx, my, 3.6f, 2.4f, Color(0xFF9C6B3C)); C(mx - 1f, my - 0.8f, 0.7f, Color(0xFFFFF4D8))
+            }
+        }
+    }
+    add(168f) {
+        with(env) {
+            for (k in 0..5) {
+                val fx = 292f + k * 3.2f; val fy = 164f + (k % 2) * 3f
+                R(fx, fy, 1f, 3f, Color(0xFF3F8F4A))
+                C(fx, fy - 1f, 1.8f, listOf(Color(0xFFFF6B8B), Color(0xFFFFD86B), Color(0xFFFFFFFF))[k % 3])
+            }
+        }
+    }
+    add(332f) {
+        with(env) {
+            O(690f, 332f, 11f, 3f, Color(0x3D182A1C))
+            R(680f, 321f, 20f, 11f, Color(0xFF8A5A34)); R(680f, 319f, 20f, 4f, Color(0xFF6B4A2E))
+            R(683f, 319f, 2f, 13f, Color(0xFFFFC93C)); R(695f, 319f, 2f, 13f, Color(0xFFFFC93C))
+            R(688.5f, 323f, 3f, 3.5f, Color(0xFFFFE27A))
+        }
+    }
+    add(400f) {
+        with(env) {
+            O(922f, 397f, 13f, 4f, Color(0x4018281C))
+            O(922f, 393f, 12f, 5f, Color(0xFF8A5A34)); O(922f, 392f, 9.5f, 3.2f, Color(0xFFC58B52))
+            line(916f, 391f, 929f, 386f, Color(0xFF6B4A2E), 1.5f)
+        }
+    }
+
+    // 套圈摊
+    add(194f) {
+        with(env) {
+            R(548f, 188f, 38f, 6f, Color(0xFFB9803F)); R(552f, 178f, 30f, 10f, Color(0xFFFFE4A8))
+            listOf(555f to Color(0xFFFF6B6B), 566f to Color(0xFF2F8F83), 577f to Color(0xFF8A4FD6)).forEach { (px, pc) -> R(px - 2f, 172f, 4f, 16f, pc) }
+            drawOval(Color(0xFFFF8A6E), Offset(sx(553f), sy(196f)), Size(8f * s, 4f * s), style = Stroke(1.4f * s))
+            drawOval(Color(0xFF67E8F9), Offset(sx(568f), sy(198f)), Size(8f * s, 4f * s), style = Stroke(1.4f * s))
+            tag("套圈摊", 566f, 170f, 6f)
+        }
+    }
+
+    // 彩花球篮（广场东南角）
+    add(212f) {
+        with(env) {
+            R(306f, 201f, 12f, 11f, Color(0xFFC98B4B)); R(305f, 199f, 14f, 3f, Color(0xFF8A5A34))
+            line(309f, 199f, 306f, 191f, Color(0xFFFFE27A), 1.4f); line(315f, 199f, 318f, 191f, Color(0xFF4CC9F0), 1.4f)
+            C(308f, 197f, 3.6f, Color(0xFFFF5D73)); C(314f, 196f, 3.6f, Color(0xFF4CC9F0)); C(312f, 199f, 3.4f, Color(0xFFFFC93C))
+            tag("彩花球", 312f, 189f, 5.8f)
+        }
+    }
+
+    // 音乐长椅与风铃架
+    add(258f) {
+        with(env) {
+            R(756f, 252f, 28f, 4f, Color(0xFF9C6B3C)); R(758f, 256f, 3f, 4f, Color(0xFF6B4A2E)); R(779f, 256f, 3f, 4f, Color(0xFF6B4A2E))
+            R(755f, 226f, 2.4f, 32f, Color(0xFF7A5230)); R(782f, 226f, 2.4f, 32f, Color(0xFF7A5230)); R(753f, 224f, 34f, 3f, Color(0xFFB9803F))
+            for (k in 0..3) {
+                val sway = sin(t * 2.4f + k) * 1.4f
+                val cx = 761f + k * 6f
+                line(cx, 227f, cx + sway, 233f, Color(0xFFE8E2D2), 0.8f)
+                R(cx + sway - 0.9f, 233f, 1.8f, 6f, Color(0xFFFFE27A))
+            }
+            val noteY = 214f - ((t * 8f) % 14f)
+            T("♪", 786f, noteY, 8f, Color(0xFFFFF6D6), bold = true)
+            tag("听风音乐长椅", 770f, 219f, 6f)
+        }
+    }
+
+    // 路灯（全量单份绘制，节日挂灯笼/国旗）
+    TownMapSpec.lamps.forEach { (lx, ly) ->
+        add(ly + 15f) {
+            with(env) {
+                R(lx - 1.1f, ly, 2.2f, 15f, Color(0xFF33403B)); R(lx - 2.6f, ly - 1.5f, 5.2f, 2f, Color(0xFF33403B))
+                C(lx, ly, 3.6f, if (dark) Color(0xFFFFE9A8) else Color(0xFFF0E9D6))
+                if (theme == com.zhaoxi.app.data.TownTheme.LUNAR_NEW_YEAR || theme == com.zhaoxi.app.data.TownTheme.NEW_YEAR) {
+                    R(lx + 1.5f, ly + 1f, 5f, 1.2f, Color(0xFF5B3A22))
+                    O(lx + 6f, ly + 7f, 4.2f, 3.6f, Color(0xFFD63A2F))
+                    R(lx + 4f, ly + 3f, 4f, 1.3f, Color(0xFFFFD86B)); R(lx + 4f, ly + 10f, 4f, 1.3f, Color(0xFFFFD86B))
+                }
+                if (theme == com.zhaoxi.app.data.TownTheme.NATIONAL_DAY) {
+                    val wav = sin(t * 4f + lx) * 0.8f
+                    R(lx - 9f, ly + 1f, 8f, 6f + wav * 0.3f, Color(0xFFE02828))
+                    C(lx - 7.2f, ly + 3f, 1.1f, Color(0xFFFFE27A))
+                }
+            }
+        }
+    }
+
+    // 圣诞专属：圣诞树（放在广场与林荫大道之间的净地，不压房屋不压路）
+    if (theme == com.zhaoxi.app.data.TownTheme.CHRISTMAS) {
+        add(202f) {
+            with(env) {
+                val cx = 412f; val by = 196f
+                O(cx, by + 2f, 18f, 4f, Color(0x4018281C))
+                R(cx - 3f, by - 8f, 6f, 10f, Color(0xFF6D4C41))
+                pathTri(cx - 18f, by - 4f, cx + 18f, by - 4f, cx, by - 22f, Color(0xFF1E7A4D))
+                pathTri(cx - 14f, by - 16f, cx + 14f, by - 16f, cx, by - 32f, Color(0xFF24915B))
+                pathTri(cx - 10f, by - 27f, cx + 10f, by - 27f, cx, by - 41f, Color(0xFF2FAE6E))
+                line(cx - 15f, by - 6f, cx - 8f, by - 13f, Color(0xE6FFFFFF), 1.6f); line(cx + 8f, by - 19f, cx + 13f, by - 16f, Color(0xE6FFFFFF), 1.6f)
+                val blink = 0.65f + 0.35f * sin(t * 5f)
+                listOf(-10f to -10f, 10f to -10f, -6f to -20f, 6f to -22f, 0f to -30f).forEachIndexed { i, (dx, dy) ->
+                    C(cx + dx, by + dy, 2f, listOf(Color(0xFFFF5D73), Color(0xFFFFD86B), Color(0xFF4CC9F0))[i % 3].copy(alpha = blink))
+                }
+                pathTri(cx, by - 48f, cx - 3.5f, by - 40f, cx + 3.5f, by - 40f, Color(0xFFFFD86B))
+                pathTri(cx - 3.5f, by - 45f, cx + 3.5f, by - 45f, cx, by - 39f, Color(0xFFFFD86B))
+                // 树下礼盒
+                R(cx - 15f, by + 1f, 9f, 8f, Color(0xFFE8483F)); R(cx - 11f, by + 1f, 1.8f, 8f, Color(0xFFFFE27A))
+                R(cx + 6f, by + 2f, 9f, 7f, Color(0xFF4CC9F0)); R(cx + 9.6f, by + 2f, 1.8f, 7f, Color(0xFFFFFFFF))
+                tag("圣诞树", cx, by - 50f, 6f)
+            }
+        }
+    }
+
+    // 万圣节南瓜灯
+    if (theme == com.zhaoxi.app.data.TownTheme.HALLOWEEN) {
+        listOf(floatArrayOf(140f, 220f), floatArrayOf(338f, 222f), floatArrayOf(428f, 236f)).forEach { (px, py) ->
+            add(py + 4f) {
+                with(env) {
+                    O(px, py, 5.2f, 4.4f, Color(0xFFFF8A24)); R(px - 0.8f, py - 6f, 1.6f, 2.4f, Color(0xFF3F8F4A))
+                    C(px - 1.8f, py - 1f, 1.1f, Color(0xFFFFE27A)); C(px + 1.8f, py - 1f, 1.1f, Color(0xFFFFE27A))
+                    R(px - 2.4f, py + 1.4f, 4.8f, 1.3f, Color(0xFF2B2118))
+                }
+            }
+        }
+    }
+
+    // 复活节彩蛋与小兔（避开蛋糕桌和长椅净地）
+    if (theme == com.zhaoxi.app.data.TownTheme.EASTER) {
+        add(226f) {
+            with(env) {
+                listOf(206f to 218f, 222f to 220f, 324f to 218f).forEachIndexed { i, (ex, ey) ->
+                    O(ex, ey, 4f, 5.2f, listOf(Color(0xFFF2B8E8), Color(0xFFFFE27A), Color(0xFF9FE2BF))[i % 3])
+                    R(ex - 3f, ey - 0.8f, 6f, 1.6f, Color(0x88FFFFFF))
+                }
+                O(338f, 225f, 5f, 4f, Color(0xFFF7F2E7)); O(338f, 218f, 4f, 4f, Color(0xFFF7F2E7))
+                R(334f, 212f, 2f, 6f, Color(0xFFF7F2E7)); R(339f, 212f, 2f, 6f, Color(0xFFF7F2E7))
+                C(339.6f, 218f, 0.8f, Color(0xFF2B2118)); C(336.5f, 221f, 1.2f, Color(0xFFFFB8CA))
+            }
+        }
+    }
+
+    // 情人节玫瑰拱门（高拱顶，人物从门下走过完全不重叠）
+    if (theme == com.zhaoxi.app.data.TownTheme.VALENTINE) {
+        add(228f) {
+            with(env) {
+                R(225f, 178f, 3f, 50f, Color(0xFF7A5230)); R(256f, 178f, 3f, 50f, Color(0xFF7A5230))
+                R(223f, 168f, 38f, 6f, Color(0xFF2F8F4E))
+                for (k in 0..7) {
+                    C(225f + k * 4.6f, 168f + (k % 2) * 3f, 2.8f, if (k % 2 == 0) Color(0xFFFF5D8F) else Color(0xFFFFB3C7))
+                }
+                heart(242f, 179f, 4.5f, Color(0xFFE83A5F))
+            }
+        }
+    }
+
+    // 稻草木人与鸡舍蜂箱细节（原位置在路上的箱子已挪到路旁）
+    add(548f) {
+        with(env) {
+            val wave = sin(t * 2.2f) * 3f
+            R(834f, 524f, 3f, 24f, Color(0xFF7A5230)); R(824f, 532f + wave * .3f, 24f, 2.6f, Color(0xFF7A5230))
+            R(828f, 529f, 14f, 12f, Color(0xFF4E8FBF)); R(831f, 534f, 4f, 4f, Color(0xFFFFD86B))
+            C(835.5f, 522f, 4.5f, Color(0xFFE8C89A)); R(828f, 516f, 15f, 3f, Color(0xFFD8B356)); R(831f, 512f, 9f, 5f, Color(0xFFD8B356))
+        }
+    }
+    add(660f) {
+        with(env) {
+            for (b in 0..2) {
+                val bx = 596f + b * 13f; val by = 638f + (b % 2) * 5f
+                R(bx - 4f, by - 9f, 8f, 10f, Color(0xFFE8B74E)); R(bx - 5f, by - 11f, 10f, 3f, Color(0xFF9C6B3C)); R(bx - 2f, by - 3f, 4f, 1.5f, Color(0xFF3A2A1C))
+                for (m in 0..2) { val ang = t * 4f + b + m * 2f; C(bx + cos(ang) * 9f, by - 13f + sin(ang * 1.3f) * 5f, 1.2f, Color(0xFF2B2118)); C(bx + cos(ang) * 9f, by - 13.8f + sin(ang * 1.3f) * 5f, 1f, Color(0xDDFFFFFF)) }
+            }
+            tag("蜂箱 · 取蜂蜜", 612f, 656f, 6f)
+        }
+        with(env) {
             for (i in 0..5) {
                 val hx = 702f + i * 14f + sin(t * 1.1f + i * 2f) * 7f
                 val hy = 612f + cos(t * 1.4f + i * 1.3f) * 12f
@@ -1377,223 +1852,698 @@ private fun DrawScope.drawOutdoorTownScene(
                 O(hx, hy, 4.5f, 3.2f, Color(0xFFFFF3DA)); C(hx + 3.6f, hy - 2f + peck * .4f, 2.4f, Color(0xFFFFF3DA))
                 C(hx + 3.6f, hy - 4.2f + peck * .4f, 1.1f, Color(0xFFE8563F)); R(hx + 5.4f, hy - 2f + peck * .4f, 2f, 1.2f, Color(0xFFFFB300))
             }
-            T("自由鸡舍（捡鸡蛋）", 735f, 668f, 6.2f, Color(0xFFFFFDF2), bold = true)
-            for (b in 0..2) {
-                val bx = 596f + b * 13f; val by = 638f + (b % 2) * 5f
-                R(bx - 4f, by - 9f, 8f, 10f, Color(0xFFE8B74E)); R(bx - 5f, by - 11f, 10f, 3f, Color(0xFF9C6B3C)); R(bx - 2f, by - 3f, 4f, 1.5f, Color(0xFF3A2A1C))
-                for (m in 0..2) { val ang = t * 4f + b + m * 2f; C(bx + cos(ang) * 9f, by - 13f + sin(ang * 1.3f) * 5f, 1.2f, Color(0xFF2B2118)); C(bx + cos(ang) * 9f, by - 13.8f + sin(ang * 1.3f) * 5f, 1f, Color(0xDDFFFFFF)) }
-            }
-            T("蜂箱（取蜂蜜）", 612f, 658f, 6f, Color(0xFFFFFDF2), bold = true)
-            val wave = sin(t * 2.2f) * 3f
-            R(834f, 524f, 3f, 24f, Color(0xFF7A5230)); R(824f, 532f + wave * .3f, 24f, 2.6f, Color(0xFF7A5230))
-            R(828f, 529f, 14f, 12f, Color(0xFF4E8FBF)); R(831f, 534f, 4f, 4f, Color(0xFFFFD86B))
-            C(835.5f, 522f, 4.5f, Color(0xFFE8C89A)); R(828f, 516f, 15f, 3f, Color(0xFFD8B356)); R(831f, 512f, 9f, 5f, Color(0xFFD8B356))
+            tag("鸡舍 · 捡鸡蛋", 735f, 668f, 6f)
+            tag("朝夕大农场 · 12 块生态菜畦", 1005f, 520f, 6.8f)
+        }
+    }
+    add(534f) {
+        with(env) {
             O(790f, 706f, 9f, 6f, Color(0xFFE3C56E)); O(790f, 701f, 7f, 5f, Color(0xFFF0D788))
-            R(792f, 528f, 10f, 7f, Color(0xFFB9803F)); R(806f, 530f, 9f, 6f, Color(0xFF9C6B3C))
-            R(1200f, 540f, 7f, 6f, Color(0xFF5A8FBF)); C(1197f, 542f, 2.5f, Color(0xFF5A8FBF))
-            T("朝夕大农场 · 12 块生态菜畦", 1005f, 520f, 8f, Color(0xFFFFFDF2), bold = true)
+            R(820f, 520f, 10f, 8f, Color(0xFFB9803F)); R(832f, 523f, 9f, 7f, Color(0xFF9C6B3C))
+            R(1182f, 512f, 8f, 6f, Color(0xFF5A8FBF)); C(1180f, 513f, 2.4f, Color(0xFF5A8FBF))
+        }
+    }
+    // 鸡舍围栏地面层（补画在地面不压人）
+    run {
+        val drawFence = {
+            with(env) {
+                for (fx in 680..800 step 15) { R(fx.toFloat(), 542f, 2.4f, 9f, Color(0xFFA97B4A)); if (fx < 706 || fx > 732) R(fx.toFloat(), 646f, 2.4f, 9f, Color(0xFFA97B4A)) }
+                R(680f, 545f, 120f, 2f, Color(0xFFB98A55)); R(680f, 549f, 120f, 2f, Color(0xFFB98A55))
+                R(680f, 649f, 26f, 2f, Color(0xFFB98A55)); R(733f, 649f, 67f, 2f, Color(0xFFB98A55))
+            }
+        }
+        add(552f) { drawFence() }
+    }
+
+    // 神社鸟居（柱脚深度排序）
+    add(112f) {
+        with(env) {
+            R(1142f, 78f, 66f, 6f, Color(0xFFD63A2F)); R(1148f, 89f, 54f, 4f, Color(0xFFD63A2F))
+            R(1152f, 84f, 5f, 28f, Color(0xFFB52920)); R(1193f, 84f, 5f, 28f, Color(0xFFB52920))
+        }
+    }
+
+    // 小猫（在池塘东侧空地踱步，已避开咖啡馆雨棚）
+    add(246f) {
+        with(env) {
+            val catX = 132f + sin(t * 0.8f) * 5f
+            val catY = 236f + abs(sin(t * 1.3f)) * 1.4f
+            O(catX, catY + 1.6f, 6f, 1.8f, Color(0x33203020))
+            R(catX - 4.5f, catY - 5.5f, 9f, 5.5f, Color(0xFFF2E3C4))
+            R(catX + 3f, catY - 8.5f, 5.5f, 5f, Color(0xFFF2E3C4)); R(catX + 3.2f, catY - 10f, 1.8f, 2f, Color(0xFFE8C89A)); R(catX + 6.2f, catY - 10f, 1.8f, 2f, Color(0xFFE8C89A))
+            R(catX + 5.8f, catY - 6.6f, 0.9f, 0.9f, Color(0xFF2B2118))
+            R(catX - 5.5f, catY - 4.5f + sin(t * 3f) * 1.2f, 4f, 1.2f, Color(0xFFE8C89A))
+        }
+    }
+
+    // 广场彩旗杆与主街彩旗（挂在半空，画在天空层之后，不干扰行人）
+    // 车站小火车三节车厢（每节按自己的 y 参与排序）
+    for (car in 0..2) {
+        val a = -t * 0.55f - car * 0.28f
+        val x = 1025f + cos(a) * 72f; val y = 146f + sin(a) * 12f
+        add(y + 4f) {
+            with(env) {
+                O(x, y + 2f, 7f, 2f, Color(0x3D182A1C))
+                R(x - 7f, y - 5f, 14f, 7f, if (car == 0) Color(0xFF2F8F83) else Color(0xFFE0A33B))
+                R(x - 4f, y - 4f, 8f, 2.5f, Color(0xFFDDF4FA))
+            }
+        }
+    }
+    // 湖上划桨小船
+    run {
+        val boatX = 1055f + sin(t * 0.35f) * 24f; val boatY = 368f + cos(t * 0.7f) * 8f
+        add(boatY + 5f) {
+            with(env) {
+                O(boatX, boatY, 13f, 5f, Color(0xFF8A5A34)); O(boatX, boatY - 1f, 10f, 3f, Color(0xFFC58B52))
+                R(boatX - 1f, boatY - 12f, 1.4f, 12f, Color(0xFF5B3A22))
+                pathTri(boatX, boatY - 12f, boatX + 9f, boatY - 3f, boatX, boatY - 3f, Color(0xFFFFF4D8))
+            }
+        }
+    }
+
+    // 已摆出的器物小摊（沿广场下沿摆，排序避免压人）
+    Workshop.items.filter { it.id in owned }.take(8).forEachIndexed { i, item ->
+        val sx2 = 206f + (i % 4) * 27f
+        val sy2 = 214f + (i / 4) * 9f
+        add(sy2 + 2f) {
+            with(env) {
+                R(sx2, sy2 - 5f, 13f, 2.2f, Color(0xFF9C6B3C))
+                R(sx2 + 1.5f, sy2 - 3f, 2f, 3f, Color(0xFF6B4A2E)); R(sx2 + 9.5f, sy2 - 3f, 2f, 3f, Color(0xFF6B4A2E))
+                R(sx2 + 3.5f, sy2 - 10.4f, 6f, 5.4f, parseHex(item.colorHex, Teal))
+            }
+        }
+    }
+
+    // 八位日程居民（含圣诞帽与节日短祝福气泡）
+    agents.people.filter { it.locId != "dorm" }.forEach { p ->
+        add(p.y) {
+            with(env) {
+                val d = p.def
+                chibi(p.x, p.y, p.facing, p.walking, t, p.index.toFloat(), Color(d.shirt), Color(d.pants), Color(d.skin), Color(d.hair),
+                    strawHat = d.hat, santaHat = npcSantaHat && !p.isAsleep)
+                val asleep = p.isAsleep
+                val nearMe = (p.x - px) * (p.x - px) + (p.y - py) * (p.y - py) < 75f * 75f
+                val lv = com.zhaoxi.app.town.affinityLevel(p.affinity)
+                val nameLabel = AppLang.t(d.zh, d.en) + if (lv >= 2) " " + "♥".repeat(lv - 1) else ""
+                if (!asleep || nearMe) pill(nameLabel, p.x, p.y - 31f, 6.4f, Color(0xF20B1F20), Color(0xFFFFF4C9), bold = true)
+                else T("z z", p.x, p.y - 28f, 6.2f, Color(0xFFFFF6D6), bold = true)
+                val bub = agents.activeBubble(p, wallMs)
+                if (bub != null) pill(AppLang.t(bub.zh, bub.en).take(14), p.x, p.y - 42f, 6.6f, Color(0xFAF7F4EC), Color(0xFF14231D), bold = true)
+                if (nearId == "agent:" + d.id) {
+                    drawOval(Color(0xFFFFF27A), Offset(sx(p.x - 11f), sy(p.y - 3f)), Size(22f * s, 8f * s), style = Stroke(1.8f * s))
+                }
+            }
+        }
+    }
+
+    // 五位小镇特色居民（热点与绘制同位置函数，绝不各走各的）
+    TownMapSpec.localNpcs.forEachIndexed { i, n ->
+        val np = localNpcWorldPos(n, wallMs)
+        val nt = wallMs / 1000f * 0.36f
+        val ndir = if (cos(nt) >= 0f) 1 else -1
+        add(np.y) {
+            with(env) {
+                val shirt = parseHex(n.color, Teal)
+                chibi(np.x, np.y, ndir, abs(sin(nt)) > 0.2f, t, i * 3f, shirt, Color(0xFF33465E), Color(0xFFF2C9A0), Color(0xFF3B2A22), santaHat = npcSantaHat)
+                pill(n.name + " · " + AppLang.t(when (n.role) { "farm" -> "田"; "bakery" -> "烘焙"; "flower" -> "花"; "station" -> "站长"; else -> "守社" }, n.role.take(3)),
+                    np.x, np.y - 33f, 6.2f, Color(0xF214231D), Color(0xFFFFF3C4), bold = true)
+                if (sin(t * 0.45f + i * 2.1f) > 0.93f) {
+                    val tag = if (theme != com.zhaoxi.app.data.TownTheme.NONE) com.zhaoxi.app.data.TownParty.festivalGreetingTag(theme)?.first ?: n.greet.take(10) else n.greet.take(10)
+                    pill(tag, np.x, np.y - 44f, 6f, Color(0xFAF7F4EC), Color(0xFF1B2A24), bold = true)
+                }
+                if (nearId == "local:" + n.id) drawOval(Color(0x88FFF27A), Offset(sx(np.x - 12f), sy(np.y - 3f)), Size(24f * s, 8f * s))
+            }
+        }
+    }
+
+    // 生日蛋糕桌（双层变三层更精致）+ 寿星专属 NPC（椭圆绕桌走，绝不穿桌）
+    if (birthdays.isNotEmpty()) {
+        add(208f) {
+            with(env) {
+                val bx = 180f; val by = 204f
+                O(bx, by + 6f, 27f, 5f, Color(0x4D182A1C))
+                R(bx - 24f, by - 2f, 48f, 7f, Color(0xFFFFF1D6)); R(bx - 24f, by + 3f, 48f, 2f, Color(0xFFFFB8CA))
+                R(bx - 20f, by + 5f, 3f, 3f, Color(0xFF7A5230)); R(bx + 17f, by + 5f, 3f, 3f, Color(0xFF7A5230))
+                R(bx - 16f, by - 11f, 32f, 9f, Color(0xFFFFB8CA)); R(bx - 12f, by - 18f, 24f, 8f, Color(0xFFFFF1D6)); R(bx - 8f, by - 24f, 16f, 6f, Color(0xFFFFB8CA))
+                for (c in 0..5) C(bx - 14f + c * 5.6f, by - 6f, 1.4f, Color(0xFFFFFFFF))
+                for (c in 0..2) {
+                    R(bx - 6f + c * 5f, by - 32f, 1.6f, 8f, listOf(Color(0xFF67E8F9), Color(0xFFFFD86B), Color(0xFFF2B8E8))[c])
+                    C(bx - 5.2f + c * 5f, by - 33.5f + sin(t * 8f + c) * 0.5f, 1.8f, Color(0xFFFFB300))
+                    C(bx - 5.2f + c * 5f, by - 33f, 0.8f, Color(0xFFFFF6B0))
+                }
+                pill("🎂 " + birthdays.joinToString("、") { it.name.take(6) } + " 生日快乐", bx, by - 36f, 6.8f, Color(0xF2B62A42), Color(0xFFFFF7C8), bold = true)
+            }
+        }
+        birthdays.take(4).forEachIndexed { i, b ->
+            val ppos = birthdayNpcWorldPos(i, wallMs)
+            val pdir = if (cos(wallMs / 1000f * 0.62f + i * 2.1f) >= 0f) 1 else -1
+            add(ppos.y) {
+                with(env) {
+                    chibi(ppos.x, ppos.y, pdir, true, t, i * 2f, listOf(Color(0xFFFF7A8A), Color(0xFF6C63FF), Color(0xFFFF9A3D), Color(0xFF2F8F83))[i % 4],
+                        Color(0xFF2C3E55), Color(0xFFF5CDA6), Color(0xFF3A2A22), partyHat = listOf(Color(0xFFFF4D6D), Color(0xFF4CC9F0), Color(0xFF9B5DE5), Color(0xFFFFB703))[i % 4])
+                    pill("🎂 ${b.name.take(10)}", ppos.x, ppos.y - 45f, 6.5f, Color(0xF2B62A42), Color(0xFFFFF7C8), bold = true)
+                    if (nearId == "bdayNpc:$i") {
+                        pill("送祝福撒花", ppos.x, ppos.y - 56f, 6f, Color(0xFAF7F4EC), Color(0xFF7A2E1D), bold = true)
+                        drawOval(Color(0xAAFFF27A), Offset(sx(ppos.x - 13f), sy(ppos.y - 3f)), Size(26f * s, 9f * s), style = Stroke(2f * s))
+                    }
+                }
+            }
+        }
+    }
+
+    // 在线同房玩家
+    peers.take(24).forEachIndexed { i, pr ->
+        val ppx = pr.x; val ppy = pr.y
+        add(ppy) {
+            with(env) {
+                chibi(ppx, ppy, if (pr.dir >= 0) 1 else -1, pr.moving && !pr.focusing, t, i * 1.7f,
+                    if (pr.focusing) Color(0xFF4F6FBF) else parseHex(pr.color, Teal), Color(0xFF2C3E55), Color(0xFFF5CDA6), Color(0xFF2A1F1A), santaHat = npcSantaHat)
+                val tagSrc = when (pr.source) { "web" -> "·网页"; "cloud" -> "·云"; else -> "" }
+                pill(pr.name.take(10) + tagSrc + (if (pr.focusing) " · 专注" else ""), ppx, ppy - 33f, 6.2f, Color(0xF21B2A4A), Color(0xFFE9F4FF), bold = true)
+                if (pr.action.isNotBlank()) pill(pr.action.take(12), ppx, ppy - 44f, 6.8f, Color(0xFAF7F4EC), Color(0xFF14231D), bold = true)
+                if (nearId == "peer:$i") drawOval(Color(0x88FFF27A), Offset(sx(ppx - 12f), sy(ppy - 3f)), Size(24f * s, 8f * s))
+            }
+        }
+    }
+
+    // 主角参与同一个 Y 排序：走到房后会被屋顶挡住，走到房前自然站在屋前（不再永远浮在屋顶上）
+    add(py) {
+        with(env) {
+            val shirtC = if (enforced) Color(0xFFFF6B4A) else Color(0xFF2F8F83)
+            chibi(px, py, facing, moving, t, 0f, shirtC, Color(0xFF2C3E55), Color(0xFFF5CDA6), Color(0xFF2A1F1A),
+                santaHat = playerSantaHat, cheering = cheerActive, carryingPom = true)
+        }
+    }
+
+    // 新增 22 节日主题的专属地面与水面陈设（全部在非道路净地/水面绘制，不穿模）
+    add(196f) { drawExtraFestivalGroundProps(env, theme, t) }
+    add(352f) { drawExtraFestivalWaterProps(env, theme, t) }
+
+    // 执行排序绘制
+    sorted.sortedBy { it.first }.forEach { it.second() }
+
+    // ================================================= 第三层：昼夜光照与灯光暖晕
+    val light = lightAt(minute)
+    val tint = light.first; val la = light.second
+    if (la > 0.005f) {
+        val l = env.sx(0f).coerceAtLeast(0f); val tp = env.sy(0f).coerceAtLeast(0f)
+        val r = env.sx(TOWN_W).coerceAtMost(size.width); val b = env.sy(TOWN_H).coerceAtMost(size.height)
+        if (r > l && b > tp) drawRect(tint.copy(alpha = la), Offset(l, tp), Size(r - l, b - tp))
+    }
+    if (dark) {
+        for ((lx, ly) in TownMapSpec.lamps) {
+            with(env) {
+                C(lx, ly, 18f, Color(0xFFFFD98A).copy(alpha = 0.20f))
+                C(lx, ly, 7f, Color(0xFFFFF0C0).copy(alpha = 0.5f))
+            }
+        }
+    }
+
+    // ================================================= 第四层：天空与特效（气球 / 烟花 / 雪 / 花瓣 / 蝙蝠 / 彩带）
+    with(env) {
+        // 日常广场气球束（飘在半空）
+        listOf(348f to 166f, 356f to 160f, 340f to 158f).forEachIndexed { i, p ->
+            val hover = sin(t * 1.6f + i) * 2.2f
+            line(p.first, p.second + 5f + hover, p.first + 1f, p.second + 16f, Color(0xFF5B4A3A), 1f)
+            C(p.first, p.second + hover, 4.4f, listOf(Color(0xFFFF8A6E), Color(0xFFFFE27A), Color(0xFF67E8F9))[i])
+            C(p.first - 1.4f, p.second - 1.4f + hover, 1.2f, Color.White.copy(alpha = 0.7f))
+        }
+        // 生日气球拱门（高悬在寿星与蛋糕上方）
+        if (birthdays.isNotEmpty()) {
+            val bx = 180f; val by = 200f
+            for (k in 0..12) {
+                val a = 3.14159f + (k / 12f) * 3.14159f
+                val ax = bx + cos(a) * 54f; val ay = by - 18f + sin(a) * 54f + sin(t * 1.7f + k) * 1.4f
+                O(ax, ay, 5.2f, 5.8f, listOf(Color(0xFFFF6B6B), Color(0xFFFFD86B), Color(0xFF67E8F9), Color(0xFFF2B8E8), Color(0xFF9FE2BF))[k % 5])
+                C(ax - 1.4f, ay - 1.8f, 1.2f, Color.White.copy(alpha = 0.7f))
+            }
         }
 
-        // 12 块独立农田：木框土垄、湿度、灌溉渠、五阶段生长形态、成熟金光
-        run {
-            R(828f, 596f, 342f, 2.4f, Color(0xCC67BFE0)); R(828f, 652f, 342f, 2.4f, Color(0xCC67BFE0))
-            val nowMs = wallMs
-            TownMapSpec.plots.forEach { pl ->
-                val fp0 = farmPlots.firstOrNull { it.index == pl.i } ?: com.zhaoxi.app.data.FarmPlot(pl.i)
-                val fp = com.zhaoxi.app.data.TownFarmLogic.settle(fp0, nowMs)
-                val st = if (fp.cropId.isBlank()) -1 else kotlin.math.floor(fp.growth).toInt().coerceIn(0, 4)
-                val x = pl.x; val y = pl.y
-                R(x - 36f, y - 15f, 72f, 30f, Color(0xFF8E6B42))
-                R(x - 33f, y - 12f, 66f, 24f, if (fp.watered) Color(0xFF5A3922) else Color(0xFF764D2D))
-                for (r in 0..2) R(x - 30f, y - 7f + r * 7f, 60f, 1.6f, if (fp.watered) Color(0xFF422816) else Color(0xFF5E3C22))
-                R(x - 38f, y - 17f, 11f, 7f, Color(0xFFF7F0D8)); T("${pl.i + 1}", x - 32.5f, y - 11.5f, 4.6f, Color(0xFF5A3A20), bold = true)
-                if (st >= 0) {
-                    val crop = com.zhaoxi.app.data.farmCropOf(fp.cropId)
-                    val sway = sin(t * 2.2f + pl.i) * 1.2f
-                    for (k in 0 until 5) {
-                        val cx = x - 24f + k * 12f; val cy = y + if (k % 2 == 0) -3f else 4f
-                        when (st) {
-                            0 -> { C(cx, cy, 1.4f, Color(0xFFEAD8A4)) }
-                            1 -> {
-                                R(cx - 0.7f, cy - 4f, 1.4f, 4.2f, Color(0xFF4E9B54))
-                                O(cx - 2f, cy - 4f, 2.4f, 1.4f, Color(0xFF7BD66F)); O(cx + 2f, cy - 5f, 2.4f, 1.4f, Color(0xFF7BD66F))
-                            }
-                            else -> {
-                                val h = if (st == 2) 7f else if (st == 3) 10f else 12f
-                                R(cx - 0.8f, cy - h, 1.6f, h, Color(0xFF3F8F4A))
-                                O(cx - 3f + sway * .3f, cy - h * .5f, 3.6f, 2f, Color(0xFF57B85E))
-                                O(cx + 3f + sway * .3f, cy - h * .72f, 3.6f, 2f, Color(0xFF6EC66E))
-                                if (st == 3) C(cx + sway * .4f, cy - h, 2.2f, Color(0xFFFFF1A8))
-                                if (st == 4) {
-                                    val prodColor = when (crop.id) {
-                                        "tomato" -> Color(0xFFE8483F); "strawberry" -> Color(0xFFE42E4B)
-                                        "carrot" -> Color(0xFFF28C28); "pumpkin" -> Color(0xFFF09B24); else -> Color(0xFFC69B5A)
-                                    }
-                                    if (crop.id == "pumpkin") O(cx + sway * .3f, cy - 3f, 4.6f, 3.8f, prodColor)
-                                    else { C(cx - 1.5f + sway * .3f, cy - h * .42f, 2.8f, prodColor); C(cx + 2f + sway * .3f, cy - h * .35f, 2.4f, prodColor) }
-                                    C(cx - 2f, cy - h * .5f, 0.8f, Color.White.copy(alpha = 0.7f))
-                                }
-                            }
-                        }
+        // 主街彩旗（干净悬绳）
+        for (seg in 0..5) {
+            val x1 = 132f + seg * 38f; val x2 = x1 + 38f
+            val sag = 5f + sin(seg + t * 0.25f) * 0.6f
+            line(x1, 139f, x1 + 19f, 139f + sag, Color(0xFF5B3A22), 1f)
+            line(x1 + 19f, 139f + sag, x2, 139f, Color(0xFF5B3A22), 1f)
+            listOf(0.15f to Color(0xFFFF8A6E), 0.4f to Color(0xFFFFE27A), 0.65f to Color(0xFF67E8F9), 0.88f to Color(0xFFF2B8E8)).forEach { (k, c) ->
+                val px2 = x1 + (x2 - x1) * k
+                val py2 = 139f + sag * (1f - abs(k - 0.5f) * 2f)
+                R(px2 - 1.6f, py2, 3.2f, 3.8f, c)
+            }
+        }
+
+        // 节日特效与顶部节庆横幅
+        if (theme != com.zhaoxi.app.data.TownTheme.NONE) {
+            val bannerText = com.zhaoxi.app.data.TownParty.festivalGreetingTag(theme)?.first ?: ""
+            pill(bannerText, 256f, 136f, 7.4f, Color(0xF2B62A42), Color(0xFFFFF7C8), bold = true)
+        }
+        when (theme) {
+            com.zhaoxi.app.data.TownTheme.LUNAR_NEW_YEAR, com.zhaoxi.app.data.TownTheme.NEW_YEAR -> {
+                for (f in 0..3) {
+                    val ph = ((t * 0.32f + f * 0.25f) % 1f)
+                    val fx = 110f + f * 290f; val fy = 42f + (f % 2) * 12f
+                    if (ph < 0.75f) for (k in 0..11) {
+                        val a = k * 0.523f; val rr = ph * 34f
+                        C(fx + cos(a) * rr, fy + sin(a) * rr, 2.2f * (1f - ph), listOf(Color(0xFFFFD86B), Color(0xFFFF8A6E), Color(0xFF67E8F9), Color(0xFFF2B8E8))[k % 4])
                     }
-                    if (st == 4) {
-                        val tw = (sin(t * 5f + pl.i) + 1f) * 0.5f
-                        C(x + 27f, y - 13f, 2f + tw * 2f, Color(0xFFFFEC6E).copy(alpha = 0.45f + tw * 0.5f))
-                        T("可收", x + 8f, y - 17f, 5f, Color(0xFF1E7A4D), bold = true)
+                }
+            }
+            com.zhaoxi.app.data.TownTheme.CHRISTMAS -> {
+                for (k in 0..28) {
+                    val sx2 = (k * 53f + t * 7f) % TOWN_W; val sy2 = (k * 31f + t * 12f) % TOWN_H
+                    C(sx2, sy2, 1.4f, Color.White.copy(alpha = 0.85f))
+                }
+                // 圣诞顶灯串
+                for (k in 0..18) {
+                    C(120f + k * 14f, 144f + sin(k * 0.5f) * 2f, 1.6f, listOf(Color(0xFFFF5D73), Color(0xFFFFD86B), Color(0xFF6EDB8B), Color(0xFF4CC9F0))[k % 4])
+                }
+            }
+            com.zhaoxi.app.data.TownTheme.NATIONAL_DAY -> {
+                for (k in 0..10) {
+                    C(80f + k * 110f, 20f + sin(t + k) * 4f, 1.8f, Color(0xFFFFD86B).copy(alpha = 0.5f + 0.5f * sin(t * 3f + k)))
+                }
+            }
+            com.zhaoxi.app.data.TownTheme.HALLOWEEN -> {
+                for (k in 0..6) {
+                    val bx = 100f + ((t * 22f + k * 150f) % 900f); val by = 70f + sin(t * 3f + k) * 14f
+                    pathTri(bx - 4f, by - 2f, bx, by, bx - 2f, by + 2f, Color(0xFF2B2118))
+                    pathTri(bx + 4f, by - 2f, bx, by, bx + 2f, by + 2f, Color(0xFF2B2118))
+                }
+                val gx = 292f + sin(t * 0.9f) * 8f; val gy = 162f + sin(t * 2.2f) * 4f
+                O(gx, gy, 5f, 6f, Color(0xF2F7F2E7)); C(gx - 1.6f, gy - 1f, 1f, Color(0xFF2B2118)); C(gx + 1.6f, gy - 1f, 1f, Color(0xFF2B2118))
+            }
+            com.zhaoxi.app.data.TownTheme.VALENTINE -> {
+                for (k in 0..18) {
+                    val hx = (k * 67f + sin(t + k) * 12f) % TOWN_W; val hy = TOWN_H - ((t * 16f + k * 41f) % TOWN_H)
+                    heart(hx, hy, 2.8f, Color(0xFFFF8FB3).copy(alpha = 0.8f))
+                }
+                listOf(334f to 156f, 342f to 150f, 326f to 150f).forEachIndexed { i, (hx, hy) ->
+                    heart(hx, hy + sin(t * 2f + i) * 2f, 5f, listOf(Color(0xFFFF6B8B), Color(0xFFFFB3C7), Color(0xFFE83A5F))[i])
+                }
+            }
+            else -> {}
+        }
+
+        drawExtraFestivalSky(env, theme, t)
+
+        // 蝴蝶
+        for (k in 0..3) {
+            val bx = 120f + k * 78f + sin(t * 1.4f + k) * 16f
+            val by = 142f + cos(t * 1.9f + k * 2f) * 9f
+            O(bx, by, 2.4f, 1.8f, if (k % 2 == 0) Color(0xFFFFF2B8) else Color(0xFFF2B8E8))
+        }
+
+        // 彩花球喷彩带粒子（从主角双手上方呈扇形喷出，重力下落、旋转彩带与纸屑）
+        for (burstStart in cheerBursts) {
+            val ageSec = (wallMs - burstStart) / 1000f
+            if (ageSec in 0f..2.9f) {
+                val life = (1f - ageSec / 2.9f).coerceIn(0f, 1f)
+                val ox0 = px; val oy0 = py - 26f
+                for (k in 0..47) {
+                    val seedA = ((k * 73 % 101) / 101f - 0.5f) * 2.5f // 扇形角度
+                    val speed = 52f + (k * 37 % 53f) * 1.4f
+                    val vx = sin(seedA) * speed
+                    val vy = -cos(seedA) * speed * 1.15f
+                    val pxk = ox0 + vx * ageSec
+                    val pyk = oy0 + vy * ageSec + 58f * ageSec * ageSec
+                    val col = Color(com.zhaoxi.app.data.TownParty.CONFETTI_COLORS[k % com.zhaoxi.app.data.TownParty.CONFETTI_COLORS.size]).copy(alpha = life)
+                    if (k % 3 == 0) {
+                        // 弯曲彩带（两段连线模拟飘带）
+                        val sway = sin(ageSec * 9f + k) * 4f
+                        line(pxk, pyk, pxk + 3f + sway * 0.3f, pyk + 5f, col, 2f)
+                        line(pxk + 3f + sway * 0.3f, pyk + 5f, pxk + sway, pyk + 10f, col, 2f)
+                    } else {
+                        val sz = 3.4f - (ageSec * 0.5f)
+                        R(pxk - sz / 2f, pyk - sz / 2f, sz, sz * (0.6f + 0.6f * abs(sin(ageSec * 8f + k))), col)
                     }
                 }
             }
         }
 
-        // ---------- 昼夜光照
-        val light = lightAt(minute)
-        val tint = light.first; val la = light.second
-        if (la > 0.005f) {
-            val l = sx(0f).coerceAtLeast(0f); val tp = sy(0f).coerceAtLeast(0f)
-            val r = sx(TOWN_W).coerceAtMost(size.width); val b = sy(TOWN_H).coerceAtMost(size.height)
-            if (r > l && b > tp) drawRect(tint.copy(alpha = la), Offset(l, tp), Size(r - l, b - tp))
+        // 主角专注进度条与互动气泡放在最上层，任何遮挡下都看得清计时与庆祝语
+        val byP = py - abs(sin(t * 11f)) * (if (moving) 1.4f else 0f)
+        if (running) {
+            val bw = 32f * s; val bx = sx(px) - bw / 2f; val by2 = sy(byP - 44f)
+            drawRoundRect(Color(0xE614231D), Offset(bx - 2f, by2 - 2f), Size(bw + 4f, 7f * s), CornerRadius(3f * s))
+            drawRoundRect(if (enforced) Coral else Lime, Offset(bx, by2), Size(bw * progress.coerceIn(0f, 1f), 3.2f * s), CornerRadius(2f * s))
         }
-        if (dark) {
-            for ((lx, ly) in lamps) {
-                C(lx, ly + 1.6f, 16f, Color(0xFFFFD98A).copy(alpha = 0.24f))
-                C(lx, ly + 1.6f, 7f, Color(0xFFFFF0C0).copy(alpha = 0.58f))
-            }
+        if (playerAction.isNotBlank()) {
+            pill(playerAction, px, byP - (if (running) 50f else 46f), 7.2f, Color(0xF5F7F4EC), Color(0xFF14231D), bold = true)
         }
 
-        // ---------- 近处互动点高亮（居民自己的高亮画在脚下）
-        if (nearId != null && !nearId.startsWith("agent:")) {
-            townSpots().firstOrNull { it.id == nearId }?.let { h ->
-                val pulse = 0.5f + 0.5f * sin(t * 4f)
-                drawCircle(Color(0xFFFFF27A).copy(alpha = 0.30f + 0.25f * pulse), radius = (12f + pulse * 4f) * s, center = Offset(sx(h.x), sy(h.y - 10f)), style = Stroke(1.6f * s))
-            }
-        }
+        // 柔和暗角
+        drawRect(
+            Brush.verticalGradient(listOf(Color(0x14002018), Color.Transparent, Color(0x10FFD86B))),
+            topLeft = Offset(sx(0f), sy(0f)), size = Size(TOWN_W * s, TOWN_H * s)
+        )
+    }
+}
 
-        // ---------- 居民（按 y 排序保证前后遮挡自然）
-        val nowMs = wallMs
-        fun agentSprite(p: Person) {
-            val d = p.def
-            val bob = if (p.walking) abs(sin(t * 10f + p.index)) * 1.4f else sin(t * 2.2f + p.index) * 0.35f
-            val by = p.y - bob
-            O(p.x, p.y + 2f, 9f, 3f, Color(0x44203020))
-            val s2 = 1.24f
-            fun B(dx: Float, dy: Float, bw: Float, bh: Float, c: Color) = R(p.x + dx * s2, by + dy * s2, bw * s2, bh * s2, c)
-            val swing = if (p.walking) sin(t * 10f + p.index) * 1.8f else 0f
-            B(-3.4f + swing * 0.3f, -4f, 2.8f, 4.4f, Color(d.pants)); B(0.6f - swing * 0.3f, -4f, 2.8f, 4.4f, Color(d.pants))
-            B(-4.6f, -13.2f, 9.2f, 9.4f, Color(d.shirt)); B(-2.2f, -12.4f, 4.4f, 6.4f, Color(d.shirt).copy(alpha = 0.5f))
-            B(-6.6f, -12.2f + swing * 0.5f, 2.2f, 5.2f, Color(d.skin)); B(4.4f, -12.2f - swing * 0.5f, 2.2f, 5.2f, Color(d.skin))
-            B(-4.2f, -20.4f, 8.6f, 7.8f, Color(d.skin))
-            B(-5.0f, -22.0f, 10.0f, 3.4f, Color(d.hair))
-            if (p.facing < 0) B(3.2f, -20.4f, 2f, 4.4f, Color(d.hair))
-            if (d.hat) { B(-6.4f, -23.6f, 12.8f, 2.2f, Color(0xFF5D4037)); B(-3.8f, -25.6f, 7.6f, 2.2f, Color(0xFF6D4C41)) }
-            B(if (p.facing > 0) 1.4f else -2.6f, -17.6f, 1.3f, 1.7f, Color(0xFF1E1A17))
-            // 名字牌 + 对话气泡（睡着时只显示 z z，走近了才显示名字）
-            val asleep = p.isAsleep
-            val nearMe = (p.x - px) * (p.x - px) + (p.y - py) * (p.y - py) < 75f * 75f
-            val lv = com.zhaoxi.app.town.affinityLevel(p.affinity)
-            val nameLabel = AppLang.t(d.zh, d.en) + if (lv >= 2) " " + "♥".repeat(lv - 1) else ""
-            if (!asleep || nearMe) pill(nameLabel, p.x, by - 27f, 6.4f, Color(0xCC0B1F20), Color(0xFFFFF4C9), bold = true)
-            else T("z z", p.x, by - 24f, 6.2f, Color(0xDDE8FF).copy(alpha = 0.85f), bold = true)
-            val bub = agents.activeBubble(p, nowMs)
-            if (bub != null) pill(AppLang.t(bub.zh, bub.en), p.x, by - 38f, 6.8f, Color(0xF2F7F4EC), Color(0xFF1B2A24))
-            if (nearId == "agent:" + d.id) {
-                val pulse = 0.5f + 0.5f * sin(t * 4f)
-                drawOval(Color(0xFFFFF27A).copy(alpha = 0.35f + 0.25f * pulse), Offset(sx(p.x - 11f), sy(p.y - 3f)), Size(22f * s, 8f * s), style = Stroke(1.6f * s))
+private fun DrawScope.drawExtraFestivalGroundProps(env: TownDrawEnv, theme: com.zhaoxi.app.data.TownTheme, t: Float) {
+    with(env) {
+        when (theme) {
+            // 清明：竹屉青团（Stand B）
+            com.zhaoxi.app.data.TownTheme.QINGMING -> {
+                val x = 216f; val y = 166f
+                O(x, y + 4f, 18f, 4f, Color(0x3D182A1C))
+                R(x - 16f, y - 4f, 32f, 8f, Color(0xFFB98A55)); O(x, y - 4f, 16f, 4f, Color(0xFFD8B87A))
+                listOf(-10f to -5f, 0f to -6f, 10f to -5f, -5f to -2f, 5f to -2f).forEach { (dx, dy) ->
+                    C(x + dx, y + dy, 4f, Color(0xFF4FA86B)); C(x + dx - 1.2f, y + dy - 1.4f, 1.3f, Color(0xAAFFFFFF))
+                }
+                tag("清明 · 青团", x, y + 22f, 6.2f)
             }
+            // 端午：粽子与艾草（Stand B）
+            com.zhaoxi.app.data.TownTheme.DRAGON_BOAT -> {
+                val x = 216f; val y = 166f
+                R(x - 16f, y - 1f, 32f, 6f, Color(0xFFB9803F))
+                listOf(-10f, 0f, 10f).forEach { dx ->
+                    pathTri(x + dx - 6f, y - 1f, x + dx + 6f, y - 1f, x + dx, y - 12f, Color(0xFF3F9B54))
+                    line(x + dx - 4f, y - 5f, x + dx + 4f, y - 5f, Color(0xFFFFF3C4), 1f)
+                }
+                // 艾草束插瓶
+                R(x + 20f, y - 5f, 6f, 10f, Color(0xFF9C6B3C))
+                pathTri(x + 23f, y - 5f, x + 16f, y - 22f, x + 26f, y - 10f, Color(0xFF4E8F4A))
+                pathTri(x + 23f, y - 5f, x + 30f, y - 22f, x + 20f, y - 10f, Color(0xFF63AD5B))
+                tag("端午 · 粽子艾草", x, y + 22f, 6.2f)
+            }
+            // 中秋：月饼蒸笼与玉兔（Stand A）
+            com.zhaoxi.app.data.TownTheme.MID_AUTUMN -> {
+                val x = 412f; val y = 196f
+                O(x, y + 4f, 24f, 4f, Color(0x3D182A1C))
+                R(x - 24f, y - 4f, 30f, 6f, Color(0xFFB98A55))
+                listOf(-16f, -9f, -2f).forEach { dx -> C(x + dx, y - 5f, 3.4f, Color(0xFFE8A840)); C(x + dx, y - 5f, 1.5f, Color(0xFFC97E2B)) }
+                // 玉兔坐旁边
+                O(x + 14f, y - 4f, 6f, 5f, Color(0xFFF7F4EC)); C(x + 17f, y - 10f, 4.2f, Color(0xFFF7F4EC))
+                O(x + 15.5f, y - 16f, 1.6f, 5f, Color(0xFFF7F4EC)); O(x + 19f, y - 16f, 1.6f, 5f, Color(0xFFF7F4EC))
+                C(x + 18.5f, y - 10.5f, 0.9f, Color(0xFFE8566B)); C(x + 9f, y - 2f, 2f, Color.White)
+                tag("中秋 · 月饼与玉兔", x, y + 24f, 6.4f)
+            }
+            // 重阳：菊花盆栽与茱萸（Stand A）
+            com.zhaoxi.app.data.TownTheme.DOUBLE_NINTH -> {
+                val x = 412f; val y = 196f
+                listOf(-16f, 0f, 16f).forEachIndexed { i, dx ->
+                    R(x + dx - 5f, y - 2f, 10f, 8f, Color(0xFFB5643C))
+                    for (k in 0..5) {
+                        val a = k * 1.05f
+                        C(x + dx + cos(a) * 3.5f, y - 8f + sin(a) * 3f, 3f, if (i == 1) Color(0xFFB57BE8) else Color(0xFFFFC93C))
+                    }
+                    C(x + dx, y - 8f, 2f, Color(0xFFE87A24))
+                }
+                tag("重阳 · 赏菊登高", x, y + 24f, 6.4f)
+            }
+            // 腊八：腊八粥大锅与热气（Stand A）
+            com.zhaoxi.app.data.TownTheme.LABA -> {
+                val x = 412f; val y = 196f
+                R(x - 16f, y - 3f, 32f, 8f, Color(0xFF8A3A2E)); C(x, y + 2f, 4f, Color(0xFFFF9A4A))
+                O(x, y - 4f, 17f, 8f, Color(0xFF3A3F42)); O(x, y - 8f, 15f, 5f, Color(0xFF9C6B3C))
+                listOf(-8f to -9f, -2f to -7f, 5f to -9f, 9f to -7f, 0f to -10f).forEach { (dx, dy) -> C(x + dx, y + dy, 1.4f, Color(0xFFD63A2F)) }
+                for (k in 0..2) { val ph = ((t * 0.5f + k * 0.33f) % 1f); C(x - 6f + k * 6f, y - 14f - ph * 16f, 2.5f * (1f - ph), Color(0xCCFFFFFF).copy(alpha = 0.6f * (1f - ph))) }
+                tag("腊八节 · 腊八粥", x, y + 24f, 6.4f)
+            }
+            // 冬至：饺子盘与汤圆碗（Stand A）
+            com.zhaoxi.app.data.TownTheme.WINTER_SOLSTICE -> {
+                val x = 412f; val y = 196f
+                O(x, y + 3f, 24f, 4f, Color(0x3D182A1C))
+                O(x - 10f, y - 3f, 12f, 5f, Color(0xFFE8F2F8))
+                for (k in 0..3) { O(x - 16f + k * 4f, y - 5f, 3f, 2.2f, Color.White) }
+                O(x + 12f, y - 2f, 9f, 6f, Color(0xFF2F6FA8)); O(x + 12f, y - 5f, 8f, 3f, Color(0xFFF7F4EC))
+                C(x + 10f, y - 6f, 2.4f, Color.White); C(x + 14f, y - 5f, 2.4f, Color.White)
+                tag("冬至 · 饺子汤圆", x, y + 24f, 6.4f)
+            }
+            // 劳动节：红旗与金麦穗奖章（Stand A）
+            com.zhaoxi.app.data.TownTheme.LABOR_DAY -> {
+                val x = 412f; val y = 196f
+                listOf(-14f, 14f).forEach { dx ->
+                    R(x + dx - 1f, y - 34f, 2f, 36f, Color(0xFFB98A3B))
+                    R(x + dx, y - 34f, 12f, 9f, Color(0xFFD63A2F))
+                }
+                R(x - 8f, y - 12f, 16f, 14f, Color(0xFFFFC93C))
+                pathTri(x - 8f, y - 12f, x + 8f, y - 12f, x, y - 4f, Color(0xFFD63A2F))
+                tag("五一劳动节 · 光荣", x, y + 24f, 6.4f)
+            }
+            // 儿童节：旋转纸风车与棒棒糖（Stand A）
+            com.zhaoxi.app.data.TownTheme.CHILDRENS_DAY -> {
+                val x = 412f; val y = 196f
+                listOf(-14f, 0f, 14f).forEachIndexed { i, dx ->
+                    line(x + dx, y, x + dx, y - 24f, Color(0xFF8A5A34), 1.4f)
+                    for (k in 0..3) {
+                        val a = t * 6f + k * 1.57f + i
+                        pathTri(x + dx, y - 24f, x + dx + cos(a) * 10f, y - 24f + sin(a) * 10f,
+                            x + dx + cos(a + 0.8f) * 6f, y - 24f + sin(a + 0.8f) * 6f,
+                            listOf(Color(0xFFFF5D73), Color(0xFFFFC93C), Color(0xFF4CC9F0), Color(0xFF9B5DE5))[(k + i) % 4])
+                    }
+                    C(x + dx, y - 24f, 1.6f, Color.White)
+                }
+                tag("六一 · 糖果与风车", x, y + 24f, 6.4f)
+            }
+            // 愚人节：小丑尖帽与红鼻头（Stand A）
+            com.zhaoxi.app.data.TownTheme.APRIL_FOOLS -> {
+                val x = 412f; val y = 196f
+                R(x - 12f, y - 8f, 24f, 8f, Color(0xFF7E3AF2))
+                pathTri(x - 12f, y - 8f, x - 24f, y - 24f, x - 2f, y - 10f, Color(0xFF9B5DE5))
+                pathTri(x + 12f, y - 8f, x + 24f, y - 24f, x + 2f, y - 10f, Color(0xFFFFC93C))
+                C(x - 24f, y - 24f, 2.5f, Color(0xFFFFD86B)); C(x + 24f, y - 24f, 2.5f, Color(0xFFFFD86B))
+                C(x, y - 2f, 4f, Color(0xFFFF3B4E))
+                tag("愚人节 · 开心一笑", x, y + 24f, 6.4f)
+            }
+            // 母亲节：康乃馨爱心花墙（Stand A）
+            com.zhaoxi.app.data.TownTheme.MOTHERS_DAY -> {
+                val x = 412f; val y = 196f
+                heart(x, y - 14f, 18f, Color(0xFFFF7FA8))
+                heart(x, y - 14f, 10f, Color(0xFFFFB3C7))
+                R(x - 10f, y - 4f, 20f, 8f, Color(0xFF6FBF8B))
+                tag("母亲节 · 康乃馨", x, y + 24f, 6.4f)
+            }
+            // 父亲节：蓝金丝带、星章与领带（Stand A）
+            com.zhaoxi.app.data.TownTheme.FATHERS_DAY -> {
+                val x = 412f; val y = 196f
+                R(x - 22f, y - 24f, 44f, 5f, Color(0xFF2B5EA7)); R(x - 22f, y - 21f, 44f, 1.5f, Color(0xFFFFC93C))
+                R(x - 10f, y - 18f, 20f, 18f, Color(0xFFEFF4FB))
+                pathTri(x - 4f, y - 18f, x + 4f, y - 18f, x + 6f, y - 3f, Color(0xFF2B5EA7))
+                pathTri(x + 4f, y - 18f, x - 4f, y - 18f, x, y - 1f, Color(0xFF2B5EA7))
+                C(x - 18f, y - 10f, 4.5f, Color(0xFFFFC93C)); C(x + 18f, y - 10f, 4.5f, Color(0xFFFFC93C))
+                tag("父亲节 · 蓝金礼赞", x, y + 24f, 6.4f)
+            }
+            // 感恩节：火鸡与南瓜丰收篮（Stand A）
+            com.zhaoxi.app.data.TownTheme.THANKSGIVING -> {
+                val x = 412f; val y = 196f
+                // 尾羽扇
+                for (k in 0..5) {
+                    val a = 3.14159f + k * 0.42f
+                    O(x + cos(a) * 10f - 2f, y - 12f + sin(a) * 10f, 4f, 8f, if (k % 2 == 0) Color(0xFFC86A3A) else Color(0xFFE8A440))
+                }
+                O(x, y - 4f, 9f, 8f, Color(0xFF8D5524)); C(x + 2f, y - 13f, 5f, Color(0xFFA5673F))
+                pathTri(x + 6f, y - 14f, x + 11f, y - 12f, x + 6f, y - 11f, Color(0xFFFFC93C))
+                C(x + 3f, y - 14f, 0.8f, Color(0xFF14231D))
+                // 小南瓜
+                O(x - 22f, y - 1f, 7f, 5.5f, Color(0xFFF28C28)); R(x - 22.8f, y - 8f, 1.6f, 3f, Color(0xFF3F8F4A))
+                O(x + 23f, y - 1f, 6.5f, 5f, Color(0xFFFF9F43))
+                tag("感恩节 · 火鸡丰收", x, y + 24f, 6.4f)
+            }
+            else -> {}
         }
-        agents.people.filter { it.locId != "dorm" }.sortedBy { it.y }.forEach { agentSprite(it) }
+    }
+}
 
-        // 五位小镇特色居民（持续在自己岗位附近走动，有朝向、摆腿与问候气泡）
-        TownMapSpec.localNpcs.forEachIndexed { i, n ->
-            val nt = t * 0.36f + i * 1.7f
-            val nx = n.x + sin(nt) * n.rx; val ny = n.y + sin(nt * 1.9f) * n.ry
-            val ndir = if (cos(nt) >= 0f) 1 else -1
-            val shirt = parseHex(n.color, Teal)
-            val bob = abs(sin(t * 9f + i)) * 1.1f
-            val by = ny - bob
-            O(nx, ny + 2f, 8f, 3f, Color(0x44203020))
-            val sw = sin(t * 9f + i) * 1.8f
-            R(nx - 4f + sw * .3f, by - 5f, 3f, 5f, Color(0xFF33465E)); R(nx + 1f - sw * .3f, by - 5f, 3f, 5f, Color(0xFF33465E))
-            R(nx - 5.5f, by - 16f, 11f, 11f, shirt); R(nx - 7.5f, by - 15f + sw * .5f, 2.2f, 5.5f, Color(0xFFF2C9A0)); R(nx + 5.3f, by - 15f - sw * .5f, 2.2f, 5.5f, Color(0xFFF2C9A0))
-            R(nx - 4.6f, by - 25f, 9.2f, 9f, Color(0xFFF2C9A0)); R(nx - 5.2f, by - 26.5f, 10.4f, 3.8f, Color(0xFF3B2A22))
-            R(nx + if (ndir > 0) 1.8f else -3f, by - 22f, 1.4f, 1.8f, Color(0xFF1E1A17))
-            if (nearId == "local:" + n.id) drawOval(Color(0x88FFF27A), Offset(sx(nx - 12f), sy(ny - 3f)), Size(24f * s, 8f * s))
-            pill(n.name + " · " + AppLang.t(when (n.role) { "farm" -> "田"; "bakery" -> "烘焙"; "flower" -> "花"; "station" -> "站长"; else -> "守社" }, n.role.take(3)), nx, by - 29f, 6.2f, Color(0xD914231D), Color(0xFFFFF3C4), bold = true)
-            if (sin(t * 0.45f + i * 2.1f) > 0.92f) pill(n.greet.take(12), nx, by - 41f, 6f, Color(0xF5F7F4EC), Color(0xFF1B2A24))
+private fun DrawScope.drawExtraFestivalWaterProps(env: TownDrawEnv, theme: com.zhaoxi.app.data.TownTheme, t: Float) {
+    with(env) {
+        when (theme) {
+            // 元宵：西池荷花灯
+            com.zhaoxi.app.data.TownTheme.LANTERN -> {
+                listOf(floatArrayOf(56f, 188f), floatArrayOf(88f, 196f), floatArrayOf(72f, 203f)).forEachIndexed { i, (lx, ly) ->
+                    val bob = sin(t * 1.6f + i) * 1f
+                    O(lx, ly + bob, 6f, 3f, Color(0xFF7BCB84))
+                    for (k in 0..5) {
+                        val a = k * 1.05f
+                        O(lx + cos(a) * 3f, ly + bob + sin(a) * 1.5f, 3f, 2f, Color(0xFFFFB3C7))
+                    }
+                    C(lx, ly - 1.5f + bob, 2.4f, Color(0xFFFFE27A))
+                    C(lx, ly + bob, 9f, Color(0x33FFD86B))
+                }
+            }
+            // 端午：镜湖赛龙舟
+            com.zhaoxi.app.data.TownTheme.DRAGON_BOAT -> {
+                val bx = 1045f + sin(t * 0.45f) * 16f
+                val by = 348f + cos(t * 0.9f) * 2f
+                O(bx, by + 7f, 48f, 4f, Color(0x330B3A52))
+                // 船身与龙头龙尾
+                pathTri(bx - 46f, by - 4f, bx + 46f, by - 4f, bx + 40f, by + 6f, Color(0xFFC83E32))
+                R(bx - 44f, by - 5f, 88f, 3f, Color(0xFFFFC93C))
+                pathTri(bx - 46f, by - 4f, bx - 54f, by + 4f, bx - 40f, by + 4f, Color(0xFFB53428))
+                // 龙头（船头朝右）
+                R(bx + 42f, by - 16f, 12f, 13f, Color(0xFFE8483F))
+                pathTri(bx + 44f, by - 16f, bx + 40f, by - 26f, bx + 50f, by - 17f, Color(0xFFFFD86B))
+                pathTri(bx + 50f, by - 16f, bx + 52f, by - 26f, bx + 56f, by - 14f, Color(0xFFFFD86B))
+                C(bx + 51f, by - 12f, 2.2f, Color.White); C(bx + 51.6f, by - 12f, 1f, Color(0xFF14231D))
+                // 五名桨手与划桨
+                for (k in 0..4) {
+                    val rx = bx - 28f + k * 15f
+                    R(rx - 3f, by - 13f, 6f, 9f, if (k % 2 == 0) Color(0xFF2F8F83) else Color(0xFFFFC93C))
+                    C(rx, by - 17f, 3.4f, Color(0xFFF5CDA6))
+                    val ph = sin(t * 6f + k * 0.5f)
+                    line(rx + 2f, by - 11f, rx + 10f + ph * 4f, by + 4f + ph * 2f, Color(0xFFE8C89A), 1.8f)
+                    C(rx + 11f + ph * 4f, by + 5f, 2f, Color(0x99FFFFFF))
+                }
+                tag("端午 · 镜湖赛龙舟", bx, by - 30f, 6.2f)
+            }
+            // 七夕：西池鹊桥拱影
+            com.zhaoxi.app.data.TownTheme.QIXI -> {
+                var prevX = 36f; var prevY = 200f
+                for (i in 1..14) {
+                    val u = i / 14f
+                    val nx = 36f + u * 72f
+                    val ny = 200f - sin(u * 3.14159f) * 16f
+                    line(prevX, prevY, nx, ny, Color(0xFF8E6AA8), 4f)
+                    line(prevX, prevY - 4f, nx, ny - 4f, Color(0xFFD9B8FF), 1.4f)
+                    if (i % 2 == 0) line(nx, ny - 4f, nx, ny, Color(0xFFD9B8FF), 1.2f)
+                    if (i % 4 == 0) { C(nx, ny - 8f, 2f, Color(0xFF2A2233)); R(nx + 1f, ny - 10f, 3f, 1f, Color(0xFF2A2233)) }
+                    prevX = nx; prevY = ny
+                }
+            }
+            else -> {}
         }
+    }
+}
 
-        // 生日帽专属 NPC：头顶直接写寿星名字、尖顶派对帽与绒球，绕蛋糕走动
-        if (birthdays.isNotEmpty()) {
-            val bx = 180f; val by = 200f
-            // 气球拱门（10 只彩色气球飘动）
-            for (k in 0..10) {
-                val a = 3.14159f + (k / 10f) * 3.14159f
-                val ax = bx + cos(a) * 46f; val ay = by - 8f + sin(a) * 44f + sin(t * 1.7f + k) * 1.6f
-                drawLine(Color(0xCCFFFFFF), Offset(sx(ax), sy(ay + 5f)), Offset(sx(bx + cos(a) * 38f), sy(by - 8f + sin(a) * 36f)), strokeWidth = 0.7f * s)
-                O(ax, ay, 5f, 5.6f, listOf(Color(0xFFFF6B6B), Color(0xFFFFD86B), Color(0xFF67E8F9), Color(0xFFF2B8E8), Color(0xFF9FE2BF))[k % 5])
-                C(ax - 1.4f, ay - 1.8f, 1.2f, Color.White.copy(alpha = 0.6f))
+private fun DrawScope.drawExtraFestivalSky(env: TownDrawEnv, theme: com.zhaoxi.app.data.TownTheme, t: Float) {
+    with(env) {
+        when (theme) {
+            // 元宵：彩灯串与宫灯
+            com.zhaoxi.app.data.TownTheme.LANTERN -> {
+                for (row in 0..1) {
+                    val yBase = 142f + row * 22f
+                    line(150f, yBase, 330f, yBase, Color(0xFF5B3A22), 1f)
+                    for (k in 0..5) {
+                        val lx = 162f + k * 30f; val ly = yBase + 7f + sin(t * 2f + k) * 1.2f
+                        val col = listOf(Color(0xFFFF5D73), Color(0xFFFF9F43), Color(0xFFFFC93C), Color(0xFFD65DB1))[k % 4]
+                        O(lx, ly, 6.5f, 6f, col)
+                        R(lx - 3.5f, ly - 6.8f, 7f, 2f, Color(0xFFFFD86B)); R(lx - 3.5f, ly + 4.8f, 7f, 2f, Color(0xFFFFD86B))
+                        line(lx, ly + 6.5f, lx, ly + 11f, Color(0xFFFFD86B), 1f)
+                    }
+                }
             }
-            // 蛋糕桌与双层蛋糕、蜡烛火苗
-            O(bx, by + 7f, 26f, 5f, Color(0x55203020)); R(bx - 24f, by - 1f, 48f, 6f, Color(0xFFB9803F))
-            R(bx - 20f, by - 12f, 40f, 11f, Color(0xFFFFF1D6)); R(bx - 15f, by - 21f, 30f, 10f, Color(0xFFFFB8CA))
-            for (c in 0..4) C(bx - 14f + c * 7f, by - 12f, 2f, Color(0xFFFF5A5A))
-            for (c in 0..2) {
-                R(bx - 9f + c * 8f, by - 31f, 2f, 10f, listOf(Color(0xFF67E8F9), Color(0xFFFFD86B), Color(0xFFF2B8E8))[c])
-                C(bx - 8f + c * 8f, by - 33f + sin(t * 8f + c) * 0.8f, 2.2f, Color(0xFFFFB300))
-                C(bx - 8f + c * 8f, by - 33f, 1.1f, Color(0xFFFFF6B0))
+            // 龙抬头：金色长龙风筝盘旋
+            com.zhaoxi.app.data.TownTheme.DRAGON_HEAD -> {
+                val hx = 236f + sin(t * 0.8f) * 46f
+                val hy = 58f + cos(t * 1.6f) * 7f
+                for (k in 8 downTo 1) {
+                    val bx = hx - k * 11f
+                    val by = hy + sin(t * 3f - k * 0.8f) * 9f + k * 1.2f
+                    C(bx, by, 6.5f - k * 0.2f, if (k % 2 == 0) Color(0xFFFFC93C) else Color(0xFFE8483F))
+                    pathTri(bx - 3f, by - 5f, bx + 3f, by - 5f, bx, by - 10f, Color(0xFFD63A2F))
+                }
+                // 龙头
+                O(hx, hy, 11f, 8f, Color(0xFFFFC93C))
+                pathTri(hx - 4f, hy - 7f, hx + 2f, hy - 7f, hx - 3f, hy - 17f, Color(0xFFFFE27A))
+                pathTri(hx + 3f, hy - 7f, hx + 9f, hy - 5f, hx + 6f, hy - 16f, Color(0xFFFFE27A))
+                C(hx + 5f, hy - 2f, 2.4f, Color.White); C(hx + 5.6f, hy - 2f, 1.1f, Color(0xFF14231D))
+                line(hx + 9f, hy + 1f, hx + 22f, hy + 6f, Color(0xFFFFE27A), 1.2f)
             }
-            pill("🎂 " + birthdays.joinToString("、") { it.name.take(6) } + " 生日快乐", bx, by - 44f, 6.8f, Color(0xE8B62A42), Color(0xFFFFF7C8), bold = true)
-            // 派对飘落彩纸
-            for (k in 0..15) {
-                val fall = ((t * 18f + k * 13f) % 62f)
-                R(bx - 48f + (k * 23 % 96), by - 70f + fall, 2.4f, 3.6f, listOf(Color(0xFFFF6B6B), Color(0xFFFFD86B), Color(0xFF67E8F9), Color(0xFFDDF26B))[k % 4])
+            // 清明：柳枝细雨
+            com.zhaoxi.app.data.TownTheme.QINGMING -> {
+                for (k in 0..6) {
+                    val wx = 140f + k * 28f
+                    val sway = sin(t * 1.8f + k) * 5f
+                    line(wx, 40f, wx + sway, 88f, Color(0xAA3F8F4A), 1.4f)
+                    for (j in 0..3) { O(wx + sway * (j + 1) / 4f + 2f, 50f + j * 10f, 2.4f, 1.2f, Color(0xCC7BD66F)) }
+                }
+                for (k in 0..34) {
+                    val rx = (k * 53f + t * 18f) % 900f + 100f
+                    val ry = (k * 37f + t * 90f) % 340f
+                    line(rx, ry, rx - 3f, ry + 9f, Color(0x7ABFE3F2), 1f)
+                }
             }
-            // 每位寿星一个专属 NPC（戴生日帽、名牌写名字、绕蛋糕走）
-            birthdays.take(4).forEachIndexed { i, b ->
-                val ppos = birthdayNpcWorldPos(i, wallMs)
-                val movingBob = abs(sin(t * 9f + i * 2f)) * 1.2f
-                val pyB = ppos.y - movingBob
-                val pdir = if (cos(t * 0.75f + i * 2.1f) >= 0f) 1 else -1
-                O(ppos.x, ppos.y + 2f, 9f, 3f, Color(0x44203020))
-                val sw2 = sin(t * 9f + i * 2f) * 2f
-                R(ppos.x - 4.2f + sw2 * .3f, pyB - 5f, 3f, 5f, Color(0xFF2C3E55)); R(ppos.x + 1.2f - sw2 * .3f, pyB - 5f, 3f, 5f, Color(0xFF3A5273))
-                val bshirt = listOf(Color(0xFFFF7A8A), Color(0xFF6C63FF), Color(0xFFFF9A3D), Color(0xFF2F8F83))[i % 4]
-                R(ppos.x - 6f, pyB - 17f, 12f, 12f, bshirt)
-                R(ppos.x - 8f, pyB - 16f + sw2 * .5f, 2.2f, 5.5f, Color(0xFFF5CDA6)); R(ppos.x + 5.8f, pyB - 16f - sw2 * .5f, 2.2f, 5.5f, Color(0xFFF5CDA6))
-                R(ppos.x - 4.6f, pyB - 26f, 9.2f, 9f, Color(0xFFF5CDA6)); R(ppos.x - 5.2f, pyB - 27.5f, 10.4f, 3.4f, Color(0xFF3A2A22))
-                R(ppos.x + if (pdir > 0) 1.5f else -2.8f, pyB - 23f, 1.4f, 1.8f, Color(0xFF1E1A17))
-                // 彩色尖顶生日帽（三角形）+ 白绒球 + 条纹
-                val hatColor = listOf(Color(0xFFFF4D6D), Color(0xFF4CC9F0), Color(0xFF9B5DE5), Color(0xFFFFB703))[i % 4]
-                drawContext.canvas.nativeCanvas.drawPath(android.graphics.Path().apply {
-                    moveTo(sx(ppos.x - 6.5f), sy(pyB - 27f)); lineTo(sx(ppos.x + 6.5f), sy(pyB - 27f)); lineTo(sx(ppos.x), sy(pyB - 40f)); close()
-                }, android.graphics.Paint().apply { color = hatColor.toArgb(); isAntiAlias = true })
-                R(ppos.x - 3f, pyB - 32f, 6f, 1.6f, Color(0xFFFFE27A))
-                C(ppos.x, pyB - 40f, 2.1f, Color.White)
-                if (nearId == "bdayNpc:$i") drawOval(Color(0x88FFF27A), Offset(sx(ppos.x - 13f), sy(ppos.y - 3f)), Size(26f * s, 9f * s), style = Stroke(2f * s))
-                pill("🎂 ${b.name.take(10)}", ppos.x, pyB - 43f, 6.6f, Color(0xEBB62A42), Color(0xFFFFF7C8), bold = true)
-                if (nearId == "bdayNpc:$i") pill("点我送祝福", ppos.x, pyB - 55f, 6f, Color(0xEEFFF8E7), Color(0xFF7A2E1D))
+            // 端午天空彩带（天蓝绿）与灯笼小挂饰：保持湖面清爽
+            com.zhaoxi.app.data.TownTheme.DRAGON_BOAT -> {
+                tag("粽叶飘香 · 端午安康", 565f, 136f, 6.4f)
             }
+            // 七夕：孔明天灯与星光
+            com.zhaoxi.app.data.TownTheme.QIXI -> {
+                for (k in 0..7) {
+                    val lx = 130f + k * 85f + sin(t * 0.6f + k) * 12f
+                    val ly = 240f - ((t * 12f + k * 37f) % 200f)
+                    C(lx, ly, 9f, Color(0x44FFD86B))
+                    R(lx - 4f, ly - 5f, 8f, 10f, Color(0xFFFF9F43))
+                    pathTri(lx - 4f, ly - 5f, lx + 4f, ly - 5f, lx, ly - 9f, Color(0xFFFFC93C))
+                    C(lx, ly + 3f, 2f, Color(0xFFFFF6D6))
+                }
+                for (k in 0..14) {
+                    C(120f + (k * 61 % 800), 36f + (k * 19 % 40), 1.2f + (k % 2) * 0.8f, Color(0xFFF2B8FF).copy(alpha = 0.5f + 0.5f * sin(t * 3f + k)))
+                }
+            }
+            // 中秋：大圆月与金桂花瓣
+            com.zhaoxi.app.data.TownTheme.MID_AUTUMN -> {
+                C(256f, 52f, 36f, Color(0x33FFD86B)); C(256f, 52f, 26f, Color(0x55FFE082))
+                C(256f, 52f, 22f, Color(0xFFFFE082))
+                C(250f, 48f, 4f, Color(0x22B88A3B)); C(262f, 58f, 5f, Color(0x22B88A3B))
+                for (k in 0..26) {
+                    val gx = (k * 67f + sin(t + k) * 14f) % 1280f
+                    val gy = (k * 41f + t * 20f) % 520f
+                    C(gx, gy, 1.5f, Color(0xFFFFD86B))
+                }
+            }
+            // 重阳：秋叶飘落
+            com.zhaoxi.app.data.TownTheme.DOUBLE_NINTH -> {
+                for (k in 0..22) {
+                    val lx = (k * 73f + sin(t * 1.3f + k) * 24f) % 1000f
+                    val ly = (k * 47f + t * 24f) % 480f
+                    O(lx, ly, 3f, 1.8f, if (k % 2 == 0) Color(0xFFE87A24) else Color(0xFFC8452C))
+                }
+            }
+            // 腊八：暖色红灯笼光晕由 lamp 处理，天空点缀金色暖意
+            com.zhaoxi.app.data.TownTheme.LABA -> {
+                tag("过了腊八就是年", 256f, 136f, 6.8f)
+            }
+            // 冬至：雪花轻飘
+            com.zhaoxi.app.data.TownTheme.WINTER_SOLSTICE -> {
+                for (k in 0..30) {
+                    C((k * 59f + t * 8f) % 1100f, (k * 37f + t * 15f) % 560f, 1.4f, Color(0xE6FFFFFF))
+                }
+            }
+            // 劳动节：红旗迎风线（Stand A 已有）与金色纸屑
+            com.zhaoxi.app.data.TownTheme.LABOR_DAY -> {
+                tag("致敬劳动者 · 劳动最光荣", 412f, 152f, 6.4f)
+            }
+            // 儿童节：缤纷气球升空
+            com.zhaoxi.app.data.TownTheme.CHILDRENS_DAY -> {
+                for (k in 0..10) {
+                    val bx = 100f + k * 95f + sin(t + k) * 12f
+                    val by = 180f - ((t * 14f + k * 31f) % 130f)
+                    O(bx, by, 5f, 6f, listOf(Color(0xFFFF5D73), Color(0xFFFFC93C), Color(0xFF4CC9F0), Color(0xFF6EDB8B), Color(0xFFF15BB5))[k % 5])
+                    line(bx, by + 6f, bx, by + 12f, Color(0xCCFFFFFF), 0.8f)
+                }
+            }
+            // 愚人节：问号叹号飘动
+            com.zhaoxi.app.data.TownTheme.APRIL_FOOLS -> {
+                for (k in 0..11) {
+                    val qx = 140f + k * 80f
+                    val qy = 62f + sin(t * 3f + k) * 10f
+                    T(if (k % 2 == 0) "?" else "!", qx, qy, 13f, if (k % 3 == 0) Color(0xFFFFC93C) else Color(0xFFF15BB5), bold = true)
+                }
+            }
+            // 母亲节：粉色爱心飘落
+            com.zhaoxi.app.data.TownTheme.MOTHERS_DAY -> {
+                for (k in 0..16) {
+                    val hx = (k * 79f + sin(t + k) * 12f) % 1000f
+                    val hy = 500f - ((t * 20f + k * 29f) % 460f)
+                    heart(hx, hy, 3.4f, Color(0xFFFF8FB3).copy(alpha = 0.85f))
+                }
+            }
+            // 父亲节：蓝金星光闪烁
+            com.zhaoxi.app.data.TownTheme.FATHERS_DAY -> {
+                tag("父亲节 · 致敬爸爸", 412f, 152f, 6.4f)
+                for (k in 0..14) C(120f + k * 64f, 52f + (k % 3) * 10f, 1.8f, if (k % 2 == 0) Color(0xFFFFC93C) else Color(0xFF67A8FF))
+            }
+            // 感恩节：金红枫叶飘落
+            com.zhaoxi.app.data.TownTheme.THANKSGIVING -> {
+                for (k in 0..24) {
+                    val lx = (k * 61f + sin(t * 1.2f + k) * 26f) % 1100f
+                    val ly = (k * 53f + t * 22f) % 520f
+                    pathTri(lx - 3.5f, ly, lx + 3.5f, ly, lx, ly + 5f, if (k % 2 == 0) Color(0xFFE8562A) else Color(0xFFFFB72B))
+                }
+            }
+            else -> {}
         }
-
-        // 在线同房玩家：按各自实时位置平滑移动、摆腿、表情气泡与专注条
-        peers.take(24).forEachIndexed { i, pr ->
-            val ppx = pr.x; val ppy = pr.y
-            val pm = pr.moving && !pr.focusing
-            val pbob = if (pm) abs(sin(t * 10f + i)) * 1.4f else 0f
-            val pby = ppy - pbob
-            O(ppx, ppy + 2f, 9f, 3f, Color(0x44203020))
-            val shirtC = parseHex(pr.color, Teal)
-            val swp = if (pm) sin(t * 10f + i) * 1.8f else 0f
-            R(ppx - 4.2f + swp * .3f, pby - 5f, 3f, 5f, Color(0xFF2C3E55)); R(ppx + 1.2f - swp * .3f, pby - 5f, 3f, 5f, Color(0xFF3A5273))
-            R(ppx - 6f, pby - 17f, 12f, 12f, if (pr.focusing) Color(0xFF4F6FBF) else shirtC)
-            R(ppx - 8f, pby - 16f + swp * .5f, 2.2f, 5.5f, Color(0xFFF5CDA6)); R(ppx + 5.8f, pby - 16f - swp * .5f, 2.2f, 5.5f, Color(0xFFF5CDA6))
-            R(ppx - 4.6f, pby - 26f, 9.2f, 9f, Color(0xFFF5CDA6)); R(ppx - 5.2f, pby - 27.6f, 10.4f, 3.6f, Color(0xFF2A1F1A))
-            R(ppx + if (pr.dir >= 0) 1.5f else -2.8f, pby - 23f, 1.3f, 1.7f, Color(0xFF1E1A17))
-            val tagSrc = when (pr.source) { "web" -> "·网页"; "cloud" -> "·云"; else -> "" }
-            pill(pr.name.take(10) + tagSrc + (if (pr.focusing) " · 专注" else ""), ppx, pby - 29f, 6.2f, Color(0xCC1B2A4A), Color(0xFFE9F4FF), bold = true)
-            if (pr.action.isNotBlank()) pill(pr.action, ppx, pby - 40f, 7f, Color(0xF5F7F4EC), Color(0xFF14231D), bold = true)
-            if (nearId == "peer:$i") drawOval(Color(0x88FFF27A), Offset(sx(ppx - 12f), sy(ppy - 3f)), Size(24f * s, 8f * s))
-        }
-
     }
 }
 
@@ -1621,9 +2571,9 @@ private fun DrawScope.drawIndoorTownScene(
         for (j in 0..5) R(18f, 54f + j * 29.5f, 324f, 1.2f, Color(0x22000000))
         R(18f, 52f, 324f, 4f, Color(0xFF14231D).copy(alpha = 0.5f))
         R(156f, 218f, 48f, 14f, Color(0xFF3A2A1C)); R(158f, 220f, 44f, 10f, Color(0xFFE6D3A3))
-        T(AppLang.t("出口 · 回到小镇", "Exit · to town"), 180f, 213f, 7f, Color.White.copy(alpha = 0.8f), bold = true)
+        T(AppLang.t("出口 · 回到小镇", "Exit · to town"), 180f, 213f, 7f, Color(0xFFFFF6D6), bold = true)
         T(AppLang.t(cfg.d, cfg.e), 180f, 34f, 15f, Color(0xFFF7F4EC), bold = true)
-        T("· " + AppLang.t("点地面走动，靠近后按互动", "Tap ground to walk, then Act nearby") + " ·", 180f, 47f, 6.6f, Color.White.copy(alpha = 0.55f))
+        T("· " + AppLang.t("点地面走动，靠近后按互动", "Tap ground to walk, then Act nearby") + " ·", 180f, 47f, 6.6f, Color(0xFFE8F2EC))
 
         when (scene) {
             TownScene.WORKSHOP -> {
@@ -1632,7 +2582,7 @@ private fun DrawScope.drawIndoorTownScene(
                     val gx = 52f + k * 16f
                     R(gx, 69f, 4f, 15f, Color(0xFF7A7F86)); R(gx - 3f, 66f, 10f, 4f, Color(0xFF6B4A2E))
                 }
-                T(AppLang.t("工具墙", "Tool wall"), 86f, 107f, 6.6f, Color(0xFFF2E3C4).copy(alpha = 0.9f))
+                T(AppLang.t("工具墙", "Tool wall"), 86f, 107f, 6.6f, Color(0xFFFFF6D6))
                 val working = running && !paused
                 O(180f, 142f, 58f, 8f, Color(0x55203020))
                 R(122f, 96f, 116f, 14f, Color(0xFF8A5A34)); R(122f, 110f, 116f, 34f, Color(0xFFA66A2E))
@@ -1656,7 +2606,7 @@ private fun DrawScope.drawIndoorTownScene(
                 }
                 T(AppLang.t("刨床", "Workbench"), 180f, 162f, 7.4f, Color(0xFF3B2A18), bold = true)
                 R(262f, 76f, 54f, 10f, Color(0xFF9C6B3C)); R(266f, 86f, 48f, 10f, Color(0xFFB9803F)); R(270f, 96f, 42f, 10f, Color(0xFFA66A2E))
-                T(AppLang.t("木料", "Lumber"), 289f, 114f, 6.6f, Color.White.copy(alpha = 0.75f))
+                T(AppLang.t("木料", "Lumber"), 289f, 114f, 6.6f, Color(0xFFFFF6D6))
             }
             TownScene.KILN -> {
                 O(112f, 150f, 48f, 9f, Color(0x55203020))
@@ -1668,16 +2618,16 @@ private fun DrawScope.drawIndoorTownScene(
                     val ph = ((t * 0.6f + k * 0.33f) % 1f)
                     C(112f + sin(ph * 6f) * 3f, 78f - ph * 16f, 2.4f - ph * 1.2f, Color(0xFFE4E4DC).copy(alpha = 0.5f * (1f - ph)))
                 }
-                T(AppLang.t("窑炉", "Kiln"), 112f, 162f, 7.4f, Color.White.copy(alpha = 0.9f), bold = true)
+                T(AppLang.t("窑炉", "Kiln"), 112f, 162f, 7.4f, Color(0xFFFFF6D6), bold = true)
                 R(214f, 72f, 92f, 8f, Color(0xFF9C6B3C)); R(214f, 104f, 92f, 8f, Color(0xFF9C6B3C)); R(214f, 62f, 4f, 58f, Color(0xFF7A5230)); R(302f, 62f, 4f, 58f, Color(0xFF7A5230))
                 val pots = listOf("#C4693E", "#A45A3A", "#6C63FF", "#2F8F83")
                 for (k in 0..3) {
                     val px2 = 228f + k * 21f
                     O(px2, 101f, 6f, 3f, parseHex(pots[k], Teal)); R(px2 - 5f, 88f, 10f, 13f, parseHex(pots[k], Teal)); R(px2 - 3f, 85f, 6f, 3f, parseHex(pots[k], Teal).copy(alpha = 0.8f))
                 }
-                T(AppLang.t("陶器架", "Pottery shelf"), 260f, 124f, 6.6f, Color.White.copy(alpha = 0.75f))
+                T(AppLang.t("陶器架", "Pottery shelf"), 260f, 124f, 6.6f, Color(0xFFFFF6D6))
                 C(180f, 180f, 13f, Color(0xFF8A6A55)); C(180f, 180f, 8f, Color(0xFFC7A27E)); C(180f, 180f, 4f, Color(0xFFA87A55))
-                T(AppLang.t("拉坯机", "Potter's wheel"), 180f, 202f, 6.6f, Color.White.copy(alpha = 0.7f))
+                T(AppLang.t("拉坯机", "Potter's wheel"), 180f, 202f, 6.6f, Color(0xFFFFF6D6))
             }
             TownScene.WEAVING -> {
                 O(118f, 150f, 46f, 8f, Color(0x55203020))
@@ -1685,14 +2635,14 @@ private fun DrawScope.drawIndoorTownScene(
                 for (k in 0..9) R(86f + k * 7f, 92f, 1.6f, 46f, if (k % 2 == 0) Color(0xFFE8DCC4) else Color(0xFFD65DB1).copy(alpha = 0.75f))
                 for (k in 0..5) R(82f, 100f + k * 8f, 74f, 1.5f, Color(0x66FFFFFF))
                 R(100f, 100f + ((t * 16f) % 36f), 34f, 3f, Color(0xFF9C6B3C))
-                T(AppLang.t("织机", "Loom"), 118f, 162f, 7.4f, Color.White.copy(alpha = 0.9f), bold = true)
+                T(AppLang.t("织机", "Loom"), 118f, 162f, 7.4f, Color(0xFFFFF6D6), bold = true)
                 listOf("#2F6FED", "#D65DB1", "#E89A1C").forEachIndexed { k, hex ->
                     val cx = 232f + k * 26f
                     O(cx, 124f, 12f, 5f, Color(0x55203020))
                     R(cx - 11f, 98f, 22f, 24f, Color(0xFF5B4A3A)); O(cx, 98f, 11f, 4.5f, parseHex(hex, Teal))
                     C(cx, 97f, 2.2f, Color.White.copy(alpha = 0.35f + 0.25f * sin(t * 3f + k)))
                 }
-                T(AppLang.t("染料缸", "Dye vats"), 258f, 134f, 6.6f, Color.White.copy(alpha = 0.75f))
+                T(AppLang.t("染料缸", "Dye vats"), 258f, 134f, 6.6f, Color(0xFFFFF6D6))
                 R(72f, 176f, 34f, 10f, Color(0xFFD65DB1)); R(72f, 186f, 34f, 10f, Color(0xFF7C5CBF)); R(72f, 196f, 34f, 10f, Color(0xFF3FB8C4))
             }
             TownScene.SHOP -> {
@@ -1702,26 +2652,26 @@ private fun DrawScope.drawIndoorTownScene(
                 R(120f, 82f, 28f, 6f, Color(0xFF9C6B3C)); R(120f, 88f, 28f, 14f, Color(0xFF7A5230))
                 val by = 96f
                 R(121f, by - 11f, 8f, 8f, Color(0xFF2F8F83)); R(122f, by - 20f, 6.5f, 6.5f, Color(0xFFF5CDA6)); R(121f, by - 21.5f, 8.5f, 2.6f, Color(0xFF2A1F1A))
-                T(AppLang.t("柜台 · 老板", "Counter · shopkeeper"), 112f, 162f, 7f, Color.White.copy(alpha = 0.88f), bold = true)
+                T(AppLang.t("柜台 · 老板", "Counter · shopkeeper"), 112f, 162f, 7f, Color(0xFFFFF6D6), bold = true)
                 R(214f, 72f, 92f, 8f, Color(0xFF9C6B3C)); R(214f, 104f, 92f, 8f, Color(0xFF9C6B3C)); R(214f, 62f, 4f, 58f, Color(0xFF7A5230)); R(302f, 62f, 4f, 58f, Color(0xFF7A5230))
                 Workshop.items.filter { it.id in owned }.take(4).forEachIndexed { k, item ->
                     val ix = 226f + k * 22f
                     R(ix, 88f, 14f, 14f, parseHex(item.colorHex, Teal)); R(ix + 3f, 85f, 8f, 3f, parseHex(item.colorHex, Teal).copy(alpha = 0.8f))
                 }
-                T(AppLang.t("已摆出的器物", "Items on display"), 260f, 124f, 6.6f, Color.White.copy(alpha = 0.75f))
+                T(AppLang.t("已摆出的器物", "Items on display"), 260f, 124f, 6.6f, Color(0xFFFFF6D6))
             }
             TownScene.STAR -> {
                 O(116f, 158f, 44f, 8f, Color(0x55203020))
                 R(108f, 130f, 8f, 26f, Color(0xFF5B6B73)); R(86f, 146f, 52f, 4f, Color(0xFF5B6B73))
                 R(128f, 96f, 12f, 46f, Color(0xFF2C3E50)); R(124f, 88f, 20f, 14f, Color(0xFF3D5DBF))
                 R(140f, 92f, 8f, 8f, Color(0xFF9DB4FF))
-                T(AppLang.t("望远镜", "Telescope"), 116f, 164f, 7.4f, Color.White.copy(alpha = 0.9f), bold = true)
+                T(AppLang.t("望远镜", "Telescope"), 116f, 164f, 7.4f, Color(0xFFFFF6D6), bold = true)
                 R(214f, 86f, 92f, 44f, Color(0xFF5B4A3A)); R(218f, 90f, 84f, 36f, Color(0xFF0E1A36))
                 for (k in 0..8) {
                     val sxx = 226f + (k * 37 % 72); val syy = 96f + (k * 17 % 26)
                     C(sxx, syy, 1.2f + (k % 2) * 0.6f, Color(0xFFFFF2B8).copy(alpha = 0.55f + 0.45f * sin(t * 2f + k)))
                 }
-                T(AppLang.t("星图桌", "Star chart table"), 260f, 140f, 6.6f, Color.White.copy(alpha = 0.75f))
+                T(AppLang.t("星图桌", "Star chart table"), 260f, 140f, 6.6f, Color(0xFFFFF6D6))
             }
             TownScene.CAFE_IN -> {
                 // 吧台 + 咖啡机 + 菜单黑板 + 窗边小桌
@@ -1755,52 +2705,6 @@ private fun DrawScope.drawIndoorTownScene(
             }
             else -> {}
         }
-    }
-}
-
-private fun DrawScope.drawMainPlayerLayer(
-    env: TownDrawEnv, px: Float, py: Float, facing: Int, moving: Boolean, running: Boolean, paused: Boolean,
-    progress: Float, enforced: Boolean, t: Float, playerAction: String, isTown: Boolean
-) {
-    with(env) {
-    // ---------- 主角（任何场景都画在最后）
-    run {
-        val cx = px; val cy = py
-        val walkBob = if (moving) (abs(sin(t * 11f)) * 1.4f) else 0f
-        val by = cy - walkBob
-        O(cx, cy + 2f, 9f, 3f, Color(0x44203020))
-        val s2 = 1.32f
-        fun B(x: Float, y: Float, w: Float, h: Float, c: Color) = R(cx + x * s2, by + y * s2, w * s2, h * s2, c)
-        val swing = if (moving) sin(t * 11f) * 1.8f else 0f
-        B(-3.4f + swing * 0.3f, -4f, 2.8f, 4.4f, Color(0xFF2C3E55)); B(0.6f - swing * 0.3f, -4f, 2.8f, 4.4f, Color(0xFF3A5273))
-        B(-4.6f, -13.2f, 9.2f, 9.4f, if (enforced) Color(0xFFFF6B4A) else Color(0xFF2F8F83))
-        B(-2.2f, -12.4f, 4.4f, 6.4f, Color(0xFFE9DFC4))
-        B(-6.6f, -12.2f + swing * 0.5f, 2.2f, 5.2f, Color(0xFFF0C39B)); B(4.4f, -12.2f - swing * 0.5f, 2.2f, 5.2f, Color(0xFFF0C39B))
-        B(-4.2f, -20.4f, 8.6f, 7.8f, Color(0xFFF5CDA6))
-        B(-5.2f, -22.4f, 10.4f, 3.6f, Color(0xFF2A1F1A)); B(3.2f, -20.4f, 2f, 4.4f, Color(0xFF2A1F1A))
-        B(if (facing > 0) 1.5f else -2.6f, -17.8f, 1.3f, 1.8f, Color(0xFF1E1A17))
-        // 专注中头顶进度条
-        if (running) {
-            val bw = 24f * s2 * s; val bx = sx(cx) - bw / 2f; val by2 = sy(by - 28f)
-            drawRoundRect(Color(0xCC14231D), Offset(bx, by2), Size(bw, 3.2f * s), CornerRadius(2f * s))
-            drawRoundRect(if (enforced) Coral else Lime, Offset(bx, by2), Size(bw * progress.coerceIn(0f, 1f), 3.2f * s), CornerRadius(2f * s))
-            T(AppLang.t("专注中", "Focus"), cx, by - 31f, 6.4f, Color(0xFFFFF27A), bold = true)
-        } else if (running && paused) {
-            T(AppLang.t("暂停", "Paused"), cx, by - 27f, 6.4f, Color(0xFFFFD86B), bold = true)
-        }
-        if (playerAction.isNotBlank()) {
-            pill(playerAction, cx, by - (if (running) 45f else 34f), 7.2f, Color(0xF5F7F4EC), Color(0xFF14231D), bold = true)
-        }
-    }
-    // 暗角光感
-    if (isTown) {
-        drawRect(
-            Brush.verticalGradient(listOf(Color(0x18102020), Color.Transparent, Color(0x14FFD86B))),
-            topLeft = Offset(sx(0f), sy(0f)), size = Size(TOWN_W * s, TOWN_H * s)
-        )
-    } else {
-        drawRect(Brush.verticalGradient(listOf(Color(0x22102020), Color.Transparent, Color(0x22FFD86B).copy(alpha = 0.05f))), topLeft = Offset(ox, oy), size = Size(360f * s, 240f * s))
-    }
     }
 }
 
@@ -1846,7 +2750,7 @@ private fun NoticeBoardDialog(
     val fresh = agents.people.mapNotNull { p -> p.memories.maxByOrNull { it.ts }?.let { p to it } }.sortedByDescending { it.second.ts }.take(3)
     val today = java.time.LocalDate.now()
     val todayF = com.zhaoxi.app.data.TownFestival.infoFor(today)
-    val upF = remember(today) { com.zhaoxi.app.data.TownFestival.upcoming(today, 5) }
+    val upF = remember(today) { com.zhaoxi.app.data.TownFestival.upcoming(today, 8) }
     AnimatedAppDialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()).clip(RoundedCornerShape(22.dp)).background(Color(0xFF8B5E3C)).padding(12.dp),
@@ -1865,7 +2769,7 @@ private fun NoticeBoardDialog(
                     Text("今天进行中：${todayF.zh} · ${todayF.dateText}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
                     Text(todayF.activityZh, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
                 } else {
-                    Text("今天不是节日装饰日，镇里挂日常彩旗（圣诞装饰只在 12/24–12/26，28 日已撤下）。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
+                    Text("今天不是节日装饰日，镇里挂日常彩旗；春节、元宵、清明、端午、七夕、中秋、重阳、腊八、冬至等中国节日与世界大节会在真实节期自动换装。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
                 }
                 Spacer(Modifier.height(3.dp))
                 upF.forEach { u ->

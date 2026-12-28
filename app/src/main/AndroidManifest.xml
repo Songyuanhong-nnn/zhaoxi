@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- v2.14：用户主动授权扫描本机短信中的行程线索（仅本地处理） -->
+    <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- v2.7.6 手机远控：被控端前台服务 + 局域网广播发现 + 蓝牙 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -184,6 +186,15 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ddl_info" />
         </receiver>
+            <!-- 用户主动授权的通知使用权服务：只在本机筛像行程的通知并发确认提醒 -->
+            <service
+                android:name=".clue.ZhaoxiNotificationListener"
+                android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+                android:exported="true">
+                <intent-filter>
+                    <action android:name="android.service.notification.NotificationListenerService" />
+                </intent-filter>
+            </service>
     </application>
 
 </manifest>

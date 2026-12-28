@@ -63,14 +63,30 @@ const ITEMS=[
   {id:'mushroom_tofu',zh:'香菇豆腐汤',en:'Mushroom tofu soup',glyph:'🍲'},
   {id:'veggie_stir',zh:'清炒时蔬',en:'Stir-fried greens',glyph:'🥬'},
   {id:'fish_soup',zh:'鲫鱼汤',en:'Crucian carp soup',glyph:'🍲'},
-  {id:'home_cooked',zh:'家常菜',en:'Home-style dish',glyph:'🥘'}
+  {id:'home_cooked',zh:'家常菜',en:'Home-style dish',glyph:'🥘'},
+  {id:'fish_bleak',zh:'白条鱼',en:'Silver bleak',glyph:'🐟'},
+  {id:'fish_bream',zh:'鳊鱼',en:'Bream',glyph:'🐠'},
+  {id:'fish_tilapia',zh:'罗非鱼',en:'Tilapia',glyph:'🐠'},
+  {id:'fish_bitterling',zh:'鳑鲏鱼',en:'Bitterling',glyph:'🐟'},
+  {id:'fish_grass',zh:'草鱼',en:'Grass carp',glyph:'🐟'},
+  {id:'fish_bass',zh:'鲈鱼',en:'Perch',glyph:'🐟'},
+  {id:'fish_mandarin',zh:'鳜鱼',en:'Mandarin fish',glyph:'🐠'},
+  {id:'fish_trout',zh:'虹鳟',en:'Rainbow trout',glyph:'🐟'},
+  {id:'fish_blackcarp',zh:'青鱼',en:'Black carp',glyph:'🐟'},
+  {id:'fish_redcarp',zh:'红鲤',en:'Red carp',glyph:'🎏'},
+  {id:'fish_salmon',zh:'镜湖银鲑',en:'Mirror salmon',glyph:'🐟'},
+  {id:'fish_pompano',zh:'金鲳鱼',en:'Golden pompano',glyph:'🐠'},
+  {id:'fish_star_koi',zh:'星辉龙鲤',en:'Starlit dragon koi',glyph:'🐉'},
+  {id:'fish_moon_sturgeon',zh:'月白巨鲟',en:'Moonlit sturgeon',glyph:'🐋'},
+  {id:'fish_golden_arowana',zh:'金辉龙鱼',en:'Golden arowana',glyph:'🌟'}
 ];
 // 回收价（工分）：成品菜最值钱，材料次之，食材最低
 const PRICES={fish_carp:8,fish_koi:18,old_boot:2,star_sand:6,flower:3,book_note:4,coffee_cup:5,veggie:4,
   wood_scrap:2,clay_lump:2,yarn:2,gear:3,
   tomato:2,egg:1,greens:2,rice:2,noodle:3,chicken:4,pork:5,potato:2,carrot:2,mushroom:3,tofu:2,seaweed:2,
   americano:6,latte:7,mocha:7,cocoa:6,
-  tomato_egg:10,tomato_egg_rice:13,chicken_rice:16,noodle_soup:10,seaweed_soup:8,egg_fried_rice:11,pork_rice:18,mushroom_tofu:10,veggie_stir:8,fish_soup:14,home_cooked:12};
+  tomato_egg:10,tomato_egg_rice:13,chicken_rice:16,noodle_soup:10,seaweed_soup:8,egg_fried_rice:11,pork_rice:18,mushroom_tofu:10,veggie_stir:8,fish_soup:14,home_cooked:12,
+  fish_bleak:6,fish_bream:10,fish_tilapia:9,fish_bitterling:7,fish_grass:15,fish_bass:18,fish_mandarin:22,fish_trout:20,fish_blackcarp:17,fish_redcarp:32,fish_salmon:40,fish_pompano:42,fish_star_koi:88,fish_moon_sturgeon:108,fish_golden_arowana:118}
 // 灶台菜谱：需要背包里的食材（做好的菜进背包，可以吃、卖或送人）
 const RECIPES=[
   {id:'tomato_egg',need:[['tomato',1],['egg',2]],cost:0,zh:'番茄炒蛋',en:'Tomato & egg',glyph:'🍳',zhDesc:'番茄炒出沙，鸡蛋滑嫩，拌饭最香',enDesc:'Tomato cooked down, eggs still soft'},
@@ -118,6 +134,22 @@ const FOOD={
   veggie_stir:{full:24,exp:12,lineZh:'旺火快炒，青菜还带着脆。',lineEn:'Flash-fried — the greens still have a crunch.'},
   fish_soup:{full:34,exp:18,lineZh:'汤已经熬成奶白色，鲜得舌头都打颤。',lineEn:'Simmered milky white — the flavour makes your tongue tingle.'},
   home_cooked:{full:36,exp:16,lineZh:'家里的味道，吃着吃着就想起妈妈的手艺。',lineEn:"The taste of home — with every bite you think of Mum's cooking."}
+,
+  fish_bleak:{full:12,exp:6,lineZh:'白条油炸酥香，连刺都能嚼碎。',lineEn:'A delicious Silver bleak — warm and satisfying.'},
+  fish_bream:{full:20,exp:9,lineZh:'鳊鱼腹脂厚，红烧最下饭。',lineEn:'A delicious Bream — warm and satisfying.'},
+  fish_tilapia:{full:19,exp:8,lineZh:'罗非鱼肉厚少刺，香煎两面金黄。',lineEn:'A delicious Tilapia — warm and satisfying.'},
+  fish_bitterling:{full:12,exp:7,lineZh:'小鳑鲏煮汤鲜甜，撒点葱花正好。',lineEn:'A delicious Bitterling — warm and satisfying.'},
+  fish_grass:{full:28,exp:12,lineZh:'草鱼切片滑炒，嫩滑弹牙。',lineEn:'A delicious Grass carp — warm and satisfying.'},
+  fish_bass:{full:32,exp:14,lineZh:'清蒸鲈鱼浇一勺豉油，鲜掉眉毛。',lineEn:'A delicious Perch — warm and satisfying.'},
+  fish_mandarin:{full:34,exp:15,lineZh:'松鼠鳜鱼外酥里嫩，酸甜开胃。',lineEn:'A delicious Mandarin fish — warm and satisfying.'},
+  fish_trout:{full:32,exp:14,lineZh:'虹鳟香煎带皮最香，油脂丰润。',lineEn:'A delicious Rainbow trout — warm and satisfying.'},
+  fish_blackcarp:{full:30,exp:13,lineZh:'青鱼红烧酱香味浓，鱼肚肉最肥。',lineEn:'A delicious Black carp — warm and satisfying.'},
+  fish_redcarp:{full:28,exp:17,lineZh:'红鲤煨豆腐汤色红亮，寓意年年有余。',lineEn:'A delicious Red carp — warm and satisfying.'},
+  fish_salmon:{full:38,exp:20,lineZh:'银鲑鱼排粉嫩紧实，只有淡淡海盐香。',lineEn:'A delicious Mirror salmon — warm and satisfying.'},
+  fish_pompano:{full:38,exp:21,lineZh:'金鲳干煎滴点柠檬汁，酥脆鲜香。',lineEn:'A delicious Golden pompano — warm and satisfying.'},
+  fish_star_koi:{full:50,exp:36,lineZh:'传说吃了星辉龙鲤的人，接下来一周都会心想事成。',lineEn:'A delicious Starlit dragon koi — warm and satisfying.'},
+  fish_moon_sturgeon:{full:56,exp:40,lineZh:'月白鲟鱼子酱拌米饭，鲜得说不出话。',lineEn:'A delicious Moonlit sturgeon — warm and satisfying.'},
+  fish_golden_arowana:{full:58,exp:45,lineZh:'金辉入汤满室生香，喝完浑身暖洋洋。',lineEn:'A delicious Golden arowana — warm and satisfying.'}
 };
 const DRINK={
   americano:{full:4,exp:8,lineZh:'苦味干净，脑子一下子醒了。',lineEn:'Clean bitterness — your mind snaps awake.'},

@@ -141,6 +141,7 @@ fun CalendarScreen(
     var showMeetingOcr by remember { mutableStateOf(false) }
     var showTripSec by remember { mutableStateOf(false) }
     var showCalSyncSettings by remember { mutableStateOf(false) }
+    var showClueDialog by remember { mutableStateOf(false) }
     var devEventsExpanded by remember { mutableStateOf(false) }
     val calListState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(selectedIso, calPermTick, month) {
@@ -216,10 +217,7 @@ fun CalendarScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(AppLang.t("日历", "Calendar"), fontFamily = Sans, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Ink)
                     Spacer(Modifier.height(2.dp))
-                    Text(
-                        AppLang.t("日历与记账 · 右上角看历史与手机日历同步", "Calendar & ledger"),
-                        fontFamily = Sans, fontSize = 12.sp, color = InkSoft
-                    )
+
                 }
                 run {
                     if (selectedIso != todayIso && sub == 0 || month != YearMonth.from(today)) {
@@ -395,52 +393,32 @@ fun CalendarScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    if (selectedIso == todayIso) AppLang.t("今天", "Today") + " · " + selectedDate.longLabel(today) else selectedDate.longLabel(today),
-                                    fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink
+                                    if (selectedIso == todayIso) "今天 · ${selectedDate.monthValue}月${selectedDate.dayOfMonth}日 周" + listOf("一","二","三","四","五","六","日")[selectedDate.dayOfWeek.value - 1] else "${selectedDate.monthValue}月${selectedDate.dayOfMonth}日",
+                                    fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink,
+                                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, softWrap = false
                                 )
-                                Spacer(Modifier.height(2.dp))
+                                Spacer(Modifier.height(3.dp))
                                 Text(
-                                    when {
-                                        selectedTotal == 0 -> AppLang.t("这一天还没有安排 · 未完成/近时优先", "Nothing scheduled")
-                                        else -> "朝夕任务 ${selectedTasks.size} 件（待办 ${selectedTasks.count { !it.done }}）· 未完成在前、时间近的优先"
-                                    },
-                                    fontFamily = Sans, fontSize = 11.sp, color = InkSoft
+                                    if (selectedTotal == 0) "暂无安排" else "共 ${selectedTasks.size} 项 · 待办 ${selectedTasks.count { !it.done }}",
+                                    fontFamily = Sans, fontSize = 11.sp, color = InkSoft, maxLines = 1
                                 )
                             }
-                            Box(
-                                modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable(onClick = onOpenCapture)
-                                    .padding(horizontal = 11.dp, vertical = 8.dp)
-                            ) { Text("＋ 拆解", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal) }
-                            Spacer(Modifier.width(6.dp))
-                            Row(
-                                modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable(onClick = onSmartPlan)
-                                    .padding(horizontal = 11.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(AppLang.t("智能排期", "Auto plan"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Lime)
-                                if (overdueCount > 0) {
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("($overdueCount)", fontFamily = Sans, fontSize = 10.sp, color = Coral)
-                                }
-                            }
-                        }
-                    }
-
-                    item(key = "agendaQuickTools") {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf(
-                                Triple("调休平移", "请假/换班") { showLeaveShift = true },
-                                Triple("会议识别", "截图提号") { showMeetingOcr = true },
-                                Triple("行程秘书", "通勤/饭点") { showTripSec = true }
-                            ).forEach { (t, subT, act) ->
-                                Column(
-                                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(CardWhite)
-                                        .border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(14.dp))
-                                        .clickable(onClick = act).padding(vertical = 7.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                            Spacer(Modifier.width(8.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable(onClick = onOpenCapture)
+                                        .padding(horizontal = 11.dp, vertical = 5.dp)
+                                ) { Text("＋ 拆解", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                                Row(
+                                    modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable(onClick = onSmartPlan)
+                                        .padding(horizontal = 11.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(t, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                    Text(subT, fontFamily = Sans, fontSize = 9.sp, color = InkFaint)
+                                    Text(AppLang.t("智能排期", "Auto plan"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Lime)
+                                    if (overdueCount > 0) {
+                                        Spacer(Modifier.width(3.dp))
+                                        Text("($overdueCount)", fontFamily = Sans, fontSize = 9.5.sp, color = Coral)
+                                    }
                                 }
                             }
                         }
@@ -557,30 +535,36 @@ fun CalendarScreen(
         }
     }
     if (showLeaveShift) LeaveShiftSheet(state = state, onClose = { showLeaveShift = false })
-    if (showMeetingOcr) MeetingOcrSheet(state = state, onClose = { showMeetingOcr = false }, commitOverride = { items ->
+    if (false) MeetingOcrSheet(state = state, onClose = { showMeetingOcr = false }, commitOverride = { items ->
         state.addTasks(items)
         android.widget.Toast.makeText(calCtx, "已把 ${items.size} 项会议/安排写入日程", android.widget.Toast.LENGTH_SHORT).show()
         items.firstOrNull()?.let { selectedIso = it.date; month = YearMonth.from(LocalDate.parse(it.date)); sub = 0 }
         showMeetingOcr = false
     })
     if (showTripSec) TripSecretarySheet(state = state, onClose = { showTripSec = false })
+    if (showClueDialog) ClueImportDialog(state = state, onClose = { showClueDialog = false })
     if (showCalSyncSettings) {
         com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { showCalSyncSettings = false }) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("手机日历同步设置", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                    Text("日历小工具", fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
                     Text("关闭", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clickable { showCalSyncSettings = false }.padding(6.dp))
                 }
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (calGranted) TealSoft else AmberSoft).padding(12.dp)) {
-                    Text(if (calGranted) "✓ 已连接手机系统日历（只读）：每年重复的生日会自动展开并标在月历上，小镇广场会同步出现蛋糕、气球和戴生日帽的寿星 NPC。" else "尚未允许读取手机日历权限，授权后生日与日程才会出现在这里。")
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (calGranted) TealSoft else AmberSoft).clickable {
+                    if (!calGranted) calPermLauncher.launch(android.Manifest.permission.READ_CALENDAR) else calPermTick++
+                }.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (calGranted) "✓ 手机日历已同步（生日自动标记）· 点此刷新" else "授权读取手机日历与生日", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                    Text("刷新", fontFamily = Sans, fontSize = 11.sp, color = Teal)
                 }
-                Text("提示：手机日历事件只在本机读取展示，不会上传到朝夕云端；朝公里的普通系统日程默认收在「手机日历普通日程」折叠条里，生日会单独优先展示。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable {
-                        if (!calGranted) calPermLauncher.launch(android.Manifest.permission.READ_CALENDAR) else calPermTick++
-                    }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
-                        Text(if (calGranted) "刷新手机日历" else "去授权读取日历", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
-                    }
+                Box(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep).clickable {
+                    showCalSyncSettings = false; showLeaveShift = true
+                }, contentAlignment = Alignment.Center) {
+                    Text("调休平移（把某天行程整体挪到另一天）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                }
+                Box(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(TealSoft).clickable {
+                    showCalSyncSettings = false; showClueDialog = true
+                }, contentAlignment = Alignment.Center) {
+                    Text("短信 / 通知行程线索（本地读取，确认后载入）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal)
                 }
             }
         }

@@ -41,8 +41,10 @@ object AdaptivePlanner {
     }
 
     fun plan(tasks: List<TaskItem>, today: LocalDate, now: LocalTime = LocalTime.now()): PlanResult {
+        // 只自动排「近 3 天内」的逾期未完成与今明全天事项，防止几周前的老旧任务被突然拉进今天
+        val oldestAllowed = today.minusDays(3)
         val candidates = tasks.filter { t ->
-            !t.done && (isOverdue(t, today, now) || (t.time == null && !t.localDate().isAfter(today.plusDays(1))))
+            !t.done && !t.localDate().isBefore(oldestAllowed) && (isOverdue(t, today, now) || (t.time == null && !t.localDate().isAfter(today.plusDays(1))))
         }.sortedWith(compareBy({ it.localDate() }, { it.time ?: "00:00" }))
         if (candidates.isEmpty()) {
             return PlanResult(tasks, 0, "没有逾期或未定时的事项，当前日程很健康")

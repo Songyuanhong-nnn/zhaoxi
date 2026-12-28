@@ -128,7 +128,7 @@ class SmartParserTest {
         val tasks = SmartParser.parse("记得买猫粮", today)
         assertEquals(1, tasks.size)
         assertEquals("2026-12-22", tasks[0].date)
-        assertTrue(tasks[0].note.contains("默认排到今天"))
+        assertFalse(tasks[0].note.contains("默认排到今天")) // v2.15：不展示过程解释
         assertEquals("买猫粮", tasks[0].title)
         assertEquals(TaskType.TASK, tasks[0].type)
     }

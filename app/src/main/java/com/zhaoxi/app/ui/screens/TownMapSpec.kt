@@ -4,6 +4,7 @@ package com.zhaoxi.app.ui.screens
 data class MapBuildingSpec(val x: Float, val baseY: Float, val w: Float, val h: Float, val roof: String, val wall: String, val zh: String, val en: String)
 data class MapObstacleSpec(val x: Float, val y: Float, val w: Float, val h: Float)
 data class MapWaterSpec(val x: Float, val y: Float, val rx: Float, val ry: Float, val name: String)
+data class MapRoadSpec(val x: Float, val y: Float, val w: Float, val h: Float)
 data class MapPlotSpec(val i: Int, val x: Float, val y: Float)
 data class MapTreeSpec(val x: Float, val y: Float, val scale: Float, val kind: Int)
 data class LocalNpcSpec(val id: String, val name: String, val en: String, val color: String, val x: Float, val y: Float, val rx: Float, val ry: Float, val role: String, val greet: String)
@@ -27,16 +28,16 @@ object TownMapSpec {
         Hotspot("pond", 126f, 206f, 14f, "在西池钓鱼", "Fish west pond"),
         Hotspot("garden", 452f, 252f, 22f, "在花圃采小野花", "Pick flowers"),
         Hotspot("cafe_buy", 118f, 242f, 17f, "买外带咖啡", "Buy coffee"),
-        Hotspot("cat", 112f, 238f, 18f, "摸摸小猫", "Pet the cat"),
+        Hotspot("cat", 132f, 236f, 18f, "摸摸小猫", "Pet the cat"),
         Hotspot("veggie", 458f, 272f, 18f, "在菜畦摘菜", "Pick vegetables"),
         Hotspot("fountain", 256f, 186f, 20f, "在喷泉许愿", "Wish at fountain"),
         Hotspot("arcade", 318f, 236f, 26f, "进入游戏厅", "Enter Arcade"),
-        Hotspot("market_veg", 206f, 198f, 20f, "菜摊 · 买时令菜", "Veg stall"),
-        Hotspot("market_store", 274f, 198f, 20f, "粮肉铺 · 买食材", "Grocery stall"),
+        Hotspot("market_veg", 158f, 258f, 20f, "菜摊 · 买时令菜", "Veg stall"),
+        Hotspot("market_store", 444f, 210f, 20f, "粮肉铺 · 买食材", "Grocery stall"),
         Hotspot("pick_mush", 182f, 152f, 15f, "树下捡香菇", "Pick mushroom"),
         Hotspot("pick_flower", 300f, 166f, 15f, "花坛摘野花", "Pick wildflower"),
         Hotspot("arena", 636f, 192f, 30f, "去东操场跑步", "Run on track"),
-        Hotspot("windmill", 519f, 150f, 28f, "去风车丘看风", "Windmill hill"),
+        Hotspot("windmill", 512f, 150f, 28f, "去风车丘看风", "Windmill hill"),
         Hotspot("ring_toss", 566f, 196f, 22f, "广场套圈摊 · 赢奖品", "Ring toss stall"),
         Hotspot("bakery_door", 560f, 110f, 20f, "麦香面包房", "Bakery"),
         Hotspot("bookstore_door", 652f, 110f, 20f, "旧时光书店", "Bookstore"),
@@ -59,6 +60,7 @@ object TownMapSpec {
         Hotspot("local:lu", 755f, 150f, 24f, "和小鹿聊花种", "Florist Lu"),
         Hotspot("local:zhan", 1005f, 145f, 26f, "问阿站车次与旅行", "Conductor Zhan"),
         Hotspot("local:po", 1150f, 150f, 24f, "找社婆婆求签", "Granny Po"),
+        Hotspot("party_ball", 312f, 208f, 22f, "拿彩花球喷彩带庆祝", "Celebrate with pom-poms"),
         Hotspot("plot_0", 865f, 568f, 21f, "第1号菜畦", "Plot 1"),
         Hotspot("plot_1", 953f, 568f, 21f, "第2号菜畦", "Plot 2"),
         Hotspot("plot_2", 1041f, 568f, 21f, "第3号菜畦", "Plot 3"),
@@ -72,12 +74,23 @@ object TownMapSpec {
         Hotspot("plot_10", 1041f, 680f, 21f, "第11号菜畦", "Plot 11"),
         Hotspot("plot_11", 1129f, 680f, 21f, "第12号菜畦", "Plot 12"),
     )
+    val roads: List<MapRoadSpec> = listOf(
+        MapRoadSpec(0f, 6f, 1280f, 14f),
+        MapRoadSpec(0f, 112f, 1280f, 22f),
+        MapRoadSpec(24f, 224f, 432f, 14f),
+        MapRoadSpec(232f, 134f, 18f, 16f),
+        MapRoadSpec(202f, 20f, 18f, 92f),
+        MapRoadSpec(474f, 20f, 12f, 768f),
+        MapRoadSpec(790f, 134f, 12f, 398f),
+        MapRoadSpec(24f, 488f, 1152f, 16f),
+        MapRoadSpec(48f, 736f, 1180f, 14f),
+    )
     val buildings: List<MapBuildingSpec> = listOf(
         MapBuildingSpec(560f, 108f, 54f, 46f, "#C9803E", "#F4E1BE", "面包房", "Bakery"),
         MapBuildingSpec(652f, 108f, 54f, 44f, "#5B7A9E", "#ECE6D8", "书店", "Books"),
         MapBuildingSpec(744f, 108f, 54f, 44f, "#D9658B", "#F7E8EE", "花房", "Flowers"),
         MapBuildingSpec(1025f, 108f, 128f, 60f, "#38546E", "#EDE4CE", "朝夕站", "Station"),
-        MapBuildingSpec(865f, 152f, 50f, 30f, "#B03A2E", "#F3E3C8", "夜市小铺", "Night Stall"),
+        MapBuildingSpec(865f, 164f, 50f, 28f, "#B03A2E", "#F3E3C8", "夜市小铺", "Night Stall"),
         MapBuildingSpec(745f, 686f, 66f, 48f, "#A63A2E", "#C94F3D", "谷仓", "Barn"),
         MapBuildingSpec(1215f, 520f, 40f, 34f, "#6E5A3B", "#B8A17A", "农具棚", "Shed"),
         MapBuildingSpec(750f, 568f, 48f, 32f, "#B8743B", "#EAD5AC", "鸡舍", "Coop"),
@@ -94,10 +107,20 @@ object TownMapSpec {
         MapObstacleSpec(717f, 64f, 54f, 42f),
         MapObstacleSpec(961f, 48f, 128f, 58f),
         MapObstacleSpec(1145f, 58f, 60f, 38f),
-        MapObstacleSpec(840f, 124f, 50f, 26f),
+        MapObstacleSpec(840f, 136f, 50f, 26f),
         MapObstacleSpec(712f, 638f, 66f, 48f),
         MapObstacleSpec(1195f, 486f, 40f, 32f),
         MapObstacleSpec(726f, 536f, 48f, 30f),
+        MapObstacleSpec(503f, 60f, 18f, 46f),
+        MapObstacleSpec(546f, 172f, 42f, 20f),
+        MapObstacleSpec(120f, 152f, 30f, 28f),
+        MapObstacleSpec(346f, 194f, 40f, 15f),
+        MapObstacleSpec(144f, 242f, 28f, 20f),
+        MapObstacleSpec(430f, 196f, 28f, 20f),
+        MapObstacleSpec(754f, 246f, 32f, 12f),
+        MapObstacleSpec(680f, 320f, 20f, 12f),
+        MapObstacleSpec(156f, 192f, 48f, 15f),
+        MapObstacleSpec(440f, 246f, 28f, 14f),
     )
     val waters: List<MapWaterSpec> = listOf(
         MapWaterSpec(72f, 193f, 46f, 28f, "西池"),
@@ -122,7 +145,7 @@ object TownMapSpec {
         MapTreeSpec(72f, 26f, 0.9f, 0),
         MapTreeSpec(120f, 26f, 0.9f, 1),
         MapTreeSpec(168f, 26f, 1.05f, 0),
-        MapTreeSpec(216f, 26f, 0.9f, 1),
+        MapTreeSpec(232f, 26f, 0.9f, 1),
         MapTreeSpec(264f, 26f, 0.9f, 0),
         MapTreeSpec(312f, 26f, 1.05f, 1),
         MapTreeSpec(360f, 26f, 0.9f, 0),
@@ -187,11 +210,17 @@ object TownMapSpec {
         MapTreeSpec(220f, 430f, 1.0f, 0),
         MapTreeSpec(330f, 435f, 0.95f, 0),
         MapTreeSpec(430f, 440f, 1.0f, 0),
+        MapTreeSpec(22f, 154f, 0.95f, 0),
+        MapTreeSpec(104f, 146f, 0.9f, 0),
+        MapTreeSpec(340f, 148f, 0.85f, 0),
+        MapTreeSpec(466f, 164f, 0.95f, 0),
+        MapTreeSpec(16f, 236f, 0.8f, 0),
+        MapTreeSpec(468f, 222f, 0.85f, 0),
     )
     val lamps: List<Pair<Float, Float>> = listOf(
         150f to 147f, 330f to 147f, 36f to 241f, 172f to 241f,
-        304f to 241f, 452f to 241f, 496f to 148f, 796f to 148f,
-        505f to 242f, 795f to 242f, 915f to 332f, 928f to 430f,
+        304f to 241f, 452f to 241f, 496f to 148f, 808f to 148f,
+        505f to 242f, 808f to 242f, 886f to 330f, 928f to 430f,
         810f to 530f, 810f to 700f, 1175f to 518f, 1130f to 730f,
         560f to 236f, 680f to 236f, 980f to 138f, 1120f to 138f,
     )

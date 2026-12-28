@@ -230,6 +230,9 @@ class MainActivity : ComponentActivity() {
             // 在 AI 助手回答上长按选中文字 → 系统菜单「用朝夕处理」
             val pt = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
             if (!pt.isNullOrBlank()) { open = "capture"; text = pt }
+        } else if (intent.action == com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_CLUE_CONFIRM) {
+            val ct = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_TEXT).orEmpty()
+            if (ct.isNotBlank()) { open = "clue"; text = ct }
         } else if (intent.action == Intent.ACTION_VIEW) {
             val data = intent.data
             if (data != null && (data.scheme == "zhaoxi" || data.host == "capture")) {
@@ -310,6 +313,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     }
     var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var calendarFocus by remember { mutableStateOf<String?>(null) }
+    var clueConfirmText by remember { mutableStateOf<String?>(null) }
     var todayFocusDate by remember { mutableStateOf<String?>(null) }
     var banner by remember { mutableStateOf<String?>(null) }
     var celebrate by remember { mutableIntStateOf(0) }
@@ -488,6 +492,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             "habits" -> showHabits = true
             "rhythm", "focus" -> tab = "rhythm"
             "remote_files" -> { remoteInitialTab = 2; showRemote = true }
+            "clue" -> clueConfirmText = textRequest.value.orEmpty().ifBlank { null }
         }
         openRequest.value = null
         textRequest.value = null
@@ -594,9 +599,35 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         banner = (if (parts.isEmpty()) "已处理日程" else parts.joinToString(" · ")) + "（已定位到 ${if (targetDate == todayIso) "今天" else targetDate}）"
     }
 
+    // 出行静默提醒：后台核对带线下地点的今日任务，临近开始时发系统通知（界面不挂标签、不打扰）
+    LaunchedEffect(state.data.tasks, foregroundTick) {
+        if (!gateOpen) return@LaunchedEffect
+        val now = java.time.LocalDateTime.now()
+        val todayIso = java.time.LocalDate.now().iso()
+        val p = context.getSharedPreferences("zhaoxi_trip_silent", Context.MODE_PRIVATE)
+        state.data.tasks.filter { !it.done && it.date == todayIso && it.place.isNotBlank() && it.time != null }.forEach { t ->
+            val at = runCatching { java.time.LocalDateTime.of(t.localDate(), java.time.LocalTime.parse(t.time!!.take(5))) }.getOrNull() ?: return@forEach
+            val mins = java.time.Duration.between(now, at).toMinutes()
+            if (mins in 20..70 && !p.getBoolean("${t.id}|$todayIso", false)) {
+                p.edit().putBoolean("${t.id}|$todayIso", true).apply()
+                runCatching {
+                    val pi = android.app.PendingIntent.getActivity(context, (t.id + "trip").hashCode(),
+                        android.content.Intent(context, MainActivity::class.java).apply { action = "com.zhaoxi.app.action.OPEN_TASK"; putExtra("taskId", t.id); flags = android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP },
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+                    val n = androidx.core.app.NotificationCompat.Builder(context, com.zhaoxi.app.notify.NotificationHelper.CHANNEL_TASK)
+                        .setSmallIcon(context.applicationInfo.icon)
+                        .setContentTitle("${t.title} · 快到出发时间了")
+                        .setContentText("地点：${t.place} · ${t.time} 开始，建议预留路上通勤时间")
+                        .setAutoCancel(true).setContentIntent(pi).build()
+                    androidx.core.app.NotificationManagerCompat.from(context).notify(("trip"+t.id).hashCode(), n)
+                }
+            }
+        }
+    }
+
     // 快截止提醒：打开 App 回到首页时，把 30 分钟内到期 / 已逾期的未完成事项用弹窗提前说一声（每项每天只提醒一次）
     LaunchedEffect(state.data.tasks, foregroundTick, showSplash, gateOpen) {
-        if (showSplash || !gateOpen || dueTasks.isNotEmpty() || detailTaskId != null || showCapture) return@LaunchedEffect
+        if (showSplash || !gateOpen) return@LaunchedEffect
         val prefs = context.getSharedPreferences("zhaoxi_due_popup", Context.MODE_PRIVATE)
         val todayIso = LocalDate.now().iso()
         val now = LocalDateTime.now()
@@ -610,9 +641,46 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             val window = if (t.isDeadline || t.type == com.zhaoxi.app.data.TaskType.EXAM) 60 else 30
             minutes in -window..window && !prefs.getBoolean("$todayIso|${t.id}", false)
         }.sortedBy { it.date + (it.time ?: "") }
+        // 不再弹屏中「快截止了」弹窗打断用户；改为静默系统通知栏提醒，且发送前以当前 state.data.tasks 核实任务仍存在
         if (due.isNotEmpty()) {
-            due.forEach { prefs.edit().putBoolean("$todayIso|${it.id}", true).apply() }
-            dueTasks = due
+            val aliveIds = state.data.tasks.filter { !it.done }.map { it.id }.toSet()
+            due.filter { it.id in aliveIds }.forEach { t ->
+                prefs.edit().putBoolean("$todayIso|${t.id}", true).apply()
+                runCatching { com.zhaoxi.app.notify.NotificationHelper.showTask(context, t, 0) }
+            }
+        }
+    }
+
+    clueConfirmText?.let { rawClue ->
+        val preview = remember(rawClue) {
+            val p = com.zhaoxi.app.parser.SmartParser.parse(rawClue.take(180), LocalDate.now(), 12)
+            p.firstOrNull { it.explicitDate || it.time != null } ?: p.firstOrNull()
+        }
+        com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { clueConfirmText = null }) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("发现一条可能的行程", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("本机从这条消息里筛出像日程的内容，全程未上传。确认要加入日程吗？", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = InkSoft)
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(com.zhaoxi.app.ui.theme.PaperDeep).padding(12.dp)) {
+                    Text(rawClue.take(160), fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = Ink)
+                }
+                if (preview != null) {
+                    Text("解析结果：${preview.title} · ${preview.date} ${preview.time ?: "全天"}", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(com.zhaoxi.app.ui.theme.PaperDeep).clickable { clueConfirmText = null }, contentAlignment = Alignment.Center) {
+                        Text("不用了", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                    }
+                    Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable {
+                        val t = preview ?: TaskItem(id = com.zhaoxi.app.data.TaskStore.newId("c"), title = rawClue.take(18), type = com.zhaoxi.app.data.TaskType.TASK, date = LocalDate.now().iso(), source = "clue_local")
+                        val dup = state.data.tasks.any { !it.done && it.title == t.title && it.date == t.date }
+                        if (!dup) state.addTasks(listOf(t.copy(source = "clue_local")))
+                        clueConfirmText = null
+                        banner = if (dup) "这条已经在日程里啦，没重复添加" else "已加入日程"
+                    }, contentAlignment = Alignment.Center) {
+                        Text("加入日程", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Lime)
+                    }
+                }
+            }
         }
     }
 
@@ -663,12 +731,13 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onSmartPlan = {
                         val result = state.applyPlan()
                         banner = result.message
+                        calendarFocus = LocalDate.now().iso()
                     },
                     onOpenHabits = { showHabits = true },
                     onOpenCourses = { showCourses = true },
                     onToggleImportant = { state.toggleImportant(it) }
                 )
-                "rhythm" -> RhythmScreen(state = state, onBanner = { banner = it }, onOpenCloud = { showCloud = true })
+                "rhythm" -> RhythmScreen(state = state, onBanner = { banner = it }, onOpenCloud = { showCloud = true }, onOpenNews = { showNews = true }, onOpenWord = { showWordStudy = true })
                 else -> ProfileScreen(
                     state = state,
                     permissionState = permissionState,
@@ -1120,65 +1189,6 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         )
     }
 
-    if (dueTasks.isNotEmpty()) {
-        val now = LocalDateTime.now()
-        AlertDialog(
-            onDismissRequest = { dueTasks = emptyList() },
-            containerColor = CardWhite,
-            shape = RoundedCornerShape(28.dp),
-            title = {
-                Column {
-                    Text(AppLang.t("快截止了", "Deadline approaching"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Text(AppLang.t("提前提醒你，别让重要的事卡在最后一分钟", "An early heads-up so nothing slips at the last minute"), fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    dueTasks.take(4).forEach { t ->
-                        val at = t.localTime()?.let { LocalDateTime.of(t.localDate(), it) }
-                            ?: LocalDateTime.of(t.localDate(), LocalTime.of(23, 59))
-                        val mins = java.time.Duration.between(now, at).toMinutes()
-                        val remain = when {
-                            mins < 0 -> AppLang.t("已超时 ${-mins} 分钟", "${-mins} min overdue")
-                            mins == 0L -> AppLang.t("现在就截止", "Due now")
-                            mins < 60 -> AppLang.t("还剩 $mins 分钟", "$mins min left")
-                            else -> AppLang.t("还剩 ${mins / 60} 小时 ${mins % 60} 分钟", "${mins / 60} h ${mins % 60} min left")
-                        }
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paper).padding(horizontal = 11.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val tint = if (mins <= 10) Coral else Teal
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
-                            Spacer(Modifier.width(8.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(t.title, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
-                                Text(AppLang.t("${t.date} ${t.timeLabel()}", "${t.date} ${t.timeLabel()}"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
-                            }
-                            Text(remain, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = tint)
-                        }
-                    }
-                    if (dueTasks.size > 4) {
-                        Text(AppLang.t("还有 ${dueTasks.size - 4} 项快到期，去日历查看全部", "${dueTasks.size - 4} more due soon — open Calendar to see all"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
-                    }
-                }
-            },
-            confirmButton = {
-                Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
-                        dueTasks = emptyList()
-                        tab = "calendar"
-                        calendarFocus = LocalDate.now().iso()
-                    }.padding(horizontal = 18.dp, vertical = 10.dp)
-                ) { Text(AppLang.t("去处理", "Open Calendar"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White) }
-            },
-            dismissButton = {
-                Box(
-                    Modifier.clip(RoundedCornerShape(50)).clickable { dueTasks = emptyList() }.padding(horizontal = 14.dp, vertical = 10.dp)
-                ) { Text(AppLang.t("知道了", "Got it"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = InkSoft) }
-            }
-        )
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

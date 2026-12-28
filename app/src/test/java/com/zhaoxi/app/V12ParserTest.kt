@@ -32,7 +32,7 @@ class V12ParserTest {
         assertEquals("2026-12-26", meeting.date)
         assertNull(meeting.time)
         assertTrue(meeting.needsTime)
-        assertTrue(meeting.note.contains("未说明"))
+        assertFalse(meeting.note.contains("未说明")) // 不展示过程话术
 
         val exam = tasks[2]
         assertEquals("考试", exam.title)

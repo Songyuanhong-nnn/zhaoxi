@@ -127,7 +127,7 @@ fun FarmMainDialog(
             Spacer(Modifier.height(10.dp))
 
             if (mode == "sell") {
-                val sellItems = FARM_CROPS.map { it.itemId to it.price } + listOf("apple" to 4, "honey" to 12)
+                val sellItems = FARM_CROPS.map { it.itemId to it.price } + listOf("apple" to 4, "honey" to 12) + com.zhaoxi.app.town.FishingGame.SPECIES.map { it.itemId to it.price }
                 Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     sellItems.forEach { (id, price) ->
                         val it = com.zhaoxi.app.town.itemOf(id)

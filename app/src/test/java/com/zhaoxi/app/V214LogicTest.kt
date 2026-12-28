@@ -251,4 +251,90 @@ class V214LogicTest {
         assertEquals(com.zhaoxi.app.data.TaskType.MEETING, items[1].type)
         assertEquals("agnes_ai", items[0].source)
     }
+
+    @Test
+    fun timeFrameNlpUserSentenceNeverGluesRestOrOrphanTimeIntoTitle() {
+        val d = LocalDate.of(2026, 12, 28)
+        for (input in listOf(
+            "今天晚上需要把论文上传上去，明天放假一天，后天的下午1点~4点",
+            "今天晚上需要把论文上传上去明天放假一天后天的下午1点~4点"
+        )) {
+            val tasks = com.zhaoxi.app.parser.SmartParser.parse(input, d, 19)
+            assertEquals("只有论文上传一件事，放假与悬空时段不单独成任务：$tasks", 1, tasks.size)
+            val t = tasks[0]
+            assertEquals(LocalDate.parse("2026-12-28"), t.localDate())
+            assertFalse("标题不能含放假或时间词：" + t.title, t.title.contains("放假") || t.title.contains("明天") || t.title.contains("后天") || t.title.contains("下午"))
+            assertEquals("标题精确为论文上传，不含天的需要等残渣", "论文上传", t.title)
+            assertEquals("不能被悬空的后天13:00抢时间，日期必须是今天", "2026-12-28", t.date)
+            assertTrue("时刻不能错成后天的13:00", t.time != "13:00")
+            assertTrue("大概时间是晚上/今晚", t.timePhrase.orEmpty().let { it.contains("晚上") || it.contains("今晚") })
+            assertFalse("note 不写过程话术", t.note.contains("核对") || t.note.contains("置信") || t.note.contains("未说明"))
+            assertTrue("框架内有大概时间标签 timePhrase 非空", !t.timePhrase.isNullOrBlank())
+        }
+        val examSlot = com.zhaoxi.app.parser.SmartParser.parse("后天的下午1点~4点 开项目评审会", d, 12)
+        assertEquals(1, examSlot.size)
+        assertEquals("2026-12-30", examSlot[0].date)
+        assertEquals("13:00", examSlot[0].time)
+        assertTrue(examSlot[0].note.contains("13:00–16:00"))
+        assertTrue(examSlot[0].timePhrase.orEmpty().contains("下午"))
+    }
+
+    @Test
+    fun scheduleClueFiltersOtpAdsAndKeepsRealTravelAndMeeting() {
+        val today = LocalDate.of(2026, 12, 28)
+        assertFalse(com.zhaoxi.app.clue.ScheduleClue.looksLikeScheduleClue("1069", "【京东】您的验证码是 839201，5分钟内有效，请勿泄露。明天会议可忽略"))
+        assertFalse(com.zhaoxi.app.clue.ScheduleClue.looksLikeScheduleClue("1060", "尊敬的用户，您的套餐余量充足，回复TD退订"))
+        assertTrue(com.zhaoxi.app.clue.ScheduleClue.looksLikeScheduleClue("短信", "您预订的G123次列车明天15:00从南京南站发车，请提前到站候车"))
+        val list = com.zhaoxi.app.clue.ScheduleClue.extractCandidates(
+            listOf(
+                "短信" to "验证码 998877 勿泄露",
+                "短信" to "【行程提醒】G123次列车明天15:00从南京南站发车",
+                "微信" to "通知：明天下午三点在教一302召开项目评审会议，请准时参加"
+            ), emptyList(), today
+        )
+        assertEquals(2, list.size)
+        assertTrue(list.all { it.task.title.isNotBlank() && !it.task.title.contains("验证码") })
+    }
+
+    @Test
+    fun adaptivePlannerNeverPullsWeeksOldTasksIntoToday() {
+        val today = LocalDate.of(2026, 12, 28)
+        val ancient = TaskItem(id = "old1", title = "上古遗留任务", type = TaskType.TASK, date = "2026-12-01", done = false)
+        val recentOverdue = TaskItem(id = "recent1", title = "昨天未完成作业", type = TaskType.HOMEWORK, date = "2026-12-27", done = false)
+        val res = com.zhaoxi.app.parser.AdaptivePlanner.plan(listOf(ancient, recentOverdue), today, java.time.LocalTime.of(10, 0))
+        val ancAfter = res.tasks.first { it.id == "old1" }
+        assertEquals("2026-12-01", ancAfter.date) // 超 3 天前老旧任务留在历史，不被拉进今天
+        assertTrue(res.tasks.first { it.id == "recent1" }.date >= today.toString())
+    }
+
+    @Test
+    fun noiseTimbresAreDistinctAndCricketsSitInHighBand() {
+        // 同一 seed 下各音色频谱/包络特征显著不同（虫鸣高频能量占比显著高于棕噪，火车节奏起伏方差大于粉噪）
+        fun run(id: String): DoubleArray {
+            val d = com.zhaoxi.app.focus.NoiseDsp(22050, seed = 42L)
+            return DoubleArray(22050) { d.nextSample(setOf(id), 1f) }
+        }
+        val cricket = run("night")
+        val brown = run("brown")
+        val train = run("train")
+        val pink = run("pink")
+        fun rms(a: DoubleArray) = kotlin.math.sqrt(a.sumOf { it * it } / a.size)
+        fun roughness(a: DoubleArray) = rms(a.indices.drop(1).map { a[it] - a[it - 1] }.toDoubleArray()) / rms(a).coerceAtLeast(1e-6)
+        assertTrue("虫鸣高频变化率应显著高于棕噪", roughness(cricket) > roughness(brown) * 3)
+        fun blockRmsVariance(a: DoubleArray): Double {
+            val b = a.toList().chunked(1102).map { rms(it.toDoubleArray()) }
+            val m = b.average()
+            return b.sumOf { (it - m) * (it - m) } / m * b.size * 0 + b.map { (it - m) * (it - m) }.average() / (m * m)
+        }
+        assertTrue("列车节奏包络起伏应大于均匀粉噪", blockRmsVariance(train) > blockRmsVariance(pink))
+    }
+
+    @Test
+    fun weatherChineseProvinceAndCityNormalizationWorks() {
+        assertEquals("江苏", com.zhaoxi.app.weather.WeatherService.normalizeChineseProvince("Jiangsu Sheng"))
+        assertEquals("江苏", com.zhaoxi.app.weather.WeatherService.normalizeChineseProvince("Jiangsu Province"))
+        assertEquals("北京", com.zhaoxi.app.weather.WeatherService.normalizeChineseProvince("Beijing"))
+        assertEquals("南京", com.zhaoxi.app.weather.WeatherService.normalizeChineseCity("Nanjing"))
+        assertEquals("江苏", com.zhaoxi.app.weather.WeatherService.normalizeChineseProvince("江苏"))
+    }
 }

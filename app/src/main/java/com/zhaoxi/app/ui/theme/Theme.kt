@@ -196,10 +196,16 @@ private val ZhaoxiTypography: Typography
 
 @Composable
 fun ZhaoxiTheme(content: @Composable () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { UiFontScale.load(ctx) }
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val scaledDensity = androidx.compose.ui.unit.Density(d.density, d.fontScale * UiFontScale.factor)
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides scaledDensity) {
     MaterialTheme(
         colorScheme = ZhaoxiColors,
         typography = ZhaoxiTypography,
         shapes = ZhaoxiShapes,
         content = content
     )
+    }
 }

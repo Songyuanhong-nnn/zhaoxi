@@ -1,5 +1,7 @@
 package com.zhaoxi.app.town
 
+import com.zhaoxi.app.ui.screens.TownScene
+import com.zhaoxi.app.ui.screens.TownWorldGeometry
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.pow
@@ -93,6 +95,7 @@ class Person(val def: AgentDef, val index: Int) {
     /** 原地微散步目标与下次散步时刻：到了日程地点后也会每隔几秒走两步、看看四周，不再傻站着。 */
     internal var wanderX: Float? = null
     internal var wanderY: Float? = null
+    internal var stuckDetours: Int = 0
     var nextWanderAt: Long = 0L
 
     val isAsleep: Boolean get() = actZh.contains("睡")
@@ -101,7 +104,7 @@ class Person(val def: AgentDef, val index: Int) {
 data class TownItem(val id: String, val zh: String, val en: String, val glyph: String)
 
 /** 背包 / 钓获 / 委托 / 好感系统用到的物品目录。 */
-val TOWN_ITEMS: List<TownItem> = listOf(
+val TOWN_ITEMS: List<TownItem> = (listOf(
     // 采集 / 钓获 / 材料
     TownItem("flower", "小野花", "Wildflower", "🌼"),
     TownItem("fish_carp", "鲫鱼", "Crucian carp", "🐟"),
@@ -150,8 +153,10 @@ val TOWN_ITEMS: List<TownItem> = listOf(
     TownItem("pumpkin", "南瓜", "Pumpkin", "🎃"),
     TownItem("apple", "苹果", "Apple", "🍎"),
     TownItem("honey", "百花蜂蜜", "Wildflower honey", "🍯"),
-    TownItem("bread", "蜂蜜小面包", "Honey bread roll", "🍞")
-)
+    TownItem("bread", "蜂蜜小面包", "Honey bread roll", "🍞"),
+    TownItem("gingerbread", "圣诞姜饼", "Gingerbread cookie", "🍪")
+) + FishingGame.SPECIES.map { TownItem(it.itemId, it.zh, it.en, it.glyph) }
+).distinctBy { it.id }
 
 fun itemOf(id: String): TownItem = TOWN_ITEMS.firstOrNull { it.id == id } ?: TownItem(id, id, id, "•")
 
@@ -209,8 +214,9 @@ val TOWN_EAT: Map<String, TownEatMeta> = mapOf(
     "coffee_cup" to TownEatMeta(3, 6, "纸杯外带，边走边喝，脚步都快了些。", "A takeaway cup — you walk a little faster."),
     "bread" to TownEatMeta(22, 10, "麦香混着蜂蜜甜味，外皮微脆里面松软。", "Warm crust with soft honey-sweet crumb."),
     "apple" to TownEatMeta(12, 6, "咔嚓一口脆响，汁水很足。", "Crisp and juicy."),
-    "strawberry" to TownEatMeta(10, 7, "酸甜刚好，一口一颗停不下来。", "Sweet and tart, one after another.")
-)
+    "strawberry" to TownEatMeta(10, 7, "酸甜刚好，一口一颗停不下来。", "Sweet and tart, one after another."),
+    "gingerbread" to TownEatMeta(18, 12, "姜香混着肉桂甜味，酥脆暖心，一口就有圣诞的味道。", "Spiced, sweet and crisp — pure Christmas in a bite.")
+) + FishingGame.SPECIES.associate { it.itemId to TownEatMeta(it.fullness, it.exp, it.eatLineZh, it.eatLineEn) }
 
 /** 每位居民的礼物偏好、回礼与「手艺小课」。 */
 data class AgentExtra(
@@ -657,7 +663,7 @@ class TownAgents(
         if (pdx * pdx + pdy * pdy < 1f) return false
         val fdx = x - 256f; val fdy = y - 187f
         if (fdx * fdx + fdy * fdy < 28f * 28f) return false
-        return true
+        return TownWorldGeometry.walkable(TownScene.TOWN, x, y)
     }
 
     private fun tickAmbientWander(p: Person, nowMs: Long, dt: Float, indoor: Boolean) {
@@ -689,17 +695,27 @@ class TownAgents(
             p.nextWanderAt = nowMs + 5200L + ((p.index * 1731L + nowMs / 100L) % 5800L)
             p.walking = false; p.arrived = true
         } else if (step > 0f) {
-            p.x += dx / dist * step; p.y += dy / dist * step
-            if (kotlin.math.abs(dx) > 0.2f) p.facing = if (dx > 0) 1 else -1
-            p.walking = true; p.arrived = false
+            val nx = p.x + dx / dist * step; val ny = p.y + dy / dist * step
+            var moved = false
+            if (ambientSafe(nx, p.y)) { p.x = nx; moved = true }
+            if (ambientSafe(p.x, ny)) { p.y = ny; moved = true }
+            if (moved) {
+                if (kotlin.math.abs(dx) > 0.2f) p.facing = if (dx > 0) 1 else -1
+                p.walking = true; p.arrived = false
+            } else {
+                p.wanderX = null; p.wanderY = null; p.walking = false
+                p.nextWanderAt = nowMs + 3000L
+            }
         }
     }
 
-    private fun anchorOf(locId: String, index: Int): Pair<Float, Float> {
+    internal fun anchorOf(locId: String, index: Int): Pair<Float, Float> {
         val s = spotOf(locId)
-        val dx = ((index % 5) - 2f) * 20f
+        val spreadX = if (locId == "pond") 9f else 20f
+        val dx = ((index % 5) - 2f) * spreadX
         val dy = ((index / 5) - 0.5f) * 12f
-        return Pair(s.x + dx, s.y + dy)
+        val w = TownWorldGeometry.nearestWalkable(TownScene.TOWN, s.x + dx, s.y + dy, 80f)
+        return Pair(w.x, w.y)
     }
 
     private fun placeAll(now: Long) {
@@ -735,16 +751,20 @@ class TownAgents(
         } else if (!fromSouth) {
             // 从北侧/主街下到南侧
             if (locId == "cafe") {
-                out.add(Pair(136f, streetY)); out.add(Pair(136f, 230f))
+                out.add(Pair(214f, streetY)); out.add(Pair(214f, 222f)); out.add(Pair(136f, 226f))
+            } else if (locId == "canteen") {
+                out.add(Pair(214f, streetY)); out.add(Pair(214f, 228f)); out.add(Pair(t.first, 228f))
+            } else if (locId == "dorm") {
+                out.add(Pair(420f, streetY)); out.add(Pair(420f, 228f)); out.add(Pair(t.first, 228f))
             } else {
                 out.add(Pair(t.first, streetY))
-                if (t.second > 222f) out.add(Pair(t.first, 230f))
+                if (t.second > 222f) out.add(Pair(t.first, 228f))
             }
             out.add(t)
         } else {
             // 从南侧回北侧/主街
             if (p.locId == "cafe") {
-                out.add(Pair(136f, 230f)); out.add(Pair(136f, streetY))
+                out.add(Pair(136f, 226f)); out.add(Pair(214f, 222f)); out.add(Pair(214f, streetY))
             } else {
                 out.add(Pair(sx, 230f)); out.add(Pair(sx, streetY))
             }
@@ -775,7 +795,9 @@ class TownAgents(
                     val stepF = SPEED * 1.25f * dt
                     if (fd > 16f && stepF > 0f) {
                         val mv = kotlin.math.min(stepF, fd - 14f)
-                        p.x += fdx / fd * mv; p.y += fdy / fd * mv
+                        val nfx = p.x + fdx / fd * mv; val nfy = p.y + fdy / fd * mv
+                        if (TownWorldGeometry.walkable(TownScene.TOWN, nfx, p.y)) p.x = nfx
+                        if (TownWorldGeometry.walkable(TownScene.TOWN, p.x, nfy)) p.y = nfy
                         p.walking = true; p.arrived = false
                         if (kotlin.math.abs(fdx) > 0.5f) p.facing = if (fdx > 0) 1 else -1
                     } else { p.walking = false; p.arrived = true }
@@ -809,11 +831,32 @@ class TownAgents(
                 if (d <= step || d < 0.5f) {
                     p.x = to.first; p.y = to.second
                     p.path.removeFirst()
+                    p.stuckDetours = 0
                     step -= d
                 } else {
-                    p.x += dx / d * step; p.y += dy / d * step
+                    val ox = p.x; val oy = p.y
+                    val npx = p.x + dx / d * step; val npy = p.y + dy / d * step
+                    if (TownWorldGeometry.walkable(TownScene.TOWN, npx, p.y)) p.x = npx
+                    if (TownWorldGeometry.walkable(TownScene.TOWN, p.x, npy)) p.y = npy
                     if (kotlin.math.abs(dx) > 0.5f) p.facing = if (dx > 0) 1 else -1
                     step = 0f
+                    if (kotlin.math.abs(p.x - ox) < 0.01f && kotlin.math.abs(p.y - oy) < 0.01f) {
+                        // 遇到路上小障碍：先向侧向绕一步，绕不过再跳过该途经点，绝不穿模
+                        val perpX = if (d > 0.01f) -dy / d else 1f
+                        val perpY = if (d > 0.01f) dx / d else 0f
+                        val sign = if (p.stuckDetours % 2 == 0) 1f else -1f
+                        val distD = if (p.stuckDetours < 2) 26f else 46f
+                        val c1x = p.x + perpX * sign * distD; val c1y = p.y + perpY * sign * distD
+                        val c2x = p.x - perpX * sign * distD; val c2y = p.y - perpY * sign * distD
+                        val cand = when {
+                            TownWorldGeometry.walkable(TownScene.TOWN, c1x, c1y) -> Pair(c1x, c1y)
+                            TownWorldGeometry.walkable(TownScene.TOWN, c2x, c2y) -> Pair(c2x, c2y)
+                            else -> null
+                        }
+                        p.stuckDetours++
+                        if (cand != null && p.stuckDetours <= 6) p.path.addFirst(cand)
+                        else { p.path.removeFirst(); p.stuckDetours = 0 }
+                    }
                 }
             }
             p.arrived = p.path.isEmpty()
@@ -1316,6 +1359,39 @@ class TownAgents(
             "fish_koi" -> Gain(AgentLine("是条红白锦鲤！今天运气不错。（锦鲤 +1）", "A red-and-white koi! Luck is on your side today. (Koi +1)"), itemId)
             else -> Gain(AgentLine("钓上来一条活蹦乱跳的鲫鱼。（鲫鱼 +1）", "A lively crucian carp flops onto the bank. (Crucian carp +1)"), itemId)
         }
+    }
+
+    data class SellResult(val ok: Boolean, val coins: Int, val zh: String, val en: String)
+
+    fun priceOf(itemId: String): Int = FishingGame.speciesOf(itemId)?.price ?: when (itemId) {
+        "old_boot" -> 2; "star_sand" -> 6; "flower" -> 3; "book_note" -> 4; "veggie" -> 4
+        else -> 4
+    }
+
+    /** 卖一件背包物品换工分（目前主要用于渔获出售）。 */
+    fun sell(itemId: String, nowMs: Long): SellResult {
+        if (bagCount(itemId) <= 0) return SellResult(false, 0, "背包里没有这件东西可卖。", "Nothing in your bag to sell.")
+        val price = priceOf(itemId)
+        addItem(itemId, -1)
+        bump(nowMs, "sell_item")
+        val nm = itemOf(itemId)
+        return SellResult(true, price, "卖掉了 1 份${nm.zh}，工分 +$price。", "Sold 1 ${nm.en} for +$price coins.")
+    }
+
+    /** 看漂提杆命中后入包（记录鱼种、尺寸与钓鱼委托计数）。 */
+    fun catchFish(itemId: String, nowMs: Long, sizeCm: Int? = null, headlineZh: String? = null, headlineEn: String? = null): Gain {
+        addItem(itemId, 1)
+        val sp = FishingGame.speciesOf(itemId)
+        if (sp != null) bump(nowMs, "fish_good")
+        bump(nowMs, "fish_any")
+        val nm = itemOf(itemId)
+        val zh = headlineZh ?: buildString {
+            append("钓上来一条${nm.zh}")
+            if (sizeCm != null) append("（长约 ${sizeCm}cm）")
+            append("！放进鱼篓了，可卖可吃可送朋友。")
+        }
+        val en = headlineEn ?: "Caught a ${nm.en}${if (sizeCm != null) " (~${sizeCm}cm)" else ""}! Kept in your creel — sell, cook or gift it."
+        return Gain(AgentLine(zh, en), itemId)
     }
 
     fun observeFocus(minutes: Int, nowMs: Long) {

@@ -16,7 +16,7 @@ import threading
 import time
 import urllib.parse
 
-VERSION = "2.13.0"
+VERSION = "2.14.3"
 APP = "Zhaoxi"
 AVATARS = {}
 LOCK = threading.Lock()
