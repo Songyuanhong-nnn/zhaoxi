@@ -1,7 +1,7 @@
 {
-  "version": "2.15.1",
+  "version": "2.15.2",
   "released": "2026-12-29",
-  "notes": "调慢小镇风车/飞椅/旋转木马/摩天轮等机械动画与装饰摇摆频率，使背景节奏与 NPC 步行速度协调（风车由 5.7 秒一圈降至约 24 秒一圈）。",
+  "notes": "日历历史改为右上角图标弹窗（不占分段）、签到进度并入天气卡、远控微信QQ跳转与目录授权修复、小镇加载页与后台预热、行程线索只认车票行程并按通知生命周期去重。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }

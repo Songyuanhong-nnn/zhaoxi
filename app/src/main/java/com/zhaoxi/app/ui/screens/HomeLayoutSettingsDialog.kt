@@ -71,10 +71,11 @@ fun HomeLayoutSettingsDialog(onClose: () -> Unit) {
             Text("开启的模块会按下面的顺序显示在「今天」主页。小工具卡片与基础模块都可以自由开关、上下调整；未开启的不会显示。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft)
 
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val enabledSpecs = order.mapNotNull { k -> HomeLayout.SPECS.firstOrNull { it.key == k } }
-                val disabledSpecs = HomeLayout.SPECS.filter { it.key !in order }
+                val enabledSpecs = order.filter { it != HomeLayout.CHECKIN }.mapNotNull { k -> HomeLayout.SPECS.firstOrNull { it.key == k } }
+                val disabledSpecs = HomeLayout.SPECS.filter { it.key !in order && it.key != HomeLayout.CHECKIN }
 
                 Text("已显示在主页（${enabledSpecs.size} 个 · 从上到下即页面顺序）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                Text("签到与今日进度已固定合并进最上方「日期与天气」卡内，不再单独占一个分区。", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
                 enabledSpecs.forEachIndexed { idx, spec ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(TealSoft.copy(alpha = 0.45f))

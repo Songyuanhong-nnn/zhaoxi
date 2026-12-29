@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -42,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -111,7 +113,11 @@ fun NearbySharePane(
     val selectedSources = remember { mutableStateListOf<SendSource>() }
     var sourceSheet by remember { mutableStateOf(false) }
     var detailKind by remember { mutableStateOf("") }
-    var treeUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val treePrefs = remember { ctx.getSharedPreferences("zhaoxi_nearby_tree", android.content.Context.MODE_PRIVATE) }
+    var treeWechatUri by remember { mutableStateOf(treePrefs.getString("tree_wechat", null)?.let { runCatching { Uri.parse(it) }.getOrNull() }) }
+    var treeQqUri by remember { mutableStateOf(treePrefs.getString("tree_qq", null)?.let { runCatching { Uri.parse(it) }.getOrNull() }) }
+    var pendingTreeKind by remember { mutableStateOf("") }
+    var dirGuideKind by remember { mutableStateOf("") }
     var pendingPeer by remember { mutableStateOf<NearbyCore.DiscoveredPeer?>(null) }
     var pendingLegacy by remember { mutableStateOf<Pair<FileTarget, String>?>(null) }
     var manualDialog by remember { mutableStateOf(false) }
@@ -132,13 +138,15 @@ fun NearbySharePane(
         RemoteFileTransfer.selfName = { com.zhaoxi.app.remote.remoteDeviceName() }
         if (NearbyShareManager.receiveEnabled(ctx)) NearbyShareManager.startService(ctx) else NearbyShareManager.ensureCore(ctx)
         withContext(Dispatchers.IO) {
-            delay(700)
+            delay(400)
+            NearbyShareManager.core?.announce(true)
+            delay(300)
             NearbyShareManager.core?.scanSubnetHttp()
         }
+        // 仅驱动界面列表扫描计时（不在这里高频刷组播广播，广播统一由服务后台线程按 4s 节奏发）
         while (true) {
-            delay(900L)
+            delay(2000L)
             scanTick++
-            if (NearbyShareManager.receiveEnabled(ctx)) NearbyShareManager.core?.announce(true)
         }
     }
 
@@ -214,10 +222,39 @@ fun NearbySharePane(
         }
     }
 
-    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+    // 自定义 SAF 合同：带 EXTRA_INITIAL_URI 让系统目录选择器直接定位到对应 App 的 Android/data/<包名> 目录
+    val treePicker = rememberLauncherForActivityResult(object : androidx.activity.result.contract.ActivityResultContract<Uri?, Uri?>() {
+        override fun createIntent(context: android.content.Context, input: Uri?): Intent =
+            Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                if (input != null) putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, input)
+            }
+        override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+            if (resultCode == android.app.Activity.RESULT_OK) intent?.data else null
+    }) { uri ->
         if (uri != null) {
-            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
-            treeUri = uri
+            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val kind = pendingTreeKind.ifBlank { "wechat" }
+            treePrefs.edit().putString("tree_$kind", uri.toString()).apply()
+            if (kind == "wechat") treeWechatUri = uri else treeQqUri = uri
+            pendingTreeKind = ""
+            onBanner(if (kind == "wechat") "已单独授权微信目录（与 QQ 目录分开保存）" else "已单独授权 QQ 目录（与微信目录分开保存）")
+        }
+    }
+    val fallbackTreePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val kind = pendingTreeKind.ifBlank { "wechat" }
+            treePrefs.edit().putString("tree_$kind", uri.toString()).apply()
+            if (kind == "wechat") treeWechatUri = uri else treeQqUri = uri
+            pendingTreeKind = ""
+        }
+    }
+    fun launchFolderPickerFor(kind: String) {
+        pendingTreeKind = kind
+        val pkg = if (kind == "wechat") "com.tencent.mm" else "com.tencent.mobileqq"
+        val initial = Uri.parse("content://com.android.externalstorage.documents/document/" + Uri.encode("primary:Android/data/$pkg"))
+        runCatching { treePicker.launch(initial) }.onFailure {
+            runCatching { fallbackTreePicker.launch(null) }.onFailure { onBanner("当前系统不支持目录选择器") }
         }
     }
 
@@ -276,10 +313,35 @@ fun NearbySharePane(
                         Spacer(Modifier.height(6.dp))
                         MoreSourcesPanel(
                             ctx = ctx, detailKind = detailKind, onDetailKind = { detailKind = if (detailKind == it) "" else it },
-                            treeUri = treeUri, onPickTree = { treePicker.launch(null) }, scanTick = scanTick,
-                            onSendSource = { src -> selectedSources.clear(); addSources(listOf(src)); onBanner("已加入待发送文件，点下方设备发送") }
+                            treeUriWechat = treeWechatUri, treeUriQq = treeQqUri,
+                            onPickTree = { kind -> dirGuideKind = kind },
+                            onClearTree = { kind ->
+                                treePrefs.edit().remove("tree_$kind").apply()
+                                if (kind == "wechat") treeWechatUri = null else treeQqUri = null
+                                onBanner("已清除该来源的授权目录记录")
+                            },
+                            scanTick = scanTick,
+                            onSendSource = { src -> selectedSources.clear(); addSources(listOf(src)); onBanner("已加入待发送文件，点下方设备发送") },
+                            onBanner = onBanner
                         )
                     }
+                }
+            }
+
+            // 链接分享属于「分享发送给别人下载」，归到发送页，不放接收页
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(16.dp))
+                        .clickable { linkDialog = true }.padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Link, null, tint = Teal, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("链接分享（我把文件分享给对方下载）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text("生成局域网下载链接，对方不用装 App 用浏览器就能收我的文件", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
+                    }
+                    Text("去分享 ›", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
                 }
             }
 
@@ -287,18 +349,24 @@ fun NearbySharePane(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("附近设备", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
                     Text("手动加 IP", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clickable { manualDialog = true }.padding(horizontal = 8.dp, vertical = 4.dp))
-                    Icon(
-                        Icons.Rounded.Refresh, "重新搜索", tint = InkSoft,
-                        modifier = Modifier.size(19.dp).clickable {
-                            core?.announce(true)
-                            Thread { core?.scanSubnetHttp() }.apply { isDaemon = true }.start()
-                            onBanner("正在重新搜索附近设备…")
-                        }
+                    Text(
+                        if (core?.isScanning() == true) "搜索中…" else "重新搜索",
+                        fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
+                        modifier = Modifier.clickable(enabled = core?.isScanning() != true) {
+                            Thread {
+                                core?.let { c ->
+                                    c.announce(true)
+                                    c.scanSubnetHttp()
+                                    c.announce(false)
+                                }
+                            }.apply { isDaemon = true; name = "nearby-ui-refresh" }.start()
+                            onBanner("正在通过组播+广播+子网三路搜索附近设备…")
+                        }.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    "本机 ${core?.ownPrimaryIp() ?: "—"}:${core?.httpPort ?: 0} · 对方打开同一页面即可互见",
+                    "本机 ${core?.ownPrimaryIp() ?: "—"}:${core?.httpPort ?: 0}（默认监听 53317）· 已收发现包 ${core?.discoveryPacketsSeen() ?: 0} 个 · 上次扫描 ${core?.lastScanDurationMs ?: 0}ms",
                     fontFamily = Sans, fontSize = 10.sp, color = InkSoft, modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
@@ -406,18 +474,10 @@ fun NearbySharePane(
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape).background(CardWhite).border(1.dp, Line, shape).padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("快捷保存（免确认）", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
-                            Text(if (qs) "已开启：任何同网设备发来都会直接保存，公共场所慎用" else "关闭：对方发来先弹窗确认，更安全（默认）", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = if (qs) Coral else InkSoft)
+                            Text("自动保存对方发来的文件（免确认接收）", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            Text(if (qs) "已开启：对方发来的文件无需你逐次确认就自动保存到本机，公共场所慎用" else "关闭（默认）：对方发来的文件先弹窗等你点「接收」才保存，更安全", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = if (qs) Coral else InkSoft)
                         }
                         Switch(checked = qs, onCheckedChange = { NearbyShareManager.setQuickSave(ctx, it) }, colors = SwitchDefaults.colors(checkedTrackColor = Teal, checkedThumbColor = Color.White))
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable { linkDialog = true }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Link, null, tint = Lime, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("链接分享：对方不装 App 也能收文件", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
-                        }
                     }
                 }
             }
@@ -427,18 +487,19 @@ fun NearbySharePane(
         }
 
         // ---------------- 传输记录（LocalSend 式进度 + 速度 + 取消） ----------------
+        val dirItemsNow = itemsNow.filter { it.dir == (if (subTab == 0) NearbyCore.Dir.SEND else NearbyCore.Dir.RECEIVE) }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("传输记录（${itemsNow.size}）", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                Text(if (subTab == 0) "发送记录（${dirItemsNow.size}）" else "接收记录（${dirItemsNow.size}）", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
                 if (itemsNow.any { it.status == NearbyCore.Status.DONE || it.status == NearbyCore.Status.ERROR || it.status == NearbyCore.Status.CANCELLED }) {
                     Text("清除已完成", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = InkSoft, modifier = Modifier.clickable { core?.clearFinishedItems() }.padding(4.dp))
                 }
             }
         }
-        if (itemsNow.isEmpty()) {
-            item { Text("还没有互传记录。在「发送」页点选一台附近设备开始传输。", fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint, modifier = Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp)).background(CardWhite).padding(12.dp)) }
+        if (dirItemsNow.isEmpty()) {
+            item { Text(if (subTab == 0) "还没有发送记录。在上方选文件或点设备卡片即可发送。" else "还没有接收记录。对方发来文件并确认后，记录会显示在这里。", fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint, modifier = Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp)).background(CardWhite).padding(12.dp)) }
         } else {
-            items(itemsNow.take(30), key = { it.id }) { item ->
+            items(dirItemsNow.take(30), key = { it.id }) { item ->
                 NearbyItemRow(
                     item = item,
                     onCancel = { core?.cancelItem(item.id) },
@@ -451,6 +512,39 @@ fun NearbySharePane(
             }
         }
         item { Spacer(Modifier.height(14.dp)) }
+    }
+
+    // 目录授权前置说明确认框：点按钮不直接弹系统窗口，用户看清目标路径并点「前往选择目录」后才打开
+    if (dirGuideKind.isNotBlank()) {
+        val gKind = dirGuideKind
+        val isW = gKind == "wechat"
+        val gLabel = if (isW) "微信" else "QQ"
+        val gSubPath = if (isW) "Android/data/com.tencent.mm" else "Android/data/com.tencent.mobileqq"
+        com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { dirGuideKind = "" }) {
+            Box(Modifier.fillMaxSize().background(Color(0x88000000)).padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CardWhite).padding(18.dp)) {
+                    Text("授权${gLabel}目录（仅用于${gLabel}）", fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "下一步才会打开系统文件夹窗口，目标路径：\n内部存储/$gSubPath\n\n请在系统窗口中点进该目录后，点底部「使用此文件夹」完成授权。微信与 QQ 的目录各自分开记忆、互不串用；若系统限制 Android/data 隐私目录，可直接用上方「打开${gLabel}」通过分享发送文件。",
+                        fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = InkSoft
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(12.dp)).background(PaperDeep).clickable { dirGuideKind = "" }, contentAlignment = Alignment.Center) {
+                            Text("取消", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        }
+                        Box(Modifier.weight(1.4f).height(42.dp).clip(RoundedCornerShape(12.dp)).background(Teal).clickable {
+                            val k = dirGuideKind
+                            dirGuideKind = ""
+                            launchFolderPickerFor(k)
+                        }, contentAlignment = Alignment.Center) {
+                            Text("前往选择目录", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (manualDialog) ManualIpDialog(
@@ -541,24 +635,85 @@ private fun PeerCard(alias: String, sub: String, icon: ImageVector, onClick: () 
 
 @Composable
 private fun MoreSourcesPanel(
-    ctx: Context, detailKind: String, onDetailKind: (String) -> Unit,
-    treeUri: Uri?, onPickTree: () -> Unit, scanTick: Int, onSendSource: (SendSource) -> Unit
+    ctx: Context,
+    detailKind: String,
+    onDetailKind: (String) -> Unit,
+    treeUriWechat: Uri?,
+    treeUriQq: Uri?,
+    onPickTree: (String) -> Unit,
+    onClearTree: (String) -> Unit,
+    scanTick: Int,
+    onSendSource: (SendSource) -> Unit,
+    onBanner: (String) -> Unit
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Paper).clickable { onDetailKind("wechat") }.padding(9.dp)) { Text("💬 微信文件", fontFamily = Sans, fontSize = 10.5.sp, color = Ink) }
-        Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Paper).clickable { onDetailKind("qq") }.padding(9.dp)) { Text("🐧 QQ 文件", fontFamily = Sans, fontSize = 10.5.sp, color = Ink) }
+    var lastAppOpenMs by remember { mutableLongStateOf(0L) }
+    fun openAppOnce(pkg: String, label: String) {
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastAppOpenMs < 2000L) return
+        lastAppOpenMs = nowMs
+        val ok = RemoteFileSources.launchApp(ctx, pkg)
+        onBanner(if (ok) "已为你打开$label：可在$label 里长按文件选「分享 → 朝夕」直接发来" else "未能自动打开$label（可能未安装），可从桌面打开后用「分享 → 朝夕」")
     }
-    if (detailKind.isNotBlank() || treeUri != null) {
-        Spacer(Modifier.height(7.dp))
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(PaperDeep).clickable(onClick = onPickTree).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-            Text("授权微信 / QQ 文件夹（Android 11+ 首次点一次）", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("wechat" to "💬 微信文件", "qq" to "🐧 QQ 文件").forEach { (kind, label) ->
+            val on = detailKind == kind
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                    .background(if (on) TealSoft else Paper)
+                    .border(if (on) 1.5.dp else 1.dp, if (on) Teal else Line, RoundedCornerShape(12.dp))
+                    .clickable { onDetailKind(kind) }.padding(10.dp)
+            ) {
+                Text(label, fontFamily = Sans, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) Teal else Ink)
+            }
         }
-        val direct = RemoteFileSources.canDirectScan(ctx)
+    }
+    if (detailKind.isNotBlank()) {
+        val isWechat = detailKind == "wechat"
+        val pkg = if (isWechat) "com.tencent.mm" else "com.tencent.mobileqq"
+        val label = if (isWechat) "微信" else "QQ"
+        Spacer(Modifier.height(8.dp))
+        // 明确的跳转按钮（只在点击时拉起对应 App，绝不自动跳）
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Teal).clickable { openAppOnce(pkg, label) }
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("打开${label}去聊天里选文件分享", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "用法：点上方按钮打开${label} → 长按聊天文件选「分享 / 用其他应用打开」→ 选「朝夕」，文件会直接加入上方待发送列表。也可授权目录读取已下载文件。",
+            fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = InkSoft
+        )
+        Spacer(Modifier.height(6.dp))
+
+        val kindTree = if (isWechat) treeUriWechat else treeUriQq
+        if (kindTree != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("已授权${label}目录（仅用于$label）", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.weight(1f))
+                Text("清除", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Coral, modifier = Modifier.clickable { onClearTree(detailKind) }.padding(4.dp))
+            }
+        }
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onPickTree(detailKind) }.padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                if (kindTree == null) "手动选择并授权$label 文件夹（直达 ${label} 目录，不会自动选别的目录）" else "重新选择$label 文件夹目录",
+                fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink
+            )
+        }
+
         @Suppress("UNUSED_VARIABLE") val t = scanTick
-        val files = if (direct) RemoteFileSources.scanDirs(RemoteFileSources.candidates(detailKind.ifBlank { "wechat" }), 20).map { SendSource.FileSource(it) }
-        else treeUri?.let { uri -> RemoteFileSources.listTree(ctx, uri, 30).map { u -> SendSource.UriSource(u.uri) } }.orEmpty()
+        val direct = RemoteFileSources.canDirectScan(ctx)
+        val files = if (direct) {
+            RemoteFileSources.scanDirs(RemoteFileSources.candidates(detailKind), 20).map { SendSource.FileSource(it) }
+        } else {
+            kindTree?.let { uri -> RemoteFileSources.listTree(ctx, uri, 30).map { u -> SendSource.UriSource(u.uri) } }.orEmpty()
+        }
         Spacer(Modifier.height(5.dp))
-        Text("找到 ${files.size} 个（点文件名加入待发送）：", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+        Text("找到 ${label} 文件 ${files.size} 个（点文件名加入待发送）：", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
         for (f in files.take(8)) {
             val name = if (f is SendSource.FileSource) f.file.name else "目录中的文件"
             val size = if (f is SendSource.FileSource) RemoteFileProtocol.formatSize(f.file.length()) else ""

@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import kotlinx.coroutines.withContext
 import com.zhaoxi.app.town.TownMotionPace
 import com.zhaoxi.app.ui.components.AnimatedAppDialog
 
@@ -482,16 +483,46 @@ fun TownGame(
     var regionPanelOpen by remember { mutableStateOf(false) }
     var regionFocusId by remember { mutableStateOf<String?>(null) }
 
-    // 区域结界动态寻路锁：tier 改变时版本号自增刷新 A* 网格缓存；离开小镇组件时还原避免影响其他测试/场景
-    LaunchedEffect(tier) {
-        com.zhaoxi.app.town.TownNav.extraBlocker = { x, y -> com.zhaoxi.app.town.TownRegions.isBlockedByGate(x, y, tier) }
-        com.zhaoxi.app.town.TownNav.extraBlockerVersion++
-    }
-    DisposableEffect(Unit) {
-        onDispose {
-            com.zhaoxi.app.town.TownNav.extraBlocker = null
-            com.zhaoxi.app.town.TownNav.extraBlockerVersion++
+    // 区域结界动态寻路锁：同步幂等绑定（同 tier 复用同一 lambda 与版本号，缓存多版本共存，离开再进不重建网格）
+    com.zhaoxi.app.town.TownNav.setGateBlockerForTier(tier)
+
+    // 进入小镇 / 切换场景时的分步加载遮罩：后台把网格、热区、A* 缓冲与首帧渲染全部准备好后再揭开画面
+    var townBootReady by remember { mutableStateOf(false) }
+    var townBootProgress by remember { mutableFloatStateOf(0.06f) }
+    var townBootStage by remember { mutableStateOf("正在准备进入" + state.scene.zh + "…") }
+    LaunchedEffect(state.scene, tier) {
+        val t0 = System.currentTimeMillis()
+        townBootReady = false
+        townBootProgress = 0.08f
+        townBootStage = "正在加载场景配置与结界边界…"
+        kotlinx.coroutines.withTimeoutOrNull(4500L) {
+            kotlinx.coroutines.delay(32) // 先让加载页本身画出一帧
+            townBootProgress = 0.24f
+            townBootStage = "正在后台构建道路与避障寻路网格…"
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { com.zhaoxi.app.town.TownNav.warmupForCurrentBlocker(state.scene) }
+            }
+            townBootProgress = 0.58f
+            townBootStage = "正在加载居民与场景互动热区…"
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { spotsOf(state.scene, tier, owned, running, agents, peers, activeBdays) }
+            }
+            townBootProgress = 0.78f
+            townBootStage = "正在渲染建筑、模型与光影首帧…"
+            // 在主线程预热本线程 A* 复用缓冲，并等待至少 2 帧完整场景画面画在遮罩下面
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                runCatching { com.zhaoxi.app.town.TownNav.warmMainThreadAstarBuffers() }
+            }
+            androidx.compose.runtime.withFrameNanos { }
+            androidx.compose.runtime.withFrameNanos { }
+            townBootProgress = 0.95f
+            townBootStage = "即将进入" + state.scene.zh + "…"
+            val elapsed = System.currentTimeMillis() - t0
+            if (elapsed < 450L) kotlinx.coroutines.delay(450L - elapsed)
         }
+        townBootProgress = 1f
+        townBootStage = "加载完成"
+        townBootReady = true
     }
     val minuteNow = agents.minuteOfDay(System.currentTimeMillis())
 
@@ -1350,6 +1381,36 @@ fun TownGame(
                 }
                 Text(onlineLabel.ifBlank { "🌍 同服" }, fontFamily = Sans, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = Lime,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xCC0B1F20)).clickable(onClick = onOpenOnline).padding(horizontal = 7.dp, vertical = 4.dp))
+            }
+        }
+
+        // 小镇完整加载页遮罩（位于最上层：遮盖所有按钮与未渲染完的画面并拦截点击，全部加载好后一次性揭开）
+        if (!townBootReady) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF16362E), Color(0xFF0E231E))))
+                    .pointerInput(Unit) { detectTapGestures { } },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    Modifier.fillMaxWidth(0.82f).clip(RoundedCornerShape(24.dp)).background(Color(0xFFF7F4EC)).padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(if (state.scene == TownScene.TOWN) "🏘️" else "🏡", fontSize = 34.sp)
+                    Spacer(Modifier.height(8.dp))
+                    // 固定深墨色文字：浅色卡片底在深色模式下 Ink/InkSoft 会变成浅色导致看不清，这里显式固定高对比深色
+                    Text("正在进入 · ${state.scene.zh}", fontFamily = Display, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1B2A24))
+                    Text("全部场景、寻路与光影准备就绪后再进入", fontFamily = Sans, fontSize = 11.sp, color = Color(0xFF4A5C53), modifier = Modifier.padding(top = 3.dp))
+                    Spacer(Modifier.height(16.dp))
+                    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFFE4E7DF))) {
+                        Box(Modifier.fillMaxWidth(townBootProgress.coerceIn(0.06f, 1f)).height(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFF2F8F83)))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(townBootStage, fontFamily = Sans, fontSize = 10.5.sp, color = Color(0xFF4A5C53), maxLines = 1, modifier = Modifier.weight(1f))
+                        Text("${(townBootProgress * 100).toInt()}%", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1E7A6E))
+                    }
+                }
             }
         }
     }

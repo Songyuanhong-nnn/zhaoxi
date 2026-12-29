@@ -2,6 +2,26 @@
 
 本项目遵循语义化版本；所有日期为本地日期（UTC+8）。
 
+## [v2.15.2] · 2026-12-29
+
+### 界面精简
+- 日历分段栏改为 `日历 / 记账 / 日程本` 三段（恢复宽松间距字号），「历史」移至标题栏右侧小圆图标按钮，点击弹全屏对话框显示 `PastHistoryPage`。
+- 今天页「签到与今日进度」直接并入第一张天气卡底部横条（进度、连续签到、签到按钮），下方不再多出独立 section；移除顶栏重复签到胶囊，`HomeLayoutSettingsDialog` 过滤该独立开关并显示已合并说明（`HomeLayout` 存储兼容不变）。
+
+### 远控互传（真实生效的 `NearbySharePane` / `NearbyShareScreen.kt`）
+- 「更多来源」补「打开微信 / QQ」按钮（仅点击 `RemoteFileSources.launchApp`，2s 防连点）及「微信内长按文件 → 分享 → 朝夕」引导；`AndroidManifest` `<queries>` 显式声明 `com.tencent.mm` / `com.tencent.mobileqq`。
+- 点来源标签仅切换 `detailKind` 不弹目录选择器；微信/QQ 授权目录分开持久化（`zhaoxi_nearby_tree`），自定义 `ActivityResultContract` 传 `EXTRA_INITIAL_URI`（`primary:Android/data/<pkg>`）直达对应目录。
+- 附近设备发现修复：子网扫描由误扫本机 `httpPort` 改为默认 `DEFAULT_PORT`（53317，本机端口不同时补扫），`scanInProgress` AtomicBoolean 防重入 + 固定共享池等待完成 + 650ms/1000ms 超时；公告改多通道（逐网卡绑定 `networkInterface` 组播 + 各网卡子网定向广播 + `255.255.255.255` 广播）；`announce:false` 单播回包发向对端监听端口 `MULTICAST_PORT`（原误发临时源端口 `fromPort`）；服务公告周期 4s，UI 不叠发广播；界面显示收到发现包计数与扫描耗时并提供「重新搜索」。
+- 「接收」页移除链接分享发送入口并挪到「发送」页；免确认开关改名「自动保存对方发来的文件（免确认接收）」；传输记录按页签过滤 `SEND` / `RECEIVE`（原未按方向过滤混显）。
+
+### 小镇加载体验与寻路性能
+- `TownNav` 网格缓存改线程安全多版本 LRU（键含 `extraBlocker` 引用 identityHashCode 与版本号），`setGateBlockerForTier(tier)` 幂等复用同一 lambda 与版本号，离开再进不重建；A* 改用 `ThreadLocal` 数组 + 代数戳（`touched`/`closedAt`）零大数组分配；新增 `warmupForCurrentBlocker` / `warmupBasic` / `warmMainThreadAstarBuffers`。
+- `MainActivity` 主界面就绪后后台线程预热网格；`TownGame` 进入或切场景显示全屏进度加载遮罩（后台算网格与热区 → 主线程 A* 缓冲 → 等 2 帧完整首帧渲染后再揭开，最短 450ms / 4.5s 超时兜底，遮罩位于最上层拦截点击）。
+
+### 行程线索防广告与通知级去重
+- `ScheduleClue`：移除「活动、演出、诚邀」等宽泛事件词；加入 `AD_BLOCK_HINT` 促销广告词一票否决；仅接受火车/高铁车次出票或车票凭证、航班号机票确认、酒店入住确认、正式会议邀请（含日期或时刻）、医疗预约成功；保留全部原有正常车票/航班/会议单测样本。
+- 新增纯 Kotlin `ClueNotificationTracker`：按 `sbn.key` 跟踪存活通知，弹窗未消失期间不重复提示；`onNotificationRemoved` 删除该 key 及内容指纹归属记录，并用 `info.key.hashCode()` 作为本应用提醒通知 ID 同步 `cancel` 移除旧提醒卡，避免下次类似通知点开旧内容；`onListenerConnected` 用 `activeNotifications` 做基线防重连补弹。`MainActivity` 前台确认框展示期间忽略后续广播叠弹。
+
 ## [v2.15.1] · 2026-12-29
 
 ### 小镇环境动画节拍统一调慢（与 NPC 步行节奏协调）

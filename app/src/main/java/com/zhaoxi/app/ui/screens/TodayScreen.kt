@@ -322,20 +322,6 @@ fun TodayScreen(
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                // 右上角固定宽度签到区块：已签到显示 ✓ 已签，宽度不随状态变化而跳动
-                Box(
-                    modifier = Modifier.width(74.dp).height(36.dp).clip(RoundedCornerShape(50))
-                        .background(if (checked) TealSoft else InkSolid)
-                        .clickable(enabled = !checked, onClick = onCheckIn),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        if (checked) "✓ 已签到" else "今日签到",
-                        fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        color = if (checked) Teal else Lime, maxLines = 1, softWrap = false
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -388,6 +374,28 @@ fun TodayScreen(
                                     }
                                 }
                             )
+                            // 签到与今日进度直接合并进天气卡底部横条：不再在页面下方单独占一个 section
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(TealSoft.copy(alpha = 0.55f)).padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("今日进度 $doneToday/$totalToday · 连续签到 $streak 天", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+                                    Spacer(Modifier.height(4.dp))
+                                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(CardWhite)) {
+                                        Box(Modifier.fillMaxWidth(animatedProgress.coerceIn(0f, 1f)).height(4.dp).clip(RoundedCornerShape(50)).background(Teal))
+                                    }
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Box(
+                                    Modifier.height(32.dp).width(82.dp).clip(RoundedCornerShape(50)).background(if (checked) CardWhite else InkSolid)
+                                        .clickable(enabled = !checked, onClick = onCheckIn),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(if (checked) "✓ 已签到" else "今日签到", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (checked) Teal else Lime, maxLines = 1)
+                                }
+                            }
                         }
                     }
 
@@ -400,48 +408,8 @@ fun TodayScreen(
                         }
                     }
 
-                    com.zhaoxi.app.data.HomeLayout.CHECKIN -> {
-                        // 签到放在日历（周历条）下面：独立整行按钮 + 百分比右对齐固定宽度，绝不错位
-                        Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CardWhite)
-                                .border(1.dp, Line, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("签到与今日进度", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                    Text("连续签到 $streak 天 · 最佳 $bestStreak 天 · 任务 $doneToday/$totalToday", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, maxLines = 1)
-                                }
-                                Text(
-                                    if (totalToday == 0) "—" else "$percent%",
-                                    fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Teal,
-                                    maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 56.dp),
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.End
-                                )
-                            }
-                            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
-                                Box(Modifier.fillMaxWidth(animatedProgress.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(Teal))
-                            }
-                            Box(
-                                Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(50))
-                                    .background(if (checked) TealSoft else InkSolid)
-                                    .clickable(enabled = !checked, onClick = onCheckIn),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (checked) {
-                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Teal, modifier = Modifier.size(15.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                    }
-                                    Text(
-                                        if (checked) "已签到 · 连续 $streak 天" else "今日签到领奖励",
-                                        fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
-                                        color = if (checked) Teal else Lime, maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    // 签到与今日进度已并入上方天气卡内渲染，这里不再单独占一个分区
+                    com.zhaoxi.app.data.HomeLayout.CHECKIN -> Unit
 
                     com.zhaoxi.app.data.HomeLayout.AGENDA -> {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {

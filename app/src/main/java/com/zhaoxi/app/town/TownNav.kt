@@ -26,13 +26,14 @@ object TownNav {
     private val ROWS = ceil(((MAX_Y - MIN_Y) / CELL).toDouble()).toInt()
     private val N = COLS * ROWS
 
-    @Volatile private var cachedTownWalk: BooleanArray? = null
-    @Volatile private var cachedEdgeOk: BooleanArray? = null
+    private data class GridKey(val hasBlocker: Boolean, val version: Int, val lambdaId: Int)
+    private data class GridPair(val w: BooleanArray, val edges: BooleanArray)
+    private val gridLock = Any()
+    private val gridLru = java.util.LinkedHashMap<GridKey, GridPair>(8, 0.75f, true)
 
     /** 动态封锁谓词（如未解锁区域的结界门）；null 表示无动态封锁，不影响原行为与几何单测。 */
     @Volatile var extraBlocker: ((Float, Float) -> Boolean)? = null
     @Volatile var extraBlockerVersion: Int = 0
-    @Volatile private var cachedBlockerVersion: Int = -1
 
     private fun passable(scene: TownScene, x: Float, y: Float): Boolean {
         if (!TownWorldGeometry.walkable(scene, x, y)) return false
@@ -43,15 +44,32 @@ object TownNav {
         return true
     }
 
-    private fun walkGrid(): BooleanArray {
-        val curVer = extraBlockerVersion
-        if (extraBlocker == null) cachedBlockerVersion = 0 else if (cachedBlockerVersion == -1) cachedBlockerVersion = curVer
-        cachedTownWalk?.let { if (cachedBlockerVersion == (if (extraBlocker == null) 0 else curVer)) return it }
-        val effectiveVer = if (extraBlocker == null) 0 else curVer
+    private val tierBlockerCache = HashMap<Int, (Float, Float) -> Boolean>()
+
+    /** 为指定小镇境界设置结界寻路封锁（同 tier 幂等复用同一 lambda 实例与版本号，绝不因重复进入而重建网格）。 */
+    @Synchronized
+    fun setGateBlockerForTier(tier: Int) {
+        val b = tierBlockerCache.getOrPut(tier) { val fn: (Float, Float) -> Boolean = { x, y -> com.zhaoxi.app.town.TownRegions.isBlockedByGate(x, y, tier) }; fn }
+        val ver = 1000 + tier
+        if (extraBlocker === b && extraBlockerVersion == ver) return
+        extraBlocker = b
+        extraBlockerVersion = ver
+    }
+
+    private fun currentGridKey(): GridKey {
+        val b = extraBlocker
+        return GridKey(b != null, if (b != null) extraBlockerVersion else 0, b?.let { System.identityHashCode(it) } ?: 0)
+    }
+
+    /** 线程安全地取回（或构建）当前封锁版本对应的行走格与边缓存；多份版本 LRU 共存，来回切换不再反复重建。 */
+    private fun walkGridPair(): GridPair {
+        val key = currentGridKey()
+        synchronized(gridLock) { gridLru[key]?.let { return it } }
+        val blockerSnapshot = extraBlocker
         val arr = BooleanArray(N)
         for (r in 0 until ROWS) {
             for (c in 0 until COLS) {
-                arr[r * COLS + c] = passable(TownScene.TOWN, centerX(c), centerY(r))
+                arr[r * COLS + c] = isPassableWith(TownScene.TOWN, blockerSnapshot, centerX(c), centerY(r))
             }
         }
         val edges = BooleanArray(N * 8)
@@ -63,17 +81,58 @@ object TownNav {
                     val d = DIRS[k]
                     val nc = c + d[0]; val nr = r + d[1]
                     if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) continue
-                    val nIdx = nr * COLS + nc
-                    if (!arr[nIdx]) continue
+                    if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) continue
+                    if (!arr[nr * COLS + nc]) continue
                     if (d[0] != 0 && d[1] != 0 && (!arr[r * COLS + nc] || !arr[nr * COLS + c])) continue
                     if (canWalkLine(TownScene.TOWN, centerX(c), centerY(r), centerX(nc), centerY(nr))) edges[idx * 8 + k] = true
                 }
             }
         }
-        cachedEdgeOk = edges
-        cachedTownWalk = arr
-        cachedBlockerVersion = effectiveVer
-        return arr
+        val pair = GridPair(arr, edges)
+        synchronized(gridLock) {
+            gridLru[key] = pair
+            while (gridLru.size > 4) {
+                val eldest = gridLru.entries.iterator().next().key
+                gridLru.remove(eldest)
+            }
+        }
+        return pair
+    }
+
+    private fun isPassableWith(scene: TownScene, blocker: ((Float, Float) -> Boolean)?, x: Float, y: Float): Boolean {
+        if (!TownWorldGeometry.walkable(scene, x, y)) return false
+        if (scene == TownScene.TOWN && blocker != null && blocker(x, y)) return false
+        return true
+    }
+
+    /** 供加载页/后台预热调用：在当前封锁配置下预计算指定场景的寻路网格（室内走室内网格缓存）。 */
+    fun warmupForCurrentBlocker(scene: TownScene) {
+        if (scene == TownScene.TOWN) walkGridPair() else indoorGrid(scene)
+    }
+
+    /** App 启动后后台预热的默认网格（未设置结界时的基础户外网格 + 全部室内房间网格 + 主线程 A* 缓冲区）。 */
+    fun warmupBasic() {
+        runCatching {
+            val savedB = extraBlocker
+            try {
+                extraBlocker = null
+                walkGridPair()
+            } finally {
+                extraBlocker = savedB
+            }
+            for (sc in listOf(
+                TownScene.WORKSHOP, TownScene.KILN, TownScene.WEAVING, TownScene.SHOP,
+                TownScene.STAR, TownScene.CAFE_IN, TownScene.CANTEEN_IN
+            )) indoorGrid(sc)
+        }
+    }
+
+    /** 在主线程调用：预先分配主线程 A* 复用缓冲，避免用户首次点击时在主线程分配几百 KB 数组。 */
+    fun warmMainThreadAstarBuffers() {
+        runCatching {
+            val pair = walkGridPair()
+            astarCells(pair.w, pair.edges, N / 2, N / 2 + 2)
+        }
     }
 
     private fun centerX(c: Int): Float = MIN_X + (c + 0.5f) * CELL
@@ -124,44 +183,62 @@ object TownNav {
     )
 
     /** A* 在小镇网格上搜索格子中心路径（含终点格，不含起点格）；找不到返回 null。 */
+    private class AstarBuffer {
+        val g = FloatArray(N)
+        val f = FloatArray(N)
+        val came = IntArray(N)
+        val touched = IntArray(N)
+        val closedAt = IntArray(N)
+        var seq = 0
+    }
+    private val threadAstarBuf = ThreadLocal.withInitial { AstarBuffer() }
+
+    /** 复用线程本地数组 + 代数戳（免每次寻路分配 380KB 数组，避免连续点地图时触发 GC 卡顿）。 */
     private fun astarCells(w: BooleanArray, edges: BooleanArray, startIdx: Int, goalIdx: Int): List<Int>? {
         if (startIdx == goalIdx) return emptyList()
-        val g = FloatArray(N) { Float.MAX_VALUE }
-        val f = FloatArray(N) { Float.MAX_VALUE }
-        val came = IntArray(N) { -1 }
-        val closed = BooleanArray(N)
+        val buf = threadAstarBuf.get()!!
+        val g = buf.g; val f = buf.f; val came = buf.came; val touched = buf.touched; val closedAt = buf.closedAt
+        var seq = buf.seq + 1
+        if (seq == Int.MAX_VALUE) {
+            java.util.Arrays.fill(touched, 0); java.util.Arrays.fill(closedAt, 0)
+            seq = 1
+        }
+        buf.seq = seq
+        val cur = seq
+
         val gc = goalIdx % COLS; val gr = goalIdx / COLS
         fun heur(idx: Int): Float {
             val c = idx % COLS; val r = idx / COLS
             val dx = abs(c - gc); val dy = abs(r - gr)
             return (dx + dy - 0.6f * minOf(dx, dy)).toFloat()
         }
-        g[startIdx] = 0f; f[startIdx] = heur(startIdx)
+        touched[startIdx] = cur; g[startIdx] = 0f; f[startIdx] = heur(startIdx); came[startIdx] = -1
         val open = PriorityQueue<Int>(compareBy { f[it] })
         open.add(startIdx)
         var expanded = 0
         while (open.isNotEmpty() && expanded < 60000) {
-            val cur = open.poll()
-            if (closed[cur]) continue
-            if (cur == goalIdx) {
+            val node = open.poll()
+            if (touched[node] != cur || closedAt[node] == cur) continue
+            if (node == goalIdx) {
                 val rev = ArrayList<Int>()
                 var n = goalIdx
                 while (n != -1 && n != startIdx) { rev.add(n); n = came[n] }
                 rev.reverse()
                 return rev
             }
-            closed[cur] = true
+            closedAt[node] = cur
             expanded++
-            val cc = cur % COLS; val rr = cur / COLS
+            val cc = node % COLS; val rr = node / COLS
             for (k in 0 until 8) {
                 val d = DIRS[k]
-                if (!edges[cur * 8 + k]) continue
+                if (!edges[node * 8 + k]) continue
                 val nc = cc + d[0]; val nr = rr + d[1]
                 val nIdx = nr * COLS + nc
-                val cost = d[2] * 0.1f
-                val ng = g[cur] + cost
+                if (closedAt[nIdx] == cur) continue
+                if (touched[nIdx] != cur) { touched[nIdx] = cur; g[nIdx] = Float.MAX_VALUE; came[nIdx] = -1 }
+                val ng = g[node] + d[2] * 0.1f
                 if (ng < g[nIdx]) {
-                    came[nIdx] = cur; g[nIdx] = ng; f[nIdx] = ng + heur(nIdx)
+                    came[nIdx] = node; g[nIdx] = ng; f[nIdx] = ng + heur(nIdx)
                     open.add(nIdx)
                 }
             }
@@ -316,8 +393,9 @@ object TownNav {
         val gy = if (passable(scene, toX, toY)) toY else goalW.y
         if (canWalkLine(scene, fromX, fromY, gx, gy)) return listOf(Pair(gx, gy))
 
-        val w = walkGrid()
-        val edges = cachedEdgeOk!!
+        val pair = walkGridPair()
+        val w = pair.w
+        val edges = pair.edges
         val sCell = nearestWalkCell(w, fromX, fromY) ?: return listOf(Pair(gx, gy))
         val gCell = nearestWalkCell(w, gx, gy) ?: return listOf(Pair(gx, gy))
         val cells = astarCells(w, edges, sCell, gCell)

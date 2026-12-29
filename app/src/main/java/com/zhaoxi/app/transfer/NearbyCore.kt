@@ -112,6 +112,12 @@ class NearbyCore(
 
     @Volatile var httpPort: Int = 0
         private set
+    @Volatile private var discoveryRxCount: Long = 0L
+    @Volatile var lastScanDurationMs: Long = 0L
+        private set
+    private val scanInProgress = AtomicBoolean(false)
+    fun isScanning(): Boolean = scanInProgress.get()
+    fun discoveryPacketsSeen(): Long = discoveryRxCount
     @Volatile private var httpServer: ServerSocket? = null
     @Volatile private var multicastSocket: MulticastSocket? = null
     @Volatile private var running = false
@@ -265,12 +271,13 @@ class NearbyCore(
         val p = NearbyProtocol.PeerInfo.fromJson(json) ?: return
         if (p.fingerprint == fingerprint) return
         recordPeer(p, fromIp, manual = false)
+        discoveryRxCount++
         if (json.optBoolean("announce", false)) {
-            // 官方规范：首选 HTTP /register 回包，并附带组播 announce:false 兜底
+            // 首选 HTTP /register 回包；UDP 兜底单播发往对方监听的组播端口 53317（原 fromPort 是临时源端口无人监听）
             ioPool.execute { runCatching { postRegister(fromIp, p.port) } }
             Thread {
                 Thread.sleep(120)
-                runCatching { sendMulticastPacket(peerInfo().toJson(announce = false), unicastTo = fromIp to fromPort) }
+                runCatching { sendMulticastPacket(peerInfo().toJson(announce = false), unicastTo = fromIp to NearbyProtocol.MULTICAST_PORT) }
             }.apply { isDaemon = true }.start()
         }
     }
@@ -279,23 +286,77 @@ class NearbyCore(
         runCatching { sendMulticastPacket(peerInfo().toJson(announce = announceFlag), null) }
     }
 
-    private fun sendMulticastPacket(json: JSONObject, unicastTo: Pair<String, Int>?) {
-        val bytes = json.toString().toByteArray(StandardCharsets.UTF_8)
-        val sock = DatagramSocketSafe.open()
-        try {
-            sock.broadcast = true
-            if (unicastTo != null) {
-                sock.send(DatagramPacket(bytes, bytes.size, InetAddress.getByName(unicastTo.first), unicastTo.second))
-            } else {
-                sock.send(DatagramPacket(bytes, bytes.size, InetAddress.getByName(NearbyProtocol.MULTICAST_GROUP), NearbyProtocol.MULTICAST_PORT))
-            }
-        } finally {
-            runCatching { sock.close() }
-        }
+    companion object {
+    /** 计算子网定向广播地址（如 192.168.31.45/24 -> 192.168.31.255），供不转发组播的路由器兜底。 */
+    fun subnetBroadcastAddress(ip: String, prefixLen: Int): String? {
+        val parts = ip.split('.').mapNotNull { it.toIntOrNull() }
+        if (parts.size != 4 || parts.any { it !in 0..255 }) return null
+        val prefix = prefixLen.coerceIn(1, 30)
+        val ipInt = (parts[0] shl 24) or (parts[1] shl 16) or (parts[2] shl 8) or parts[3]
+        val mask = -1 shl (32 - prefix)
+        val bcast = ipInt or mask.inv()
+        return "${(bcast ushr 24) and 255}.${(bcast ushr 16) and 255}.${(bcast ushr 8) and 255}.${bcast and 255}"
+    }
     }
 
-    private object DatagramSocketSafe {
-        fun open(): java.net.DatagramSocket = java.net.DatagramSocket()
+    /**
+     * 多通道发送发现包（组播 + 每个网卡子网定向广播 + 全局广播）：
+     * 解决多网卡手机组播从移动数据/VPN 口发出、以及路由器屏蔽组播导致同 Wi-Fi 互不可见的问题。
+     */
+    private fun sendMulticastPacket(json: JSONObject, unicastTo: Pair<String, Int>?) {
+        val bytes = json.toString().toByteArray(StandardCharsets.UTF_8)
+        if (unicastTo != null) {
+            val sock = java.net.DatagramSocket()
+            try {
+                sock.broadcast = true
+                sock.send(DatagramPacket(bytes, bytes.size, InetAddress.getByName(unicastTo.first), unicastTo.second))
+            } finally { runCatching { sock.close() } }
+            return
+        }
+        // 1) 组播：绑定到各个活跃非回环 IPv4 网卡发送，避免走错默认出口网卡
+        val groupAddr = InetAddress.getByName(NearbyProtocol.MULTICAST_GROUP)
+        val ifaces = runCatching {
+            Collections.list(NetworkInterface.getNetworkInterfaces()).filter { it.isUp && !it.isLoopback }
+        }.getOrDefault(emptyList())
+        var sentMcast = false
+        for (ni in ifaces) {
+            val has4 = ni.interfaceAddresses.any { it.address is Inet4Address && !it.address.isLoopbackAddress }
+            if (!has4) continue
+            runCatching {
+                val ms = MulticastSocket(null)
+                try {
+                    ms.broadcast = true
+                    runCatching { ms.networkInterface = ni }
+                    ms.send(DatagramPacket(bytes, bytes.size, groupAddr, NearbyProtocol.MULTICAST_PORT))
+                    sentMcast = true
+                } finally { runCatching { ms.close() } }
+            }
+        }
+        if (!sentMcast) {
+            runCatching {
+                val ms = MulticastSocket()
+                ms.send(DatagramPacket(bytes, bytes.size, groupAddr, NearbyProtocol.MULTICAST_PORT))
+                ms.close()
+            }
+        }
+        // 2) 子网定向广播 + 255.255.255.255 全局广播（走 UDP 53317，对方 MulticastSocket 同样能收到）
+        val bcasts = LinkedHashSet<String>()
+        bcasts.add("255.255.255.255")
+        for (ni in ifaces) {
+            for (ia in ni.interfaceAddresses) {
+                val a = ia.address as? Inet4Address ?: continue
+                if (a.isLoopbackAddress || a.isLinkLocalAddress) continue
+                val host = a.hostAddress ?: continue
+                subnetBroadcastAddress(host, ia.networkPrefixLength.toInt())?.let { bcasts.add(it) }
+            }
+        }
+        val ds = java.net.DatagramSocket()
+        try {
+            ds.broadcast = true
+            for (b in bcasts) {
+                runCatching { ds.send(DatagramPacket(bytes, bytes.size, InetAddress.getByName(b), NearbyProtocol.MULTICAST_PORT)) }
+            }
+        } finally { runCatching { ds.close() } }
     }
 
     private fun recordPeer(p: NearbyProtocol.PeerInfo, host: String, manual: Boolean) {
@@ -319,9 +380,9 @@ class NearbyCore(
         return peers.values.sortedByDescending { it.lastSeenMs }
     }
 
-    private fun postRegister(host: String, port: Int): NearbyProtocol.PeerInfo? {
+    private fun postRegister(host: String, port: Int, connectTimeoutMs: Int = 2500, readTimeoutMs: Int = 4000): NearbyProtocol.PeerInfo? {
         val body = peerInfo().toJson().toString().toByteArray(StandardCharsets.UTF_8)
-        val res = httpPost(host, port, "${NearbyProtocol.API}/register", body, connectTimeoutMs = 2500, readTimeoutMs = 4000)
+        val res = httpPost(host, port, "${NearbyProtocol.API}/register", body, connectTimeoutMs = connectTimeoutMs, readTimeoutMs = readTimeoutMs)
         if (res.code != 200) return null
         val info = NearbyProtocol.PeerInfo.fromJson(JSONObject(String(res.body, StandardCharsets.UTF_8))) ?: return null
         recordPeer(info, host, manual = false)
@@ -357,24 +418,32 @@ class NearbyCore(
 
     /** 组播被路由器 AP 隔离拦截时的子网扫描兜底（并发有上限、超时短，不影响 UI）。 */
     fun scanSubnetHttp() {
-        val ips = localIpv4s()
-        if (ips.isEmpty()) return
+        if (!scanInProgress.compareAndSet(false, true)) return // 防重入：绝不叠加多个扫描线程池
+        val t0 = System.currentTimeMillis()
+        val ips = localIpv4s().filter { !it.startsWith("127.") }
         val selfIp = ownPrimaryIp()
-        val prefixes = ips.map { it.substringBeforeLast('.') }.distinct().filter { !it.startsWith("127.") }.take(2)
-        val pool = Executors.newFixedThreadPool(28) { r -> Thread(r).apply { isDaemon = true; name = "nearby-subnet" } }
-        val port = httpPort
+        val prefixes = ips.map { it.substringBeforeLast('.') }.distinct().take(2)
+        // 必须扫对方默认监听端口 53317（原误扫本机 httpPort：一旦本机回退到临时端口就去扫别人没监听的端口）
+        val ports = (listOf(NearbyProtocol.DEFAULT_PORT) + if (httpPort != NearbyProtocol.DEFAULT_PORT && httpPort > 0) listOf(httpPort) else emptyList()).distinct()
+        val pool = Executors.newFixedThreadPool(40) { r -> Thread(r).apply { isDaemon = true; name = "nearby-subnet-scan" } }
         try {
-            for (prefix in prefixes) {
-                for (i in 1..254) {
-                    val ip = "$prefix.$i"
-                    if (ip == selfIp) continue
-                    pool.execute {
-                        runCatching { postRegister(ip, port) }
+            if (prefixes.isNotEmpty()) {
+                for (prefix in prefixes) {
+                    for (i in 1..254) {
+                        val ip = "$prefix.$i"
+                        if (ip == selfIp) continue
+                        for (pt in ports) {
+                            pool.execute { runCatching { postRegister(ip, pt, connectTimeoutMs = 650, readTimeoutMs = 1000) } }
+                        }
                     }
                 }
             }
-        } finally {
             pool.shutdown()
+            runCatching { pool.awaitTermination(10, TimeUnit.SECONDS) }
+        } finally {
+            pool.shutdownNow()
+            lastScanDurationMs = System.currentTimeMillis() - t0
+            scanInProgress.set(false)
         }
         announce(true)
     }

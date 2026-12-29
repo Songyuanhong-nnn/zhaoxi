@@ -13,35 +13,68 @@ object ScheduleClue {
         "(今天|今晚|明天|明晚|后天|大后天|周[一二三四五六日天]|星期[一二三四五六日天]|\\d{1,2}月\\d{1,2}[日号]?|\\d{1,2}:\\d{2}|\\d{1,2}[点时](?:半|\\d+分?)?|下周[一二三四五六日天]?|20\\d{2}[-/.]\\d{1,2}[-/.]\\d{1,2}|(?i:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\s+\\d{1,2})"
     )
 
-    private val EVENT_HINT = listOf(
-        "会议", "组会", "例会", "开会", "上课", "课程", "考试", "测验", "答辩", "面试", "报到",
-        "航班", "起飞", "登机", "高铁", "动车", "火车", "车次", "列车", "车票", "机票", "乘车",
-        "出发", "出行", "行程", "酒店", "入住", "预约", "挂号", "体检", "复诊", "就诊", "门诊",
-        "聚餐", "饭局", "约饭", "电影", "演出", "音乐会", "比赛", "活动", "聚会", "讲座", "培训",
-        "会议号", "腾讯会议", "钉钉会议", "飞书会议", "邀请你参加", "诚邀", "请准时", "请按时", "请携带",
-        "出票成功", "订票成功", "购票成功", "已出票", "电子客票", "行程单", "登机牌", "值机", "登机口",
-        "入住确认", "预订成功", "预定成功", "预订确认", "酒店确认单", "会议邀请", "日程邀请", "上课通知",
-        "挂号成功", "预约成功", "改签成功", "列车运行", "参团通知", "行程确认",
-        "itinerary", "booking confirmation", "booking confirmed", "flight", "check-in", "boarding pass",
-        "meeting invitation", "meeting request", "calendar invite", "reservation", "ticket confirmation"
+    /** 一票否决的营销/活动推广词：命中即不弹行程确认，避免广告活动打扰。 */
+    private val AD_BLOCK_HINT = Regex(
+        "优惠|折扣|促销|秒杀|限时|开抢|抢购|抢券|领券|满减|立减|红包|福利|拼团|砍价|返利|清仓|特卖|大促|狂欢|礼包|免费领|免费领取|0元|9\\.9|特价|爆款|直播|带货|种草|签到领|加速包|助力|邀请好友|赢大奖|抽奖|返券|好物|推荐买|到手价|券后价|新品首发|会员日|活动来袭|周年庆|店庆|年货节|618|双11|双12|盲盒|礼品|领好礼"
     )
 
     private val NOISE_HINT = Regex(
-        "验证码|校验码|动态码|登录码|取款密码|支付密码|退订回T|回T退订| TD退订|余额变动|消费人民币|扣款成功|还款提醒|账单已出|信用卡账单|营销|中奖|免费领取|点击领取"
+        "验证码|校验码|动态码|登录码|取款密码|支付密码|退订回T|回T退订| TD退订|退订|余额变动|消费人民币|扣款成功|还款提醒|账单已出|信用卡账单|营销|中奖"
     )
 
+    /** 车次正则：G/D/C 高铁城际，Z/T/K/Y 普速列车。 */
+    private val TRAIN_NO = Regex("(?<![A-Z0-9])[GDCZTKY]\\d{1,5}(?![0-9A-Z])")
+    /** 航班号正则（两位航司代码 + 3~4 位数字，如 CA1831 / MU5123 / CZ3101）。 */
+    private val FLIGHT_NO = Regex("\\b[A-Z]{2}\\d{3,4}\\b")
+    /** 强时间要素：明确日期或具体时刻 HH:mm。 */
+    private val CLOCK_TIME = Regex("(?<!\\d)(\\d{1,2}):(\\d{2})(?!\\d)|\\d{1,2}[点时](?:半|\\d+分?)?")
+
+    /**
+     * 严格版行程/计划识别：只认「已出票/预订确认的车票航班酒店」与「正式会议/医疗预约」，
+     * 不再把「活动、演出、诚邀、讲座」等泛活动词当作行程；广告促销词一票否决。
+     */
     fun looksLikeScheduleClue(sourceLabel: String, rawText: String): Boolean {
         val text = rawText.replace(Regex("\\s+"), " ").trim()
         if (text.length < 8 || text.length > 2000) return false
+        // 营销广告/推广活动一律排除（即使带“明天10点活动”等时间也绝不弹）
+        if (AD_BLOCK_HINT.containsMatchIn(text)) return false
         if (NOISE_HINT.containsMatchIn(text)) {
-            // 若同时有明确行程要素（车次/航班/会议）则保留，否则排除营销与验证码
-            val strongTravel = listOf("航班", "车次", "车次号", "列车", "高铁", "会议号", "登机口").any { text.contains(it) }
-            if (!strongTravel) return false
+            val hardTicket = ("已出票" in text || "出票成功" in text) && TRAIN_NO.containsMatchIn(text)
+            if (!hardTicket) return false
         }
         val hasTime = TIME_HINT.containsMatchIn(text)
+        val hasStrongTime = CLOCK_TIME.containsMatchIn(text)
+        if (!hasTime) return false
         val lower = text.lowercase()
-        val hasEvent = EVENT_HINT.any { text.contains(it) || lower.contains(it.lowercase()) }
-        return hasTime && hasEvent
+
+        // 1) 火车/高铁/动车/车票：必须有具体车次号 + 列车/车次/发车语境（或明确出票凭证 + 车次号）
+        val trainContext = listOf("列车", "车次", "高铁", "动车", "火车", "铁路", "车站", "检票", "发车").any { it in text }
+        if (TRAIN_NO.containsMatchIn(text) && trainContext) return true
+        if (("车票" in text || "火车票" in text) && ("已出票" in text || "出票成功" in text || "购票成功" in text || "电子客票" in text || "行程单" in text)) return true
+
+        // 2) 机票/航班：航班号 + 出行语境，或明确机票出票确认
+        val flightContext = listOf("航班", "起飞", "登机", "机场", "值机", "机舱", "flight", "boarding").any { it in lower }
+        val flightConfirm = listOf("已出票", "出票成功", "购票成功", "登机牌", "值机成功", "电子行程单", "booking confirmation", "booking confirmed", "itinerary").any { it in lower }
+        if ((FLIGHT_NO.containsMatchIn(text) || "航班" in text) && (flightContext || flightConfirm) && hasStrongTime) return true
+
+        // 3) 酒店/住宿：明确预订成功/入住确认 + 酒店语境 + 时间
+        val hotelCtx = listOf("酒店", "宾馆", "民宿", "旅馆", "hotel").any { it in lower }
+        val hotelConfirm = listOf("入住确认", "预订成功", "预订确认", "预定成功", "已确认", "确认单", "预订号", "入住凭证", "booking confirmation", "reservation confirmed").any { it in lower }
+        if (hotelCtx && hotelConfirm) return true
+
+        // 4) 正式会议邀请（含会议号/会议室/邀请词，需有明确日期或时刻；排除泛活动推广）
+        val formalMeeting = listOf("会议邀请", "日程邀请", "会议通知", "meeting invitation", "meeting request", "calendar invite").any { it in lower }
+        if (formalMeeting && hasTime && "活动" !in text) return true
+        val meetingWord = listOf("会议", "组会", "例会", "周会", "评审会", "研讨会", "晨会").any { it in text }
+        val meetDetail = listOf("召开", "会议室", "会议地点", "会议号", "会议时间", "请准时参加", "准时参加").any { it in text }
+        if (meetingWord && meetDetail && hasTime && "活动" !in text) return true
+
+        // 5) 明确医疗/政务预约成功（需要预约结果确认词 + 场所语境，排除“名医活动预约优惠”等推广）
+        val bookResult = listOf("预约成功", "挂号成功", "已预约", "预约确认", "复诊提醒").any { it in text }
+        val medCtx = listOf("医院", "门诊", "科室", "挂号", "就诊", "体检", "复诊").any { it in text }
+        if (bookResult && medCtx && hasStrongTime) return true
+
+        return false
     }
 
     data class ClueCandidate(

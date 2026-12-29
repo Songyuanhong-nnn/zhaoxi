@@ -152,12 +152,12 @@ object NearbyShareManager {
             runCatching { c.scanSubnetHttp() }
             var tick = 0
             while (core === c) {
-                try { Thread.sleep(6000L) } catch (_: InterruptedException) { break }
-                if (!receiveEnabled(ctx)) continue
+                try { Thread.sleep(4000L) } catch (_: InterruptedException) { break }
                 runCatching { c.announce(true) }
                 tick++
-                if (tick % 5 == 0 && c.peersList().size < 2) {
-                    Thread { runCatching { c.scanSubnetHttp() } }.apply { isDaemon = true; name = "nearby-subnet-bg" }.start()
+                if (tick % 4 == 0 && c.peersList().size < 2) {
+                    // scanSubnetHttp 内部已有防重入锁，直接在单线程后台执行，不再每次新开临时线程叠加
+                    runCatching { c.scanSubnetHttp() }
                 }
             }
         }, "nearby-android-discovery").apply { isDaemon = true; start() }

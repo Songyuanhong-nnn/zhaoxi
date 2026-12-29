@@ -336,7 +336,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: Context?, intent: Intent?) {
                 val txt = intent?.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_TEXT).orEmpty()
-                if (txt.isNotBlank()) {
+                // 已有确认弹窗展示时绝不覆盖/叠弹（原通知未消失前只处理一次）
+                if (txt.isNotBlank() && clueConfirmText == null) {
                     clueConfirmSource = intent?.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_SOURCE_LABEL).orEmpty()
                     clueConfirmText = txt
                 }
@@ -1088,6 +1089,15 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             else -> 2
         }
         BackHandler(enabled = gateStage == -2) { }
+        // 主界面显示后后台空闲线程预热小镇寻路网格与各室内场景缓存，首次点开小镇不再卡顿
+        LaunchedEffect(gateStage) {
+            if (gateStage == 2) {
+                kotlinx.coroutines.delay(900)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    runCatching { com.zhaoxi.app.town.TownNav.warmupBasic() }
+                }
+            }
+        }
         AnimatedContent(
             targetState = gateStage,
             modifier = Modifier.fillMaxSize(),

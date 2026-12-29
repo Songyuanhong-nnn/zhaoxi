@@ -1,6 +1,7 @@
 package com.zhaoxi.app.ui.screens
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.History
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -127,7 +128,8 @@ fun CalendarScreen(
     val byDate = remember(tasks) { tasks.groupBy { it.date } }
     var month by remember { mutableStateOf(YearMonth.from(today)) }
     var selectedIso by rememberSaveable { mutableStateOf(todayIso) }
-    var sub by rememberSaveable { mutableIntStateOf(0) }   // 0 = 日历，1 = 历史，2 = 记账，3 = 日程本
+    var sub by rememberSaveable { mutableIntStateOf(0) }   // 0 = 日历，2 = 记账，3 = 日程本（历史改为右上角小图标弹窗，不占分段位）
+    var showHistoryDialog by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(notebookRequestTick) { if (notebookRequestTick > 0) sub = 3 }
     val calCtx = androidx.compose.ui.platform.LocalContext.current
     var calPermTick by remember { mutableIntStateOf(0) }
@@ -225,6 +227,12 @@ fun CalendarScreen(
 
                 }
                 run {
+                    // 历史回顾改放标题栏小圆图标，点击弹窗查看，不单独占用分段位置
+                    com.zhaoxi.app.ui.components.PressBox(
+                        onClick = { showHistoryDialog = true },
+                        modifier = Modifier.size(38.dp).clip(CircleShape).background(CardWhite).border(1.dp, Line, CircleShape)
+                    ) { Icon(Icons.Rounded.History, AppLang.t("历史回顾", "History"), tint = Ink, modifier = Modifier.size(18.dp)) }
+                    Spacer(Modifier.width(6.dp))
                     if (selectedIso != todayIso && sub == 0 || month != YearMonth.from(today)) {
                         Row(
                             modifier = Modifier
@@ -269,7 +277,6 @@ fun CalendarScreen(
             ) {
                 listOf(
                     Triple(0, Icons.Rounded.EventAvailable, AppLang.t("日历", "Calendar") to AppLang.t("月历与任务安排", "Month & agenda")),
-                    Triple(1, Icons.Rounded.History, AppLang.t("历史", "History") to AppLang.t("已完成与过往", "Completed & past")),
                     Triple(2, Icons.Rounded.Payments, AppLang.t("记账", "Ledger") to AppLang.t("账单流水", "Expense log")),
                     Triple(3, Icons.Rounded.Edit, AppLang.t("日程本", "Daybook") to AppLang.t("一日一页", "Daily page"))
                 ).forEach { (idx, icon, labels) ->
@@ -277,15 +284,15 @@ fun CalendarScreen(
                     val bg by animateColorAsState(if (on) InkSolid else Color.Transparent, tween(220), label = "calSegBg")
                     Row(
                         modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(bg)
-                            .clickable { sub = idx }.padding(horizontal = 5.dp, vertical = 8.dp),
+                            .clickable { sub = idx }.padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Icon(icon, null, tint = if (on) Lime else InkSoft, modifier = Modifier.size(13.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Icon(icon, null, tint = if (on) Lime else InkSoft, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
                         Column {
-                            Text(labels.first, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink, maxLines = 1)
-                            Text(labels.second, fontFamily = Sans, fontSize = 7.5.sp, color = if (on) Color.White.copy(alpha = 0.68f) else InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(labels.first, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink, maxLines = 1)
+                            Text(labels.second, fontFamily = Sans, fontSize = 8.sp, color = if (on) Color.White.copy(alpha = 0.68f) else InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -528,9 +535,7 @@ fun CalendarScreen(
                     }
 
                 }
-                    } else if (page == 1) {
-                PastHistoryPage(state = state, today = today)
-            } else if (page == 2) {
+                    } else if (page == 2) {
                 LedgerPage(state = state, today = today)
             } else {
                 RichDiaryScreen(
@@ -552,6 +557,31 @@ fun CalendarScreen(
     })
     if (showTripSec) TripSecretarySheet(state = state, onClose = { showTripSec = false })
     if (showClueDialog) ClueImportDialog(state = state, onClose = { showClueDialog = false })
+    if (showHistoryDialog) {
+        com.zhaoxi.app.ui.components.AnimatedAppDialog(
+            onDismissRequest = { showHistoryDialog = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Box(Modifier.fillMaxSize().background(Paper)) {
+                Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(36.dp).clip(CircleShape).background(CardWhite).border(1.dp, Line, CircleShape).clickable { showHistoryDialog = false }, contentAlignment = Alignment.Center) {
+                            Text("‹", fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(AppLang.t("历史回顾", "History"), fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            Text("已完成与过往日期事项（不占日历分段）", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                        }
+                        Text("关闭", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clickable { showHistoryDialog = false }.padding(8.dp))
+                    }
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        PastHistoryPage(state = state, today = today)
+                    }
+                }
+            }
+        }
+    }
     if (showCalSyncSettings) {
         com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { showCalSyncSettings = false }) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
