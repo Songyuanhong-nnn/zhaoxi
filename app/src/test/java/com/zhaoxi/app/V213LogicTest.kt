@@ -34,7 +34,7 @@ class V213LogicTest {
 
     @Test fun starLoginValidation() {
         assertTrue(GitHubStarVerifier.validLogin("octocat"))
-        assertTrue(GitHubStarVerifier.validLogin("Songyuanhong-nnn"))
+        assertTrue(GitHubStarVerifier.validLogin("TestOwner"))
         assertFalse(GitHubStarVerifier.validLogin("-bad"))
         assertFalse(GitHubStarVerifier.validLogin("bad-"))
         assertFalse(GitHubStarVerifier.validLogin("bad--name"))
@@ -43,16 +43,16 @@ class V213LogicTest {
     }
 
     @Test fun stargazerJsonLookupCaseInsensitive() {
-        val json = """[{"login":"OctoCat","id":42},{"login":"Songyuanhong-nnn","id":132067212}]"""
+        val json = """[{"login":"OctoCat","id":42},{"login":"TestOwner","id":132067212}]"""
         assertEquals(42L, GitHubStarVerifier.findStargazer(json, "octocat"))
-        assertEquals(132067212L, GitHubStarVerifier.findStargazer(json, "songyuanhong-nnn"))
+        assertEquals(132067212L, GitHubStarVerifier.findStargazer(json, "TestOwner"))
         assertNull(GitHubStarVerifier.findStargazer(json, "nobody"))
         assertNull(GitHubStarVerifier.findStargazer("not json", "octocat"))
-        val starredRepos = """[{"id":1506772436,"full_name":"Songyuanhong-nnn/zhaoxi"},{"id":99,"full_name":"octocat/Hello-World"}]"""
-        assertTrue(GitHubStarVerifier.findRepoInStarred(starredRepos, "songyuanhong-nnn/zhaoxi", 1506772436L))
+        val starredRepos = """[{"id":1506772436,"full_name":"TestOwner/zhaoxi"},{"id":99,"full_name":"octocat/Hello-World"}]"""
+        assertTrue(GitHubStarVerifier.findRepoInStarred(starredRepos, "TestOwner/zhaoxi", 1506772436L))
         assertTrue(GitHubStarVerifier.findRepoInStarred(starredRepos, "other/zhaoxi", 1506772436L))
-        assertFalse(GitHubStarVerifier.findRepoInStarred(starredRepos, "songyuanhong-nnn/other", 123L))
-        assertFalse(GitHubStarVerifier.findRepoInStarred("[]", "songyuanhong-nnn/zhaoxi", 1506772436L))
+        assertFalse(GitHubStarVerifier.findRepoInStarred(starredRepos, "TestOwner/other", 123L))
+        assertFalse(GitHubStarVerifier.findRepoInStarred("[]", "TestOwner/zhaoxi", 1506772436L))
     }
 
     // ---------------- Pure 初始化与往期任务 ----------------
