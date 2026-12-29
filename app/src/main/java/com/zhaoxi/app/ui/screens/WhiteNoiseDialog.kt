@@ -67,6 +67,7 @@ fun WhiteNoiseDialog(onDismiss: () -> Unit) {
     var vol by remember { mutableFloatStateOf(WhiteNoise.volume) }
     var timerMin by remember { mutableIntStateOf(0) }
     var tick by remember { mutableIntStateOf(0) }
+    var showSources by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -92,7 +93,7 @@ fun WhiteNoiseDialog(onDismiss: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(AppLang.t("白噪音 · 自由选 / 混音", "Ambient sound mixer"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Text(AppLang.t("点选任意多种音色叠加，不重启播放；全本地合成，零下载。", "Tap multiple sounds to blend seamlessly. 100% local synthesis."), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                    Text(AppLang.t("官方音效档案真实录音 · 本地离线混音，含电视雪花屏原声。", "Real recordings from Freesound archive. Offline mixing, incl. TV static."), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
                 }
                 Box(
                     Modifier.clip(RoundedCornerShape(50)).background(if (playing) InkSolid else TealSoft).clickable {
@@ -170,7 +171,13 @@ fun WhiteNoiseDialog(onDismiss: () -> Unit) {
                     ) { Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft) }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
+            Text(
+                AppLang.t("🎙 音源与授权：Freesound CC0 真实录音（点击查看每条来源） ›", "🎙 Source & license: Freesound CC0 recordings ›"),
+                fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal,
+                modifier = Modifier.clickable { showSources = true }.padding(vertical = 4.dp)
+            )
+            Spacer(Modifier.height(4.dp))
             val rem = WhiteNoise.remainingMs()
             Text(
                 if (timerMin > 0 && rem > 0L) AppLang.t("已选 ${selected.size} 种声音 · 约 ${(rem / 60000L) + 1} 分钟后自动停止", "Stopping in ${(rem / 60000L) + 1} min")
@@ -180,6 +187,83 @@ fun WhiteNoiseDialog(onDismiss: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(InkSolid).clickable(onClick = onDismiss).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                 Text(AppLang.t("完成", "Done"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
+            }
+        }
+    }
+    if (showSources) NoiseSourcesDialog(onDismiss = { showSources = false })
+}
+
+private data class NoiseSourcePartRow(val part: Int, val author: String, val page: String)
+private data class NoiseSourceRow(val id: String, val title: String, val author: String, val page: String, val license: String, val parts: List<NoiseSourcePartRow>)
+
+@Composable
+private fun NoiseSourcesDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val items = remember {
+        runCatching {
+            val raw = ctx.assets.open("noise_sources.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val arr = org.json.JSONObject(raw).getJSONArray("items")
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                val parr = o.optJSONArray("parts")
+                val ps = if (parr != null) (0 until parr.length()).map { j ->
+                    val po = parr.getJSONObject(j)
+                    NoiseSourcePartRow(po.optInt("part", j + 1), po.optString("author"), po.optString("sourcePage"))
+                } else emptyList()
+                NoiseSourceRow(o.getString("id"), o.getString("title"), o.getString("author"), o.getString("sourcePage"), o.optString("license"), ps)
+            }
+        }.getOrDefault(emptyList())
+    }
+    AnimatedAppDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(26.dp)).background(Paper)
+                .border(1.dp, Line, RoundedCornerShape(26.dp)).padding(16.dp)
+        ) {
+            Text(AppLang.t("音源与授权（真实录音，非程序合成）", "Sources & Licenses"), fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                AppLang.t("13 种音色全部为真实录音：其中 12 种由你提供的 Freesound 片段各拆为 3 个片段（parts），经统一响度（-25 LUFS、峰值限幅）处理后随机交叉淡化播放；电视雪花白噪为 OwennewO 的 CC0 1.0 公共领域录音。各片段原始授权以对应 Freesound 页面为准。", "All 13 sounds are real recordings. 12 scenes have 3 user-provided parts each, loudness-normalized and crossfaded in shuffle order; TV static is CC0 1.0 by OwennewO. Original page licenses apply."),
+                fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkSoft
+            )
+            Spacer(Modifier.height(10.dp))
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(items.size) { i ->
+                    val it = items[i]
+                    val zhName = NOISE_PRESETS.firstOrNull { p -> p.id == it.id }?.zh ?: it.id
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CardWhite)
+                            .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(10.dp)
+                    ) {
+                        Text(if (it.parts.size > 1) "$zhName · ${it.parts.size} 段随机轮换" else "$zhName · 单曲无缝循环", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+                        Spacer(Modifier.height(2.dp))
+                        Text("作者：${it.author} · ${if (it.id == "white") "CC0 1.0" else "原页面授权"}", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
+                        if (it.parts.size > 1) {
+                            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                it.parts.forEach { pr ->
+                                    Text(
+                                        AppLang.t("Part ${pr.part} 来源 ↗  ", "Part ${pr.part} ↗  "),
+                                        fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal,
+                                        modifier = Modifier.clickable {
+                                            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(pr.page))) }
+                                        }.padding(vertical = 3.dp, horizontal = 2.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                AppLang.t("查看官方原始页面 ↗", "Open official source page ↗"),
+                                fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal,
+                                modifier = Modifier.clickable {
+                                    runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(it.page))) }
+                                }.padding(vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(InkSolid).clickable(onClick = onDismiss).padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                Text(AppLang.t("知道了", "Got it"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
             }
         }
     }

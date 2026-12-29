@@ -114,7 +114,8 @@ class V213LogicTest {
         assertEquals(TownTheme.NONE, TownFestival.themeFor(LocalDate.of(2026, 12, 27)))
         assertEquals(LocalDate.of(2026, 4, 5), TownFestival.easterDate(2026))
         assertNotNull(TownFestival.infoFor(LocalDate.of(2026, 4, 5)))
-        assertNull(TownFestival.infoFor(LocalDate.of(2026, 4, 20)))
+        assertEquals(TownTheme.SHANGSI, TownFestival.themeFor(LocalDate.of(2026, 4, 20)))
+        assertNull(TownFestival.infoFor(LocalDate.of(2026, 4, 17)))
         val next = TownFestival.upcoming(LocalDate.of(2026, 12, 28))
         val xmas = next.first { it.info.theme == TownTheme.CHRISTMAS }
         assertEquals(LocalDate.of(2027, 12, 24), xmas.firstDay)
@@ -173,7 +174,7 @@ class V213LogicTest {
     // ---------------- 白噪音 DSP ----------------
 
     @Test fun whiteNoiseAll12PresetsAndMixingStayInRange() {
-        assertEquals(12, NOISE_PRESETS.size)
+        assertEquals(13, NOISE_PRESETS.size)
         assertEquals(0.0, NoiseDsp(22050, 7L).nextSample(emptySet(), 0.5f), 0.0001)
         for (p in NOISE_PRESETS) {
             val dsp = NoiseDsp(22050, p.id.hashCode().toLong())

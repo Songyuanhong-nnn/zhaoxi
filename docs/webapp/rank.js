@@ -140,7 +140,7 @@
   }
 
   /* ---------------- 云服务 ---------------- */
-  function onCloudOrigin() { try { return location.hostname === CLOUD_HOST; } catch (e) { return false; } }
+  function onCloudOrigin() { try { return location.hostname === CLOUD_HOST || window.__ZX_NATIVE_IOS__ === true; } catch (e) { return false; } }
   function ensureCloud() {
     if (cloud) { return cloud; }
     if (!window.WorkBuddyCloud || typeof window.WorkBuddyCloud.createWorkBuddyCloud !== 'function') { return null; }

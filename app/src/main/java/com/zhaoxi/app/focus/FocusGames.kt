@@ -124,6 +124,69 @@ object FocusGames {
     fun schulte(size: Int, rng: Random = Random.Default): List<Int> =
         (1..size * size).shuffled(rng)
 
+    /**
+     * 舒尔特完整会话快照（原子状态，绝不出现「尺寸已变但 numbers 未变/已清空」的中间态）。
+     * UI 层只持有单个 SchulteState，过渡动画/快速连点也不会触发 numbers[idx] 越界。
+     */
+    data class SchulteState(
+        val size: Int = 4,
+        val variant: Int = 0,
+        val numbers: List<Int> = emptyList(),
+        val done: Set<Int> = emptySet(),
+        val running: Boolean = false,
+        val finished: Boolean = false,
+        val startedAt: Long = 0L,
+        val elapsedMs: Long = 0L,
+        val errors: Int = 0
+    ) {
+        val active: Boolean get() = running || finished
+        val stageNo: Int get() = (size - 2).coerceAtLeast(1)
+        val nextLevelSize: Int get() = if (size < 6) size + 1 else 3
+    }
+
+    data class SchulteClickResult(val state: SchulteState, val correct: Boolean, val completed: Boolean)
+
+    fun schulteIdle(size: Int = 4, variant: Int = 0): SchulteState {
+        val s = size.coerceIn(3, 6)
+        return SchulteState(size = s, variant = variant.coerceIn(0, 2), numbers = schulte(s))
+    }
+
+    fun schulteStart(size: Int, variant: Int, nowMs: Long, rng: Random = Random.Default): SchulteState {
+        val s = size.coerceIn(3, 6)
+        val v = variant.coerceIn(0, 2)
+        return SchulteState(
+            size = s, variant = v, numbers = schulte(s, rng), done = emptySet(),
+            running = true, finished = false, startedAt = nowMs, elapsedMs = 0L, errors = 0
+        )
+    }
+
+    fun schulteNextLevel(cur: SchulteState, nowMs: Long, rng: Random = Random.Default): SchulteState =
+        schulteStart(cur.nextLevelSize, cur.variant, nowMs, rng)
+
+    fun schulteClick(cur: SchulteState, cellIndex: Int, nowMs: Long): SchulteClickResult {
+        if (!cur.running || cur.finished || cellIndex !in cur.numbers.indices || cur.numbers.size != cur.size * cur.size) {
+            return SchulteClickResult(cur, correct = false, completed = false)
+        }
+        val v = cur.numbers[cellIndex]
+        val expected = schulteOrder(cur.size, cur.variant).getOrNull(cur.done.size)
+        val nowElapsed = (nowMs - cur.startedAt).coerceAtLeast(0L)
+        if (v == expected) {
+            val nextDone = cur.done + v
+            val justFinished = nextDone.size == cur.size * cur.size
+            val next = cur.copy(
+                done = nextDone,
+                running = !justFinished,
+                finished = justFinished,
+                elapsedMs = if (justFinished) nowElapsed else cur.elapsedMs
+            )
+            return SchulteClickResult(next, correct = true, completed = justFinished)
+        }
+        return SchulteClickResult(cur.copy(errors = cur.errors + 1, elapsedMs = nowElapsed), correct = false, completed = false)
+    }
+
+    fun schulteTick(cur: SchulteState, nowMs: Long): SchulteState =
+        if (cur.running) cur.copy(elapsedMs = (nowMs - cur.startedAt).coerceAtLeast(0L)) else cur
+
     data class StroopQuestion(val word: String, val ink: String)
 
     /** 色词干扰题：文字含义与墨水颜色尽量不一致；只有一种颜色时无法错开。 */

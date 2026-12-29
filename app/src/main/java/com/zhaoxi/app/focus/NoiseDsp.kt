@@ -8,19 +8,21 @@ import kotlin.random.Random
 
 data class NoisePreset(val id: String, val zh: String, val en: String, val glyph: String, val descZh: String)
 
+/** 音色元数据：播放端全部使用真实录音片段（white 为 CC0 电视雪花白噪，其余为用户自备导入素材，详见 assets/noise_sources.json），不再程序合成。 */
 val NOISE_PRESETS: List<NoisePreset> = listOf(
-    NoisePreset("rain", "细雨绵绵", "Gentle rain", "🌧", "细密雨点落在屋檐，适合阅读和写作业"),
-    NoisePreset("storm", "雷雨远响", "Distant storm", "⛈", "低沉远雷加雨幕，隔绝宿舍与办公室杂音"),
-    NoisePreset("ocean", "海浪呼吸", "Ocean waves", "🌊", "潮起涌浪与冲岸泡沫，9 秒一循环"),
-    NoisePreset("stream", "山涧溪流", "Forest stream", "🏞", "流动水声与清脆气泡，清爽不闷"),
-    NoisePreset("wind", "松林风声", "Pine wind", "🍃", "风吹过松林的呼啸声，频率与强弱随阵风起伏"),
-    NoisePreset("fire", "壁炉篝火", "Fireplace", "🔥", "温暖低频炭火声配密集随机噼啪火星"),
-    NoisePreset("cafe", "咖啡馆氛围", "Quiet café", "☕", "压低的人群交谈嗡嗡声与偶发杯碟轻响"),
-    NoisePreset("train", "夜行列车", "Night train", "🚆", "「哐当-哐当」规律铁轨节奏与车厢低频滚动"),
-    NoisePreset("night", "夏夜虫鸣", "Summer night", "🌙", "清晰的蟋蟀「唧唧唧」鸣叫串，伴随极轻草叶声"),
-    NoisePreset("white", "纯净白噪", "White noise", "⚪", "全频均匀噪声，屏蔽人声最彻底"),
-    NoisePreset("pink", "柔和粉噪", "Pink noise", "🌸", "每倍频程等能量，柔和均衡像雨夜风声"),
-    NoisePreset("brown", "深棕低频", "Brown noise", "🟤", "深沉低频隆隆声，像远处瀑布与机舱底音")
+    NoisePreset("rain", "细雨绵绵", "Gentle rain", "🌧", "3 段真实细雨录音随机交叉淡化，雨声均匀绵密"),
+    NoisePreset("storm", "雷雨远响", "Distant storm", "⛈", "3 段真实雨夜远雷录音，峰值限幅压制惊雷不刺耳"),
+    NoisePreset("ocean", "海浪呼吸", "Ocean waves", "🌊", "3 段立体声真实海浪潮声随机轮换，潮起潮落自然"),
+    NoisePreset("stream", "山涧溪流", "Forest stream", "🏞", "3 段真实山泉与林间小溪录音随机交叉淡化"),
+    NoisePreset("wind", "林间风声", "Forest breeze", "🍃", "3 段真实森林环境录音，微风拂叶鸟鸣悠远"),
+    NoisePreset("fire", "壁炉篝火", "Fireplace", "🔥", "3 段真实木柴篝火录音随机切换，温暖噼啪声"),
+    NoisePreset("cafe", "咖啡馆氛围", "Quiet café", "☕", "3 段真实咖啡馆与安静室内环境录音，柔和人声底噪"),
+    NoisePreset("train", "车站候车", "Railway station", "🚉", "3 段真实火车站台环境录音随机交叉淡化"),
+    NoisePreset("night", "夏夜虫鸣", "Summer night", "🌙", "3 段真实蟋蟀与田野夜晚虫鸣录音随机切换"),
+    NoisePreset("white", "电视雪花白噪", "TV static white", "📺", "真实电视无信号雪花屏白噪原声，全频均匀循环"),
+    NoisePreset("pink", "风扇白噪", "Fan white noise", "🌀", "3 段真实风扇运转录音随机交叉淡化，近似柔和粉噪"),
+    NoisePreset("brown", "自习室底噪", "Study roomtone", "📖", "3 段真实房间底噪录音，低干扰室内环境背景音"),
+    NoisePreset("asmr", "解压敲击", "Tapping ASMR", "🫧", "3 段真实轻敲与解压触发音随机拼接过渡，温柔解压")
 )
 
 fun noisePresetName(id: String): String = NOISE_PRESETS.firstOrNull { it.id == id }?.zh ?: id

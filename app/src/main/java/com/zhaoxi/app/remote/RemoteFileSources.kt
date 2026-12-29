@@ -107,6 +107,10 @@ object RemoteFileSources {
         putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
     }
 
+    /** 纯包可见性查询：绝不触发 startActivity，严禁在组合期调用 launchApp 当判断条件（否则轮询重组会无限拉起微信/分身选择器）。 */
+    fun isAppInstalled(context: Context, pkg: String): Boolean =
+        runCatching { context.packageManager.getLaunchIntentForPackage(pkg) != null }.getOrDefault(false)
+
     fun launchApp(context: Context, pkg: String): Boolean {
         val intent = runCatching { context.packageManager.getLaunchIntentForPackage(pkg) }.getOrNull() ?: return false
         return runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess

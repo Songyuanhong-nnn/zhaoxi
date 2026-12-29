@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +61,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.zhaoxi.app.data.LocalPhoto
+import com.zhaoxi.app.data.TaskItem
 import com.zhaoxi.app.data.PhotoStore
 import com.zhaoxi.app.state.ZhaoxiState
 import com.zhaoxi.app.ui.AppLang
@@ -101,13 +103,20 @@ private val DIARY_PROMPTS = listOf(
     "如果给今天起个标题，会是什么？", "明天想对自己说的一句话？"
 )
 
-/** v2.10：升级版日记本 —— 心情、天气、标签、照片、小确幸、纸页预览与分享。 */
+/** v2.14.9：日程本（原日记本迁入日历板块）—— 当日日程一览 + 心情、天气、照片、小确幸与纸上预览，历史数据完全兼容。 */
 @Composable
-fun RichDiaryScreen(state: ZhaoxiState, onClose: () -> Unit) {
+fun RichDiaryScreen(
+    state: ZhaoxiState,
+    onClose: () -> Unit,
+    initialDate: String = LocalDate.now().toString(),
+    embedded: Boolean = false,
+    onOpenTask: (com.zhaoxi.app.data.TaskItem) -> Unit = {}
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val today = remember { LocalDate.now().toString() }
-    var date by remember { mutableStateOf(today) }
+    var date by remember { mutableStateOf(if (embedded) initialDate else today) }
+    LaunchedEffect(initialDate, embedded) { if (embedded && initialDate.isNotBlank()) date = initialDate }
     val existing = state.data.diary.firstOrNull { it.date == date }
     var text by remember(date) { mutableStateOf(existing?.text ?: "") }
     var mood by remember(date) { mutableStateOf(existing?.mood ?: "") }
@@ -169,18 +178,27 @@ fun RichDiaryScreen(state: ZhaoxiState, onClose: () -> Unit) {
         }
     }
 
-    AnimatedAppDialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val pageContent: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize().background(Paper)) {
-            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Column(Modifier.fillMaxSize().then(if (embedded) Modifier else Modifier.statusBarsPadding())) {
                 // 顶部栏
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(CardWhite).border(1.dp, Line, CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.ArrowBack, AppLang.t("返回", "Back"), tint = Ink, modifier = Modifier.size(20.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = if (embedded) 12.dp else 16.dp, vertical = if (embedded) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!embedded) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(CardWhite).border(1.dp, Line, CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.ArrowBack, AppLang.t("返回", "Back"), tint = Ink, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(11.dp))
                     }
-                    Spacer(Modifier.width(11.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(AppLang.t("朝夕日记本", "Zhaoxi Diary"), fontFamily = Display, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Text(AppLang.t("每天一页 · 照片、心情与三行小确幸", "One page a day — photos, mood and small joys"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                        Text(AppLang.t("朝夕日程本", "Zhaoxi Daybook"), fontFamily = Display, fontSize = if (embedded) 18.sp else 21.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text(AppLang.t("一日一页 · 当日日程、心情手记与小确幸", "One page a day — agenda, mood notes and small joys"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                    }
+                    if (embedded) {
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable(onClick = onClose)
+                                .padding(horizontal = 10.dp, vertical = 7.dp).padding(end = 4.dp)
+                        ) { Text("回月历", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                        Spacer(Modifier.width(6.dp))
                     }
                     Row(
                         Modifier.clip(RoundedCornerShape(50)).background(if (preview) InkSolid else CardWhite)
@@ -245,10 +263,11 @@ fun RichDiaryScreen(state: ZhaoxiState, onClose: () -> Unit) {
                             Row(
                                 Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(15.dp)).background(InkSolid).clickable {
                                     val body = buildString {
-                                        append("朝夕日记 · $date")
+                                        append("朝夕日程本 · $date")
                                         if (moodLabel.isNotBlank()) append(" · $moodLabel")
                                         if (weather.isNotBlank()) append(" · $weather")
                                         if (tags.isNotEmpty()) append(" · #" + tags.joinToString(" #"))
+                                        if (dayTasks.isNotEmpty()) append("\n当日日程：" + dayTasks.joinToString("；") { "${it.time ?: "全天"} ${it.title}${if (it.done) "(已完成)" else ""}" })
                                         append("\n$stats\n\n${text.ifBlank { "（无正文）" }}")
                                         if (gratitude.isNotBlank()) append("\n\n✨ 小确幸：$gratitude")
                                     }
@@ -260,14 +279,14 @@ fun RichDiaryScreen(state: ZhaoxiState, onClose: () -> Unit) {
                                                 putExtra(android.content.Intent.EXTRA_TEXT, body); addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                             }
                                         } else android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, body) }
-                                        ctx.startActivity(android.content.Intent.createChooser(send, AppLang.t("分享日记", "Share diary")))
+                                        ctx.startActivity(android.content.Intent.createChooser(send, AppLang.t("分享日程本", "Share daybook")))
                                     }
                                 },
                                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(Icons.Rounded.Share, null, tint = Lime, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(AppLang.t("分享 / 导出这篇日记", "Share / export"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                Text(AppLang.t("分享 / 导出这一页", "Share / export"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                             }
                         }
                         Spacer(Modifier.height(20.dp))
@@ -280,11 +299,38 @@ fun RichDiaryScreen(state: ZhaoxiState, onClose: () -> Unit) {
                                 Text("‹", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
                             }
                             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(date + if (date == today) AppLang.t(" · 今天", " · Today") else "", fontFamily = Display, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Text(date + when (date) { today -> AppLang.t(" · 今天", " · Today"); LocalDate.now().plusDays(1).toString() -> " · 明天"; else -> "" }, fontFamily = Display, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
                                 Text(stats, fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Box(Modifier.size(34.dp).clip(CircleShape).background(if (date < today) CardWhite else PaperDeep).border(1.dp, Line, CircleShape).clickable(enabled = date < today) { date = LocalDate.parse(date).plusDays(1).toString() }, contentAlignment = Alignment.Center) {
-                                Text("›", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (date < today) Ink else InkFaint)
+                            Box(Modifier.size(34.dp).clip(CircleShape).background(CardWhite).border(1.dp, Line, CircleShape).clickable { date = LocalDate.parse(date).plusDays(1).toString() }, contentAlignment = Alignment.Center) {
+                                Text("›", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+
+                        // 当日日程卡：日程本先看日程再写手记
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("📋 当日日程（${dayTasks.size} 项）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Spacer(Modifier.weight(1f))
+                                Text("已完成 $doneN", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
+                            }
+                            Spacer(Modifier.height(7.dp))
+                            if (dayTasks.isEmpty()) {
+                                Text("这一天还没有安排事项，可回日历拆解或添加行程。", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+                            } else {
+                                dayTasks.sortedWith(compareBy<TaskItem> { it.done }.thenBy { it.time ?: "99:99" }).take(8).forEach { tk ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable { onOpenTask(tk) }.padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(if (tk.done) "☑" else "☐", fontFamily = Sans, fontSize = 13.sp, color = if (tk.done) Teal else InkSoft)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(tk.time ?: "全天", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, modifier = Modifier.width(42.dp))
+                                        Text(tk.title, fontFamily = Sans, fontSize = 12.sp, fontWeight = if (tk.done) FontWeight.Normal else FontWeight.Medium, color = if (tk.done) InkFaint else Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    }
+                                }
+                                if (dayTasks.size > 8) Text("…另有 ${dayTasks.size - 8} 项，点日历页查看全部", fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
                             }
                         }
                         Spacer(Modifier.height(12.dp))
@@ -410,7 +456,7 @@ fun RichDiaryScreen(state: ZhaoxiState, onClose: () -> Unit) {
                         // 最近日记
                         val recent = state.data.diary.sortedByDescending { it.date }.take(8)
                         if (recent.isNotEmpty()) {
-                            Text(AppLang.t("最近写过的", "Recent entries"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                            Text(AppLang.t("最近写过的日程页", "Recent pages"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkSoft)
                             Spacer(Modifier.height(6.dp))
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 items(recent) { e ->
@@ -433,7 +479,7 @@ fun RichDiaryScreen(state: ZhaoxiState, onClose: () -> Unit) {
 
                 // 底部操作条
                 Row(
-                    Modifier.fillMaxWidth().background(Paper).navigationBarsPadding().padding(horizontal = 18.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().background(Paper).navigationBarsPadding().padding(bottom = if (embedded) 104.dp else 0.dp).padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     if (existing != null) {
@@ -460,6 +506,13 @@ fun RichDiaryScreen(state: ZhaoxiState, onClose: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+    if (embedded) {
+        pageContent()
+    } else {
+        AnimatedAppDialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            pageContent()
         }
     }
 }

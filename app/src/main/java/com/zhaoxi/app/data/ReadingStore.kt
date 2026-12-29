@@ -210,7 +210,7 @@ object ReadingStore {
     var version by mutableIntStateOf(0)
         private set
 
-    data class Day(val news: Boolean, val reviews: Int, val words: Int)
+    data class Day(val news: Boolean, val reviews: Int, val words: Int, val newsCount: Int = 0)
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -218,9 +218,20 @@ object ReadingStore {
         val p = prefs(ctx)
         val today = LocalDate.now().toString()
         if (p.getString("date", "") != today) {
-            p.edit().putString("date", today).putInt("news", 0).putInt("reviews", 0).putInt("words", 0).apply()
+            p.edit().putString("date", today).putInt("news", 0).putInt("reviews", 0).putInt("words", 0).putInt("news_count", 0).apply()
         }
-        return Day(p.getInt("news", 0) > 0, p.getInt("reviews", 0), p.getInt("words", 0))
+        return Day(p.getInt("news", 0) > 0 || p.getInt("news_count", 0) > 0, p.getInt("reviews", 0), p.getInt("words", 0), p.getInt("news_count", 0))
+    }
+
+    /** 按用户自己的频率手动记录一次英语阅读：返回本次奖励工分（前 5 次每次 +3，之后仍可记录次数）。 */
+    fun recordNewsSession(ctx: Context, state: ZhaoxiState): Int {
+        val d = day(ctx)
+        val nextCount = d.newsCount + 1
+        val coins = if (nextCount <= 5) 3 else 0
+        prefs(ctx).edit().putInt("news_count", nextCount).putInt("news", 1).apply()
+        if (coins > 0) state.addTownCoins(coins)
+        version++
+        return coins
     }
 
     /** 读完并查过至少一个生词 → 自动打卡 +5；今天已打卡返回 false。 */

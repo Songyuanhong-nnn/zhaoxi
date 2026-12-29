@@ -1,6 +1,7 @@
 package com.zhaoxi.app.weather
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -165,13 +166,16 @@ object WeatherService {
 
     fun savedCity(context: android.content.Context): String = savedCityInfo(context).name
 
-    fun saveCityInfo(context: android.content.Context, info: CityInfo) {
-        context.getSharedPreferences(CACHE_PREFS, android.content.Context.MODE_PRIVATE).edit()
+    fun saveCityInfo(context: android.content.Context, info: CityInfo, manual: Boolean? = null, source: String? = null) {
+        val e = context.getSharedPreferences(CACHE_PREFS, android.content.Context.MODE_PRIVATE).edit()
             .putString(CITY_JSON, info.toJson().toString())
             .putString(CITY_KEY, info.name)
             .putString(LAT_KEY, info.lat.toString())
             .putString(LON_KEY, info.lon.toString())
-            .apply()
+        if (manual != null) e.putBoolean("manual_city", manual)
+        if (source != null) e.putString("city_source", source)
+        else if (manual == true) e.putString("city_source", "manual")
+        e.apply()
     }
 
     fun markManualCity(context: android.content.Context, manual: Boolean = true) {
@@ -298,7 +302,7 @@ object WeatherService {
         val name = city.trim()
         val coords = CITIES[name] ?: return
         markManualCity(context, true)
-        saveCityInfo(context, CityInfo(name = name, country = "中国", timezone = "Asia/Shanghai", lat = coords.first, lon = coords.second))
+        saveCityInfo(context, CityInfo(name = name, country = "中国", timezone = "Asia/Shanghai", lat = coords.first, lon = coords.second), manual = true)
     }
 
     fun cityNames(): List<String> = CITIES.keys.toList()
@@ -358,16 +362,35 @@ object WeatherService {
         }.getOrDefault(emptyList())
     }
 
-    /** 读缓存（未过期直接返回，避免每次进页面都请求）。 */
+    @Volatile private var memoryBundle: WeatherBundle? = null
+    private val fetchMutex = kotlinx.coroutines.sync.Mutex()
+
+    /** 读缓存（未过期直接返回；过期也优先返回内存中刚拉到的同一份天气，避免切页闪空）。 */
     fun cached(context: android.content.Context): WeatherBundle? {
         val p = context.getSharedPreferences(CACHE_PREFS, android.content.Context.MODE_PRIVATE)
         val ts = p.getLong(CACHE_TS, 0L)
-        if (System.currentTimeMillis() - ts > CACHE_TTL_MIN * 60_000L) return null
-        val raw = p.getString(CACHE_KEY, null) ?: return null
-        return runCatching { decode(raw) }.getOrNull()
+        val raw = p.getString(CACHE_KEY, null)
+        val disk = raw?.let { r -> runCatching { decode(r) }.getOrNull() }
+        if (memoryBundle != null && (ts == 0L || System.currentTimeMillis() - ts <= CACHE_TTL_MIN * 60_000L || disk == null)) return memoryBundle
+        if (System.currentTimeMillis() - ts > CACHE_TTL_MIN * 60_000L && disk == null) return null
+        return disk ?: memoryBundle
     }
 
+    /** 忽略 TTL 读取最近一份可用天气，进页面先秒显旧值再后台刷新。 */
+    fun cachedAny(context: android.content.Context): WeatherBundle? {
+        val p = context.getSharedPreferences(CACHE_PREFS, android.content.Context.MODE_PRIVATE)
+        val raw = p.getString(CACHE_KEY, null) ?: return memoryBundle
+        return memoryBundle ?: runCatching { decode(raw) }.getOrNull()?.also { memoryBundle = it }
+    }
+
+    fun lastUpdatedTs(context: android.content.Context): Long =
+        context.getSharedPreferences(CACHE_PREFS, android.content.Context.MODE_PRIVATE).getLong(CACHE_TS, 0L)
+
+    fun citySource(context: android.content.Context): String =
+        context.getSharedPreferences(CACHE_PREFS, android.content.Context.MODE_PRIVATE).getString("city_source", "") ?: ""
+
     private fun save(context: android.content.Context, bundle: WeatherBundle) {
+        memoryBundle = bundle
         context.getSharedPreferences(CACHE_PREFS, android.content.Context.MODE_PRIVATE).edit()
             .putString(CACHE_KEY, encode(bundle))
             .putLong(CACHE_TS, System.currentTimeMillis())
@@ -379,7 +402,7 @@ object WeatherService {
      * 任何失败都返回 Result.failure，由界面显示「暂不可用」而不是崩溃。
      */
     suspend fun fetch(context: android.content.Context, info: CityInfo? = null): Result<WeatherBundle> =
-        withContext(Dispatchers.IO) {
+        fetchMutex.withLock { withContext(Dispatchers.IO) {
             runCatching {
                 val cityInfo = info ?: savedCityInfo(context)
                 val name = cityInfo.name
@@ -396,8 +419,8 @@ object WeatherService {
                 )
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
-                    connectTimeout = 12_000
-                    readTimeout = 15_000
+                    connectTimeout = 6_500
+                    readTimeout = 10_000
                     setRequestProperty("Accept", "application/json")
                 }
                 val text = try {
@@ -512,7 +535,7 @@ object WeatherService {
                 save(context, bundle)
                 bundle
             }
-        }
+        } }
 
     /**
      * v2.9.0：自动定位（IP 定位城市 → Open-Meteo 补坐标）。不申请定位权限，不采集 GPS。
@@ -585,17 +608,58 @@ object WeatherService {
         return searchCity(nm).firstOrNull()?.let { it.lat to it.lon }
     }
 
-    /** 自动定位并拉取天气：未手动选城市时先尽力定位省市区，再拉逐小时天气。 */
+    /** 仅 GPS/网络定位（不回退 IP），用于优先拿到精确坐标，避免基站/IP 漂到邻市。 */
+    suspend fun locateGpsOnly(context: android.content.Context): CityInfo? {
+        val fine = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val coarse = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) return null
+        val loc = runCatching {
+            val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+            val now = System.currentTimeMillis()
+            lm.getProviders(true).mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+                .filter { now - it.time < 60 * 60_000L }
+                .maxByOrNull { it.time }
+        }.getOrNull() ?: return null
+        return reverseGeocode(context, loc.latitude, loc.longitude)
+    }
+
+    /**
+     * 自动定位并拉取天气（稳定优先，避免乱跳）：
+     * - 手动城市：永远用手动坐标刷新温度，绝不自动改城市；
+     * - 非手动：优先 GPS 反解坐标；无 GPS 时若已有定位城市直接复用（6 小时内不重复 IP 改坐标，IP 漂移到邻市也不覆盖同名城市坐标）。
+     * - 所有温度拉取都强制走网络最新数据（进软件即刷新）。
+     */
     suspend fun fetchAuto(context: android.content.Context, forceLocate: Boolean = false): Result<WeatherBundle> {
+        val prefs = context.getSharedPreferences(CACHE_PREFS, android.content.Context.MODE_PRIVATE)
         val manual = isManualCity(context)
-        val target: CityInfo = if (!manual || forceLocate) {
-            val loc = kotlinx.coroutines.withTimeoutOrNull(4500L) { locateBest(context) }
-            if (loc != null) { saveCityInfo(context, loc); loc } else {
-                val saved = savedCityInfo(context)
-                // 定位超时立即回退已存坐标拉天气，不阻塞秒级出天气；名称不写死错误省份
-                if (saved.name.isBlank()) saved.copy(name = "本地") else saved
+        var target: CityInfo = savedCityInfo(context)
+        if (!manual || forceLocate) {
+            val gps = kotlinx.coroutines.withTimeoutOrNull(3500L) { runCatching { locateGpsOnly(context) }.getOrNull() }
+            if (gps != null) {
+                saveCityInfo(context, gps, manual = false, source = "gps")
+                prefs.edit().putLong("last_locate_ts", System.currentTimeMillis()).apply()
+                target = gps
+            } else {
+                val lastLoc = prefs.getLong("last_locate_ts", 0L)
+                val needIp = forceLocate || target.name.isBlank() || (citySource(context) != "gps" && System.currentTimeMillis() - lastLoc > 6 * 3600_000L)
+                if (needIp) {
+                    val ipLoc = kotlinx.coroutines.withTimeoutOrNull(5500L) { runCatching { locateByIp(context) }.getOrNull() }
+                    if (ipLoc != null && (target.name.isBlank() || ipLoc.name == target.name || citySource(context) != "gps")) {
+                        saveCityInfo(context, ipLoc, manual = false, source = "ip")
+                        prefs.edit().putLong("last_locate_ts", System.currentTimeMillis()).apply()
+                        target = ipLoc
+                    } else if (target.name.isBlank() && ipLoc != null) {
+                        saveCityInfo(context, ipLoc, manual = false, source = "ip")
+                        target = ipLoc
+                    }
+                    prefs.edit().putLong("last_locate_ts", System.currentTimeMillis()).apply()
+                }
+                if (target.name.isBlank()) target = target.copy(name = "本地")
             }
-        } else savedCityInfo(context)
+        }
+        val first = fetch(context, target)
+        if (first.isSuccess) return first
+        // 首次网络抖动自动重试一次，减少偶发失败导致界面停留在旧温度
         return fetch(context, target)
     }
 

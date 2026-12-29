@@ -16,9 +16,12 @@ import java.util.concurrent.ConcurrentHashMap
 class ZhaoxiNotificationListener : NotificationListenerService() {
     companion object {
         const val ACTION_CLUE_CONFIRM = "com.zhaoxi.app.action.CLUE_CONFIRM"
+        const val ACTION_CLUE_LIVE = "com.zhaoxi.app.action.CLUE_LIVE"
         const val EXTRA_CLUE_TEXT = "clue_text"
         const val EXTRA_CLUE_SOURCE = "clue_source"
+        const val EXTRA_CLUE_SOURCE_LABEL = "clue_source_label"
         private val recentHashes = ConcurrentHashMap<String, Long>()
+        @Volatile var appInForeground: Boolean = false
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -43,7 +46,18 @@ class ZhaoxiNotificationListener : NotificationListenerService() {
             if (now - last < 30 * 60_000L) return
             recentHashes[hash] = now
 
+            val srcLabel = ScheduleClue.sourceLabelFor(info.packageName)
+            val liveIntent = Intent(ACTION_CLUE_LIVE).apply {
+                setPackage(packageName)
+                putExtra(EXTRA_CLUE_TEXT, combined.take(400))
+                putExtra(EXTRA_CLUE_SOURCE, info.packageName)
+                putExtra(EXTRA_CLUE_SOURCE_LABEL, srcLabel)
+            }
+            runCatching { sendBroadcast(liveIntent) }
+            if (appInForeground) return // 应用在前台已立即弹确认窗，不再重复发通知栏消息
+
             val appIntent = Intent(this, Class.forName("com.zhaoxi.app.MainActivity")).apply {
+                putExtra(EXTRA_CLUE_SOURCE_LABEL, srcLabel)
                 action = ACTION_CLUE_CONFIRM
                 putExtra(EXTRA_CLUE_TEXT, combined.take(400))
                 putExtra(EXTRA_CLUE_SOURCE, info.packageName)
@@ -55,7 +69,7 @@ class ZhaoxiNotificationListener : NotificationListenerService() {
             )
             val notif = NotificationCompat.Builder(this, "zhaoxi_reminders")
                 .setSmallIcon(com.zhaoxi.app.R.mipmap.ic_launcher)
-                .setContentTitle("发现一条可能的行程线索")
+                .setContentTitle("发现一条行程线索（$srcLabel）")
                 .setContentText(title.ifBlank { body }.take(60))
                 .setStyle(NotificationCompat.BigTextStyle().bigText("像是有安排：\n${combined.take(160)}\n\n点我查看解析结果，确认后再决定要不要加入日程（全程本机处理）。"))
                 .setAutoCancel(true)

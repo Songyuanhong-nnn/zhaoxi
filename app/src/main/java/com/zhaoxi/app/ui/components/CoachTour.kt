@@ -106,7 +106,7 @@ fun CoachTour(onDone: () -> Unit) {
             anchorX = 0.5f, anchorY = 0.36f, radius = 92f
         )
     )
-    val cur = steps[step]
+    val cur = steps.getOrNull(step) ?: return
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = maxWidth
@@ -175,7 +175,7 @@ fun CoachTour(onDone: () -> Unit) {
                 },
                 label = "coachTip"
             ) { s ->
-                val c = steps[s]
+                val c = steps.getOrNull(s) ?: return@AnimatedContent
                 Column(
                     Modifier
                         .fillMaxWidth()

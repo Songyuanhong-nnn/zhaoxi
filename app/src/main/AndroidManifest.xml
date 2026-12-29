@@ -164,6 +164,16 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
+        <!-- v2.14.7 附近互传（学习 LocalSend 机制自研）：局域网组播发现 + HTTP 收发 + 前台接收确认 -->
+        <service
+            android:name=".transfer.NearbyShareService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <receiver
+            android:name=".transfer.NearbyPromptReceiver"
+            android:exported="false" />
+
         <service
             android:name=".guide.GuideOverlayService"
             android:exported="false"
@@ -182,6 +192,14 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <receiver android:name=".widget.TaskListWidgetProvider" android:exported="false" android:label="每日任务一览">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tasks_info" />
+        </receiver>
+        <receiver android:name=".widget.CheckInWidgetProvider" android:exported="false" android:label="朝夕快捷签到">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_checkin_info" />
+        </receiver>
         <receiver android:name=".widget.DdlWidgetProvider" android:exported="false" android:label="DDL 截止日期漏斗">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ddl_info" />

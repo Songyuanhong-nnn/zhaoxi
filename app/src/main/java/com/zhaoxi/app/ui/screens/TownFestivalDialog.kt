@@ -11,9 +11,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +39,7 @@ import com.zhaoxi.app.ui.theme.Paper
 import com.zhaoxi.app.ui.theme.PaperDeep
 import com.zhaoxi.app.ui.theme.Sans
 
-/** 节庆活动面板：中国节日优先分组 + 世界大节分组，支持戴圣诞帽、喷彩带、领姜饼与任意节日场景预览。 */
+/** 节庆活动面板：75 个中外节日与二十四节气全量分组预览（LazyColumn 虚拟化防卡顿）。圣诞帽/姜饼只在圣诞主题显示。 */
 @Composable
 fun FestivalPartyDialog(
     activeTheme: TownTheme,
@@ -65,77 +65,85 @@ fun FestivalPartyDialog(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("🎉 节庆活动 · 22 个中外节日", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                Text("🎉 节庆活动 · 75 个中外节日与节气", fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
                 Box(Modifier.clip(RoundedCornerShape(50)).background(Paper).clickable(onClick = onClose).padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
                     Text("✕", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
                 }
             }
 
-            Column(
-                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paper).padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            (if (activeTheme != TownTheme.NONE) TownParty.labelShort(activeTheme) else "日常时光") + (if (isPreview) " · 预览中" else " · 今日镇景"),
-                            fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f)
-                        )
-                        if (isPreview) {
-                            Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable(onClick = onClearPreview).padding(horizontal = 9.dp, vertical = 4.dp)) {
-                                Text("恢复真实日期", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = OnLime)
+                item(key = "status_card") {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paper).padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                (if (activeTheme != TownTheme.NONE) TownParty.labelShort(activeTheme) else "日常时光") + (if (isPreview) " · 预览中" else " · 今日镇景"),
+                                fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f)
+                            )
+                            if (isPreview) {
+                                Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable(onClick = onClearPreview).padding(horizontal = 9.dp, vertical = 4.dp)) {
+                                    Text("恢复真实日期", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = OnLime)
+                                }
                             }
                         }
-                    }
-                    Text(TownParty.decorDesc(activeTheme), fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
-                    TownParty.festivalBlessing(activeTheme)?.let { (zh, _) ->
-                        Text("居民祝福：「$zh」", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    }
-                    if (realInfo != null && !isPreview) {
-                        Text("真实节期：${realInfo.dateText}", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                        Text(TownParty.decorDesc(activeTheme), fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                        TownParty.festivalBlessing(activeTheme)?.let { (zh, _) ->
+                            Text("居民祝福：「$zh」", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        }
+                        if (realInfo != null && !isPreview) {
+                            Text("真实节期：${realInfo.dateText}", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                        }
                     }
                 }
 
-                PressBox(
-                    onClick = onToggleSantaHat,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (santaHat) Lime else InkSolid).padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(if (santaHat) "🎄 圣诞帽已戴上（点击摘下）" else "🎄 申领并戴上圣诞帽", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (santaHat) OnLime else Lime)
-                }
-
-                if (activeTheme == TownTheme.CHRISTMAS) {
+                item(key = "cheer_btn") {
                     PressBox(
-                        onClick = onClaimGingerbread,
-                        enabled = !gingerbreadClaimed,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PaperDeep).padding(vertical = 10.dp),
+                        onClick = onCheer,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Lime).padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(if (gingerbreadClaimed) "🍪 今日圣诞姜饼已领过啦（明天再来）" else "🍪 领一块面包房限定圣诞姜饼（放进背包）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (gingerbreadClaimed) InkSoft else Ink)
+                        Text("🎊 拿彩花球喷彩带庆祝（周围居民会送祝福）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OnLime)
                     }
                 }
 
-                PressBox(
-                    onClick = onCheer,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Lime).padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("🎊 拿彩花球喷彩带庆祝（周围居民会送祝福）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OnLime)
+                // 圣诞帽与圣诞姜饼只在圣诞当天窗口或预览圣诞时出现，节后不留圣诞元素入口
+                if (activeTheme == TownTheme.CHRISTMAS) {
+                    item(key = "santa_hat_btn") {
+                        PressBox(
+                            onClick = onToggleSantaHat,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (santaHat) Lime else InkSolid).padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(if (santaHat) "🎄 圣诞帽已戴上（点击摘下）" else "🎄 申领并戴上圣诞帽", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (santaHat) OnLime else Lime)
+                        }
+                    }
+                    item(key = "ginger_btn") {
+                        PressBox(
+                            onClick = onClaimGingerbread,
+                            enabled = !gingerbreadClaimed,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PaperDeep).padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(if (gingerbreadClaimed) "🍪 今日圣诞姜饼已领过啦（明天再来）" else "🍪 领一块面包房限定圣诞姜饼（放进背包）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (gingerbreadClaimed) InkSoft else Ink)
+                        }
+                    }
                 }
 
-                Text("🇨🇳 中国传统与公共节日（14 个，点任意节日预览装扮）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
-                FestivalChipGrid(TownFestival.CHINESE_THEMES, activeTheme, isPreview, onPreviewTheme)
+                groupSection("cn", "🇨🇳 中国传统与公共节日（31 个，点任意节日预览模型装扮）", TownFestival.CHINESE_THEMES, activeTheme, isPreview, onPreviewTheme)
+                groupSection("world", "🌍 世界与国际大节（22 个，均配专属立体模型）", TownFestival.WORLD_THEMES, activeTheme, isPreview, onPreviewTheme)
+                groupSection("solar", "🍂 二十四节气（22 个，清明与冬至沿用专属主题模型）", TownFestival.SOLAR_TERM_THEMES, activeTheme, isPreview, onPreviewTheme)
 
-                Text("🌍 世界与国际大节（8 个）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
-                FestivalChipGrid(TownFestival.WORLD_THEMES, activeTheme, isPreview, onPreviewTheme)
-
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Paper).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("接下来真实节期（中国节日优先匹配）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    TownFestival.upcoming(today, 7).forEach { u ->
-                        Text(
-                            "${u.info.zh} · ${u.info.dateText}" + if (u.ongoing) "（进行中）" else "（${u.daysLeft} 天后）",
-                            fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = if (u.ongoing) Coral else InkSoft
-                        )
+                item(key = "upcoming_card") {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Paper).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("接下来真实节期（中国节日优先匹配，展示窗口已适当拉长）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        TownFestival.upcoming(today, 8).forEach { u ->
+                            Text(
+                                "${u.info.zh} · ${u.info.dateText}" + if (u.ongoing) "（进行中）" else "（${u.daysLeft} 天后）",
+                                fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = if (u.ongoing) Coral else InkSoft
+                            )
+                        }
                     }
                 }
             }
@@ -147,15 +155,19 @@ fun FestivalPartyDialog(
     }
 }
 
-@Composable
-private fun FestivalChipGrid(
+private fun androidx.compose.foundation.lazy.LazyListScope.groupSection(
+    prefix: String,
+    title: String,
     themes: List<TownTheme>,
     activeTheme: TownTheme,
     isPreview: Boolean,
     onPreviewTheme: (TownTheme?) -> Unit
 ) {
-    themes.chunked(2).forEach { pair ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+    item(key = "${prefix}_header") {
+        Text(title, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+    }
+    items(themes.chunked(2), key = { pair -> "${prefix}_" + pair.joinToString("_") { it.name } }) { pair ->
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             pair.forEach { th ->
                 val on = activeTheme == th
                 Box(

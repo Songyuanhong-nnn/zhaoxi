@@ -50,6 +50,13 @@ object TownWorldGeometry {
         // 北门与北排店门：站在主街（y=120），既在墙基之外，也在房屋深度排序前方
         h.id.startsWith("door_") || h.id.endsWith("_door") -> Offset(h.x, 120f)
         h.id.startsWith("agent:") -> Offset(h.x.coerceIn(12f, TOWN_W - 12f), (h.y + 15f).coerceIn(108f, 785f))
+        h.id == "festival_altar" -> Offset(412f, 232f)
+        h.id == "life_cinema" -> Offset(1030f, 248f)
+        h.id == "life_travel" -> Offset(832f, 206f)
+        h.id.startsWith("gate_") -> com.zhaoxi.app.town.TownRegions.byId(h.id.removePrefix("gate_"))
+            ?.let { Offset(it.outsideX, it.outsideY) } ?: Offset(h.x, h.y + 18f)
+        h.id == "landmark_hot_spring" -> Offset(h.x, h.y + 18f)
+        h.id == "landmark_lighthouse" || h.id.startsWith("landmark_sakura_arch") -> Offset(h.x, h.y + 18f)
         else -> Offset(h.x, h.y + 18f)
     }
 
@@ -90,6 +97,8 @@ object TownWorldGeometry {
             else if (x in 290f..346f && y in 242f..297f) false
             else if (TownMapSpec.obstacles.any { o -> x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h }) false
             else if (TownMapSpec.trees.any { tr -> val ty = tr.y + 9f * tr.scale; val dx = x - tr.x; val dy = y - ty; dx * dx + dy * dy < 20.25f }) false
+            else if (com.zhaoxi.app.town.TownRegions.fenceRects().any { r -> x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h }) false
+            else if (com.zhaoxi.app.town.TownRegions.buildingFootprints().any { r -> x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h }) false
             else true
         }
         TownScene.WORKSHOP -> x in 26f..334f && y in 74f..226f && !(x in 120f..240f && y in 86f..136f)

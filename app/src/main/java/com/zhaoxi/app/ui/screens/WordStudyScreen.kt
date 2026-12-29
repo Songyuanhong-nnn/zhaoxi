@@ -394,7 +394,8 @@ fun WordStudyScreen(
                                 }
                             } else {
                                 Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(if (result == true) Lime else InkSolid).clickable {
-                                    answer = ""; hint = ""; result = null; qIdx += 1
+                                    // 防快速连点「下一题」一次跳两题或越界
+                                    if (result != null) { answer = ""; hint = ""; result = null; qIdx = (qIdx + 1).coerceAtMost(queue.size) }
                                 }, contentAlignment = Alignment.Center) {
                                     Text(if (qIdx + 1 >= queue.size) AppLang.t("查看结算", "See result") else AppLang.t("下一题", "Next"), fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = if (result == true) InkSolid else Lime)
                                 }
@@ -469,7 +470,7 @@ fun WordStudyScreen(
                                 }
                             }
                             if (mcqChosen != null) {
-                                Box(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(16.dp)).background(InkSolid).clickable { mcqIdx += 1; mcqChosen = null }, contentAlignment = Alignment.Center) {
+                                Box(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(16.dp)).background(InkSolid).clickable { if (mcqChosen != null) { mcqIdx = (mcqIdx + 1).coerceAtMost(mcqList.size); mcqChosen = null } }, contentAlignment = Alignment.Center) {
                                     Text(if (mcqIdx + 1 >= mcqList.size) AppLang.t("查看结算", "See result") else AppLang.t("下一题", "Next"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Lime)
                                 }
                             }

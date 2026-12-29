@@ -1,5 +1,6 @@
 package com.zhaoxi.app.ui.screens
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Edit
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.Icon
@@ -60,6 +62,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -115,6 +118,7 @@ fun CalendarScreen(
     onOpenHabits: () -> Unit = {},
     onOpenCourses: () -> Unit = {},
     onToggleImportant: (String) -> Unit = {},
+    notebookRequestTick: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val today = remember { LocalDate.now() }
@@ -123,7 +127,8 @@ fun CalendarScreen(
     val byDate = remember(tasks) { tasks.groupBy { it.date } }
     var month by remember { mutableStateOf(YearMonth.from(today)) }
     var selectedIso by rememberSaveable { mutableStateOf(todayIso) }
-    var sub by rememberSaveable { mutableIntStateOf(0) }   // 0 = 日历，1 = 历史，2 = 记账
+    var sub by rememberSaveable { mutableIntStateOf(0) }   // 0 = 日历，1 = 历史，2 = 记账，3 = 日程本
+    LaunchedEffect(notebookRequestTick) { if (notebookRequestTick > 0) sub = 3 }
     val calCtx = androidx.compose.ui.platform.LocalContext.current
     var calPermTick by remember { mutableIntStateOf(0) }
     val calGranted = remember(calPermTick) { com.zhaoxi.app.data.DeviceCalendar.hasPermission(calCtx) }
@@ -248,12 +253,7 @@ fun CalendarScreen(
                             modifier = Modifier.size(19.dp)
                         )
                     }
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(if (sub == 1) InkSolid else CardWhite)
-                            .border(1.dp, Line, RoundedCornerShape(50))
-                            .clickable { sub = if (sub == 1) 0 else 1 }.padding(horizontal = 10.dp, vertical = 9.dp)
-                    ) { Text(if (sub == 1) "‹ 日历" else "历史", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (sub == 1) Lime else Ink) }
+
                     Spacer(Modifier.width(6.dp))
                     com.zhaoxi.app.ui.components.PressBox(
                         onClick = { showCalSyncSettings = true },
@@ -269,21 +269,23 @@ fun CalendarScreen(
             ) {
                 listOf(
                     Triple(0, Icons.Rounded.EventAvailable, AppLang.t("日历", "Calendar") to AppLang.t("月历与任务安排", "Month & agenda")),
-                    Triple(2, Icons.Rounded.Payments, AppLang.t("记账", "Ledger") to AppLang.t("账单流水", "Expense log"))
+                    Triple(1, Icons.Rounded.History, AppLang.t("历史", "History") to AppLang.t("已完成与过往", "Completed & past")),
+                    Triple(2, Icons.Rounded.Payments, AppLang.t("记账", "Ledger") to AppLang.t("账单流水", "Expense log")),
+                    Triple(3, Icons.Rounded.Edit, AppLang.t("日程本", "Daybook") to AppLang.t("一日一页", "Daily page"))
                 ).forEach { (idx, icon, labels) ->
                     val on = sub == idx
                     val bg by animateColorAsState(if (on) InkSolid else Color.Transparent, tween(220), label = "calSegBg")
                     Row(
                         modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(bg)
-                            .clickable { sub = idx }.padding(horizontal = 10.dp, vertical = 8.dp),
+                            .clickable { sub = idx }.padding(horizontal = 5.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Icon(icon, null, tint = if (on) Lime else InkSoft, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Icon(icon, null, tint = if (on) Lime else InkSoft, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(4.dp))
                         Column {
-                            Text(labels.first, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink)
-                            Text(labels.second, fontFamily = Sans, fontSize = 8.5.sp, color = if (on) Color.White.copy(alpha = 0.68f) else InkFaint, maxLines = 1)
+                            Text(labels.first, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink, maxLines = 1)
+                            Text(labels.second, fontFamily = Sans, fontSize = 7.5.sp, color = if (on) Color.White.copy(alpha = 0.68f) else InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -296,8 +298,7 @@ fun CalendarScreen(
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
                 val forward = targetState > initialState
-                (slideInHorizontally(tween(280)) { if (forward) it / 4 else -it / 4 } + fadeIn(tween(240))) togetherWith
-                    (slideOutHorizontally(tween(240)) { if (forward) -it / 4 else it / 4 } + fadeOut(tween(180)))
+                (fadeIn(tween(110))) togetherWith (fadeOut(tween(90)))
             },
             label = "calendarSub"
         ) { page ->
@@ -529,8 +530,16 @@ fun CalendarScreen(
                 }
                     } else if (page == 1) {
                 PastHistoryPage(state = state, today = today)
-            } else {
+            } else if (page == 2) {
                 LedgerPage(state = state, today = today)
+            } else {
+                RichDiaryScreen(
+                    state = state,
+                    initialDate = selectedIso,
+                    embedded = true,
+                    onOpenTask = onOpenTask,
+                    onClose = { sub = 0 }
+                )
             }
         }
     }

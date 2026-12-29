@@ -11,3 +11,6 @@ replay_pid*.log
 .env
 __pycache__/
 *.pyc
+pc/desktop/dist/
+pc/installer/build_res/
+pc/installer/dist_setup/

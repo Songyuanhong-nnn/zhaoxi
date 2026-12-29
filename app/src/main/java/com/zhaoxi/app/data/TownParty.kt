@@ -47,6 +47,7 @@ object TownParty {
         TownTheme.THANKSGIVING -> "感恩节快乐！感谢每一次努力、每一份陪伴，愿你心怀感恩、收获满满" to "Happy Thanksgiving! Grateful for every step and every friend."
         TownTheme.CHRISTMAS -> "圣诞快乐！愿你平安喜乐，灯下常有暖茶" to "Merry Christmas! Peace, joy and warm tea by the light."
         TownTheme.NONE -> null
+        else -> FestivalCatalog.item(theme)?.let { Pair(it.blessZh, it.blessEn) }
     }
 
     fun festivalGreetingTag(theme: TownTheme): Pair<String, String>? = when (theme) {
@@ -73,6 +74,7 @@ object TownParty {
         TownTheme.THANKSGIVING -> "🍁 感恩有你" to "🍁 Thanksgiving"
         TownTheme.CHRISTMAS -> "🎄 圣诞快乐" to "🎄 Merry Xmas"
         TownTheme.NONE -> null
+        else -> FestivalCatalog.item(theme)?.let { Pair(it.tagZh, it.tagEn) }
     }
 
     fun labelShort(theme: TownTheme): String = when (theme) {
@@ -99,6 +101,7 @@ object TownParty {
         TownTheme.THANKSGIVING -> "感恩节"
         TownTheme.CHRISTMAS -> "圣诞节"
         TownTheme.NONE -> ""
+        else -> FestivalCatalog.item(theme)?.zh ?: ""
     }
 
     fun decorDesc(theme: TownTheme): String = when (theme) {
@@ -125,6 +128,7 @@ object TownParty {
         TownTheme.THANKSGIVING -> "广场摆出金黄南瓜、麦穗与火鸡丰收篮，金红枫叶漫天飘落，暖意融融。"
         TownTheme.CHRISTMAS -> "圣诞树挂彩灯与礼盒、门窗圣诞花环、全镇飘雪，居民戴圣诞帽互道「圣诞快乐」，面包房还有限定姜饼。"
         TownTheme.NONE -> "今天不是装饰节日，广场挂着日常彩旗；节日到来时会自动换上节日装扮，也可以先在下面预览看看。"
+        else -> FestivalCatalog.item(theme)?.descZh ?: ""
     }
 
     val BIRTHDAY_WISHES: List<Pair<String, String>> = listOf(

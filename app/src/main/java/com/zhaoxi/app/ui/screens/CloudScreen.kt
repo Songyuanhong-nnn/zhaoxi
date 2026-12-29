@@ -24,6 +24,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -83,6 +85,8 @@ fun CloudScreen(
     onSkip: () -> Unit,
     onClose: () -> Unit,
     onBanner: (String) -> Unit,
+    onOpenAccountManager: () -> Unit = {},
+    onOpenFeedback: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val ctx = LocalContext.current
@@ -101,6 +105,21 @@ fun CloudScreen(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var hint by remember { mutableStateOf("") }
+    var privacyOk by remember { mutableStateOf(PrivacyConsent.isAccepted(ctx)) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var privacyForceRead by remember { mutableStateOf(true) }
+    var pendingAuthAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun requirePrivacyThen(action: () -> Unit) {
+        if (PrivacyConsent.isAccepted(ctx)) {
+            privacyOk = true
+            action()
+        } else {
+            pendingAuthAction = action
+            privacyForceRead = true
+            showPrivacyDialog = true
+        }
+    }
 
     // 已登录：账号 + 榜单
     var boardTab by remember { mutableIntStateOf(0) } // 0 工分榜 1 时长榜
@@ -232,6 +251,7 @@ fun CloudScreen(
                                 modifier = Modifier.clip(RoundedCornerShape(50))
                                     .background(if (busy || cooldown > 0) PaperDeep else InkSolid)
                                     .clickable(enabled = !busy && cooldown == 0) {
+                                        requirePrivacyThen {
                                         error = ""; hint = ""
                                         busy = true
                                         scope.launch {
@@ -247,6 +267,7 @@ fun CloudScreen(
                                             } catch (e: Exception) { error = e.message ?: "发送失败" }
                                             busy = false
                                         }
+                                        }
                                     }.padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
                                 Text(
@@ -257,19 +278,42 @@ fun CloudScreen(
                             }
                         }
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(if (privacyOk) TealSoft else PaperDeep)
+                            .clickable { privacyForceRead = !PrivacyConsent.isAccepted(ctx); pendingAuthAction = null; showPrivacyDialog = true }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = privacyOk,
+                            onCheckedChange = { want ->
+                                if (want && !privacyOk) { privacyForceRead = true; pendingAuthAction = null; showPrivacyDialog = true }
+                            },
+                            colors = CheckboxDefaults.colors(checkedColor = Teal)
+                        )
+                        Column(Modifier.weight(1f).padding(end = 4.dp)) {
+                            Text(
+                                if (privacyOk) "已阅读并同意《隐私政策》" else "请先阅读并同意《隐私政策》后才能注册 / 登录",
+                                fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (privacyOk) Teal else Ink
+                            )
+                            Text("明确告知：你的邮箱将用于账号注册、登录、发送验证码与找回密码。点击查看全文。", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
+                        }
+                    }
                     if (error.isNotBlank()) Text(error, fontFamily = Sans, fontSize = 11.5.sp, color = Coral)
                     if (hint.isNotBlank()) Text(hint, fontFamily = Sans, fontSize = 11.sp, color = Teal)
                     Box(
                         modifier = Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(18.dp))
                             .background(if (busy) PaperDeep else InkSolid)
                             .clickable(enabled = !busy) {
+                                requirePrivacyThen {
                                 error = ""; hint = ""
-                                if (emailIn.isBlank() || passIn.isBlank()) { error = AppLang.t("请填写邮箱和密码", "Enter email and password"); return@clickable }
-                                if (tab != 0 && passIn != pass2In) { error = AppLang.t("两次输入的密码不一致，请重新确认", "Passwords do not match"); return@clickable }
+                                if (emailIn.isBlank() || passIn.isBlank()) { error = AppLang.t("请填写邮箱和密码", "Enter email and password"); return@requirePrivacyThen }
+                                if (tab != 0 && passIn != pass2In) { error = AppLang.t("两次输入的密码不一致，请重新确认", "Passwords do not match"); return@requirePrivacyThen }
                                 if (passIn.length < 8 || !Regex("[A-Za-z]").containsMatchIn(passIn) || !Regex("\\d").containsMatchIn(passIn)) {
-                                    error = AppLang.t("密码需 8–72 位且同时包含字母和数字", "Password must be 8–72 chars with letters and digits"); return@clickable
+                                    error = AppLang.t("密码需 8–72 位且同时包含字母和数字", "Password must be 8–72 chars with letters and digits"); return@requirePrivacyThen
                                 }
-                                if (tab != 0 && (verifyId.isBlank() || codeIn.length != 6)) { error = AppLang.t("请先获取并填写 6 位邮箱验证码", "Send and enter the 6-digit email code first"); return@clickable }
+                                if (tab != 0 && (verifyId.isBlank() || codeIn.length != 6)) { error = AppLang.t("请先获取并填写 6 位邮箱验证码", "Send and enter the 6-digit email code first"); return@requirePrivacyThen }
                                 busy = true
                                 scope.launch {
                                     try {
@@ -284,6 +328,7 @@ fun CloudScreen(
                                         onBanner(if (tab == 2) AppLang.t("密码已重置并登录：${email}", "Password reset & signed in: $email") else AppLang.t("已登录：${email}", "Signed in: $email"))
                                     } catch (e: Exception) { error = e.message ?: "操作失败" }
                                     busy = false
+                                }
                                 }
                             },
                         contentAlignment = Alignment.Center
@@ -325,6 +370,20 @@ fun CloudScreen(
                         Column(Modifier.weight(1f)) {
                             Text(email.ifBlank { AppLang.t("已登录", "Signed in") }, fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(AppLang.t("已同步到朝夕云端排行榜", "Synced to the Zhaoxi cloud board"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                        }
+                    }
+                    Text(
+                        "查看《隐私政策与个人信息保护》 · 邮箱用途与数据边界",
+                        fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = Teal,
+                        modifier = Modifier.clickable { privacyForceRead = false; showPrivacyDialog = true }.padding(top = 8.dp)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Box(Modifier.weight(1.4f).clip(RoundedCornerShape(12.dp)).background(TealSoft).clickable { onOpenAccountManager() }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                            Text("多设备与全量同步", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                        }
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(PaperDeep).clickable { onOpenFeedback() }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                            Text("问题反馈", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -491,6 +550,22 @@ fun CloudScreen(
                 }
             }
         }
+    }
+    if (showPrivacyDialog) {
+        PrivacyConsentDialog(
+            forceRead = privacyForceRead,
+            onAccept = {
+                privacyOk = true
+                showPrivacyDialog = false
+                val act = pendingAuthAction
+                pendingAuthAction = null
+                act?.invoke()
+            },
+            onClose = {
+                showPrivacyDialog = false
+                pendingAuthAction = null
+            }
+        )
     }
 }
 

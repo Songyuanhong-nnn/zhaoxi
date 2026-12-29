@@ -31,7 +31,9 @@ class V2120Test {
         assertEquals(TownTheme.CHRISTMAS, TownFestival.themeFor(LocalDate.of(2026, 12, 25)))
         assertEquals(TownTheme.EASTER, TownFestival.themeFor(LocalDate.of(2027, 3, 28)))
         assertEquals(TownTheme.NEW_YEAR, TownFestival.themeFor(LocalDate.of(2026, 12, 31)))
-        assertEquals(TownTheme.NONE, TownFestival.themeFor(LocalDate.of(2026, 7, 15)))
+        assertEquals(TownTheme.NAADAM, TownFestival.themeFor(LocalDate.of(2026, 7, 15)))
+        assertEquals(TownTheme.NONE, TownFestival.themeFor(LocalDate.of(2026, 7, 9)))
+        assertEquals(TownTheme.NEW_YEAR, TownFestival.themeFor(LocalDate.of(2026, 1, 1)))
         assertEquals("春节", TownFestival.label(TownTheme.LUNAR_NEW_YEAR)?.first)
     }
 }

@@ -77,6 +77,9 @@ import com.zhaoxi.app.ui.theme.InkSoft
 import com.zhaoxi.app.ui.theme.Lime
 import com.zhaoxi.app.ui.theme.Line
 import com.zhaoxi.app.ui.theme.Paper
+import com.zhaoxi.app.ui.theme.Teal
+import com.zhaoxi.app.ui.theme.TealSoft
+import com.zhaoxi.app.ui.theme.PaperDeep
 import com.zhaoxi.app.ui.theme.Pine
 import com.zhaoxi.app.ui.theme.Sans
 import com.zhaoxi.app.widget.TodayWidgetProvider
@@ -318,6 +321,79 @@ fun WidgetPreviewScreen(
             }
             Spacer(Modifier.height(12.dp))
 
+            // v2.14.8 新增：每日任务一览 & 快捷签到 桌面组件（一键添加）
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shape).padding(16.dp)
+            ) {
+                Text("更多朝夕桌面组件", fontFamily = Sans, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Spacer(Modifier.height(4.dp))
+                Text("除了习惯日历，还可以把下面组件放到桌面，数据与 App 实时同步。", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+                Spacer(Modifier.height(12.dp))
+
+                val tToday = state.data.tasks.filter { it.date == todayIso }.sortedWith(compareBy({ it.done }, { it.time ?: "99:99" }))
+                val doneToday = tToday.count { it.done }
+                // 1. 每日任务一览
+                // 预览卡模拟桌面真实米黄底（#FBF6E6），文字必须固定深色系，不能用随深色模式反白的 Ink/InkSoft
+                val wInk = Color(0xFF14231D); val wSoft = Color(0xFF5A6660); val wFaint = Color(0xFF7C8781); val wTeal = Color(0xFF0E9B82)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFFFBF6E6)).padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("今日任务一览 · $todayIso", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = wInk, modifier = Modifier.weight(1f), maxLines = 1)
+                        Text("$doneToday/${tToday.size}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = wTeal, modifier = Modifier.padding(end = 8.dp))
+                        Box(Modifier.clip(RoundedCornerShape(6.dp)).background(if (todayIso in state.data.checkins) Color(0xFFDFF3EE) else Color(0xFF14231D)).padding(horizontal = 10.dp, vertical = 5.dp)) {
+                            Text(if (todayIso in state.data.checkins) "✓ 已签到" else "签到", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (todayIso in state.data.checkins) wTeal else Lime)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    val previewRows = tToday.take(4)
+                    if (previewRows.isEmpty()) Text("今天还没有安排 · 点我记录一件", fontFamily = Sans, fontSize = 11.sp, color = wSoft)
+                    previewRows.forEach { t ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (t.done) "✔" else "○", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (t.done) wTeal else wFaint, modifier = Modifier.size(24.dp))
+                            Text("${if (t.done) "（已完成） " else ""}${t.time ?: "全天"}  ${t.title}", fontFamily = Sans, fontSize = 11.5.sp, color = if (t.done) wFaint else wInk, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(12.dp)).background(InkSolid)
+                        .clickable {
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) onBanner("请长按桌面空白 → 小部件 → 每日任务一览 手动添加")
+                            else {
+                                val mgr = AppWidgetManager.getInstance(context)
+                                val ok = mgr != null && mgr.isRequestPinAppWidgetSupported && mgr.requestPinAppWidget(ComponentName(context, com.zhaoxi.app.widget.TaskListWidgetProvider::class.java), null, null)
+                                onBanner(if (ok) "已发起添加「每日任务一览」，请在桌面确认放置" else "当前桌面不支持一键添加，请长按桌面空白手动添加")
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) { Text("添加「每日任务一览」到桌面", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime) }
+
+                Spacer(Modifier.height(16.dp))
+                // 2. 快捷签到
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFFFBF6E6)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("快捷签到（独立窄条）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = wInk)
+                        Text("连续 ${TaskStore.streak(state.data.checkins, today)} 天 · 任务 $doneToday/${tToday.size}", fontFamily = Sans, fontSize = 10.5.sp, color = wSoft)
+                    }
+                    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFFDFF3EE)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Text("一键签到", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = wTeal)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(12.dp)).background(PaperDeep)
+                        .clickable {
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) onBanner("请长按桌面空白 → 小部件 → 朝夕快捷签到 手动添加")
+                            else {
+                                val mgr = AppWidgetManager.getInstance(context)
+                                val ok = mgr != null && mgr.isRequestPinAppWidgetSupported && mgr.requestPinAppWidget(ComponentName(context, com.zhaoxi.app.widget.CheckInWidgetProvider::class.java), null, null)
+                                onBanner(if (ok) "已发起添加「快捷签到」，请在桌面确认放置" else "当前桌面不支持一键添加，请长按桌面空白手动添加")
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) { Text("添加「快捷签到」到桌面", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink) }
+            }
+            Spacer(Modifier.height(12.dp))
+
             // 添加步骤
             Column(
                 modifier = Modifier
@@ -331,7 +407,7 @@ fun WidgetPreviewScreen(
                 Spacer(Modifier.height(12.dp))
                 StepRow("1", "点上方「一键添加到桌面」", "系统弹出确认框时点「添加」；若桌面不支持一键添加，请看下一步手动添加。")
                 StepRow("2", "或手动进入桌面编辑", "长按桌面空白处；小米 / HyperOS 可双指捏合，HarmonyOS 2–4 长按空白或双指捏合。")
-                StepRow("3", "找到「朝夕 · 习惯日历」", "搜索「朝夕」更快；Android 叫「小部件」，小米叫「桌面小部件」，HarmonyOS 2–4 叫「窗口小工具」或「服务卡片」。")
+                StepRow("3", "找到「朝夕 · 习惯日历」/「每日任务一览」/「快捷签到」", "搜索「朝夕」更快；Android 叫「小部件」，小米叫「桌面小部件」，HarmonyOS 2–4 叫「窗口小工具」或「服务卡片」。")
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "说明：APK 已注册标准 4×4 AppWidget（previewLayout + previewImage），无需额外插件。Android 8.0+、小米 HyperOS / MIUI、HarmonyOS 2–4（兼容 Android 应用）均可安装并添加；HarmonyOS NEXT 不再兼容 APK，需要单独的鸿蒙原生版本。",

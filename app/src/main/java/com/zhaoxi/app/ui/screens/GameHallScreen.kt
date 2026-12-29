@@ -47,6 +47,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -133,27 +134,20 @@ fun GameHallScreen(onClose: () -> Unit, onRewardCoins: (Int, String) -> Unit = {
     var game by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
     AnimatedAppDialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        BackHandler(enabled = game != null) { game = null }
         Box(Modifier.fillMaxSize().background(Paper)) {
-            AnimatedContent(
-                targetState = game,
-                transitionSpec = {
-                    (slideInHorizontally(tween(280)) { if (targetState != null) it / 3 else -it / 3 } + fadeIn(tween(220)) + scaleIn(tween(280), 0.97f)) togetherWith
-                        (slideOutHorizontally(tween(220)) { if (targetState != null) -it / 4 else it / 4 } + fadeOut(tween(160)) + scaleOut(tween(220), 0.98f))
-                },
-                label = "arcadePage"
-            ) { current ->
-                when (current) {
-                    "2048" -> Game2048(onBack = { game = null }, onReward = onRewardCoins)
-                    "schulte" -> GameSchulte(onBack = { game = null }, onReward = onRewardCoins)
-                    "stroop" -> GameStroop(onBack = { game = null }, onReward = onRewardCoins)
-                    else -> GameHub(
-                        onClose = onClose,
-                        best2048 = GamePrefs.best2048(ctx),
-                        bestSchulte4 = GamePrefs.bestSchulte(ctx, 4),
-                        bestStroop = GamePrefs.bestStroop(ctx, 4),
-                        onOpen = { game = it }
-                    )
-                }
+            // 直接切换子游戏而不使用 AnimatedContent 重叠过渡，避免离场旧游戏的计时协程与动画继续写状态
+            when (game) {
+                "2048" -> Game2048(onBack = { game = null }, onReward = onRewardCoins)
+                "schulte" -> GameSchulte(onBack = { game = null }, onReward = onRewardCoins)
+                "stroop" -> GameStroop(onBack = { game = null }, onReward = onRewardCoins)
+                else -> GameHub(
+                    onClose = onClose,
+                    best2048 = GamePrefs.best2048(ctx),
+                    bestSchulte4 = GamePrefs.bestSchulte(ctx, 4),
+                    bestStroop = GamePrefs.bestStroop(ctx, 4),
+                    onOpen = { game = it }
+                )
             }
         }
     }
@@ -482,154 +476,185 @@ private fun ScorePill(title: String, value: String, modifier: Modifier = Modifie
 @Composable
 private fun GameSchulte(onBack: () -> Unit, onReward: (Int, String) -> Unit) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val shake = remember { Animatable(0f) }
-    var size by remember { mutableIntStateOf(4) }
-    var variant by remember { mutableIntStateOf(0) }
-    var numbers by remember { mutableStateOf<List<Int>>(emptyList()) }
-    var doneSet by remember { mutableStateOf<Set<Int>>(emptySet()) }
-    var running by remember { mutableStateOf(false) }
-    var finished by remember { mutableStateOf(false) }
-    var startAt by remember { mutableLongStateOf(0L) }
-    var elapsed by remember { mutableLongStateOf(0L) }
-    var errors by remember { mutableIntStateOf(0) }
+    // 原子会话状态：尺寸、盘面、进度、计时始终来自同一份快照，杜绝过渡态 numbers[idx] 越界闪退
+    var st by remember { mutableStateOf(FocusGames.schulteIdle(4, 0)) }
     var wrongCell by remember { mutableIntStateOf(-1) }
     var tapCell by remember { mutableIntStateOf(-1) }
-    var tapTick by remember { mutableIntStateOf(0) }
-    var best by remember { mutableLongStateOf(GamePrefs.bestSchulte(ctx, size, variant)) }
-    val order = remember(size, variant) { FocusGames.schulteOrder(size, variant) }
-    val expected: Int? = order.getOrNull(doneSet.size)
+    var best by remember { mutableLongStateOf(GamePrefs.bestSchulte(ctx, st.size, st.variant)) }
+    val order = remember(st.size, st.variant) { FocusGames.schulteOrder(st.size, st.variant) }
+    val expected: Int? = if (st.running) order.getOrNull(st.done.size) else null
 
-    LaunchedEffect(running, startAt) {
-        while (running) { elapsed = System.currentTimeMillis() - startAt; delay(45) }
+    LaunchedEffect(st.running, st.startedAt) {
+        while (st.running) {
+            st = FocusGames.schulteTick(st, System.currentTimeMillis())
+            delay(50)
+        }
     }
-    LaunchedEffect(tapTick) {
+    LaunchedEffect(st.errors) {
+        if (st.errors > 0) {
+            shake.snapTo(-9f)
+            shake.animateTo(0f, spring(dampingRatio = 0.28f, stiffness = 700f))
+        }
+    }
+    LaunchedEffect(tapCell) {
         if (tapCell >= 0) { delay(220); tapCell = -1 }
     }
-    fun start(grid: Int = size, v: Int = variant) {
-        size = grid; variant = v
-        numbers = FocusGames.schulte(grid)
-        doneSet = emptySet(); errors = 0; finished = false; wrongCell = -1
-        best = GamePrefs.bestSchulte(ctx, grid, v)
-        startAt = System.currentTimeMillis(); elapsed = 0L; running = true
+    fun switchIdle(n: Int, v: Int) {
+        val now = System.currentTimeMillis()
+        st = if (st.active) FocusGames.schulteStart(n, v, now) else FocusGames.schulteIdle(n, v)
+        best = GamePrefs.bestSchulte(ctx, st.size, st.variant)
+        wrongCell = -1; tapCell = -1
     }
-    val vName = listOf("正序 1→N", "倒序 N→1", "先奇后偶")[variant]
+    fun start(grid: Int = st.size, v: Int = st.variant) {
+        val now = System.currentTimeMillis()
+        st = FocusGames.schulteStart(grid, v, now)
+        best = GamePrefs.bestSchulte(ctx, st.size, st.variant)
+        wrongCell = -1; tapCell = -1
+    }
+    fun clickCell(idx: Int) {
+        val nowMs = System.currentTimeMillis()
+        val cur = st
+        if (!cur.running) return
+        val res = FocusGames.schulteClick(cur, idx, nowMs)
+        if (res.correct) {
+            st = res.state
+            wrongCell = -1; tapCell = idx
+            if (res.completed) {
+                GamePrefs.putBestSchulte(ctx, res.state.size, res.state.variant, res.state.elapsedMs)
+                best = GamePrefs.bestSchulte(ctx, res.state.size, res.state.variant)
+                val bonusKey = "sch_${res.state.size}_${res.state.variant}"
+                if (!GamePrefs.dailyBonusClaimed(ctx, bonusKey)) {
+                    GamePrefs.markDailyBonus(ctx, bonusKey)
+                    onReward(8, "舒尔特完成 ${listOf("正序 1→N", "倒序 N→1", "先奇后偶")[cur.variant.coerceIn(0, 2)]} ${res.state.size}×${res.state.size} · 工分 +8")
+                }
+            }
+        } else {
+            st = res.state
+            wrongCell = idx
+        }
+    }
+    val vName = listOf("正序 1→N", "倒序 N→1", "先奇后偶")[st.variant.coerceIn(0, 2)]
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         GameTopBar(AppLang.t("舒尔特方格", "Schulte Grid"), onBack) {
-            Text(if (expected != null) AppLang.t("下一个 $expected", "Next $expected") else AppLang.t("完成", "Done"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+            Text(if (st.running && expected != null) AppLang.t("下一个 $expected", "Next $expected") else AppLang.t("第 ${st.stageNo} 关", "Lv ${st.stageNo}"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
         }
-        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).verticalScroll(rememberScrollState())) {
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf(3, 4, 5, 6).forEach { n ->
-                    val on = size == n
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) InkSolid else CardWhite)
-                        .border(1.dp, if (on) InkSolid else Line, RoundedCornerShape(14.dp)).clickable(enabled = !running) { size = n; best = GamePrefs.bestSchulte(ctx, n, variant); numbers = emptyList(); finished = false }
-                        .padding(vertical = 9.dp), contentAlignment = Alignment.Center
-                    ) { Text("${n}×${n}", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink) }
-                }
-            }
-            Spacer(Modifier.height(7.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("正序 1→N", "倒序 N→1", "先奇后偶").forEachIndexed { i, label ->
-                    val on = variant == i
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) Teal else PaperDeep)
-                        .clickable(enabled = !running) { variant = i; best = GamePrefs.bestSchulte(ctx, size, i); numbers = emptyList(); finished = false }
-                        .padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
-                        Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Ink)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp)) {
+            val outerMaxW = maxWidth
+            val outerMaxH = maxHeight
+            val isWide = (com.zhaoxi.app.device.DeviceInfo.isWideLayout(ctx) || outerMaxW >= 600.dp) && outerMaxW >= 500.dp
+
+            // —— 控制区内容（横竖屏 / 平板共用，任何按钮均一屏可见，不需滑到底） ——
+            val controls: @Composable (Modifier) -> Unit = { m ->
+                Column(m, verticalArrangement = Arrangement.spacedBy(if (isWide) 10.dp else 7.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf(3, 4, 5, 6).forEach { n ->
+                            val on = st.size == n
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) InkSolid else CardWhite)
+                                .border(1.dp, if (on) InkSolid else Line, RoundedCornerShape(14.dp)).clickable { switchIdle(n, st.variant) }
+                                .padding(vertical = if (isWide) 11.dp else 8.dp), contentAlignment = Alignment.Center
+                            ) { Text("${n}×${n}", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink) }
+                        }
                     }
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(AppLang.t("$vName · 每点对一格就会染上青绿并弹一下，点错整盘轻抖。", "$vName · springy correct tap, shake on mistake"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
-                ScorePill(AppLang.t("用时", "Time"), "${FocusGames.fmtSec(elapsed)}s", Modifier.weight(1f))
-                ScorePill(AppLang.t("失误", "Misses"), "$errors", Modifier.weight(1f))
-                ScorePill(AppLang.t("最佳", "Best"), if (best > 0) "${FocusGames.fmtSec(best)}s" else "—", Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(12.dp))
-            AnimatedContent(targetState = numbers.isNotEmpty() && (running || finished), label = "schulteStage") { active ->
-                if (!active) {
-                    Box(Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("🧮", fontFamily = Sans, fontSize = 40.sp)
-                            Spacer(Modifier.height(8.dp))
-                            Text("${size}×${size} · $vName", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
-                            Spacer(Modifier.height(4.dp))
-                            Text(AppLang.t("顺序：" + order.take(8).joinToString("→") + "…", order.take(8).joinToString("→")), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
-                            Spacer(Modifier.height(14.dp))
-                            PressBox(onClick = { start() }, modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).padding(horizontal = 22.dp, vertical = 11.dp)) {
-                                Text(AppLang.t("开始", "Start"), fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("正序 1→N", "倒序 N→1", "先奇后偶").forEachIndexed { i, label ->
+                            val on = st.variant == i
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) Teal else PaperDeep)
+                                .clickable { switchIdle(st.size, i) }
+                                .padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                                Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Ink)
                             }
                         }
                     }
-                } else {
-                    Column {
-                        Column(
-                            Modifier.fillMaxWidth().offset { IntOffset(shake.value.roundToInt(), 0) }
-                                .clip(RoundedCornerShape(22.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(22.dp)).padding(8.dp)
-                        ) {
-                            val n = size
-                            for (r in 0 until n) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    for (c in 0 until n) {
-                                        val idx = r * n + c
-                                        val v = numbers[idx]
-                                        val done = v in doneSet
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        ScorePill(AppLang.t("用时", "Time"), "${FocusGames.fmtSec(st.elapsedMs)}s", Modifier.weight(1f))
+                        ScorePill(AppLang.t("失误", "Misses"), "${st.errors}", Modifier.weight(1f))
+                        ScorePill(AppLang.t("最佳", "Best"), if (best > 0) "${FocusGames.fmtSec(best)}s" else "—", Modifier.weight(1f))
+                    }
+                    Text(
+                        AppLang.t("第 ${st.stageNo} 关（${st.size}×${st.size}）· $vName · " + (if (isWide) "大屏自适应模式" else "按当前顺序点数字"), "Lv ${st.stageNo} · $vName"),
+                        fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 2
+                    )
+                    if (st.finished) {
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(TealSoft).padding(11.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(AppLang.t("通关！用时 ${FocusGames.fmtSec(st.elapsedMs)} 秒 · 失误 ${st.errors}", "Clear! ${FocusGames.fmtSec(st.elapsedMs)}s"), fontFamily = Display, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PressBox(onClick = { start(st.size, st.variant) }, modifier = Modifier.clip(RoundedCornerShape(50)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                    Text(AppLang.t("再来一次", "Replay"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                }
+                                PressBox(onClick = {
+                                    st = FocusGames.schulteNextLevel(st, System.currentTimeMillis())
+                                    best = GamePrefs.bestSchulte(ctx, st.size, st.variant); wrongCell = -1; tapCell = -1
+                                }, modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                                    Text(AppLang.t("下一关 ${st.nextLevelSize}×${st.nextLevelSize} ›", "Next ${st.nextLevelSize} ›"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Lime)
+                                }
+                            }
+                        }
+                    } else if (!st.running) {
+                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(InkSolid).clickable { start() }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                            Text(AppLang.t("开始本局", "Start game"), fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Lime)
+                        }
+                    }
+                }
+            }
+
+            // —— 盘面内容（固定正方形边长，按剩余可用空间计算，绝不被挤出屏幕） ——
+            val board: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { side ->
+                Box(Modifier.size(side).offset { IntOffset(shake.value.roundToInt(), 0) }
+                    .clip(RoundedCornerShape(22.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(22.dp)).padding(8.dp)
+                ) {
+                    val n = st.size
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        for (r in 0 until n) {
+                            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                for (c in 0 until n) {
+                                    val idx = r * n + c
+                                    androidx.compose.runtime.key("sch_${st.size}_${idx}") {
+                                        val v = st.numbers.getOrNull(idx) ?: (idx + 1)
+                                        val done = v in st.done
                                         val isWrong = wrongCell == idx
                                         val sc by animateFloatAsState(if (tapCell == idx) 0.86f else if (done) 0.94f else 1f, spring(dampingRatio = 0.45f, stiffness = 600f), label = "cellScale$idx")
                                         val bg by animateColorAsState(if (done) TealSoft else if (isWrong) CoralSoft else Paper, tween(160), label = "cellBg$idx")
                                         Box(
-                                            Modifier.weight(1f).aspectRatio(1f).padding(vertical = 2.dp).graphicsLayer { scaleX = sc; scaleY = sc }
-                                                .clip(RoundedCornerShape(12.dp)).background(bg)
-                                                .border(1.dp, if (isWrong) Coral else if (done) Teal.copy(alpha = 0.5f) else Line, RoundedCornerShape(12.dp))
-                                                .clickable(enabled = running) {
-                                                    if (v == expected) {
-                                                        wrongCell = -1; tapCell = idx; tapTick++; doneSet = doneSet + v
-                                                        if (doneSet.size == n * n) {
-                                                            running = false; finished = true
-                                                            elapsed = System.currentTimeMillis() - startAt
-                                                            GamePrefs.putBestSchulte(ctx, n, variant, elapsed)
-                                                            best = GamePrefs.bestSchulte(ctx, n, variant)
-                                                            val bonusKey = "sch_${n}_$variant"
-                                                            if (!GamePrefs.dailyBonusClaimed(ctx, bonusKey)) {
-                                                                GamePrefs.markDailyBonus(ctx, bonusKey)
-                                                                onReward(8, "舒尔特完成 $vName ${n}×${n} · 工分 +8")
-                                                            }
-                                                        }
-                                                    } else {
-                                                        errors += 1; wrongCell = idx
-                                                        scope.launch {
-                                                            shake.stop(); shake.snapTo(-9f)
-                                                            shake.animateTo(0f, spring(dampingRatio = 0.28f, stiffness = 700f))
-                                                        }
-                                                    }
-                                                },
+                                            Modifier.weight(1f).fillMaxHeight().graphicsLayer { scaleX = sc; scaleY = sc }
+                                                .clip(RoundedCornerShape(10.dp)).background(bg)
+                                                .border(1.dp, if (isWrong) Coral else if (done) Teal.copy(alpha = 0.5f) else Line, RoundedCornerShape(10.dp))
+                                                .clickable(enabled = st.running) { clickCell(idx) },
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text("$v", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = if (n <= 4) 22.sp else if (n == 5) 18.sp else 14.sp, color = if (done) Teal else if (isWrong) Coral else Ink)
+                                            val fs = (side.value - 16f) / n * 0.44f
+                                            Text("$v", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = fs.coerceIn(11f, 34f).sp, color = if (done) Teal else if (isWrong) Coral else Ink)
                                         }
                                     }
                                 }
                             }
                         }
-                        if (finished) {
-                            Spacer(Modifier.height(12.dp))
-                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(TealSoft).padding(15.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(AppLang.t("完成！用时 ${FocusGames.fmtSec(elapsed)} 秒 · 失误 $errors 次", "Done! ${FocusGames.fmtSec(elapsed)}s"), fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                Spacer(Modifier.height(4.dp))
-                                Text(AppLang.t("最佳 ${FocusGames.fmtSec(best)} 秒 · $vName", "Best ${FocusGames.fmtSec(best)}s"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
-                                Spacer(Modifier.height(10.dp))
-                                PressBox(onClick = { start(size, variant) }, modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).padding(horizontal = 20.dp, vertical = 9.dp)) {
-                                    Text(AppLang.t("再来一次", "Again"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                }
-                            }
-                        }
                     }
                 }
             }
-            Spacer(Modifier.height(20.dp))
+
+            if (isWide) {
+                Row(Modifier.fillMaxSize().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    val leftW = if (outerMaxW >= 900.dp) 320.dp else 264.dp
+                    controls(Modifier.width(leftW).align(Alignment.CenterVertically))
+                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        val side = minOf(outerMaxW - leftW - 24.dp, outerMaxH - 28.dp).coerceAtLeast(120.dp)
+                        board(side)
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize().padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    controls(Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    val reserved = if (st.finished) 285.dp else if (!st.running) 250.dp else 185.dp
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        val side = minOf(outerMaxW, outerMaxH - reserved).coerceAtLeast(120.dp)
+                        board(side)
+                    }
+                }
+            }
         }
     }
 }
@@ -654,12 +679,16 @@ private fun GameStroop(onBack: () -> Unit, onReward: (Int, String) -> Unit) {
     var lastOk by remember { mutableStateOf<Boolean?>(null) }
     var endAt by remember { mutableLongStateOf(0L) }
     var rngTick by remember { mutableIntStateOf(0) }
-    val names = remember(level) { STROOP_COLORS.take(level).map { it.first } }
+    val names = STROOP_COLORS.take(level).map { it.first }
 
-    fun nextQuestion(): FocusGames.StroopQuestion { rngTick++; return FocusGames.stroopQuestion(names, Random(System.nanoTime() + rngTick)) }
+    fun nextQuestion(forLevel: Int = level): FocusGames.StroopQuestion {
+        rngTick++
+        val cols = STROOP_COLORS.take(forLevel).map { it.first }
+        return FocusGames.stroopQuestion(cols, Random(System.nanoTime() + rngTick))
+    }
     fun start(lv: Int = level) {
         level = lv; score = 0; timeLeft = 30; finished = false; lastOk = null
-        q = nextQuestion(); endAt = System.currentTimeMillis() + 30_000; running = true
+        q = nextQuestion(lv); endAt = System.currentTimeMillis() + 30_000; running = true
     }
     fun answer(colorName: String) {
         val cur = q ?: return
@@ -698,7 +727,9 @@ private fun GameStroop(onBack: () -> Unit, onReward: (Int, String) -> Unit) {
                     val on = level == lv
                     Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) InkSolid else CardWhite)
                         .border(1.dp, if (on) InkSolid else Line, RoundedCornerShape(14.dp))
-                        .clickable(enabled = !running) { level = lv; best = GamePrefs.bestStroop(ctx, lv); finished = false; q = null }
+                        .clickable {
+                            running = false; level = lv; best = GamePrefs.bestStroop(ctx, lv); finished = false; q = null; score = 0; timeLeft = 30; lastOk = null
+                        }
                         .padding(vertical = 9.dp), contentAlignment = Alignment.Center
                     ) { Text(label, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink) }
                 }
@@ -710,8 +741,7 @@ private fun GameStroop(onBack: () -> Unit, onReward: (Int, String) -> Unit) {
                 ScorePill(AppLang.t("时间", "Time"), "${timeLeft}s", Modifier.weight(1f))
             }
             Spacer(Modifier.height(14.dp))
-            AnimatedContent(targetState = running || finished, label = "stroopStage") { active ->
-                if (!active) {
+            if (!running && !finished) {
                     Box(Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("🎨", fontFamily = Sans, fontSize = 40.sp)
@@ -725,19 +755,13 @@ private fun GameStroop(onBack: () -> Unit, onReward: (Int, String) -> Unit) {
                             }
                         }
                     }
-                } else {
+            } else {
                     Column {
                         Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(24.dp)).background(CardWhite).border(2.dp, flashBorder, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
                             val cur = q
-                            AnimatedContent(
-                                targetState = cur to rngTick,
-                                transitionSpec = { (slideInVertically(tween(170)) { -it / 3 } + fadeIn(tween(150)) + scaleIn(tween(170), 0.88f)) togetherWith (slideOutVertically(tween(130)) { it / 3 } + fadeOut(tween(110))) },
-                                label = "stroopWord"
-                            ) { pair ->
-                                val w = pair.first
-                                val ink = STROOP_COLORS.firstOrNull { it.first == w?.ink }?.second ?: Ink
-                                Text(w?.word.orEmpty(), fontFamily = Display, fontSize = 72.sp, fontWeight = FontWeight.Black, color = ink)
-                            }
+                            val w = cur
+                            val ink = STROOP_COLORS.firstOrNull { it.first == w?.ink }?.second ?: Ink
+                            Text(w?.word.orEmpty(), fontFamily = Display, fontSize = 72.sp, fontWeight = FontWeight.Black, color = ink)
                             if (lastOk != null && running) {
                                 Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).clip(RoundedCornerShape(50)).background(if (lastOk == true) TealSoft else CoralSoft).padding(horizontal = 10.dp, vertical = 4.dp)) {
                                     Text(if (lastOk == true) AppLang.t("对 +1", "Correct +1") else AppLang.t("错 −1", "Wrong −1"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (lastOk == true) Teal else Coral)
@@ -775,7 +799,6 @@ private fun GameStroop(onBack: () -> Unit, onReward: (Int, String) -> Unit) {
                             }
                         }
                     }
-                }
             }
             Spacer(Modifier.height(20.dp))
         }

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import com.zhaoxi.app.ui.components.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -59,6 +60,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
@@ -135,9 +137,13 @@ data class Hotspot(
 /** 小镇游戏状态：提到 RhythmScreen 里，小窗与横屏全屏共享同一个世界。 */
 class TownGameState {
     var scene by mutableStateOf(TownScene.TOWN)
-    var px by mutableFloatStateOf(236f)
-    var py by mutableFloatStateOf(182f)
-    var facing by mutableIntStateOf(1)
+    // 每帧高频字段改为普通 var：不触发组合树重组，仅通过 Canvas DrawScope 内读取 frameTick 驱动重绘
+    var px: Float = 236f
+    var py: Float = 182f
+    var facing: Int = 1
+    var currentTier: Int = 1
+    val frameTick = mutableLongStateOf(0L)
+    val actionEffects = mutableStateListOf<ActionEffect>()
     var joyX by mutableFloatStateOf(0f)
     var joyY by mutableFloatStateOf(0f)
     var autoTarget by mutableStateOf<Offset?>(null)
@@ -155,8 +161,9 @@ class TownGameState {
     var expanded by mutableStateOf(false)
     var actionRequest by mutableIntStateOf(0)
     var actionHotspotId by mutableStateOf<String?>(null)
-    var moving by mutableStateOf(false)
-    var tickMs by mutableLongStateOf(0L)
+    var moving: Boolean = false
+    var tickMs: Long = 0L
+    var lastBarrierBumpMs: Long = 0L
     /** 每约 0.3 秒自增一次，驱动互动提示（居民会走动，最近人选会变）。 */
     var agentPulse by mutableIntStateOf(0)
     var emote by mutableStateOf("")
@@ -164,10 +171,31 @@ class TownGameState {
     var trackRunUntil by mutableLongStateOf(0L)
     var trackAngle by mutableFloatStateOf(0f)
     val peerLerp = HashMap<String, Offset>()
+    // v2.14.9：真实行程联动场景与行李箱小跟班（高频坐标用普通 var，仅 Canvas 重绘）
+    var lifeScenes: List<com.zhaoxi.app.town.TownLifeScene> = emptyList()
+    var lifeSessionKind: String = ""
+    var lifeSessionTitle: String = ""
+    var lifeSessionStartWallMs: Long = 0L
+    var lifeLuggageX: Float = 236f
+    var lifeLuggageY: Float = 188f
     fun jumpTo(x: Float, y: Float) {
         autoPath.clear()
         autoTarget = null; autoHotspotId = null
+        if (scene == TownScene.TOWN) {
+            val lockedR = com.zhaoxi.app.town.TownRegions.ALL.firstOrNull { r ->
+                !com.zhaoxi.app.town.TownRegions.canEnter(r, currentTier) &&
+                    ((x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) ||
+                        (x >= r.gateLockRect.x - 2f && x <= r.gateLockRect.x + r.gateLockRect.w + 2f && y >= r.gateLockRect.y - 2f && y <= r.gateLockRect.y + r.gateLockRect.h + 2f))
+            }
+            if (lockedR != null) {
+                val w0 = TownWorldGeometry.nearestWalkable(scene, lockedR.outsideX, lockedR.outsideY)
+                px = w0.x; py = w0.y; camX = Float.NaN; moving = false
+                say("🔒 ${lockedR.zh} 需 ${com.zhaoxi.app.town.TownRegions.realmTitle(lockedR.minTier)}（小镇 Lv.${lockedR.minTier}）解锁，已停在结界门外")
+                return
+            }
+        }
         val w = TownWorldGeometry.nearestWalkable(scene, x, y)
+        if (scene == TownScene.TOWN && !com.zhaoxi.app.town.TownRegions.canStand(w.x, w.y, currentTier)) return
         px = w.x; py = w.y
         camX = Float.NaN
         moving = false
@@ -205,11 +233,22 @@ class TownGameState {
 
     /** 让主角自动走到某个点；到底后若带了互动点就触发互动。 */
     fun walkTo(x: Float, y: Float, hotspotId: String? = null) {
-        val w = TownWorldGeometry.nearestWalkable(scene, x, y)
+        var tx = x; var ty = y; var hid: String? = hotspotId
+        if (scene == TownScene.TOWN) {
+            val lockedR = com.zhaoxi.app.town.TownRegions.ALL.firstOrNull { r ->
+                !com.zhaoxi.app.town.TownRegions.canEnter(r, currentTier) && com.zhaoxi.app.town.TownRegions.isBlockedByGate(tx, ty, currentTier)
+            }
+            if (lockedR != null) {
+                tx = lockedR.outsideX; ty = lockedR.outsideY
+                if (hid != null && hid != "gate_${lockedR.id}") hid = null
+                say("🔒 ${lockedR.zh} 被结界拦住了：需 ${com.zhaoxi.app.town.TownRegions.realmTitle(lockedR.minTier)} 解锁 · 已带你到门外")
+            }
+        }
+        val w = com.zhaoxi.app.town.TownNav.nearestAllowedPoint(scene, tx, ty, 60f)
         autoPath.clear()
         autoPath.addAll(com.zhaoxi.app.town.TownNav.findPath(scene, px, py, w.x, w.y))
         autoTarget = w
-        autoHotspotId = hotspotId
+        autoHotspotId = hid
         autoStuckMs = 0L
         autoLastDist = Float.MAX_VALUE
     }
@@ -237,7 +276,7 @@ private fun Context.findActivity(): Activity? {
 private fun tierOf(owned: Set<String>): Int = (owned.size / 4 + 1).coerceIn(1, 5)
 
 /** 小镇里的固定互动点（不含居民；居民由 agentSpots 动态生成）。 */
-private fun townSpots(): List<Hotspot> = TownMapSpec.hotspots
+private fun townSpots(): List<Hotspot> = TownMapSpec.hotspots + TownExtraContent.hotspots
 
 private fun agentSpots(agents: TownAgents): List<Hotspot> =
     agents.people.filter { it.locId != "dorm" }.map { p -> // 回屋睡着的人不再堵在宿舍门口
@@ -349,7 +388,7 @@ private fun periodLabel(minute: Int): String = when {
 }
 
 /** 小镇皮肤调色板：只换配色，不动布局与碰撞，与网页 town.js 的 SKINS 一一对应。 */
-private data class TownPal(
+data class TownPal(
     val grass: Long, val grass2: Long, val road: Long, val roadEdge: Long,
     val plaza: Long, val tile1: Long, val tile2: Long, val rim: Long,
     val water: Long, val water2: Long, val leaf: Long, val leaf2: Long, val leaf3: Long, val trunk: Long
@@ -389,11 +428,15 @@ fun TownGame(
     addCoins: (Int) -> Unit = {},
     onOpenTrip: () -> Unit = {},
     onOpenOnline: () -> Unit = {},
-    onlineLabel: String = ""
+    onlineLabel: String = "",
+    tasks: List<com.zhaoxi.app.data.TaskItem> = emptyList()
 ) {
     val tier = tierOf(owned)
+    state.currentTier = tier
     val wetCtx = androidx.compose.ui.platform.LocalContext.current
-    val todayTheme = remember { com.zhaoxi.app.data.TownFestival.themeFor(java.time.LocalDate.now()) }
+    var dateNow by remember { mutableStateOf(java.time.LocalDate.now()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000L); dateNow = java.time.LocalDate.now() } }
+    val todayTheme = remember(dateNow) { com.zhaoxi.app.data.TownFestival.themeFor(dateNow) }
     var festivalPreview by remember { mutableStateOf<com.zhaoxi.app.data.TownTheme?>(null) }
     val activeTheme = festivalPreview ?: todayTheme
     var festivalOpen by remember { mutableStateOf(false) }
@@ -427,7 +470,28 @@ fun TownGame(
         state.peerLerp[k] = Offset(nx, ny)
         pr.copy(x = nx, y = ny)
     }
-    val spots = remember(pulse, state.scene, tier, running, owned, peers, activeBdays) { spotsOf(state.scene, tier, owned, running, agents, peers, activeBdays) }
+    val festivalSpots = if (state.scene == TownScene.TOWN && activeTheme != com.zhaoxi.app.data.TownTheme.NONE) listOf(TownFestivalModels.altarHotspot) else emptyList()
+    val lifeScenes = remember(tasks, todayIsoStr) {
+        runCatching { com.zhaoxi.app.town.TownLifeConnect.detectToday(tasks, java.time.LocalDate.parse(todayIsoStr)) }.getOrDefault(emptyList())
+    }
+    state.lifeScenes = lifeScenes
+    val lifeHotspots = if (state.scene == TownScene.TOWN) lifeScenes.map { it.hotspot } else emptyList()
+    val spots = remember(pulse, state.scene, tier, running, owned, peers, activeBdays, activeTheme, lifeHotspots) { spotsOf(state.scene, tier, owned, running, agents, peers, activeBdays) + festivalSpots + lifeHotspots }
+
+    var regionPanelOpen by remember { mutableStateOf(false) }
+    var regionFocusId by remember { mutableStateOf<String?>(null) }
+
+    // 区域结界动态寻路锁：tier 改变时版本号自增刷新 A* 网格缓存；离开小镇组件时还原避免影响其他测试/场景
+    LaunchedEffect(tier) {
+        com.zhaoxi.app.town.TownNav.extraBlocker = { x, y -> com.zhaoxi.app.town.TownRegions.isBlockedByGate(x, y, tier) }
+        com.zhaoxi.app.town.TownNav.extraBlockerVersion++
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            com.zhaoxi.app.town.TownNav.extraBlocker = null
+            com.zhaoxi.app.town.TownNav.extraBlockerVersion++
+        }
+    }
     val minuteNow = agents.minuteOfDay(System.currentTimeMillis())
 
     LaunchedEffect(landscape, state.scene) { state.camX = Float.NaN }
@@ -442,7 +506,26 @@ fun TownGame(
                 last = now
                 // 帧时间只用于动画；居民日程与气泡过期用真实时钟（epoch 毫秒）
                 state.tickMs = now / 1_000_000L
+                state.frameTick.longValue = now
                 val wallMs = System.currentTimeMillis()
+                // 行李箱小跟班：今日有旅行行程时平滑跟在主角身后，落点不可走时退到主角侧后方
+                if (state.scene == TownScene.TOWN && state.lifeScenes.any { it.kind == com.zhaoxi.app.town.LifeSceneKind.TRAVEL }) {
+                    val txL = state.px - state.facing * 11f
+                    val tyL = state.py + 5f
+                    val dLx = txL - state.lifeLuggageX; val dLy = tyL - state.lifeLuggageY
+                    val dL = sqrt(dLx * dLx + dLy * dLy)
+                    if (dL > 90f) { state.lifeLuggageX = txL; state.lifeLuggageY = tyL }
+                    else {
+                        val fL = (dt * 5.5f).coerceIn(0f, 1f)
+                        val candX = state.lifeLuggageX + dLx * fL; val candY = state.lifeLuggageY + dLy * fL
+                        if (walkable(TownScene.TOWN, candX, candY)) { state.lifeLuggageX = candX; state.lifeLuggageY = candY }
+                        else {
+                            val bxL = state.px - state.facing * 7f; val byL = state.py + 4f
+                            if (walkable(TownScene.TOWN, bxL, byL)) { state.lifeLuggageX += (bxL - state.lifeLuggageX) * fL; state.lifeLuggageY += (byL - state.lifeLuggageY) * fL }
+                        }
+                    }
+                }
+                if (state.actionEffects.isNotEmpty()) state.actionEffects.removeAll { wallMs - it.startMs > 2000L }
                 if (state.emoteUntil > 0L && wallMs > state.emoteUntil) state.emote = ""
                 state.cheerBursts.removeAll { wallMs - it > 2900L }
                 if (wallMs < state.trackRunUntil && state.scene == TownScene.TOWN) {
@@ -500,8 +583,22 @@ fun TownGame(
                 if (vx != 0f) state.facing = if (vx > 0f) 1 else -1
                 val nx = state.px + vx * dt
                 val ny = state.py + vy * dt
-                if (walkable(state.scene, nx, state.py)) state.px = nx
-                if (walkable(state.scene, state.px, ny)) state.py = ny
+                val canNx = walkable(state.scene, nx, state.py) && (state.scene != TownScene.TOWN || com.zhaoxi.app.town.TownRegions.canStand(nx, state.py, state.currentTier))
+                val canNy = walkable(state.scene, state.px, ny) && (state.scene != TownScene.TOWN || com.zhaoxi.app.town.TownRegions.canStand(state.px, ny, state.currentTier))
+                if (canNx) state.px = nx
+                if (canNy) state.py = ny
+                if (state.scene == TownScene.TOWN && (vx != 0f || vy != 0f) && (!canNx || !canNy)) {
+                    val nearR = com.zhaoxi.app.town.TownRegions.ALL.firstOrNull { r ->
+                        !com.zhaoxi.app.town.TownRegions.canEnter(r, state.currentTier) &&
+                            nx >= r.x0 - 12f && nx <= r.x1 + 12f && ny >= r.y0 - 12f && ny <= r.y1 + 12f
+                    }
+                    if (nearR != null && wallMs - state.lastBarrierBumpMs > 2600L) {
+                        state.lastBarrierBumpMs = wallMs
+                        state.actionEffects.add(ActionEffect("spark", state.px, state.py - 12f, wallMs, "✨", "结界弹开了你", nearR.color))
+                        while (state.actionEffects.size > 16) state.actionEffects.removeAt(0)
+                        state.say("🔒 ${nearR.zh}结界：需 ${com.zhaoxi.app.town.TownRegions.realmTitle(nearR.minTier)}（Lv.${nearR.minTier}）解锁，当前 ${com.zhaoxi.app.town.TownRegions.realmTitle(state.currentTier)}")
+                    }
+                }
                 // 居民按真实时钟生活：日程 → 行走 → 偶遇聊天 → 气泡
                 agents.tick(wallMs, state.px, state.py, state.scene != TownScene.TOWN, running)
                 if (now - lastPulse > 280_000_000L) {
@@ -538,7 +635,7 @@ fun TownGame(
         state.toast = null
     }
 
-    val near = nearestSpot(spots, state.px, state.py)
+    val near = remember(pulse, spots, state.scene) { nearestSpot(spots, state.px, state.py) }
     var noticeOpen by remember { mutableStateOf(false) }
     var farmDialogMode by remember { mutableStateOf<String?>(null) }
     var farmDialogPlot by remember { mutableIntStateOf(0) }
@@ -548,7 +645,24 @@ fun TownGame(
     var birthdayCheer by remember { mutableStateOf<com.zhaoxi.app.data.BirthdayPerson?>(null) }
     var wideView by remember { mutableStateOf(false) }
     val cdPrefs = remember { wetCtx.getSharedPreferences("zhaoxi_town_cd", Context.MODE_PRIVATE) }
-    LaunchedEffect(Unit) { state.santaHat = cdPrefs.getBoolean("santa_hat", false) }
+    LaunchedEffect(activeTheme) {
+        state.santaHat = if (activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS) cdPrefs.getBoolean("santa_hat", false) else false
+    }
+    // 行程联动沉浸小彩蛋结束奖励：每日每类限领一次 +4 工分（重新触发会重置计时）
+    LaunchedEffect(state.lifeSessionKind, state.lifeSessionStartWallMs) {
+        val kind = state.lifeSessionKind
+        val startAt = state.lifeSessionStartWallMs
+        if (kind.isBlank() || startAt <= 0L) return@LaunchedEffect
+        val duration = if (kind == "MOVIE") 12_000L else 6_500L
+        kotlinx.coroutines.delay(duration)
+        if (state.lifeSessionKind != kind || state.lifeSessionStartWallMs != startAt) return@LaunchedEffect
+        val key = "life_reward_${kind}_$todayIsoStr"
+        if (!cdPrefs.getBoolean(key, false)) {
+            cdPrefs.edit().putBoolean(key, true).apply()
+            addCoins(4)
+        }
+        state.lifeSessionKind = ""
+    }
 
     fun doPartyCheer() {
         val nowMs = System.currentTimeMillis()
@@ -574,15 +688,45 @@ fun TownGame(
         }
     }
     fun cooldownLeft(key: String, cdMs: Long): Long = (cdMs - (System.currentTimeMillis() - cdPrefs.getLong(key, 0L))).coerceAtLeast(0L)
-    fun gather(key: String, cdMs: Long, itemId: String?, qty: Int, text: String, bonus: Int = 0) {
+    fun spawnEffect(kind: String, tx: Float, ty: Float, glyph: String, label: String, color: Long, playSound: Boolean = true) {
+        val nowMs = System.currentTimeMillis()
+        state.actionEffects.removeAll { nowMs - it.startMs > 1800L }
+        state.actionEffects.add(ActionEffect(kind, tx, ty, nowMs, glyph, label, color))
+        while (state.actionEffects.size > 18) state.actionEffects.removeAt(0)
+        if (playSound) {
+            val sfxKey = when (kind) {
+                "pick", "gift" -> "coin"
+                "mine" -> "work"
+                "wish", "water", "relax" -> "water"
+                "fish" -> "fish"
+                else -> "ok"
+            }
+            runCatching { com.zhaoxi.app.audio.Sfx.play(wetCtx, sfxKey) }
+        }
+    }
+
+    fun gather(
+        key: String, cdMs: Long, itemId: String?, qty: Int, text: String, bonus: Int = 0,
+        glyph: String = "✨", kind: String = "pick", gx: Float = -1f, gy: Float = -1f
+    ) {
         val left = cooldownLeft(key, cdMs)
-        if (left > 0L) { state.say(AppLang.t("刚采收过，约 ${(left + 59999L) / 60000L} 分钟后再来", "Ready again in ${(left + 59999L) / 60000L} min")); return }
+        val fx = if (gx >= 0f) gx else state.px
+        val fy = if (gy >= 0f) gy else state.py - 14f
+        if (left > 0L) {
+            state.say(AppLang.t("刚采收过，约 ${(left + 59999L) / 60000L} 分钟后再来", "Ready again in ${(left + 59999L) / 60000L} min"))
+            spawnEffect("cooldown", fx, fy, "⏳", "冷却中", 0xFF94A3B8L, playSound = false)
+            return
+        }
         cdPrefs.edit().putLong(key, System.currentTimeMillis()).apply()
         if (itemId != null) { agents.addItem(itemId, qty); onAffinityChanged() }
         if (bonus > 0) addCoins(bonus)
+        // 收获反馈以画面动画为主（物品飞入背包 + 徽章弹出），文字提示简化保留
+        spawnEffect(kind, fx, fy, glyph, if (bonus > 0) "+$bonus 工分" else text.take(12), 0xFF7C4DFFL)
         state.say(text)
-        com.zhaoxi.app.audio.Sfx.play(wetCtx, "ok")
     }
+
+    fun gatherAt(h: Hotspot, key: String, cdMs: Long, itemId: String?, qty: Int, text: String, bonus: Int = 0, glyph: String = "✨", kind: String = "pick", gx: Float = h.x, gy: Float = h.y) =
+        gather(key, cdMs, itemId, qty, text, bonus, glyph, kind, gx, gy)
 
     if (noticeOpen) NoticeBoardDialog(
         agents = agents,
@@ -649,8 +793,42 @@ fun TownGame(
     }
 
     fun interact(h: Hotspot) {
+        if (h.id == com.zhaoxi.app.town.TownLifeConnect.CINEMA_HOTSPOT_ID || h.id == com.zhaoxi.app.town.TownLifeConnect.TRAVEL_HOTSPOT_ID) {
+            val sc = lifeScenes.firstOrNull { it.hotspot.id == h.id } ?: return
+            val isMovie = sc.kind == com.zhaoxi.app.town.LifeSceneKind.MOVIE
+            state.lifeSessionKind = if (isMovie) "MOVIE" else "TRAVEL"
+            state.lifeSessionTitle = sc.title
+            state.lifeSessionStartWallMs = System.currentTimeMillis()
+            if (!isMovie) { state.lifeLuggageX = sc.hotspot.x - 15f; state.lifeLuggageY = sc.hotspot.y + 10f }
+            spawnEffect("spark", sc.hotspot.x, sc.hotspot.y - 18f, if (isMovie) "🎬" else "✈️", if (isMovie) "光影开场" else "出发啦", if (isMovie) 0xFFFFD86B else 0xFF67E8F9)
+            state.triggerCheer(if (isMovie) "🎬 ${sc.title.take(8)}" else "🧳 ${sc.title.take(8)}")
+            val timeTxt = sc.time?.let { " · $it" } ?: ""
+            state.say(if (isMovie) "🎬 小镇露天影院为你放映「${sc.title}」$timeTxt！12 秒光影放映中，每日首次看完 +4 工分。" else "🧳 旅行出发站已就绪：「${sc.title}」$timeTxt！行李箱小跟班跟上啦，看纸飞机划过天空，每日首次出发 +4 工分。")
+            return
+        }
         state.say("")
         state.autoPath.clear(); state.autoTarget = null; state.autoHotspotId = null
+        if (h.id.startsWith("gate_")) {
+            val rid = h.id.removePrefix("gate_")
+            val r = com.zhaoxi.app.town.TownRegions.byId(rid)
+            if (r != null) {
+                if (!com.zhaoxi.app.town.TownRegions.canEnter(r, tier)) {
+                    spawnEffect("spark", r.gateX, r.gateY - 10f, "🔒", "${r.zh}", r.color)
+                    state.say("🔒 ${r.zh}：需 ${com.zhaoxi.app.town.TownRegions.realmTitle(r.minTier)}（小镇 Lv.${r.minTier}，摆 ${(r.minTier - 1) * 4} 件器物）解锁。${r.descZh}")
+                } else {
+                    state.say("✓ ${r.zh} 已解锁：${r.descZh}")
+                }
+                regionFocusId = rid; regionPanelOpen = true
+                return
+            }
+        }
+        com.zhaoxi.app.town.TownRegions.regionAt(h.x, h.y)?.let { r ->
+            if (!com.zhaoxi.app.town.TownRegions.canEnter(r, tier)) {
+                state.walkTo(r.outsideX, r.outsideY)
+                regionFocusId = r.id; regionPanelOpen = true
+                return
+            }
+        }
         if (h.id.startsWith("agent:")) {
             onChat(h.id.removePrefix("agent:"))
             return
@@ -700,14 +878,18 @@ fun TownGame(
                 else onRequestStart()
             }
             "toolwall" -> state.say(AppLang.t("凿子、手锯、卷尺各归其位 —— 先选时长，再点刨床开工", "Chisels, saw and tape each in place — pick a length, then start at the bench"))
-            "cat" -> state.say(listOf(
+            "cat" -> {
+                spawnEffect("pet", h.x, h.y, "🐱", "呼噜噜~", 0xFFFF6B8B)
+                state.say(listOf(
                 AppLang.t("小猫蹭了蹭你的手，呼噜呼噜", "The cat headbutts your hand and purrs"),
                 AppLang.t("小猫翻了个身，露出肚皮", "The cat rolls over, showing its belly"),
                 AppLang.t("小猫盯着池塘里的鱼，尾巴一甩一甩", "The cat eyes the fish in the pond, tail flicking")
             ).random())
+            }
             "party_ball" -> doPartyCheer()
-            "pond" -> onFish("pond")
+            "pond" -> { spawnEffect("fish", 72f, 193f, "🐟", "甩竿入水", 0xFF4DD0E1); onFish("pond") }
             "garden" -> {
+                spawnEffect("pick", h.x, h.y, "🌼", "采野花", 0xFFFFD166)
                 val r = agents.collectFlower(System.currentTimeMillis())
                 state.say(AppLang.t(r.zh, r.en))
             }
@@ -721,43 +903,50 @@ fun TownGame(
             "canteen_work" -> onLife("work")
             "market_veg" -> onLife("market_veg")
             "market_store" -> onLife("market_store")
-            "pick_mush" -> onLife("pick_mush")
-            "pick_flower" -> onLife("pick_flower")
-            "lumber" -> onLife("take_wood_scrap")
-            "clay_pile" -> onLife("take_clay_lump")
-            "yarn_basket" -> onLife("take_yarn")
-            "drawer" -> onLife("take_gear")
-            "veggie" -> state.say(listOf(
+            "pick_mush" -> { spawnEffect("pick", h.x, h.y, "🍄", "香菇+1", 0xFFD7A86E); onLife("pick_mush") }
+            "pick_flower" -> { spawnEffect("pick", h.x, h.y, "🌷", "野花+1", 0xFFF48FB1); onLife("pick_flower") }
+            "lumber" -> { spawnEffect("mine", h.x, h.y, "🪵", "木料", 0xFFB07B4F); onLife("take_wood_scrap") }
+            "clay_pile" -> { spawnEffect("mine", h.x, h.y, "🏺", "陶土", 0xFFD9774B); onLife("take_clay_lump") }
+            "yarn_basket" -> { spawnEffect("pick", h.x, h.y, "🧶", "毛线", 0xFFCE93D8); onLife("take_yarn") }
+            "drawer" -> { spawnEffect("mine", h.x, h.y, "⚙️", "小零件", 0xFFB0BEC5); onLife("take_gear") }
+            "veggie" -> {
+                spawnEffect("pick", h.x, h.y, "🥕", "新鲜蔬菜", 0xFFFF8C42)
+                state.say(listOf(
                 AppLang.t("你摘了一把小青菜和两颗圣女果，菜畦里还沾着露水。", "You pick a handful of greens and two cherry tomatoes, still beaded with dew."),
                 AppLang.t("菜畦的萝卜冒出了半截，你拔了一根，带一身泥土香。", "A radish pokes out of the soil — you pull one, earthy and fresh.")
             ).random())
+            }
             "arena" -> {
                 state.trackAngle = 0f; state.trackRunUntil = System.currentTimeMillis() + 4200L
-                gather("track", 8 * 60_000L, null, 0, "🏃 你绕着东操场红色跑道跑了两圈，风从耳边掠过，出了身畅快的汗（运动活力 +4 工分）！", 4)
+                gatherAt(h, "track", 8 * 60_000L, null, 0, "🏃 你绕着东操场红色跑道跑了两圈，风从耳边掠过，出了身畅快的汗（运动活力 +4 工分）！", 4)
             }
             "ring_toss" -> ringOpen = true
             "station" -> stationOpen = true
             "farm_board" -> { farmDialogPlot = 0; farmDialogMode = "plot" }
             "barn" -> { farmDialogPlot = 0; farmDialogMode = "sell" }
             "farm_shed" -> { farmDialogPlot = 0; farmDialogMode = "sell" }
-            "pier" -> onFish("lake")
+            "pier" -> { spawnEffect("fish", 932f, 352f, "🐟", "镜湖抛竿", 0xFF4DD0E1); onFish("lake") }
             "bakery_door" -> localNpcOpen = TownMapSpec.localNpcs.first { it.id == "mai" }
             "shrine" -> localNpcOpen = TownMapSpec.localNpcs.first { it.id == "po" }
-            "seed_shop" -> gather("seed_shop", 10 * 60_000L, "flower", 1, "🌷 花房小鹿送你一小束花苗（小野花 +1），还教你怎么挑饱满的种子。", 0)
-            "bookstore_door" -> gather("bookstore", 15 * 60_000L, "book_note", 1, "📖 你在旧书店淘到一本夹着批注的笔记本（读书笔记 +1）。", 2)
-            "night_market" -> gather("night_market", 10 * 60_000L, "bread", 1, "🏮 夜市烟火气正浓，买了一袋热乎乎的点心带回家。", 0)
-            "music_bench" -> { state.say("🎵 风铃与木吉他声慢慢飘过来，心跳都跟着慢了下来，真好听。"); addCoins(2) }
-            "boat" -> gather("boat", 10 * 60_000L, "star_sand", 1, "🚣 你划着小船在镜湖上转了一圈，捞起一颗亮晶晶的湖心星砂（星砂 +1）！", 0)
-            "orchard_pick" -> gather("orchard", 4 * 60_000L, "apple", 2, "🍎 踮起脚摘下枝头最红的两个苹果（苹果 +2，可吃可送人）！")
-            "beehive" -> gather("beehive", 8 * 60_000L, "honey", 1, "🍯 小蜜蜂嗡嗡飞舞，你小心割下一格金黄的百花蜜（蜂蜜 +1）！")
-            "chicken_coop" -> gather("coop", 5 * 60_000L, "egg", 2, "🥚 草窝里两只温热的鸡蛋！轻轻放进篮子（鸡蛋 +2）。")
-            "chest" -> gather("chest_daily", 24 * 60 * 60_000L, "gear", 1, "🎁 旧木箱吱呀打开！找到 1 个小齿轮和 6 工分宝藏！", 6)
+            "seed_shop" -> gatherAt(h, "seed_shop", 10 * 60_000L, "flower", 1, "🌷 花房小鹿送你一小束花苗（小野花 +1），还教你怎么挑饱满的种子。", 0, glyph = "🌷", kind = "pick")
+            "bookstore_door" -> gatherAt(h, "bookstore", 15 * 60_000L, "book_note", 1, "📖 你在旧书店淘到一本夹着批注的笔记本（读书笔记 +1）。", 2, glyph = "📖", kind = "gift")
+            "night_market" -> gatherAt(h, "night_market", 10 * 60_000L, "bread", 1, "🏮 夜市烟火气正浓，买了一袋热乎乎的点心带回家。", 0, glyph = "🥮", kind = "gift")
+            "music_bench" -> { spawnEffect("music", h.x, h.y, "🎵", "+2 音符飘起", 0xFFB892FF); state.say("🎵 风铃与木吉他声慢慢飘过来，心跳都跟着慢了下来（+2 工分）"); addCoins(2) }
+            "boat" -> gatherAt(h, "boat", 10 * 60_000L, "star_sand", 1, "🚣 你划着小船在镜湖上转了一圈，捞起一颗亮晶晶的湖心星砂（星砂 +1）！", 0, glyph = "✨", kind = "gift", gx = 1045f, gy = 355f)
+            "orchard_pick" -> gatherAt(h, "orchard", 4 * 60_000L, "apple", 2, "🍎 踮起脚摘下枝头最红的两个苹果（苹果 +2，可吃可送人）！", glyph = "🍎", kind = "pick")
+            "beehive" -> gatherAt(h, "beehive", 8 * 60_000L, "honey", 1, "🍯 小蜜蜂嗡嗡飞舞，你小心割下一格金黄的百花蜜（蜂蜜 +1）！", glyph = "🍯", kind = "pick")
+            "chicken_coop" -> gatherAt(h, "coop", 5 * 60_000L, "egg", 2, "🥚 草窝里两只温热的鸡蛋！轻轻放进篮子（鸡蛋 +2）。", glyph = "🥚", kind = "pick")
+            "chest" -> gatherAt(h, "chest_daily", 24 * 60 * 60_000L, "gear", 1, "🎁 旧木箱吱呀打开！找到 1 个小齿轮和 6 工分宝藏！", 6, glyph = "🎁", kind = "gift")
             "windmill" -> state.say(AppLang.t("风车吱呀吱呀转个不停，站在坡上能看见整座朝夕镇、镜湖与大片农田。", "The windmill turns over fields and lake — you can see the whole town."))
-            "fountain" -> state.say(listOf(
+            "fountain" -> {
+                spawnEffect("wish", h.x, h.y, "🪙", "心愿入水", 0xFF4DD0E1)
+                state.say(listOf(
                 AppLang.t("你往喷泉里许了个愿，水花溅起一颗小水珠落在手背上。", "You wish at the fountain; a droplet lands on the back of your hand."),
                 AppLang.t("喷泉的水雾里隐约有一道小彩虹，愿望应该听见了。", "A tiny rainbow hides in the mist — the wish probably heard you.")
             ).random())
+            }
             "bench" -> {
+                spawnEffect("music", h.x, h.y, "🍃", "微风拂面", 0xFF80CBC4)
                 val there = thereAt("plaza")
                 if (there.isEmpty()) state.say(AppLang.t("长椅空着。你坐下来歇了一会儿，风从广场那头吹过来。", "The bench is free. You sit for a moment as the breeze crosses the plaza."))
                 else state.say(AppLang.t("你坐在长椅上，听广场上的居民聊天：", "You sit on the bench and listen to the plaza: ") + listAt("plaza"))
@@ -788,6 +977,32 @@ fun TownGame(
                 AppLang.t("一颗流星划过，别忘了许个愿", "A meteor streaks past — make a wish")
             ).random())
             "chart" -> state.say(AppLang.t("星图上标着春分前后的黄道，今晚适合认一认冬季大三角", "The chart marks the ecliptic — a good night to find the Winter Triangle"))
+            "festival_altar" -> {
+                doPartyCheer()
+                spawnEffect("gift", h.x, h.y, activeTheme.let { com.zhaoxi.app.data.FestivalCatalog.item(it)?.glyph ?: "🎉" }, "节庆同乐", 0xFFFFB300L)
+            }
+            "landmark_ferris" -> gatherAt(h, "ferris_ride", 5 * 60_000L, null, 0, "🎡 摩天轮缓缓升到最高处，朝夕镇的屋顶、镜湖和远山都在脚下（+4 工分）！", 4, glyph = "🎡", kind = "spark")
+            "landmark_carousel" -> gatherAt(h, "carousel_ride", 5 * 60_000L, null, 0, "🎠 骑着小木马转了三大圈，风铃叮叮当当响个不停（+3 工分）！", 3, glyph = "🎠", kind = "spark")
+            "landmark_music_fountain" -> gatherAt(h, "music_fountain", 6 * 60_000L, null, 0, "⛲ 八股水柱踩着旋律起伏，你往彩虹水雾里投了一枚许愿币（+3 工分）", 3, glyph = "⛲", kind = "wish")
+            "landmark_flower_stall" -> gatherAt(h, "flower_stall_new", 10 * 60_000L, "flower", 1, "💐 在花市大棚挑了一束带露水的鲜花（小野花 +1，已放进背包）", 0, glyph = "💐", kind = "pick")
+            "g_strawberry" -> gatherAt(h, "new_strawberry", 5 * 60_000L, null, 0, "🍓 采下两颗红透了的甜草莓，清甜多汁（+3 工分）！", 3, glyph = "🍓", kind = "pick")
+            "g_sunflower" -> gatherAt(h, "new_sunflower", 5 * 60_000L, null, 0, "🌻 收下饱满的向日葵花盘，兜了一兜香脆葵花籽（+3 工分）！", 3, glyph = "🌻", kind = "pick")
+            "g_dew" -> gatherAt(h, "petal_dew", 5 * 60_000L, null, 0, "💧 小瓷瓶里装满了花瓣晨露，回去正好泡一壶春茶（+2 工分）！", 2, glyph = "💧", kind = "water")
+            "landmark_swings" -> gatherAt(h, "bamboo_swings", 5 * 60_000L, null, 0, "🎢 飞椅越转越高，竹叶的清香扑面而来（+3 工分）！", 3, glyph = "🎢", kind = "spark")
+            "landmark_bamboo_pavilion" -> gatherAt(h, "bamboo_tea", 8 * 60_000L, null, 0, "🍵 在竹林茶亭喝了一盏新茶，竹影婆娑、茶烟袅袅（+3 工分）！", 3, glyph = "🍵", kind = "relax")
+            "g_starore" -> gatherAt(h, "star_ore", 6 * 60_000L, "star_sand", 1, "⛏ 叮叮几镐凿开紫晶矿脉，收获亮晶晶的星砂（星砂 +1）！", 0, glyph = "⭐", kind = "mine")
+            "g_bamboo" -> gatherAt(h, "spring_bamboo", 5 * 60_000L, null, 0, "🎍 顺着笋尖轻轻一撬，挖出一根脆嫩春笋（+3 工分）！", 3, glyph = "🎋", kind = "pick")
+            "g_herb" -> gatherAt(h, "valley_herb", 5 * 60_000L, null, 0, "🌿 采到一株带着露水的幽谷灵草（+3 工分）！", 3, glyph = "🌿", kind = "pick")
+            "landmark_sakura_arch_w", "landmark_sakura_arch_e" -> gatherAt(h, "sakura_arch_${h.id.takeLast(1)}", 10 * 60_000L, null, 0, "🏮 在樱花灯拱下挂了一盏祈愿灯，粉白花瓣落满肩头（+2 工分）！", 2, glyph = "🏮", kind = "wish")
+            "landmark_lighthouse" -> gatherAt(h, "lighthouse_view", 8 * 60_000L, null, 0, "🔦 登上湖岸灯塔，看金色光束一圈圈扫过镜湖（+3 工分）！", 3, glyph = "🔦", kind = "spark")
+            "g_lotus" -> gatherAt(h, "lake_lotus", 5 * 60_000L, null, 0, "🌸 剥开清甜的鲜莲蓬，嫩莲子清甜爽脆（+3 工分）！", 3, glyph = "🌸", kind = "pick")
+            "landmark_hot_spring" -> gatherAt(h, "onsen_soak", 10 * 60_000L, null, 0, "♨️ 泡进暖暖的山谷温泉，蒸汽腾腾，筋骨彻底舒展开来（+4 工分）！", 4, glyph = "♨️", kind = "relax")
+            "landmark_spring_lodge" -> gatherAt(h, "lodge_snack", 10 * 60_000L, "bread", 1, "🍞 温泉旅馆端来热茶与刚烤好的点心（面包 +1，已放进背包）", 0, glyph = "🍞", kind = "gift")
+            "landmark_balloon_station" -> gatherAt(h, "balloon_flight", 8 * 60_000L, null, 0, "🎈 热气球点火升空，火苗呼呼作响，幽谷全景尽收眼底（+4 工分）！", 4, glyph = "🎈", kind = "gift")
+            "landmark_ice_rink" -> gatherAt(h, "ice_skate", 6 * 60_000L, null, 0, "⛸️ 在冰晶场滑出一道漂亮弧线，碎冰在灯光下闪闪发亮（+3 工分）！", 3, glyph = "❄️", kind = "spark")
+            "g_onsen_egg" -> gatherAt(h, "onsen_egg", 5 * 60_000L, "egg", 2, "🥚 温泉竹篮里捞出两枚蛋白滑嫩的温泉蛋（鸡蛋 +2，已放进背包）", 0, glyph = "🥚", kind = "pick")
+            "g_ginseng" -> gatherAt(h, "snow_ginseng", 6 * 60_000L, null, 0, "🌱 拨开薄雪挖出一根饱满的雪参灵根（+4 工分）！", 4, glyph = "🌱", kind = "pick")
+            "g_ice_crystal" -> gatherAt(h, "ice_crystal", 6 * 60_000L, null, 0, "💎 凿下一把剔透的湖蓝冰晶簇（+4 工分）！", 4, glyph = "💎", kind = "mine")
         }
     }
 
@@ -808,17 +1023,29 @@ fun TownGame(
             val wx = off.x / s + cam.first
             val wy = off.y / s + cam.second
             if (state.scene == TownScene.TOWN) {
-                val here = spotsOf(TownScene.TOWN, tier, owned, running, agents, visualPeers, activeBdays)
+                val here = spotsOf(TownScene.TOWN, tier, owned, running, agents, visualPeers, activeBdays) + festivalSpots + lifeHotspots
                 val hs = here.minByOrNull { (it.x - wx) * (it.x - wx) + (it.y - wy) * (it.y - wy) }
                 val d2 = if (hs != null) (hs.x - wx) * (hs.x - wx) + (hs.y - wy) * (hs.y - wy) else Float.MAX_VALUE
                 if (hs != null && d2 <= (hs.radius + 8f) * (hs.radius + 8f)) {
                     val p = approachPoint(hs)
                     state.walkTo(p.x, p.y, hs.id)
                 } else {
+                    state.actionEffects.add(ActionEffect("tap", wx, wy, System.currentTimeMillis(), "", "", 0xFFFFFFFFL))
+                    while (state.actionEffects.size > 18) state.actionEffects.removeAt(0)
                     state.walkTo(wx.coerceIn(14f, TOWN_W - 14f), wy.coerceIn(46f, TOWN_H - 8f))
                 }
             } else {
-                state.walkTo(wx.coerceIn(16f, 344f), wy.coerceIn(104f, 228f))
+                val inSpots = spotsOf(state.scene, tier, owned, running, agents, visualPeers, activeBdays)
+                val ihs = inSpots.minByOrNull { (it.x - wx) * (it.x - wx) + (it.y - wy) * (it.y - wy) }
+                val id2 = if (ihs != null) (ihs.x - wx) * (ihs.x - wx) + (ihs.y - wy) * (ihs.y - wy) else Float.MAX_VALUE
+                if (ihs != null && id2 <= (ihs.radius + 10f) * (ihs.radius + 10f)) {
+                    val p = TownWorldGeometry.approachPoint(ihs)
+                    val w = com.zhaoxi.app.town.TownNav.nearestAllowedPoint(state.scene, p.x, p.y, 50f)
+                    state.walkTo(w.x, w.y, ihs.id)
+                } else {
+                    val w = com.zhaoxi.app.town.TownNav.nearestAllowedPoint(state.scene, wx.coerceIn(20f, 340f), wy.coerceIn(110f, 224f), 50f)
+                    state.walkTo(w.x, w.y)
+                }
             }
         }
     }
@@ -827,19 +1054,23 @@ fun TownGame(
     LaunchedEffect(state.scene) { sceneFade.snapTo(0f); sceneFade.animateTo(1f, tween(320)) }
     Box(modifier = modifier.clip(if (landscape) RoundedCornerShape(0.dp) else RoundedCornerShape(22.dp)).background(Color(0xFF1B2A24))) {
         Canvas(worldModifier) {
+            // 在 DrawScope 内读取帧时钟与高频坐标：60fps 只触发本 Canvas 重绘，不触发上层 Composable 重组
+            val frameNow = state.frameTick.longValue
             drawScene(
                 scene = state.scene,
                 px = state.px, py = state.py, facing = state.facing,
-                tickMs = state.tickMs, moving = state.moving && !paused,
+                tickMs = frameNow, moving = state.moving && !paused,
                 tier = tier, owned = owned, running = running, paused = paused,
                 progress = progress, enforced = enforced, nearId = near?.id,
                 landscape = landscape, agents = agents, minute = minuteNow.toFloat(),
                 wallMs = System.currentTimeMillis(), pal = townPal(skin), camState = state,
                 peers = visualPeers, birthdays = activeBdays,
                 farmPlots = liveFarm, wideView = wideView, playerAction = state.emote,
-                theme = activeTheme, playerSantaHat = state.santaHat || activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS,
-                npcSantaHat = state.santaHat || activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS,
-                cheerBursts = state.cheerBursts, cheerActive = System.currentTimeMillis() < state.cheerUntil
+                theme = activeTheme,
+                playerSantaHat = activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS && state.santaHat,
+                npcSantaHat = activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS && state.santaHat,
+                cheerBursts = state.cheerBursts, cheerActive = System.currentTimeMillis() < state.cheerUntil,
+                actionEffects = state.actionEffects.toList()
             )
         }
         if (sceneFade.value < 0.995f) {
@@ -863,9 +1094,9 @@ fun TownGame(
             )
         }
 
-        // 左上第二排小工具条：彩花球 / 圣诞帽 / 节庆面板
-        Row(
-            Modifier.align(Alignment.TopStart).padding(start = if (landscape) 14.dp else 8.dp, top = if (landscape) 46.dp else 38.dp),
+        // 左上第二排小工具条：彩花球 / 圣诞帽 / 节庆面板 / 秘境导览（室内隐藏以免遮挡房间标题；小屏合并为一排少占高度）
+        if (state.scene == TownScene.TOWN) Row(
+            Modifier.align(Alignment.TopStart).padding(start = if (landscape) 14.dp else 8.dp, top = if (landscape) 42.dp else 35.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             val chipBg = Color(0xE60B1F20)
@@ -873,20 +1104,17 @@ fun TownGame(
                 Modifier.clip(RoundedCornerShape(50)).background(chipBg).clickable { doPartyCheer() }.padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) { Text("🎊 彩花球", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFF6D6)) }
-            Row(
-                Modifier.clip(RoundedCornerShape(50)).background(if (state.santaHat || activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS) Lime else chipBg)
-                    .clickable {
-                        state.santaHat = !state.santaHat
-                        cdPrefs.edit().putBoolean("santa_hat", state.santaHat).apply()
-                        if (state.santaHat) state.say("🎄 你向小镇申领了一顶圣诞帽，戴上啦！小镇居民也陪你一起戴～")
-                    }.padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (state.santaHat || activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS) "🎄 已戴圣诞帽" else "🎄 圣诞帽",
-                    fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold,
-                    color = if (state.santaHat || activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS) OnLime else Color(0xFFFFF6D6)
-                )
+            if (activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(Lime)
+                        .clickable { state.santaHat = !state.santaHat }.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (state.santaHat) "🎄 已戴圣诞帽" else "🎄 戴圣诞帽",
+                        fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = OnLime
+                    )
+                }
             }
             Row(
                 Modifier.clip(RoundedCornerShape(50)).background(chipBg).clickable { festivalOpen = true }.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -897,6 +1125,73 @@ fun TownGame(
                     fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Lime
                 )
             }
+            run {
+                val unlockedCount = com.zhaoxi.app.town.TownRegions.ALL.count { com.zhaoxi.app.town.TownRegions.canEnter(it, tier) }
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(Color(0xE62B1F45)).clickable { regionFocusId = null; regionPanelOpen = true }.padding(horizontal = 7.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("🏰 秘境 $unlockedCount/4", fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFD86B))
+                }
+            }
+        }
+
+        if (state.scene == TownScene.TOWN && lifeScenes.isNotEmpty()) {
+            Row(
+                Modifier.align(Alignment.TopStart).padding(start = if (landscape) 14.dp else 8.dp, top = if (landscape) 66.dp else 62.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                lifeScenes.forEach { sc ->
+                    val isMovie = sc.kind == com.zhaoxi.app.town.LifeSceneKind.MOVIE
+                    Row(
+                        Modifier.clip(RoundedCornerShape(50))
+                            .background(if (isMovie) Color(0xE6342150) else Color(0xE6134E5C))
+                            .clickable {
+                                val ap = TownWorldGeometry.approachPoint(sc.hotspot)
+                                state.walkTo(ap.x, ap.y, sc.hotspot.id)
+                                state.say(if (isMovie) "🎬 正前往镜湖北岸露天电影院：${sc.title}" else "🧳 正前往东侧大道旅行站台：${sc.title}")
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            (if (isMovie) "🎬 今日电影：" else "🧳 今日旅行：") + sc.title.take(8),
+                            fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFF6D6), maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
+        // 室内常驻「返回小镇」按钮：防止用户误入室内后不知道如何退出
+        if (state.scene != TownScene.TOWN) {
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = 8.dp)
+                    .clip(RoundedCornerShape(50)).background(Color(0xFF2F8F83)).clickable {
+                        state.autoPath.clear(); state.autoTarget = null; state.autoHotspotId = null
+                        state.enter(TownScene.TOWN)
+                        state.say("已回到小镇主地图")
+                    }.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) { Text("← 返回小镇", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+        }
+
+        if (regionPanelOpen) {
+            RegionGuideDialog(
+                tier = tier,
+                focusRegionId = regionFocusId,
+                onVisit = { r ->
+                    regionPanelOpen = false
+                    if (com.zhaoxi.app.town.TownRegions.canEnter(r, tier)) {
+                        val dest = TownWorldGeometry.nearestWalkable(TownScene.TOWN, r.centerX, r.centerY)
+                        state.walkTo(dest.x, dest.y)
+                        state.say("🏰 前往 ${r.zh}，${r.descZh}")
+                    } else {
+                        state.walkTo(r.outsideX, r.outsideY)
+                    }
+                },
+                onClose = { regionPanelOpen = false }
+            )
         }
 
         if (festivalOpen) {
@@ -904,7 +1199,7 @@ fun TownGame(
             FestivalPartyDialog(
                 activeTheme = activeTheme,
                 isPreview = festivalPreview != null,
-                santaHat = state.santaHat || activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS,
+                santaHat = state.santaHat && activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS,
                 gingerbreadClaimed = gingerState,
                 onClaimGingerbread = {
                     if (!gingerState) {
@@ -999,7 +1294,7 @@ fun TownGame(
                 Icon(Icons.Rounded.Close, AppLang.t("回到小窗", "Exit full screen"), tint = Color.White, modifier = Modifier.size(20.dp))
             }
         } else {
-            Text(
+            if (state.scene == TownScene.TOWN) Text(
                 AppLang.t("点建筑/居民走过去互动 · 小地图可传送", "Tap buildings or residents to interact · tap minimap"),
                 fontFamily = Sans, fontSize = 8.4.sp, color = Color.White.copy(alpha = 0.88f),
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp)
@@ -1031,8 +1326,14 @@ fun TownGame(
                             }
                         }
                 ) {
+                    val frameNow = state.frameTick.longValue
+                    if (frameNow < 0L) return@Canvas
                     val kx = size.width / TOWN_W; val ky = size.height / TOWN_H
                     drawRect(Color(0xD9265938), size = size)
+                    com.zhaoxi.app.town.TownRegions.ALL.forEach { r ->
+                        val un = com.zhaoxi.app.town.TownRegions.canEnter(r, tier)
+                        drawRect(if (un) Color(r.color).copy(alpha = 0.72f) else Color(0xAA5A4B6B), Offset(r.x0 * kx, r.y0 * ky), Size((r.x1 - r.x0) * kx, (r.y1 - r.y0) * ky))
+                    }
                     TownMapSpec.roads.forEach { rd -> drawRect(Color(0xE0E6D3A3), Offset(rd.x * kx, rd.y * ky), Size(rd.w * kx, rd.h * ky)) }
                     drawRect(Color(0xE0C6A46B), Offset(830f * kx, 546f * ky), Size(340f * kx, 170f * ky))
                     TownMapSpec.waters.forEach { w -> drawOval(Color(0xFF58B7DA), Offset((w.x - w.rx) * kx, (w.y - w.ry) * ky), Size(w.rx * 2 * kx, w.ry * 2 * ky)) }
@@ -1097,7 +1398,7 @@ private fun Joystick(modifier: Modifier = Modifier, onChange: (Float, Float) -> 
 
 // ===================================================================== 绘制
 /** 小镇与室内共用的绘制器：缓存 Paint 减少每帧分配；标签全部高对比底+字。 */
-private class TownDrawEnv(
+class TownDrawEnv(
     val ds: DrawScope, val s: Float, val ox: Float, val oy: Float, val camX: Float, val camY: Float, val pal: TownPal
 ) {
     private val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
@@ -1106,6 +1407,8 @@ private class TownDrawEnv(
     }
     private val pillPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val fillPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val triPath = android.graphics.Path()
+    private val textWidthCache = HashMap<String, Float>()
 
     fun sx(x: Float): Float = ox + (x - camX) * s
     fun sy(y: Float): Float = oy + (y - camY) * s
@@ -1117,12 +1420,14 @@ private class TownDrawEnv(
 
     fun pathTri(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float, c: Color) {
         fillPaint.color = c.toArgb()
-        ds.drawContext.canvas.nativeCanvas.drawPath(android.graphics.Path().apply {
-            moveTo(sx(x1), sy(y1)); lineTo(sx(x2), sy(y2)); lineTo(sx(x3), sy(y3)); close()
-        }, fillPaint)
+        triPath.reset()
+        triPath.moveTo(sx(x1), sy(y1)); triPath.lineTo(sx(x2), sy(y2)); triPath.lineTo(sx(x3), sy(y3)); triPath.close()
+        ds.drawContext.canvas.nativeCanvas.drawPath(triPath, fillPaint)
     }
 
     fun T(text: String, x: Float, y: Float, size: Float, color: Color, bold: Boolean = false, center: Boolean = true) {
+        val txScreen = sx(x); val tyScreen = sy(y)
+        if (txScreen < -240f || txScreen > ds.size.width + 240f || tyScreen < -50f || tyScreen > ds.size.height + 50f) return
         val p = textPaint
         p.textSize = size * s; p.isFakeBoldText = bold
         p.textAlign = if (center) android.graphics.Paint.Align.CENTER else android.graphics.Paint.Align.LEFT
@@ -1138,7 +1443,12 @@ private class TownDrawEnv(
     fun pill(text: String, cx: Float, baseY: Float, fsize: Float, bg: Color, fg: Color, bold: Boolean = false) {
         val p = pillPaint
         p.textSize = fsize * s; p.isFakeBoldText = bold; p.textAlign = android.graphics.Paint.Align.LEFT
-        val tw = p.measureText(text); val pad = 4.4f * s; val h = (fsize + 5.6f) * s
+        val cacheKey = "${(p.textSize * 4).toInt()}_${bold}_$text"
+        val tw = textWidthCache[cacheKey] ?: p.measureText(text).also {
+            if (textWidthCache.size > 1600) textWidthCache.clear()
+            textWidthCache[cacheKey] = it
+        }
+        val pad = 4.4f * s; val h = (fsize + 5.6f) * s
         // 标签锚点在视野外时直接不画，绝不把远处标签夹到屏幕边缘堆成一列
         val anchorX = sx(cx); val anchorY = sy(baseY)
         if (anchorX < -tw * 0.25f || anchorX > ds.size.width + tw * 0.25f || anchorY < 0f || anchorY > ds.size.height + h) return
@@ -1245,7 +1555,7 @@ private class TownDrawEnv(
         x: Float, y: Float, dir: Int, walking: Boolean, t: Float, seed: Float,
         shirt: Color, pants: Color, skin: Color, hair: Color,
         strawHat: Boolean = false, santaHat: Boolean = false, partyHat: Color? = null,
-        cheering: Boolean = false, carryingPom: Boolean = false
+        cheering: Boolean = false, carryingPom: Boolean = false, working: Boolean = false
     ) {
         val bob = if (cheering) abs(sin(t * 14f + seed)) * 2.2f else if (walking) abs(sin(t * 10f + seed)) * 1.5f else sin(t * 2.2f + seed) * 0.32f
         val by = y - bob
@@ -1255,7 +1565,12 @@ private class TownDrawEnv(
         R(x - 4.3f + swing * 0.3f, by - 5.5f, 3.2f, 4.2f, pants); R(x + 1.1f - swing * 0.3f, by - 5.5f, 3.2f, 4.2f, pants)
         R(x - 4.5f + swing * 0.3f, by - 1.8f, 3.6f, 1.8f, Color(0xFF26221F)); R(x + 0.9f - swing * 0.3f, by - 1.8f, 3.6f, 1.8f, Color(0xFF26221F))
         // 手臂（庆祝时高举彩花球）
-        if (cheering) {
+        if (working && !cheering) {
+            val reach = abs(sin(t * 13f)) * 6.5f
+            R(x - 8.2f, by - 16.6f, 2.6f, 7.5f, shirt)
+            if (dir > 0) { R(x + 5f, by - 17f - reach * 0.5f, 7.5f + reach * 0.4f, 2.6f, shirt); C(x + 12f + reach * 0.4f, by - 16f - reach * 0.5f, 1.8f, skin) }
+            else { R(x - 12.5f - reach * 0.4f, by - 17f - reach * 0.5f, 7.5f + reach * 0.4f, 2.6f, shirt); C(x - 12f - reach * 0.4f, by - 16f - reach * 0.5f, 1.8f, skin) }
+        } else if (cheering) {
             R(x - 9.4f, by - 24.5f, 2.8f, 8.2f, skin); R(x + 6.6f, by - 24.5f, 2.8f, 8.2f, skin)
             val cols = listOf(Color(0xFFFF5D73), Color(0xFFFFC93C), Color(0xFF4CC9F0), Color(0xFF9B5DE5))
             for (k in 0..3) {
@@ -1317,7 +1632,8 @@ private fun DrawScope.drawScene(
     npcSantaHat: Boolean = false,
     cheerBursts: List<Long> = emptyList(),
     cheerActive: Boolean = false,
-    camState: TownGameState? = null
+    camState: TownGameState? = null,
+    actionEffects: List<ActionEffect> = emptyList()
 ) {
     val t = tickMs / 1000f
     val s = min(size.width / (if (wideView) 520f else 360f), size.height / (if (wideView) 346f else 240f))
@@ -1328,10 +1644,19 @@ private fun DrawScope.drawScene(
         val target = townCamera(px, py, viewW, viewH)
         val st = camState
         if (st != null) {
-            if (st.camX.isNaN()) { st.camX = target.first; st.camY = target.second }
+            // 生活场景联动构图：靠近影院/站台或放映/出发会话期间镜头轻微上移，避开顶部三行 chip 与底部提示胶囊遮挡场景主体
+            val lifeBiasY = run {
+                val nearLife = st.lifeScenes.any { sc ->
+                    val dx = st.px - sc.hotspot.x; val dy = st.py - sc.hotspot.y
+                    dx * dx + dy * dy < 150f * 150f
+                }
+                if (landscape) 0f else if (nearLife || st.lifeSessionKind.isNotEmpty()) -68f else -28f
+            }
+            val tyCam = (target.second + lifeBiasY).coerceIn(0f, TOWN_H - viewH)
+            if (st.camX.isNaN()) { st.camX = target.first; st.camY = tyCam }
             else {
                 st.camX += (target.first - st.camX) * 0.18f
-                st.camY += (target.second - st.camY) * 0.18f
+                st.camY += (tyCam - st.camY) * 0.18f
             }
             Pair(st.camX, st.camY)
         } else target
@@ -1340,8 +1665,8 @@ private fun DrawScope.drawScene(
     val ox = if (isTown) 0f else (size.width - 360f * s) / 2f
     val oy = if (isTown) 0f else (size.height - 240f * s) / 2f
     val env = TownDrawEnv(this, s, ox, oy, camX, camY, pal)
-    if (isTown) drawOutdoorTownScene(env, t, minute, tier, owned, running, paused, progress, enforced, nearId, landscape, agents, wallMs, px, py, facing, moving, playerAction, peers, theme, birthdays, farmPlots, pal, playerSantaHat, npcSantaHat, cheerBursts, cheerActive)
-    else drawIndoorTownScene(env, scene, running, paused, progress, enforced, owned, t)
+    if (isTown) drawOutdoorTownScene(env, t, minute, tier, owned, running, paused, progress, enforced, nearId, landscape, agents, wallMs, px, py, facing, moving, playerAction, peers, theme, birthdays, farmPlots, pal, playerSantaHat, npcSantaHat, cheerBursts, cheerActive, actionEffects, camState)
+    else drawIndoorTownScene(env, scene, running, paused, progress, enforced, owned, t, px, py, facing, moving, nearId, agents, playerSantaHat, playerAction)
 }
 
 private fun DrawScope.drawOutdoorTownScene(
@@ -1350,34 +1675,31 @@ private fun DrawScope.drawOutdoorTownScene(
     px: Float, py: Float, facing: Int, moving: Boolean, playerAction: String, peers: List<com.zhaoxi.app.world.WorldPeer>,
     theme: com.zhaoxi.app.data.TownTheme, birthdays: List<com.zhaoxi.app.data.BirthdayPerson>,
     farmPlots: List<com.zhaoxi.app.data.FarmPlot>, pal: TownPal,
-    playerSantaHat: Boolean, npcSantaHat: Boolean, cheerBursts: List<Long>, cheerActive: Boolean
+    playerSantaHat: Boolean, npcSantaHat: Boolean, cheerBursts: List<Long>, cheerActive: Boolean,
+    actionEffects: List<ActionEffect> = emptyList(), camState: TownGameState? = null
 ) {
     val dark = lightAt(minute).second > 0.2f
 
     // ================================================= 第一层：地面（草地 / 路网 / 广场 / 水面 / 跑道 / 田垄）
     with(env) {
         drawRect(Color(0xFF14231D), size = size)
-        R(0f, 0f, TOWN_W, TOWN_H, Color(pal.grass))
-        for (gx in 0 until 64) for (gy in 0 until 41) if ((gx + gy) % 2 == 0) R(gx * 20f, gy * 20f, 20f, 20f, Color(pal.grass2))
-
-        // 所有道路统一来自 TownMapSpec.roads（已通过单测保证不穿过任何房屋、障碍、农田与树干）
-        TownMapSpec.roads.forEach { rd ->
-            R(rd.x, rd.y, rd.w, rd.h, Color(pal.road))
-            R(rd.x, rd.y, rd.w, min(2.2f, rd.h), Color(pal.roadEdge))
-        }
-        // 门口脚垫（贴在主街路面上，不压门墙）
-        listOf(46f, 112f, 178f, 244f, 310f, 400f, 560f, 652f, 744f, 1025f).forEach { dx ->
-            R(dx - 9f, 112.2f, 18f, 4f, Color(pal.rim))
-        }
-
-        // 中心广场与东广场铺装
-        R(150f, 150f, 180f, 74f, Color(pal.plaza))
-        for (i in 0..5) for (j in 0..2) R(152f + i * 29.7f, 152f + j * 24f, 26f, 20.6f, Color(if ((i + j) % 2 == 0) pal.tile1 else pal.tile2))
-        R(490f, 144f, 290f, 60f, Color(pal.plaza))
-
-        // 草地小碎花点缀
-        listOf(24f to 140f, 140f to 146f, 366f to 142f, 462f to 180f, 20f to 196f, 188f to 144f, 300f to 142f, 254f to 244f, 400f to 206f).forEachIndexed { i, p ->
-            R(p.first, p.second, 2.2f, 2.2f, if (i % 2 == 0) Color(0xFFFFE27A) else Color(0xFF6FB356))
+        // 静态草地棋盘/道路/广场砖预渲染 Bitmap 缓存：每帧一次 drawImage 替代 ~1350 次 drawRect
+        run {
+            val bmp = TownGroundCache.get(pal)
+            val vl = camX.coerceIn(0f, TOWN_W); val vt = camY.coerceIn(0f, TOWN_H)
+            val vr = (camX + size.width / s).coerceIn(0f, TOWN_W); val vb = (camY + size.height / s).coerceIn(0f, TOWN_H)
+            if (vr > vl && vb > vt) {
+                val sl = vl.toInt(); val st = vt.toInt()
+                val sw = minOf((vr - vl).toInt() + 1, 1280 - sl)
+                val sh = minOf((vb - vt).toInt() + 1, 820 - st)
+                drawImage(
+                    image = bmp.asImageBitmap(),
+                    srcOffset = androidx.compose.ui.unit.IntOffset(sl, st),
+                    srcSize = androidx.compose.ui.unit.IntSize(sw, sh),
+                    dstOffset = androidx.compose.ui.unit.IntOffset(sx(sl.toFloat()).toInt(), sy(st.toFloat()).toInt()),
+                    dstSize = androidx.compose.ui.unit.IntSize(((sw) * s).toInt() + 1, ((sh) * s).toInt() + 1)
+                )
+            }
         }
 
         // 西池：池岸、碧水、游鱼、涟漪、荷叶
@@ -1458,8 +1780,8 @@ private fun DrawScope.drawOutdoorTownScene(
                     }
                 }
                 if (st == 4) {
-                    val tw = (sin(t * 5f + pl.i) + 1f) * 0.5f
-                    C(x + 27f, y - 13f, 2f + tw * 2f, Color(0xFFFFEC6E).copy(alpha = 0.45f + tw * 0.5f))
+                    val tw = (sin(t * 1.3f + pl.i) + 1f) * 0.5f
+                    C(x + 27f, y - 13f, 2f + tw * 1f, Color(0xFFFFEC6E).copy(alpha = 0.5f + tw * 0.28f))
                     T("可收", x + 8f, y - 17f, 5f, Color(0xFFFFF6D6), bold = true)
                 }
             }
@@ -1471,10 +1793,17 @@ private fun DrawScope.drawOutdoorTownScene(
             T("福", 230f, 174.5f, 10f, Color(0xFFFFD86B), bold = true)
         }
 
+        // 4 块新开发区域的浅色地表底色与专属环境小景
+        com.zhaoxi.app.town.TownRegions.ALL.forEach { r ->
+            R(r.x0 + 2f, r.y0 + 2f, r.x1 - r.x0 - 4f, r.y1 - r.y0 - 4f, Color(r.color).copy(alpha = 0.06f))
+        }
+        drawRegionAmbientProps(env, t)
+        TownLifeSceneModels.drawGroundPads(env, camState?.lifeScenes.orEmpty(), t)
+
         // 近处互动点地面光圈（画在脚下，不压人物）
         if (nearId != null && !nearId.startsWith("agent:")) {
-            townSpots().firstOrNull { it.id == nearId }?.let { h ->
-                val pulse = 0.5f + 0.5f * sin(t * 4f)
+            (townSpots() + listOf(TownFestivalModels.altarHotspot) + camState?.lifeScenes?.map { it.hotspot }.orEmpty()).firstOrNull { it.id == nearId }?.let { h ->
+                val pulse = 0.5f + 0.5f * sin(t * 1.6f)
                 drawCircle(Color(0xFFFFF27A).copy(alpha = 0.32f + 0.25f * pulse), radius = (12f + pulse * 4f) * s, center = Offset(sx(h.x), sy(h.y)), style = Stroke(1.8f * s))
             }
         }
@@ -1544,7 +1873,7 @@ private fun DrawScope.drawOutdoorTownScene(
     add(296f) {
         with(env) {
             frontHouse(318f, 250f, 54f, 46f, Color(0xFF2B2550), Color(0xFF7A4BD0), Color(0xFF3D2F8F), Color(0xFFE8DFFF), "游戏厅", "Arcade", Color(0xFF67E8F9), true)
-            val neon = 0.55f + 0.45f * sin(t * 3.1f)
+            val neon = 0.65f + 0.3f * sin(t * 1.2f)
             R(296f, 277f, 44f, 10f, Color(0xFF120E2E))
             T("GAME · 2048", 318f, 284.6f, 5.6f, Color(0xFF67E8F9).copy(alpha = 0.65f + 0.35f * neon), bold = true)
             C(296f, 260f, 3f, Color(0xFFFF6BD5).copy(alpha = 0.55f + 0.35f * neon))
@@ -1741,7 +2070,7 @@ private fun DrawScope.drawOutdoorTownScene(
             R(756f, 252f, 28f, 4f, Color(0xFF9C6B3C)); R(758f, 256f, 3f, 4f, Color(0xFF6B4A2E)); R(779f, 256f, 3f, 4f, Color(0xFF6B4A2E))
             R(755f, 226f, 2.4f, 32f, Color(0xFF7A5230)); R(782f, 226f, 2.4f, 32f, Color(0xFF7A5230)); R(753f, 224f, 34f, 3f, Color(0xFFB9803F))
             for (k in 0..3) {
-                val sway = sin(t * 2.4f + k) * 1.4f
+                val sway = sin(t * 1.1f + k * 0.4f) * 1.0f
                 val cx = 761f + k * 6f
                 line(cx, 227f, cx + sway, 233f, Color(0xFFE8E2D2), 0.8f)
                 R(cx + sway - 0.9f, 233f, 1.8f, 6f, Color(0xFFFFE27A))
@@ -1783,9 +2112,9 @@ private fun DrawScope.drawOutdoorTownScene(
                 pathTri(cx - 14f, by - 16f, cx + 14f, by - 16f, cx, by - 32f, Color(0xFF24915B))
                 pathTri(cx - 10f, by - 27f, cx + 10f, by - 27f, cx, by - 41f, Color(0xFF2FAE6E))
                 line(cx - 15f, by - 6f, cx - 8f, by - 13f, Color(0xE6FFFFFF), 1.6f); line(cx + 8f, by - 19f, cx + 13f, by - 16f, Color(0xE6FFFFFF), 1.6f)
-                val blink = 0.65f + 0.35f * sin(t * 5f)
                 listOf(-10f to -10f, 10f to -10f, -6f to -20f, 6f to -22f, 0f to -30f).forEachIndexed { i, (dx, dy) ->
-                    C(cx + dx, by + dy, 2f, listOf(Color(0xFFFF5D73), Color(0xFFFFD86B), Color(0xFF4CC9F0))[i % 3].copy(alpha = blink))
+                    val glow = 0.8f + 0.16f * sin(t * 1.1f + i * 0.45f)
+                    C(cx + dx, by + dy, 1.9f, listOf(Color(0xFFFF5D73), Color(0xFFFFD86B), Color(0xFF4CC9F0))[i % 3].copy(alpha = glow))
                 }
                 pathTri(cx, by - 48f, cx - 3.5f, by - 40f, cx + 3.5f, by - 40f, Color(0xFFFFD86B))
                 pathTri(cx - 3.5f, by - 45f, cx + 3.5f, by - 45f, cx, by - 39f, Color(0xFFFFD86B))
@@ -2043,14 +2372,56 @@ private fun DrawScope.drawOutdoorTownScene(
     add(py) {
         with(env) {
             val shirtC = if (enforced) Color(0xFFFF6B4A) else Color(0xFF2F8F83)
+            val workingNow = actionEffects.any { ef ->
+                val ag = wallMs - ef.startMs
+                ag in 0L..680L && (ef.kind == "pick" || ef.kind == "mine") && (ef.tx - px) * (ef.tx - px) + (ef.ty - py) * (ef.ty - py) < 85f * 85f
+            }
             chibi(px, py, facing, moving, t, 0f, shirtC, Color(0xFF2C3E55), Color(0xFFF5CDA6), Color(0xFF2A1F1A),
-                santaHat = playerSantaHat, cheering = cheerActive, carryingPom = true)
+                santaHat = playerSantaHat, cheering = cheerActive, carryingPom = true, working = workingNow)
         }
     }
 
     // 新增 22 节日主题的专属地面与水面陈设（全部在非道路净地/水面绘制，不穿模）
     add(196f) { drawExtraFestivalGroundProps(env, theme, t) }
     add(352f) { drawExtraFestivalWaterProps(env, theme, t) }
+    add(196f) { TownFestivalModels.drawGroundProps(env, theme, t) }
+
+    // 4 块新开发区域：栅栏分段加入深度排序，门口牌坊与结界路障按门口深度排序
+    com.zhaoxi.app.town.TownRegions.fenceRects().forEach { fr ->
+        if (fr.w >= fr.h) {
+            var cx = fr.x
+            while (cx < fr.x + fr.w - 0.5f) {
+                val cw = minOf(22f, fr.x + fr.w - cx)
+                val seg = MapObstacleSpec(cx, fr.y, cw, fr.h)
+                add(fr.y + fr.h + 2f) { drawFenceSegment(env, seg) }
+                cx += cw
+            }
+        } else {
+            var cy = fr.y
+            while (cy < fr.y + fr.h - 0.5f) {
+                val ch = minOf(22f, fr.y + fr.h - cy)
+                val seg = MapObstacleSpec(fr.x, cy, fr.w, ch)
+                add(cy + ch + 1f) { drawFenceSegment(env, seg) }
+                cy += ch
+            }
+        }
+    }
+    com.zhaoxi.app.town.TownRegions.ALL.forEach { r ->
+        add(r.gateY + (if (r.id == "star_bamboo") 18f else 2f)) { drawRegionGate(env, r.id, tier, t) }
+    }
+    TownExtraContent.hotspots.filter { it.id.startsWith("landmark_") }.forEach { h ->
+        add(h.y + 1f) { drawNewLandmark(env, h.id, t, px, py, true) }
+    }
+    TownExtraContent.hotspots.filter { it.id.startsWith("g_") }.forEach { h ->
+        add(h.y) { drawNewGatherModel(env, h.id, t) }
+    }
+
+    TownLifeSceneModels.drawSortedModels(
+        env, camState?.lifeScenes.orEmpty(), t, wallMs,
+        camState?.lifeSessionKind.orEmpty(), camState?.lifeSessionStartWallMs ?: 0L,
+        moving, camState?.lifeLuggageX ?: 0f, camState?.lifeLuggageY ?: 0f,
+        { sortY, block -> add(sortY, block) }
+    )
 
     // 执行排序绘制
     sorted.sortedBy { it.first }.forEach { it.second() }
@@ -2073,10 +2444,14 @@ private fun DrawScope.drawOutdoorTownScene(
     }
 
     // ================================================= 第四层：天空与特效（气球 / 烟花 / 雪 / 花瓣 / 蝙蝠 / 彩带）
+    TownLifeSceneModels.drawSkyEffects(
+        env, camState?.lifeScenes.orEmpty(), t, wallMs,
+        camState?.lifeSessionKind.orEmpty(), camState?.lifeSessionStartWallMs ?: 0L
+    )
     with(env) {
         // 日常广场气球束（飘在半空）
         listOf(348f to 166f, 356f to 160f, 340f to 158f).forEachIndexed { i, p ->
-            val hover = sin(t * 1.6f + i) * 2.2f
+            val hover = sin(t * 0.75f + i * 0.35f) * 1.15f
             line(p.first, p.second + 5f + hover, p.first + 1f, p.second + 16f, Color(0xFF5B4A3A), 1f)
             C(p.first, p.second + hover, 4.4f, listOf(Color(0xFFFF8A6E), Color(0xFFFFE27A), Color(0xFF67E8F9))[i])
             C(p.first - 1.4f, p.second - 1.4f + hover, 1.2f, Color.White.copy(alpha = 0.7f))
@@ -2086,22 +2461,29 @@ private fun DrawScope.drawOutdoorTownScene(
             val bx = 180f; val by = 200f
             for (k in 0..12) {
                 val a = 3.14159f + (k / 12f) * 3.14159f
-                val ax = bx + cos(a) * 54f; val ay = by - 18f + sin(a) * 54f + sin(t * 1.7f + k) * 1.4f
+                val ax = bx + cos(a) * 54f; val ay = by - 18f + sin(a) * 54f + sin(t * 0.85f - k * 0.32f) * 0.8f
                 O(ax, ay, 5.2f, 5.8f, listOf(Color(0xFFFF6B6B), Color(0xFFFFD86B), Color(0xFF67E8F9), Color(0xFFF2B8E8), Color(0xFF9FE2BF))[k % 5])
                 C(ax - 1.4f, ay - 1.8f, 1.2f, Color.White.copy(alpha = 0.7f))
             }
         }
 
-        // 主街彩旗（干净悬绳）
-        for (seg in 0..5) {
-            val x1 = 132f + seg * 38f; val x2 = x1 + 38f
-            val sag = 5f + sin(seg + t * 0.25f) * 0.6f
-            line(x1, 139f, x1 + 19f, 139f + sag, Color(0xFF5B3A22), 1f)
-            line(x1 + 19f, 139f + sag, x2, 139f, Color(0xFF5B3A22), 1f)
-            listOf(0.15f to Color(0xFFFF8A6E), 0.4f to Color(0xFFFFE27A), 0.65f to Color(0xFF67E8F9), 0.88f to Color(0xFFF2B8E8)).forEach { (k, c) ->
-                val px2 = x1 + (x2 - x1) * k
-                val py2 = 139f + sag * (1f - abs(k - 0.5f) * 2f)
-                R(px2 - 1.6f, py2, 3.2f, 3.8f, c)
+        // 主街彩旗：一条连续平滑悬垂彩绳 + 挂在绳上的三角旗（统一微风相位，旗面贴合绳线，不脱节不乱跳）
+        run {
+            fun ropeY(u: Float): Float = 138f + 44f * u * (1f - u) + sin(t * 0.65f - u * 1.1f) * 0.5f
+            val xStart = 132f; val span = 228f
+            var prevX = xStart; var prevY = ropeY(0f)
+            for (seg in 1..24) {
+                val u = seg / 24f
+                val cx2 = xStart + span * u; val cy2 = ropeY(u)
+                line(prevX, prevY, cx2, cy2, Color(0xFF5B3A22), 0.95f)
+                prevX = cx2; prevY = cy2
+            }
+            val pennantCols = listOf(Color(0xFFFF8A6E), Color(0xFFFFE27A), Color(0xFF4CC9F0), Color(0xFFF2B8E8))
+            for (k in 0 until 15) {
+                val u = (k + 0.5f) / 15f
+                val fx = xStart + span * u; val fy = ropeY(u)
+                val tilt = sin(t * 0.8f - u * 1.3f) * 0.4f
+                pathTri(fx - 2.5f, fy, fx + 2.5f, fy, fx + tilt, fy + 5.2f, pennantCols[k % 4])
             }
         }
 
@@ -2128,7 +2510,8 @@ private fun DrawScope.drawOutdoorTownScene(
                 }
                 // 圣诞顶灯串
                 for (k in 0..18) {
-                    C(120f + k * 14f, 144f + sin(k * 0.5f) * 2f, 1.6f, listOf(Color(0xFFFF5D73), Color(0xFFFFD86B), Color(0xFF6EDB8B), Color(0xFF4CC9F0))[k % 4])
+                    val a = 0.84f + 0.12f * sin(t * 1.0f + k * 0.35f)
+                    C(120f + k * 14f, 144f + sin(k * 0.5f) * 2f, 1.6f, listOf(Color(0xFFFF5D73), Color(0xFFFFD86B), Color(0xFF6EDB8B), Color(0xFF4CC9F0))[k % 4].copy(alpha = a))
                 }
             }
             com.zhaoxi.app.data.TownTheme.NATIONAL_DAY -> {
@@ -2158,6 +2541,7 @@ private fun DrawScope.drawOutdoorTownScene(
         }
 
         drawExtraFestivalSky(env, theme, t)
+        TownFestivalModels.drawSky(env, theme, t)
 
         // 蝴蝶
         for (k in 0..3) {
@@ -2192,6 +2576,8 @@ private fun DrawScope.drawOutdoorTownScene(
                 }
             }
         }
+
+        drawActionEffects(env, actionEffects, px, py, wallMs)
 
         // 主角专注进度条与互动气泡放在最上层，任何遮挡下都看得清计时与庆祝语
         val byP = py - abs(sin(t * 11f)) * (if (moving) 1.4f else 0f)
@@ -2561,7 +2947,8 @@ private fun DrawScope.drawExtraFestivalSky(env: TownDrawEnv, theme: com.zhaoxi.a
 }
 
 private fun DrawScope.drawIndoorTownScene(
-    env: TownDrawEnv, scene: TownScene, running: Boolean, paused: Boolean, progress: Float, enforced: Boolean, owned: Set<String>, t: Float
+    env: TownDrawEnv, scene: TownScene, running: Boolean, paused: Boolean, progress: Float, enforced: Boolean, owned: Set<String>, t: Float,
+    px: Float, py: Float, facing: Int, moving: Boolean, nearId: String?, agents: TownAgents, playerSantaHat: Boolean, playerAction: String
 ) {
     with(env) {
         // ============================================== 室内场景（360×240）
@@ -2718,7 +3105,64 @@ private fun DrawScope.drawIndoorTownScene(
             }
             else -> {}
         }
+
+        val inHotspots = indoorHotspotList(scene)
+        inHotspots.forEach { hs ->
+            if (hs.id != "back") {
+                val isNear = hs.id == nearId
+                drawCircle(
+                    (if (isNear) Color(0xFFFFE27A) else Color(0xFFFFF6D6)).copy(alpha = if (isNear) 0.9f else 0.32f),
+                    radius = (if (isNear) hs.radius * 0.55f else 14f) * s,
+                    center = Offset(sx(hs.x), sy(hs.y + 20f)),
+                    style = Stroke((if (isNear) 2f else 1.2f) * s)
+                )
+            }
+        }
+        if (nearId == "back") {
+            drawCircle(Color(0xFF67E8F9).copy(alpha = 0.85f), radius = 26f * s, center = Offset(sx(180f), sy(224f)), style = Stroke(2f * s))
+        }
+
+        // 室内值班居民（按当前作坊 locId 匹配，站两侧安全位，不压家具与门垫）
+        val locKey = when (scene) {
+            TownScene.WORKSHOP -> "workshop"
+            TownScene.KILN -> "kiln"
+            TownScene.WEAVING -> "weaving"
+            TownScene.SHOP -> "shop"
+            TownScene.STAR -> "star"
+            TownScene.CAFE_IN -> "cafe"
+            else -> "canteen"
+        }
+        val indoorPeople = agents.people.filter { it.locId == locKey }.take(2)
+        val npcShirts = listOf(Color(0xFF8A6D3B), Color(0xFF5B7A9E))
+        indoorPeople.forEachIndexed { i, p ->
+            val nx = if (i == 0) 64f else 292f
+            val ny = 186f + (i % 2) * 8f
+            chibi(nx, ny, if (i == 0) 1 else -1, false, t, 1.2f + i * 2.1f, npcShirts[i % 2], Color(0xFF3A3F4B), Color(0xFFF5CDA6), Color(0xFF3A2A20))
+            T(p.def.zh, nx, ny - 33f, 5.6f, Color(0xFFFFF6D6), bold = true)
+        }
+
+        // 主角 chibi（修复进屋后人物从不绘制导致“被卡出去/人消失”）
+        val shirtC = if (enforced) Color(0xFFFF6B4A) else Color(0xFF2F8F83)
+        chibi(px, py, facing, moving, t, 0f, shirtC, Color(0xFF2C3E55), Color(0xFFF5CDA6), Color(0xFF2A1F1A),
+            santaHat = playerSantaHat, cheering = playerAction.isNotBlank(), carryingPom = false)
+        if (playerAction.isNotBlank()) {
+            pill(playerAction, px, py - 44f, 7f, Color(0xF5F7F4EC), Color(0xFF14231D), bold = true)
+        }
+        if (nearId != null && nearId != "back") {
+            val tip = inHotspots.firstOrNull { it.id == nearId }?.let { AppLang.t(it.zh, it.en) }
+            if (tip != null) tag(tip, 180f, 214f, 5.6f)
+        }
     }
+}
+
+private fun indoorHotspotList(scene: TownScene): List<Hotspot> = when (scene) {
+    TownScene.WORKSHOP -> listOf(Hotspot("workbench", 180f, 124f, 44f, "在刨床开工", "Start on bench"), Hotspot("toolwall", 86f, 88f, 30f, "看看工具墙", "Inspect tools"), Hotspot("lumber", 262f, 92f, 30f, "拿一块木料", "Take wood"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town"))
+    TownScene.KILN -> listOf(Hotspot("kiln", 112f, 116f, 40f, "看看窑火", "Kiln"), Hotspot("pottery", 258f, 112f, 34f, "清点陶器", "Pottery"), Hotspot("clay_pile", 76f, 170f, 26f, "取一团陶土", "Clay"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town"))
+    TownScene.WEAVING -> listOf(Hotspot("loom", 118f, 116f, 40f, "看织机", "Loom"), Hotspot("dye", 260f, 114f, 34f, "调染料", "Dye"), Hotspot("yarn_basket", 86f, 182f, 26f, "拿一团线", "Yarn"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town"))
+    TownScene.SHOP -> listOf(Hotspot("shopkeeper", 112f, 116f, 40f, "和老板聊聊", "Talk to boss"), Hotspot("shelf", 260f, 114f, 34f, "看看器物", "Browse"), Hotspot("drawer", 268f, 96f, 22f, "拉开抽屉", "Drawer"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town"))
+    TownScene.STAR -> listOf(Hotspot("telescope", 116f, 116f, 40f, "看星星", "Stargaze"), Hotspot("chart", 260f, 114f, 34f, "翻星图", "Chart"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town"))
+    TownScene.CAFE_IN -> listOf(Hotspot("cafe_bar", 118f, 120f, 40f, "看菜单点一杯", "Menu"), Hotspot("cafe_buy_in", 118f, 140f, 22f, "买外带咖啡", "Takeaway"), Hotspot("cafe_table", 258f, 132f, 34f, "坐下吃点东西", "Sit & eat"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town"))
+    else -> listOf(Hotspot("canteen_window", 118f, 118f, 40f, "看今日菜单", "Menu"), Hotspot("canteen_meal", 258f, 126f, 34f, "坐下吃饭", "Eat"), Hotspot("canteen_work", 296f, 106f, 26f, "后厨帮工", "Kitchen shift"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town"))
 }
 
 /** 时间（0..1440 分钟）→ 画面色调与透明度：深夜蓝 → 黎明暖 → 白天透明 → 黄昏橙 → 夜晚蓝。 */
@@ -2848,5 +3292,36 @@ private fun NoticeBoardDialog(
                 Text(AppLang.t("合上公告栏", "Close the board"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OnLime)
             }
         }
+    }
+}
+
+
+/** 静态地表预渲染缓存（按皮肤 TownPal 缓存单张 1280x820 位图，消除每帧上千次静态矩形绘制）。 */
+private object TownGroundCache {
+    private var bmp: android.graphics.Bitmap? = null
+    private var key: TownPal? = null
+
+    fun get(pal: TownPal): android.graphics.Bitmap {
+        val old = bmp
+        if (old != null && key == pal) return old
+        val out = android.graphics.Bitmap.createBitmap(1280, 820, android.graphics.Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(out)
+        val p = android.graphics.Paint().apply { isAntiAlias = false; style = android.graphics.Paint.Style.FILL }
+        fun rect(x: Float, y: Float, w: Float, h: Float, col: Long) { p.color = col.toInt(); cv.drawRect(x, y, x + w, y + h, p) }
+        rect(0f, 0f, 1280f, 820f, pal.grass)
+        for (gx in 0 until 64) for (gy in 0 until 41) if ((gx + gy) % 2 == 0) rect(gx * 20f, gy * 20f, 20f, 20f, pal.grass2)
+        TownMapSpec.roads.forEach { rd ->
+            rect(rd.x, rd.y, rd.w, rd.h, pal.road)
+            rect(rd.x, rd.y, rd.w, minOf(2.2f, rd.h), pal.roadEdge)
+        }
+        listOf(46f, 112f, 178f, 244f, 310f, 400f, 560f, 652f, 744f, 1025f).forEach { dx -> rect(dx - 9f, 112.2f, 18f, 4f, pal.rim) }
+        rect(150f, 150f, 180f, 74f, pal.plaza)
+        for (i in 0..5) for (j in 0..2) rect(152f + i * 29.7f, 152f + j * 24f, 26f, 20.6f, if ((i + j) % 2 == 0) pal.tile1 else pal.tile2)
+        rect(490f, 144f, 290f, 60f, pal.plaza)
+        listOf(24f to 140f, 140f to 146f, 366f to 142f, 462f to 180f, 20f to 196f, 188f to 144f, 300f to 142f, 254f to 244f, 400f to 206f).forEachIndexed { i, pt ->
+            rect(pt.first, pt.second, 2.2f, 2.2f, if (i % 2 == 0) 0xFFFFE27AL else 0xFF6FB356L)
+        }
+        bmp = out; key = pal
+        return out
     }
 }

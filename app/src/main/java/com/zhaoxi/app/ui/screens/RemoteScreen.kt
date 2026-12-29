@@ -170,7 +170,7 @@ fun RemoteScreen(
             listOf(
                 Triple(Icons.Rounded.TouchApp, AppLang.t("控制别人", "Control"), AppLang.t("翻页笔 + 触控板", "Clicker + trackpad")),
                 Triple(Icons.Rounded.Send, AppLang.t("被控端", "Be controlled"), AppLang.t("让另一台控制本机", "Let another phone drive")),
-                Triple(Icons.Rounded.FolderOpen, AppLang.t("传文件", "Files"), AppLang.t("照片 / 视频 / 文档", "Photos / videos / docs"))
+                Triple(Icons.Rounded.FolderOpen, AppLang.t("传文件", "Files"), AppLang.t("附近设备 · 免配对", "Nearby · no PIN"))
             ).forEachIndexed { idx, (icon, title, sub) ->
                 val on = tab == idx
                 Row(
@@ -195,10 +195,12 @@ fun RemoteScreen(
             0 -> ControllerPane(client = client, pin = pin, onPin = { pin = it }, onBanner = onBanner,
                 modifier = Modifier.weight(1f).navigationBarsPadding())
             1 -> TargetPane(onBanner = onBanner, modifier = Modifier.weight(1f).navigationBarsPadding())
-            else -> RemoteFileSharePane(client = client, pin = pin, onBanner = onBanner,
+            else -> NearbySharePane(client = client, pin = pin, onBanner = onBanner,
                 modifier = Modifier.weight(1f).navigationBarsPadding())
         }
     }
+    // 接收确认弹窗挂在页面根部：在「传文件 / 控制别人 / 被控端」任意页签都能弹出接收或拒绝
+    NearbyPromptHost(onBanner)
 }
 
 // ====================================================================== 控制端

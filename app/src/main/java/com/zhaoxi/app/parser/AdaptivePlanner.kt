@@ -17,7 +17,9 @@ object AdaptivePlanner {
     data class PlanResult(
         val tasks: List<TaskItem>,
         val movedCount: Int,
-        val message: String
+        val message: String,
+        val extraTasks: List<TaskItem> = emptyList(),
+        val travelCount: Int = 0
     )
 
     private val eveningSlots = listOf("19:00", "20:30", "15:30", "10:30", "09:00")
@@ -43,11 +45,21 @@ object AdaptivePlanner {
     fun plan(tasks: List<TaskItem>, today: LocalDate, now: LocalTime = LocalTime.now()): PlanResult {
         // 只自动排「近 3 天内」的逾期未完成与今明全天事项，防止几周前的老旧任务被突然拉进今天
         val oldestAllowed = today.minusDays(3)
+        val upcomingTrips = tasks.filter { t ->
+            !t.done && !t.source.startsWith("travel_prep:") && TravelPrep.isTravelActivity(t.title, t.type) &&
+                !t.localDate().isBefore(today) && !t.localDate().isAfter(today.plusDays(21))
+        }
+        val prepTasks = TravelPrep.plan(tasks, today, now)
+        // 旅行活动本身不排进作业/白天时段，仅生成行前准备任务
         val candidates = tasks.filter { t ->
-            !t.done && !t.localDate().isBefore(oldestAllowed) && (isOverdue(t, today, now) || (t.time == null && !t.localDate().isAfter(today.plusDays(1))))
+            !t.done && (t.source.startsWith("travel_prep:") || !TravelPrep.isTravelActivity(t.title, t.type)) &&
+                !t.localDate().isBefore(oldestAllowed) && (isOverdue(t, today, now) || (t.time == null && !t.localDate().isAfter(today.plusDays(1))))
         }.sortedWith(compareBy({ it.localDate() }, { it.time ?: "00:00" }))
+        val travelNote = if (prepTasks.isNotEmpty()) "；旅行不占用学习时段，已准备 ${prepTasks.size} 项行前事项"
+            else if (upcomingTrips.isNotEmpty()) "；${upcomingTrips.size} 项旅行已保留原时间" else ""
         if (candidates.isEmpty()) {
-            return PlanResult(tasks, 0, "没有逾期或未定时的事项，当前日程很健康")
+            val msg = if (prepTasks.isNotEmpty()) "已为你整理旅行行前准备事项${travelNote}" else "没有逾期或未定时的事项，当前日程很健康"
+            return PlanResult(tasks, 0, msg, prepTasks, upcomingTrips.size)
         }
         val candidateIds = candidates.map { it.id }.toSet()
         val working = tasks.associateBy { it.id }.mapValues { it.value }.toMutableMap()
@@ -110,8 +122,8 @@ object AdaptivePlanner {
             }
         }
         val ordered = tasks.map { working[it.id] ?: it }
-        val message = if (moved == 0) "未来 7 天没有合适的空档，请手动调整"
-        else "已为 $moved 项待办找到空闲时段"
-        return PlanResult(ordered, moved, message)
+        val baseMsg = if (moved == 0) "未来 7 天没有合适的空档，请手动调整" else "已为 $moved 项待办找到空闲时段"
+        val message = if (prepTasks.isNotEmpty()) baseMsg + travelNote else if (upcomingTrips.isNotEmpty()) baseMsg + "；旅行保持原时间不动" else baseMsg
+        return PlanResult(ordered, moved, message, prepTasks, upcomingTrips.size)
     }
 }

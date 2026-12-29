@@ -420,7 +420,7 @@ fun RhythmScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("📖 英语阅读与背诵", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Text(if (dayInfo.news) "今日英语已打卡 ✓" else "阅读角读完自动打卡 +5 工分", fontFamily = Sans, fontSize = 10.5.sp, color = if (dayInfo.news) Teal else InkSoft)
+                        Text("今日已读 ${dayInfo.newsCount} 次 · 按你的频率记录（不自动开启专注）", fontFamily = Sans, fontSize = 10.5.sp, color = if (dayInfo.newsCount > 0) Teal else InkSoft)
                     }
                     if (englishTask != null) {
                         Text(englishTask.title.take(8), fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 1)
@@ -430,9 +430,7 @@ fun RhythmScreen(
                     Box(
                         Modifier.weight(1.4f).height(38.dp).clip(RoundedCornerShape(12.dp)).background(InkSolid)
                             .clickable {
-                                if (!FocusEngine.running) {
-                                    FocusEngine.start(15, false, "英语阅读")
-                                }
+                                // 不自动开启专注：阅读按用户自己的节奏与频次记录
                                 onOpenNews()
                             }, contentAlignment = Alignment.Center
                     ) { Text("去阅读角", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime) }
@@ -506,7 +504,8 @@ fun RhythmScreen(
                         addCoins = { state.addTownCoins(it) },
                         onOpenTrip = { tripInlineOpen = true },
                         onOpenOnline = { onlineHubOpen = true },
-                        onlineLabel = when (onlineMode) { "cloud" -> "☁ $onlineRoom"; "lan_host" -> "🏠 服主"; "lan_join" -> "📡 已连服"; else -> "🌍 同服" }
+                        onlineLabel = when (onlineMode) { "cloud" -> "☁ $onlineRoom"; "lan_host" -> "🏠 服主"; "lan_join" -> "📡 已连服"; else -> "🌍 同服" },
+                        tasks = state.data.tasks
                     )
                 } else {
                     Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(22.dp)).background(Color(0xFF1B2A24)))
@@ -842,10 +841,10 @@ fun RhythmScreen(
                 ctrl?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 ctrl?.hide(WindowInsetsCompat.Type.systemBars())
                 onDispose {
-                    ctrl?.show(WindowInsetsCompat.Type.systemBars())
-                    if (activity != null && prevOrientation != null) activity.requestedOrientation = prevOrientation
+                    // 只还原窗口与系统栏：切勿在销毁回调里回写 game.expanded（鸿蒙/小米重组销毁期写状态易引发窗口竞态闪退）
+                    runCatching { ctrl?.show(WindowInsetsCompat.Type.systemBars()) }
+                    if (activity != null && prevOrientation != null) runCatching { activity.requestedOrientation = prevOrientation }
                     game.joyX = 0f; game.joyY = 0f
-                    game.expanded = false
                 }
             }
             Box(Modifier.fillMaxSize().background(Color(0xFF0B1917))) {
@@ -875,7 +874,8 @@ fun RhythmScreen(
                         addCoins = { state.addTownCoins(it) },
                         onOpenTrip = { tripInlineOpen = true },
                         onOpenOnline = { onlineHubOpen = true },
-                        onlineLabel = when (onlineMode) { "cloud" -> "☁ $onlineRoom"; "lan_host" -> "🏠 服主"; "lan_join" -> "📡 已连服"; else -> "🌍 同服" }
+                        onlineLabel = when (onlineMode) { "cloud" -> "☁ $onlineRoom"; "lan_host" -> "🏠 服主"; "lan_join" -> "📡 已连服"; else -> "🌍 同服" },
+                        tasks = state.data.tasks
                     )
                 }
             }

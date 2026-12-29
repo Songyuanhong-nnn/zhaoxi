@@ -1,0 +1,53 @@
+/* 朝夕桌面（PC 桌面软件窗口）与 iPad 平板宽屏适配布局 */
+@media (min-width: 768px) {
+  /* iPad 竖屏 768px 起即采用左侧边栏桌面/平板布局，不再使用手机底部 Dock */
+  .side { display: flex; }
+  .bottom { display: none; }
+  main { padding-bottom: 32px; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 26px 28px; }
+  .tools { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .card { border-radius: 18px; }
+}
+
+@media (min-width: 1100px) {
+  body.pc-desktop .wrap, .wrap { max-width: 1240px; padding: 26px 36px 36px; }
+  body.pc-desktop .card, .card { border-radius: 16px; padding: 18px 20px; }
+  body.pc-desktop .tools, .tools { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  body.pc-desktop .page-head h1, .page-head h1 { font-size: 30px; }
+  .side { width: 244px; }
+  .side .nav-item { padding: 12px 14px; border-radius: 12px; }
+}
+
+/* iPad 横屏多栏：主内容区两列网格（针对通用卡片流，不破坏自定义 grid 容器） */
+@media (min-width: 900px) and (max-width: 1400px) {
+  .tools { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+/* 游戏厅模态：自适应高度，iPad 上绝不把开始按钮/盘面挤到滚动区外 */
+.zx-modal-fit { max-width: 1060px; max-height: 92vh; overflow: auto; }
+.zx-games-modal { padding: 4px 2px; }
+.zx-small { font-size: 12px; color: var(--ink2); font-weight: 600; }
+.zx-sch-wrap { display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.zx-sch-controls { width: 100%; max-width: 560px; }
+.zx-sch-stage { width: 100%; display: flex; justify-content: center; align-items: center; }
+.zx-sch-board {
+  width: min(86vw, 48vh, 520px);
+  aspect-ratio: 1 / 1;
+  display: grid; gap: 6px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 10px;
+}
+.zx-sch-cell {
+  font-size: clamp(15px, 2.6vw, 28px); font-weight: 800; border-radius: 10px;
+  background: var(--paper); color: var(--ink); border: 1px solid var(--line); cursor: pointer;
+}
+.zx-sch-cell.done { background: var(--teal-soft); color: var(--teal); border-color: var(--teal); }
+.zx-sch-cell.wrong { background: var(--coral-soft); color: var(--coral); border-color: var(--coral); }
+
+@media (min-width: 700px) {
+  .zx-sch-wrap { display: grid; grid-template-columns: 256px minmax(0, 1fr); align-items: center; gap: 20px; }
+  .zx-sch-controls { max-width: none; width: 100%; }
+  .zx-sch-board { width: min(50vw, 58vh, 620px); }
+}
+
+.zx-2048-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; aspect-ratio: 1/1; background: #BBADA0; padding: 10px; border-radius: 14px; }
+.zx-2048-cell { background: rgba(238,228,218,.85); border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 24px; color: #3B2D22; }

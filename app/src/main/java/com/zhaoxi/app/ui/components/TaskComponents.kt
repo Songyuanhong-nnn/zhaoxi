@@ -669,7 +669,6 @@ fun TaskEditContent(
     var timeText by remember(task.id) { mutableStateOf(task.time ?: "") }
     var objectText by remember(task.id) { mutableStateOf(task.objectName ?: "") }
     var placeText by remember { mutableStateOf(task.place) }
-    var placeSearchOpen by remember { mutableStateOf(false) }
     var noteText by remember(task.id) { mutableStateOf(task.note) }
     var advRemind by remember(task.id) { mutableStateOf(task.advanceRemindMins.toSet()) }
     var error by remember(task.id) { mutableStateOf<String?>(null) }
@@ -774,23 +773,13 @@ fun TaskEditContent(
             placeholder = { Text("人、小组或交付物", fontFamily = Sans, fontSize = 14.sp, color = InkFaint) }
         )
         Spacer(Modifier.height(14.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(AppLang.t("地点（线下参与 / 出行目的地，可空）", "Place (optional)"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft, modifier = Modifier.weight(1f))
-            Text("🗺 地图搜点", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.Teal, modifier = Modifier.clickable { placeSearchOpen = true }.padding(4.dp))
-        }
+        Text(AppLang.t("地点（线下参与 / 出行目的地，可空）", "Place (optional)"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = placeText, onValueChange = { placeText = it.take(40) },
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), singleLine = true,
             colors = fieldColors(), placeholder = { Text("如 崇文楼 305 / 南京南站 / 人民广场", fontFamily = Sans, fontSize = 13.sp, color = InkFaint) }
         )
-        if (placeSearchOpen) {
-            com.zhaoxi.app.ui.screens.PlaceSearchDialog(
-                initial = placeText,
-                onDismiss = { placeSearchOpen = false },
-                onPick = { picked -> placeText = picked; placeSearchOpen = false }
-            )
-        }
         Spacer(Modifier.height(14.dp))
         Text("提前再提醒我（可多选，和主提醒叠加）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
         Spacer(Modifier.height(6.dp))

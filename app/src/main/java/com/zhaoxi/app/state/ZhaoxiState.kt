@@ -103,6 +103,9 @@ class ZhaoxiState(private val appContext: Context) {
         ReminderScheduler.rescheduleAll(appContext, newData)
         TodayWidgetProvider.refreshAll(appContext)
         com.zhaoxi.app.widget.PetWidgetProvider.refreshAll(appContext)
+        com.zhaoxi.app.widget.TaskListWidgetProvider.refreshAll(appContext)
+        com.zhaoxi.app.widget.CheckInWidgetProvider.refreshAll(appContext)
+        com.zhaoxi.app.widget.DdlWidgetProvider.refreshAll(appContext)
     }
 
     fun toggleTask(id: String) {
@@ -111,6 +114,7 @@ class ZhaoxiState(private val appContext: Context) {
         commit(data.copy(tasks = data.tasks.map {
             if (it.id == id) it.copy(done = nextDone, updatedAt = System.currentTimeMillis()) else it
         }))
+        if (nextDone) TaskCelebration.fire(current.title)
     }
 
     fun addTasks(items: List<TaskItem>) {
@@ -299,8 +303,8 @@ class ZhaoxiState(private val appContext: Context) {
 
     fun applyPlan(): AdaptivePlanner.PlanResult {
         val result = AdaptivePlanner.plan(data.tasks, LocalDate.now(), LocalTime.now())
-        if (result.movedCount > 0) {
-            commit(data.copy(tasks = result.tasks))
+        if (result.movedCount > 0 || result.extraTasks.isNotEmpty()) {
+            commit(data.copy(tasks = result.tasks + result.extraTasks))
         }
         return result
     }
@@ -375,6 +379,11 @@ class ZhaoxiState(private val appContext: Context) {
 
     fun saveProfile(profile: Profile) {
         commit(data.copy(profile = profile))
+    }
+
+    /** v2.15：多设备云端合并结果写回（走正式 commit 持久化与桌面组件/提醒刷新）。 */
+    fun applyCloudMergedData(next: AppData) {
+        commit(next)
     }
 
     // ------------------------------------------------------------ 专注与成长

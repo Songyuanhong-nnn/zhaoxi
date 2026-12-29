@@ -38,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -99,6 +100,7 @@ fun RemoteFileSharePane(
     var sourceSheet by remember { mutableStateOf(false) }
     var detailKind by remember { mutableStateOf("") } // "" | "wechat" | "qq"
     var treeUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var lastOpenAppAt by remember { mutableLongStateOf(0L) }
     var sharedCount by remember { mutableStateOf(RemoteFileTransfer.pendingShared.size) }
     var scanTick by remember { mutableStateOf(0) }
 
@@ -336,13 +338,19 @@ fun RemoteFileSharePane(
                                     else AppLang.t("系统限制：Android 11+ 需授权目录或用分享", "Android 11+ requires folder grant or Share"),
                                     fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, modifier = Modifier.weight(1f)
                                 )
-                                if (RemoteFileSources.launchApp(context, pkg)) {
+                                if (RemoteFileSources.isAppInstalled(context, pkg)) {
                                     Box(
                                         Modifier.clip(RoundedCornerShape(50)).background(InkSolid)
-                                            .clickable { RemoteFileSources.launchApp(context, pkg) }
+                                            .clickable {
+                                                val nowMs = System.currentTimeMillis()
+                                                if (nowMs - lastOpenAppAt > 2000L) {
+                                                    lastOpenAppAt = nowMs
+                                                    RemoteFileSources.launchApp(context, pkg)
+                                                }
+                                            }
                                             .padding(horizontal = 10.dp, vertical = 6.dp)
                                     ) {
-                                        Text(AppLang.t("打开", "Open"), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Lime)
+                                        Text(if (detailKind == "qq") "打开QQ" else "打开微信", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Lime)
                                     }
                                 }
                             }

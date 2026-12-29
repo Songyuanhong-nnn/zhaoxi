@@ -156,11 +156,22 @@ object DeviceCalendar {
 /** 小镇节日主题。装饰只在真实节期出现；中国节日优先，具体日期和倒计时在公告栏与节庆面板说明。 */
 enum class TownTheme {
     NONE,
-    // 中国传统与公共节日（14 个）
+    // 中国传统与公共节日（14 个经典）
     LUNAR_NEW_YEAR, LANTERN, DRAGON_HEAD, QINGMING, DRAGON_BOAT, QIXI, MID_AUTUMN, DOUBLE_NINTH,
     LABA, WINTER_SOLSTICE, NEW_YEAR, LABOR_DAY, CHILDRENS_DAY, NATIONAL_DAY,
-    // 世界与国际大节（8 个）
-    VALENTINE, APRIL_FOOLS, EASTER, MOTHERS_DAY, FATHERS_DAY, HALLOWEEN, THANKSGIVING, CHRISTMAS
+    // 世界与国际大节（8 个经典）
+    VALENTINE, APRIL_FOOLS, EASTER, MOTHERS_DAY, FATHERS_DAY, HALLOWEEN, THANKSGIVING, CHRISTMAS,
+    // v2.14.8 新增中国传统与公共节日（12 个）
+    XIAONIAN, REN_DAY, FLOWER_DAY, SHANGSI, COLD_FOOD, SUN_BATH, ZHONGYUAN, HANYI, XIAYUAN,
+    ARBOR_DAY, YOUTH_DAY, TEACHERS_DAY,
+    // v2.14.8 中国民族特色节庆（5 个）
+    SAN_YUE_SAN, SISTERS_FEST, WATER_SPLASH, TORCH_FEST, NAADAM,
+    // v2.14.8 世界与民俗节日新增（14 个）
+    ADULT_DAY, WOMENS_DAY, WHITE_VALENTINE, ST_PATRICK, CARNIVAL, SAKURA, EARTH_DAY, WORLD_BOOK_DAY,
+    NURSES_DAY, CAT_DAY, OBON, ICE_CREAM_DAY, BEER_FEST, DAY_OF_DEAD,
+    // v2.14.8 二十四节气（22 个，清明与冬至复用上方主题）
+    LICHUN, YUSHUI, JINGZHE, CHUNFEN, GUAYU, LIXIA, XIAOMAN, MANGZHONG, XIAZHI, XIAOSHU, DASHU,
+    LIQIU, CHUSHU, BAILU, QIUFEN, HANLU, SHUANGJIANG, LIDONG, XIAOXUE, DAXUE, XIAOHAN, DAHAN
 }
 
 data class FestivalInfo(
@@ -175,17 +186,21 @@ data class FestivalInfo(
 )
 
 object TownFestival {
-    val CHINESE_THEMES: List<TownTheme> = listOf(
+    private val LEGACY_CHINESE: List<TownTheme> = listOf(
         TownTheme.LUNAR_NEW_YEAR, TownTheme.LANTERN, TownTheme.DRAGON_HEAD, TownTheme.QINGMING,
         TownTheme.DRAGON_BOAT, TownTheme.QIXI, TownTheme.MID_AUTUMN, TownTheme.DOUBLE_NINTH,
         TownTheme.LABA, TownTheme.WINTER_SOLSTICE, TownTheme.NEW_YEAR, TownTheme.LABOR_DAY,
         TownTheme.CHILDRENS_DAY, TownTheme.NATIONAL_DAY
     )
-    val WORLD_THEMES: List<TownTheme> = listOf(
+    private val LEGACY_WORLD: List<TownTheme> = listOf(
         TownTheme.VALENTINE, TownTheme.APRIL_FOOLS, TownTheme.EASTER, TownTheme.MOTHERS_DAY,
         TownTheme.FATHERS_DAY, TownTheme.HALLOWEEN, TownTheme.THANKSGIVING, TownTheme.CHRISTMAS
     )
-    val ALL_THEMES: List<TownTheme> = CHINESE_THEMES + WORLD_THEMES
+    val CHINESE_THEMES: List<TownTheme> = LEGACY_CHINESE + FestivalCatalog.CHINESE_NEW
+    val WORLD_THEMES: List<TownTheme> = LEGACY_WORLD + FestivalCatalog.WORLD_NEW
+    val SOLAR_TERM_THEMES: List<TownTheme> = FestivalCatalog.SOLAR_TERM_THEMES
+    val ALL_THEMES: List<TownTheme> = CHINESE_THEMES + WORLD_THEMES + SOLAR_TERM_THEMES
+    private val rangeCache = java.util.concurrent.ConcurrentHashMap<Int, List<FestivalInfo>>()
 
     /** 格里高利历复活节算法（纯函数）。 */
     fun easterDate(year: Int): LocalDate {
@@ -216,8 +231,12 @@ object TownFestival {
      * 生成某一公历年内所有节日区间（农历节日取相邻两个农历年防跨年漏算）。
      * 列表顺序即冲突优先级：中国节日在前、国际节日在后（例如清明与复活节同日时清明优先，复活节仍有次日窗口）。
      */
-    fun rangesForYear(year: Int): List<FestivalInfo> {
-        val out = ArrayList<FestivalInfo>(40)
+    fun rangesForYear(year: Int): List<FestivalInfo> = rangeCache.getOrPut(year) {
+        rangesForYearUncached(year)
+    }
+
+    private fun rangesForYearUncached(year: Int): List<FestivalInfo> {
+        val out = ArrayList<FestivalInfo>(90)
         fun add(theme: TownTheme, zh: String, en: String, s: LocalDate, e: LocalDate, dateText: String, actZh: String, actEn: String) {
             out.add(FestivalInfo(theme, zh, en, dateText, actZh, actEn, s, e))
         }
@@ -238,31 +257,31 @@ object TownFestival {
                 }
             }
             lunarInYear(ly, 1, 15) { d ->
-                add(TownTheme.LANTERN, "元宵节", "Lantern Festival", d, d, "农历正月十五（${d.monthValue}月${d.dayOfMonth}日）",
+                add(TownTheme.LANTERN, "元宵节", "Lantern Festival", d, d.plusDays(1), "农历正月十五（${d.monthValue}月${d.dayOfMonth}日–${d.plusDays(1).dayOfMonth}日灯会）",
                     "池塘漂起荷花灯、广场挂满五彩花灯，居民共祝团团圆圆。", "Lotus lanterns on the pond and glowing palace lanterns.")
             }
             lunarInYear(ly, 2, 2) { d ->
-                add(TownTheme.DRAGON_HEAD, "龙抬头", "Dragon Head Raising Day", d, d, "农历二月初二（${d.monthValue}月${d.dayOfMonth}日）",
+                add(TownTheme.DRAGON_HEAD, "龙抬头", "Dragon Head Raising Day", d, d.plusDays(1), "农历二月初二（${d.monthValue}月${d.dayOfMonth}日–${d.plusDays(1).dayOfMonth}日）",
                     "金色长龙风筝盘旋在广场上空，春回大地、抬头见喜。", "A golden dragon kite winds across the spring sky.")
             }
             lunarInYear(ly, 5, 5) { d ->
-                add(TownTheme.DRAGON_BOAT, "端午节", "Dragon Boat Festival", d, d, "农历五月初五（${d.monthValue}月${d.dayOfMonth}日）",
+                add(TownTheme.DRAGON_BOAT, "端午节", "Dragon Boat Festival", d, d.plusDays(1), "农历五月初五（${d.monthValue}月${d.dayOfMonth}日–${d.plusDays(1).dayOfMonth}日）",
                     "镜湖上龙舟竞渡、鼓声桨影齐飞，屋檐挂艾草，送你粽子与安康。", "Dragon boat racing on Mirror Lake and zongzi gifts.")
             }
             lunarInYear(ly, 7, 7) { d ->
-                add(TownTheme.QIXI, "七夕节", "Qixi Festival", d, d, "农历七月初七（${d.monthValue}月${d.dayOfMonth}日）",
+                add(TownTheme.QIXI, "七夕节", "Qixi Festival", d, d.plusDays(1), "农历七月初七（${d.monthValue}月${d.dayOfMonth}日–${d.plusDays(1).dayOfMonth}日）",
                     "西池架起鹊桥、天灯缓缓升空，愿有人相伴也懂得爱自己。", "A magpie bridge across West Pond and rising sky lanterns.")
             }
             lunarInYear(ly, 8, 15) { d ->
-                add(TownTheme.MID_AUTUMN, "中秋节", "Mid-Autumn Festival", d, d, "农历八月十五（${d.monthValue}月${d.dayOfMonth}日）",
+                add(TownTheme.MID_AUTUMN, "中秋节", "Mid-Autumn Festival", d, d.plusDays(2), "农历八月十五（${d.monthValue}月${d.dayOfMonth}日–${d.plusDays(2).dayOfMonth}日）",
                     "金圆月与玉兔相伴、月饼飘香、桂花飘落，祝阖家团圆。", "A bright full moon, mooncakes, jade rabbit and osmanthus petals.")
             }
             lunarInYear(ly, 9, 9) { d ->
-                add(TownTheme.DOUBLE_NINTH, "重阳节", "Double Ninth Festival", d, d, "农历九月初九（${d.monthValue}月${d.dayOfMonth}日）",
+                add(TownTheme.DOUBLE_NINTH, "重阳节", "Double Ninth Festival", d, d.plusDays(1), "农历九月初九（${d.monthValue}月${d.dayOfMonth}日–${d.plusDays(1).dayOfMonth}日）",
                     "广场摆起金黄紫艳的菊花，秋叶飘落，愿长辈安康、步步登高。", "Golden chrysanthemums and falling autumn leaves.")
             }
             lunarInYear(ly, 12, 8) { d ->
-                add(TownTheme.LABA, "腊八节", "Laba Festival", d, d, "农历腊月初八（${d.monthValue}月${d.dayOfMonth}日）",
+                add(TownTheme.LABA, "腊八节", "Laba Festival", d, d.plusDays(1), "农历腊月初八（${d.monthValue}月${d.dayOfMonth}日–${d.plusDays(1).dayOfMonth}日）",
                     "腊八粥在大锅里咕嘟冒热气，红枣莲子甜糯，祝你暖暖过冬。", "A steaming pot of Laba congee with red dates and lotus seeds.")
             }
         }
@@ -278,10 +297,10 @@ object TownFestival {
         }
         add(TownTheme.NEW_YEAR, "元旦新年", "New Year's Day", LocalDate.of(year, 12, 31), LocalDate.of(year + 1, 1, 2),
             "${year}年12月31日–${year + 1}年1月2日（元旦 1月1日）", "跨年夜烟花与灯笼齐亮，新岁所愿皆成。", "New Year fireworks and lanterns.")
-        add(TownTheme.LABOR_DAY, "劳动节", "Labour Day", LocalDate.of(year, 5, 1), LocalDate.of(year, 5, 1),
-            "5月1日（国际劳动节）", "红旗与光荣花环飘扬，向每一位认真生活的人道声辛苦。", "Red banners and honour wreaths for hard work.")
-        add(TownTheme.CHILDRENS_DAY, "儿童节", "Children's Day", LocalDate.of(year, 6, 1), LocalDate.of(year, 6, 1),
-            "6月1日（六一儿童节）", "彩色风车呼呼转、糖果气球满广场，愿童心常在。", "Spinning pinwheels, balloons and sweets everywhere.")
+        add(TownTheme.LABOR_DAY, "劳动节", "Labour Day", LocalDate.of(year, 5, 1), LocalDate.of(year, 5, 3),
+            "5月1日–5月3日（劳动节小长假主题展）", "红旗与光荣花环飘扬，向每一位认真生活的人道声辛苦。", "Red banners and honour wreaths for hard work.")
+        add(TownTheme.CHILDRENS_DAY, "儿童节", "Children's Day", LocalDate.of(year, 6, 1), LocalDate.of(year, 6, 2),
+            "6月1日–6月2日（六一儿童节）", "彩色风车呼呼转、糖果气球满广场，愿童心常在。", "Spinning pinwheels, balloons and sweets everywhere.")
         add(TownTheme.NATIONAL_DAY, "国庆假期", "National Day Holiday", LocalDate.of(year, 10, 1), LocalDate.of(year, 10, 7),
             "${year}年10月1日–10月7日", "路灯挂满五星红旗与红花，假期好好放松、欢度国庆。", "National flags and red flowers from Oct 1 to Oct 7.")
 
@@ -308,11 +327,21 @@ object TownFestival {
         add(TownTheme.CHRISTMAS, "圣诞节", "Christmas", LocalDate.of(year, 12, 24), LocalDate.of(year, 12, 26),
             "12月24日–12月26日（圣诞日 12月25日）", "圣诞树亮灯、门窗挂花环、落雪与圣诞帽，面包房有限定姜饼。", "Lit Christmas tree, wreaths, snow and gingerbread.")
 
-        return out
+        val legacy = out.toList()
+        val cat = FestivalCatalog.rangesForYear(year)
+        val ordered = (
+            legacy.filter { it.theme in LEGACY_CHINESE } + cat.filter { it.theme in CHINESE_THEMES } +
+                legacy.filter { it.theme !in LEGACY_CHINESE } + cat.filter { it.theme in WORLD_THEMES } +
+                cat.filter { it.theme in SOLAR_TERM_THEMES }
+            ).distinctBy { "${it.theme}|${it.start}" }
+        return ordered
     }
 
-    fun infoFor(d: LocalDate): FestivalInfo? =
-        rangesForYear(d.year).firstOrNull { d in it.start..it.end }
+    fun infoFor(d: LocalDate): FestivalInfo? {
+        rangesForYear(d.year).firstOrNull { d in it.start..it.end }?.let { return it }
+        // 跨年区间（如元旦 12月31日–次年1月2日、腊月小年夜跨公历年）也要在次年 1 月初正确命中
+        return rangesForYear(d.year - 1).firstOrNull { it.end.year == d.year && d in it.start..it.end }
+    }
 
     fun themeFor(d: LocalDate): TownTheme = infoFor(d)?.theme ?: TownTheme.NONE
 
@@ -340,12 +369,13 @@ object TownFestival {
         TownTheme.THANKSGIVING -> "感恩节" to "Thanksgiving"
         TownTheme.CHRISTMAS -> "圣诞节" to "Christmas"
         TownTheme.NONE -> null
+        else -> FestivalCatalog.item(theme)?.let { Pair(it.zh, it.en) }
     }
 
     data class Upcoming(val info: FestivalInfo, val firstDay: LocalDate, val daysLeft: Long, val ongoing: Boolean)
 
     /** 未来节日清单（含今天正在进行的排最前），默认保留足够多条目供检索。 */
-    fun upcoming(today: LocalDate = LocalDate.now(), limit: Int = 40): List<Upcoming> {
+    fun upcoming(today: LocalDate = LocalDate.now(), limit: Int = 160): List<Upcoming> {
         val all = ArrayList<FestivalInfo>()
         for (y in (today.year - 1)..(today.year + 3)) all.addAll(rangesForYear(y))
         return all.filter { !it.end.isBefore(today) }

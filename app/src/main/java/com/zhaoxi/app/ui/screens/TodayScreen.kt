@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -155,6 +156,9 @@ fun TodayScreen(
     focusDateIso: String? = null,
     onFocusConsumed: () -> Unit = {},
     onOpenCalendar: () -> Unit = {},
+    weatherRefreshTick: Int = 0,
+    onOpenRhythm: () -> Unit = {},
+    onOpenClueScan: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val today = remember { LocalDate.now() }
@@ -186,7 +190,9 @@ fun TodayScreen(
             selectedIso = runCatching { LocalDate.parse(focusDateIso).iso() }.getOrDefault(todayIso)
             filter = 0
             // 先完成滚动再消费 focusDateIso，避免清空 key 导致协程在 delay 中被取消
-            listState.scrollToItem(2)
+            val modOrder = listOf("topbar") + com.zhaoxi.app.data.HomeLayoutStore.enabled(ctx)
+            val targetIdx = modOrder.indexOf(com.zhaoxi.app.data.HomeLayout.WEEK).let { if (it >= 0) it else 2 }
+            listState.scrollToItem(targetIdx)
             onFocusConsumed()
         }
     }
@@ -276,6 +282,9 @@ fun TodayScreen(
         val fromTasks = selectedTasks.filter { com.zhaoxi.app.data.TodayHighlightPicker.isBirthdayOrMemorial(it.title) }.map { it.title }
         (deviceBirthdays.map { "${it} 生日" } + fromTasks).distinct()
     }
+            val homeVersion = com.zhaoxi.app.data.HomeLayoutStore.version.intValue
+    val enabledModules = remember(homeVersion) { com.zhaoxi.app.data.HomeLayoutStore.enabled(ctx) }
+
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize().background(Paper),
@@ -313,8 +322,20 @@ fun TodayScreen(
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                // 右上角只保留「我的」一个入口；习惯日历与桌面组件都收进「我的」，
-                // 避免同一功能出现两个入口。
+                // 右上角固定宽度签到区块：已签到显示 ✓ 已签，宽度不随状态变化而跳动
+                Box(
+                    modifier = Modifier.width(74.dp).height(36.dp).clip(RoundedCornerShape(50))
+                        .background(if (checked) TealSoft else InkSolid)
+                        .clickable(enabled = !checked, onClick = onCheckIn),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (checked) "✓ 已签到" else "今日签到",
+                        fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        color = if (checked) Teal else Lime, maxLines = 1, softWrap = false
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -335,123 +356,374 @@ fun TodayScreen(
             }
         }
 
-        // 天气 + 今日目标合并成一张卡；顺序：合并卡 → 周日期 → 今日安排（新加任务第一眼可见）
-        item(key = "heroWeatherMerged") {
-            val mshape = RoundedCornerShape(28.dp)
-            Column(
-                Modifier.fillMaxWidth().clip(mshape).background(CardWhite).border(1.dp, Line, mshape).padding(10.dp)
-            ) {
-                WeatherCard(
-                    todayTasks = todayTasks,
-                    embedded = true,
-                    goalSlot = {
+        for (modKey in enabledModules) {
+            item(key = modKey) {
+                when (modKey) {
+                    com.zhaoxi.app.data.HomeLayout.WEATHER -> {
+                        val mshape = RoundedCornerShape(28.dp)
                         Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardWhite).padding(horizontal = 10.dp, vertical = 9.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                            Modifier.fillMaxWidth().clip(mshape).background(CardWhite).border(1.dp, Line, mshape).padding(10.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (totalToday == 0) "今日目标" else "$percent%", fontFamily = Display, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-                                Box(
-                                    Modifier.height(30.dp).clip(RoundedCornerShape(50)).background(if (checked) PaperDeep else InkSolid)
-                                        .clickable(enabled = !checked, onClick = onCheckIn).padding(horizontal = 10.dp),
-                                    contentAlignment = Alignment.Center
-                                ) { Text(if (checked) "✓ 已签到" else "签到", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (checked) Teal else Lime) }
-                            }
-                            Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
-                                Box(Modifier.fillMaxWidth(animatedProgress.coerceIn(0f, 1f)).height(5.dp).clip(RoundedCornerShape(50)).background(Teal))
-                            }
-                            Text(
-                                if (totalToday == 0) "完成率 — · 连续 $streak 天" else "完成 $doneToday/$totalToday · 连续签到 $streak 天",
-                                fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft, maxLines = 1
+                            WeatherCard(
+                                todayTasks = todayTasks,
+                                embedded = true,
+                                refreshTick = weatherRefreshTick,
+                                goalSlot = {
+                                    Column(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardWhite).padding(horizontal = 10.dp, vertical = 9.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            if (totalToday == 0) "今日目标" else "$percent%",
+                                            fontFamily = Display, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink,
+                                            maxLines = 1, softWrap = false, overflow = TextOverflow.Clip
+                                        )
+                                        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
+                                            Box(Modifier.fillMaxWidth(animatedProgress.coerceIn(0f, 1f)).height(5.dp).clip(RoundedCornerShape(50)).background(Teal))
+                                        }
+                                        Text(
+                                            if (totalToday == 0) "完成率 — · 连续 $streak 天" else "完成 $doneToday/$totalToday · 连续 $streak 天",
+                                            fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             )
                         }
                     }
-                )
-            }
-        }
 
-        item(key = "week") {
-            Box(Modifier.fillMaxWidth().tourAnchor("week")) {
-                WeekStrip(
-                    today = today,
-                    selected = selectedDate,
-                    tasks = tasks,
-                    state = state,
-                    onSelect = { date ->
-                        selectedIso = date.iso()
-                        filter = 0
-                    }
-                )
-            }
-        }
-
-        item(key = "section") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        if (selectedIso == todayIso) "今日安排" else selectedDate.longLabel(today),
-                        fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink
-                    )
-                }
-                Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable(onClick = onOpenCalendar)
-                        .padding(horizontal = 11.dp, vertical = 7.dp)
-                ) { Text("全部日程 ›", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal) }
-            }
-        }
-
-        if (memorialTitles.isNotEmpty()) {
-            item(key = "birthday_first") {
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(AmberSoft)
-                        .border(1.dp, Amber.copy(alpha = 0.6f), RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 11.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    memorialTitles.take(3).forEach { bt ->
-                        Text("🎂 $bt · 值得记住的日子", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    }
-                }
-            }
-        }
-
-        item(key = "highlightProcess") {
-            HighlightSlotCard("最近进程", pair.first, "近期暂无进程", activeOpenKey, onOpenChange = { manualOpenKey = it }, tasks = tasks, onToggleTask = { state.toggleTask(it) }, onOpenTaskDetail = onOpenTask, onOpenCourses = onOpenCourses)
-        }
-        item(key = "highlightTask") {
-            HighlightSlotCard("最近安排", pair.second, "暂无临近安排", activeOpenKey, onOpenChange = { manualOpenKey = it }, tasks = tasks, onToggleTask = { state.toggleTask(it) }, onOpenTaskDetail = onOpenTask, onOpenCourses = onOpenCourses)
-        }
-
-        // 最底部三合一折叠：健康与饮水 + 每日英语 + 今晚吃什么（默认收起，可展开/收纳）
-        item(key = "lifeTripleFold") {
-            var open by remember { mutableStateOf(false) }
-            val shape = RoundedCornerShape(24.dp)
-            Column(Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line, shape).padding(horizontal = 14.dp, vertical = 11.dp).animateContentSize()) {
-                Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("🌿 生活与英语", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    }
-                    Text(if (open) "收起 ∧" else "展开 ∨", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
-                }
-                AnimatedVisibility(visible = open, enter = fadeIn(tween(200)) + androidx.compose.animation.expandVertically(tween(240)), exit = androidx.compose.animation.fadeOut(tween(150)) + androidx.compose.animation.shrinkVertically(tween(180))) {
-                    Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TodayNewsCard(onOpen = onOpenNews, modifier = Modifier.weight(1f), compact = true)
-                            DinnerTonightCard(modifier = Modifier.weight(1f), compact = true)
+                    com.zhaoxi.app.data.HomeLayout.WEEK -> {
+                        Box(Modifier.fillMaxWidth().tourAnchor("week")) {
+                            WeekStrip(
+                                today = today, selected = selectedDate, tasks = tasks, state = state,
+                                onSelect = { date -> selectedIso = date.iso(); filter = 0 }
+                            )
                         }
-                        HealthCard(state = state)
+                    }
+
+                    com.zhaoxi.app.data.HomeLayout.CHECKIN -> {
+                        // 签到放在日历（周历条）下面：独立整行按钮 + 百分比右对齐固定宽度，绝不错位
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CardWhite)
+                                .border(1.dp, Line, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("签到与今日进度", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                    Text("连续签到 $streak 天 · 最佳 $bestStreak 天 · 任务 $doneToday/$totalToday", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, maxLines = 1)
+                                }
+                                Text(
+                                    if (totalToday == 0) "—" else "$percent%",
+                                    fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Teal,
+                                    maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 56.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.End
+                                )
+                            }
+                            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
+                                Box(Modifier.fillMaxWidth(animatedProgress.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(Teal))
+                            }
+                            Box(
+                                Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(50))
+                                    .background(if (checked) TealSoft else InkSolid)
+                                    .clickable(enabled = !checked, onClick = onCheckIn),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (checked) {
+                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Teal, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                    }
+                                    Text(
+                                        if (checked) "已签到 · 连续 $streak 天" else "今日签到领奖励",
+                                        fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                                        color = if (checked) Teal else Lime, maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    com.zhaoxi.app.data.HomeLayout.AGENDA -> {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (selectedIso == todayIso) "今日安排" else selectedDate.longLabel(today),
+                                    fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable(onClick = onOpenCalendar)
+                                        .padding(horizontal = 11.dp, vertical = 7.dp)
+                                ) { Text("全部日程 ›", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                            }
+
+                            if (memorialTitles.isNotEmpty()) {
+                                Column(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(AmberSoft)
+                                        .border(1.dp, Amber.copy(alpha = 0.6f), RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 11.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    memorialTitles.take(3).forEach { bt ->
+                                        Text("🎂 $bt · 值得记住的日子", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                    }
+                                }
+                            }
+
+                            // 今日任务一览：直接勾选完成任务（触发彩带与音效反馈），与桌面「每日任务一览」组件样式一致
+                            var showAllTodayTasks by remember { mutableStateOf(false) }
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite)
+                                    .border(1.dp, Line, RoundedCornerShape(24.dp)).padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("任务一览", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                                    listOf(0 to "全部", 1 to "待办", 2 to "已完成").forEach { (f, label) ->
+                                        Box(
+                                            Modifier.padding(start = 4.dp).clip(RoundedCornerShape(50))
+                                                .background(if (filter == f) InkSolid else PaperDeep)
+                                                .clickable { filter = f }.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(label, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (filter == f) Lime else InkSoft)
+                                        }
+                                    }
+                                }
+                                if (visible.isEmpty()) {
+                                    Row(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paper)
+                                            .clickable(onClick = onOpenCapture).padding(horizontal = 12.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(if (selectedTasks.isEmpty()) "今天还没有安排，点这里记一件 ›" else "此筛选下暂无任务，点我快速记录 ›", fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft, modifier = Modifier.weight(1f))
+                                        Icon(Icons.Rounded.Add, null, tint = Teal, modifier = Modifier.size(18.dp))
+                                    }
+                                } else {
+                                    val shown = if (showAllTodayTasks) visible else visible.take(8)
+                                    shown.forEach { t ->
+                                        Row(
+                                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                                .background(if (t.done) Paper else PaperDeep.copy(alpha = 0.55f))
+                                                .clickable { onOpenTask(t) }
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.size(26.dp).clip(CircleShape)
+                                                    .background(if (t.done) Teal else CardWhite)
+                                                    .border(1.5.dp, if (t.done) Teal else Line, CircleShape)
+                                                    .clickable { state.toggleTask(t.id) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (t.done) Icon(Icons.Rounded.Check, contentDescription = "取消完成", tint = CardWhite, modifier = Modifier.size(16.dp))
+                                            }
+                                            Spacer(Modifier.width(10.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    t.title, fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
+                                                    color = if (t.done) InkSoft else Ink, maxLines = 2, overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    (t.time ?: "全天") + (if (t.place.isNotBlank()) " · ${t.place}" else "") + " · ${t.type.label}",
+                                                    fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Text(
+                                                if (t.done) "已完成 ✓" else "点圈完成",
+                                                fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                                color = if (t.done) Teal else InkFaint
+                                            )
+                                        }
+                                    }
+                                    if (visible.size > 8) {
+                                        Text(
+                                            if (showAllTodayTasks) "收起列表 ∧" else "展开其余 ${visible.size - 8} 项 ∨",
+                                            fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
+                                            modifier = Modifier.clickable { showAllTodayTasks = !showAllTodayTasks }.padding(vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            HighlightSlotCard("最近进程", pair.first, "近期暂无进程", activeOpenKey, onOpenChange = { manualOpenKey = it }, tasks = tasks, onToggleTask = { state.toggleTask(it) }, onOpenTaskDetail = onOpenTask, onOpenCourses = onOpenCourses)
+                            HighlightSlotCard("最近安排", pair.second, "暂无临近安排", activeOpenKey, onOpenChange = { manualOpenKey = it }, tasks = tasks, onToggleTask = { state.toggleTask(it) }, onOpenTaskDetail = onOpenTask, onOpenCourses = onOpenCourses)
+                        }
+                    }
+
+                    com.zhaoxi.app.data.HomeLayout.LIFE_ENGLISH -> {
+                        var open by remember { mutableStateOf(false) }
+                        val shape = RoundedCornerShape(24.dp)
+                        Column(Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line, shape).padding(horizontal = 14.dp, vertical = 11.dp).animateContentSize()) {
+                            Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("🌿 生活与英语", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                }
+                                Text(if (open) "收起 ∧" else "展开 ∨", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                            }
+                            AnimatedVisibility(visible = open, enter = fadeIn(tween(200)) + expandVertically(tween(240)), exit = fadeOut(tween(150)) + shrinkVertically(tween(180))) {
+                                Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        TodayNewsCard(onOpen = onOpenNews, modifier = Modifier.weight(1f), compact = true)
+                                        DinnerTonightCard(modifier = Modifier.weight(1f), compact = true)
+                                    }
+                                    HealthCard(state = state)
+                                }
+                            }
+                        }
+                    }
+
+                    com.zhaoxi.app.data.HomeLayout.DAILY_FEED -> {
+                        DailyFeedCard(profile = state.data.profile)
+                    }
+
+                    // ---------------- 可自由添加的小工具主页卡片 ----------------
+                    com.zhaoxi.app.data.HomeLayout.TOOLS_QUICK -> {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite)
+                                .border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("🧰 常用小工具", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            val cells = listOf(
+                                ToolShortcut("📡", "行程扫描", onOpenClueScan),
+                                ToolShortcut("📅", "课表考试", onOpenCourses),
+                                ToolShortcut("✅", "习惯打卡", onOpenHabits),
+                                ToolShortcut("🧩", "桌面组件", onOpenWidget),
+                                ToolShortcut("📰", "每日英语", onOpenNews),
+                                ToolShortcut("📝", "快速记录", onOpenCapture)
+                            )
+                            cells.chunked(3).forEach { row ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    row.forEach { c ->
+                                        Column(
+                                            Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Paper)
+                                                .clickable(onClick = c.fourth).padding(vertical = 10.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(c.first, fontSize = 20.sp)
+                                            Text(c.second, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Ink, modifier = Modifier.padding(top = 4.dp))
+                                        }
+                                    }
+                                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                    }
+
+                    com.zhaoxi.app.data.HomeLayout.COURSES_CARD -> {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite)
+                                .border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("📚 今日课程与考试", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                                Text("全部 ›", fontFamily = Sans, fontSize = 11.sp, color = Teal, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onOpenCourses))
+                            }
+                            if (dayCourses.isEmpty() && dayExams.isEmpty()) {
+                                Text("今天没有排课与考试安排，给自己留点自由时间吧。", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+                            } else {
+                                dayCourses.take(4).forEach { cs ->
+                                    Text("${cs.startTime}–${cs.endTime}  ${cs.course.name}  ·  ${cs.course.place.ifBlank { "地点待定" }}", fontFamily = Sans, fontSize = 11.5.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                dayExams.take(2).forEach { es ->
+                                    Text("📝 考试 ${es.exam.subject}  ${es.startTime}", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Coral)
+                                }
+                            }
+                        }
+                    }
+
+                    com.zhaoxi.app.data.HomeLayout.HABITS_CARD -> {
+                        val habits = state.data.habits
+                        val doneH = habits.count { todayIso in it.records }
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite)
+                                .border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("🌱 习惯打卡", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                                Text("已打卡 $doneH/${habits.size}", fontFamily = Sans, fontSize = 11.sp, color = Teal, fontWeight = FontWeight.Bold)
+                            }
+                            Text(if (habits.isEmpty()) "还没有添加习惯，点这里去创建第一个好习惯 ›" else habits.take(3).joinToString("   ") { "${it.name}${if (todayIso in it.records) "✓" else ""}" } + (if (habits.size > 3) " 等 ›" else " ›"),
+                                fontFamily = Sans, fontSize = 11.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable(onClick = onOpenHabits).fillMaxWidth())
+                        }
+                    }
+
+                    com.zhaoxi.app.data.HomeLayout.ENGLISH_CARD -> {
+                        val dayR = ReadingStore.day(ctx)
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite)
+                                .border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("📖 英语阅读频次", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                                Text("今日已读 ${dayR.newsCount} 次", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal)
+                            }
+                            Text("按你自己的频率记录阅读，不会自动开启专注。", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                            Box(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(TealSoft)
+                                    .clickable(onClick = onOpenNews).padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) { Text("去阅读角读一篇 ›", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                        }
+                    }
+
+                    com.zhaoxi.app.data.HomeLayout.TOWN_CARD -> {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite)
+                                .border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("🏡 小镇与专注", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Text("逛小镇、解锁新区域、计时专注与白噪音", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                            }
+                            Box(
+                                Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable(onClick = onOpenRhythm).padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) { Text("进入 ›", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Lime) }
+                        }
+                    }
+
+                    com.zhaoxi.app.data.HomeLayout.CLUE_CARD -> {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite)
+                                .border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("📡 行程线索扫描", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Text("识别重要邮件与订票/会议通知，弹窗确认后加入行程", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                            }
+                            Box(
+                                Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable(onClick = onOpenClueScan).padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) { Text("扫描 ›", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                        }
+                    }
+
+                    com.zhaoxi.app.data.HomeLayout.WIDGET_CARD -> {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite)
+                                .border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("🧩 桌面组件", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Text("新增「每日任务一览」「快捷签到」等桌面组件", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                            }
+                            Box(
+                                Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable(onClick = onOpenWidget).padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) { Text("添加 ›", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Lime) }
+                        }
                     }
                 }
             }
         }
-
-        // 按档案推荐的新闻与实用知识
-        item(key = "dailyFeed") {
-            DailyFeedCard(profile = state.data.profile)
-        }
-
-
     }
 }
+
+private class ToolShortcut(val first: String, val second: String, val fourth: () -> Unit)
 
 @Composable
 private fun ImportantScheduleCard(tasks: List<TaskItem>, onOpenTask: (TaskItem) -> Unit) {
@@ -573,34 +845,39 @@ private fun TodayNewsCard(onOpen: () -> Unit, modifier: Modifier = Modifier, com
 }
 
 @Composable
-private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Boolean = false, goalSlot: (@Composable () -> Unit)? = null) {
+private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Boolean = false, refreshTick: Int = 0, goalSlot: (@Composable () -> Unit)? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var bundle by remember { mutableStateOf(com.zhaoxi.app.weather.WeatherService.cached(context)) }
+    var bundle by remember { mutableStateOf(com.zhaoxi.app.weather.WeatherService.cachedAny(context)) }
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var showCityPicker by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
+    var forceLocateNext by remember { mutableStateOf(false) }
+    var updatedLabel by remember { mutableStateOf("") }
 
-    suspend fun load() {
-        loading = true
-        failed = false
-        val r = com.zhaoxi.app.weather.WeatherService.fetchAuto(context, forceLocate = retry > 0 && !com.zhaoxi.app.weather.WeatherService.isManualCity(context))
-        r.onSuccess { bundle = it }.onFailure { failed = true }
-        loading = false
+    fun tsText(): String {
+        val ts = com.zhaoxi.app.weather.WeatherService.lastUpdatedTs(context)
+        if (ts <= 0L) return "尚未更新"
+        val t = java.time.Instant.ofEpochMilli(ts).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+        return String.format("%02d:%02d", t.hour, t.minute)
     }
 
-    LaunchedEffect(retry) {
-        if (bundle == null || !com.zhaoxi.app.weather.WeatherService.isManualCity(context)) {
-            load()
-            // 第二阶段后台补全省市区名称（不阻塞温度显示）：用 IP 定位结果重新拉一次对应城市天气并刷新标签
-            if (!com.zhaoxi.app.weather.WeatherService.isManualCity(context)) {
-                val loc = kotlinx.coroutines.withTimeoutOrNull(12000L) { com.zhaoxi.app.weather.WeatherService.locateByIp(context) }
-                if (loc != null && loc.name.isNotBlank()) {
-                    com.zhaoxi.app.weather.WeatherService.saveCityInfo(context, loc)
-                    val r = com.zhaoxi.app.weather.WeatherService.fetch(context, loc)
-                    r.onSuccess { bundle = it }
-                }
+    LaunchedEffect(refreshTick, retry) {
+        // 每次进入软件（ON_RESUME refreshTick 自增）或切回今天页或手动重试，都强制刷新天气；
+        // 去掉旧的 IP 二次覆盖：绝不再先显示 GPS 城市、3 秒后又跳成 IP 邻市。
+        val seq = System.nanoTime()
+        WeatherCardRequestGuard.latest = seq
+        loading = true
+        failed = false
+        val fl = forceLocateNext
+        forceLocateNext = false
+        val r = com.zhaoxi.app.weather.WeatherService.fetchAuto(context, forceLocate = fl)
+        if (WeatherCardRequestGuard.latest == seq) {
+            r.onSuccess { bundle = it; updatedLabel = tsText() }.onFailure {
+                failed = true
+                com.zhaoxi.app.weather.WeatherService.cachedAny(context)?.let { old -> bundle = old }
             }
+            loading = false
         }
     }
 
@@ -745,6 +1022,20 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
         }
     }
 
+    Spacer(Modifier.height(6.dp))
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(enabled = !loading) { forceLocateNext = false; retry++ }.padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            (if (com.zhaoxi.app.weather.WeatherService.isManualCity(context)) "手动城市" else "自动定位") + " · " +
+                (if (updatedLabel.isNotBlank()) "更新于 $updatedLabel" else if (loading) "正在刷新天气…" else "待刷新") +
+                (if (failed) " · 网络不佳显示缓存" else ""),
+            fontFamily = Sans, fontSize = 9.5.sp, color = if (failed) Coral else InkFaint, maxLines = 1, modifier = Modifier.weight(1f)
+        )
+        Text(if (loading) "刷新中…" else "↻ 刷新天气", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+    }
+
     if (showCityPicker) {
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         var query by remember { mutableStateOf("") }
@@ -768,7 +1059,7 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
                                 val ci = com.zhaoxi.app.weather.WeatherService.locateBest(context)
                                 locating = false
                                 if (ci != null) {
-                                    com.zhaoxi.app.weather.WeatherService.saveCityInfo(context, ci)
+                                    com.zhaoxi.app.weather.WeatherService.saveCityInfo(context, ci, manual = false, source = "gps")
                                     val r = com.zhaoxi.app.weather.WeatherService.fetch(context, ci)
                                     r.onSuccess { bundle = it }
                                     showCityPicker = false; failed = false; retry++
@@ -819,8 +1110,8 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
                                 Box(
                                     Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(Paper)
                                         .clickable {
-                                            com.zhaoxi.app.weather.WeatherService.saveCityInfo(context, ci)
-                                            showCityPicker = false; bundle = null; failed = false; retry++
+                                            com.zhaoxi.app.weather.WeatherService.saveCityInfo(context, ci, manual = true)
+                                            showCityPicker = false; failed = false; retry++
                                         }.padding(horizontal = 10.dp, vertical = 8.dp)
                                 ) {
                                     Text(ci.label, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Ink)
@@ -838,8 +1129,8 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
                                 modifier = Modifier.clip(RoundedCornerShape(50))
                                     .background(if (sel) InkSolid else PaperDeep)
                                     .clickable {
-                                        com.zhaoxi.app.weather.WeatherService.saveCityInfo(context, ci)
-                                        showCityPicker = false; bundle = null; failed = false; retry++
+                                        com.zhaoxi.app.weather.WeatherService.saveCityInfo(context, ci, manual = true)
+                                        showCityPicker = false; failed = false; retry++
                                     }.padding(horizontal = 10.dp, vertical = 6.dp)
                             ) { Text(if (AppLang.code == "en") ci.name else ci.label.takeIf { it != ci.name }?.let { ci.name + " · " + it.substringAfter(" · ") } ?: ci.name, fontFamily = Sans, fontSize = 10.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = if (sel) Lime else InkSoft) }
                         }
@@ -858,7 +1149,7 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
                                             .background(if (sel) InkSolid else PaperDeep)
                                             .clickable {
                                                 com.zhaoxi.app.weather.WeatherService.saveCity(context, city)
-                                                showCityPicker = false; bundle = null; failed = false; retry++
+                                                showCityPicker = false; failed = false; retry++
                                             }.padding(vertical = 7.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -1498,4 +1789,9 @@ private fun HighlightSlotCard(
             }
         }
     }
+}
+
+
+private object WeatherCardRequestGuard {
+    @Volatile var latest: Long = 0L
 }

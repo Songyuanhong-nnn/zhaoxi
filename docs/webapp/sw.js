@@ -1,5 +1,5 @@
-const CACHE='zhaoxi-web-v2.14.6';
-const ASSETS=['./','./index.html','./install.html','./style.css','./lexicon.js','./parser.js','./news_seed.js','./town_agents.js','./town.js','./world.js','./town_map.js','./online_town.js','./assets/cloud-sdk.global.js','./rank.js','./app.js','./manifest.webmanifest','./version.json','./assets/vocab_seed.json','./assets/matrix.html','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png'];
+const CACHE='zhaoxi-web-v2.15.0';
+const ASSETS=['./','./index.html','./install.html','./style.css','./desktop.css','./web_games.js','./web_cloud_extras.js','./assets/icon-180.png','./lexicon.js','./parser.js','./news_seed.js','./town_agents.js','./town.js','./world.js','./town_map.js','./online_town.js','./assets/cloud-sdk.global.js','./rank.js','./app.js','./manifest.webmanifest','./version.json','./assets/vocab_seed.json','./assets/matrix.html','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).catch(()=>{}))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('message',e=>{if(e.data&&e.data.type==='SKIP_WAITING'){self.skipWaiting();}});

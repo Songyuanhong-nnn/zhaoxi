@@ -238,7 +238,7 @@ fun ClassicFocusView(
                 }
             }
             PressBox(onClick = onOpenNoise, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Paper).padding(horizontal = 12.dp, vertical = 10.dp)) {
-                Text(if (com.zhaoxi.app.focus.WhiteNoise.playingNow) "🎧 白噪音混音播放中 · 点我调整音色/定时" else "🌧 搭配白噪音混音（12 种音色自由叠加）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (com.zhaoxi.app.focus.WhiteNoise.playingNow) Teal else Ink)
+                Text(if (com.zhaoxi.app.focus.WhiteNoise.playingNow) "🎧 白噪音混音播放中 · 点我调整音色/定时" else "🌧 搭配白噪音混音（13 种真实录音随机淡化叠加）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (com.zhaoxi.app.focus.WhiteNoise.playingNow) Teal else Ink)
             }
             }
             }

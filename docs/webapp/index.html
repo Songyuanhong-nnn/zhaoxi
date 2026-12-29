@@ -13,8 +13,11 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-startup-image" href="assets/icon-512.png">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
+<link rel="apple-touch-icon" sizes="192x192" href="assets/icon-192.png">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="desktop.css">
+<script>if(location.search.indexOf("client=pc")>=0||Math.min(window.innerWidth,window.screen.width)>=1024)document.addEventListener("DOMContentLoaded",function(){document.body.classList.add("pc-desktop");});</script>
 </head>
 <body>
 <div class="shell">
@@ -39,5 +42,7 @@
 <script src="rank.js"></script>
 <script src="online_town.js"></script>
 <script src="app.js"></script>
+<script src="web_games.js"></script>
+<script src="web_cloud_extras.js"></script>
 </body>
 </html>

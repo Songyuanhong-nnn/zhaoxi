@@ -16,7 +16,7 @@ const todayIso=()=>iso(new Date());
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const KEY='zhaoxi_web_v1';
-const APP_VERSION='2.14.6';
+const APP_VERSION='2.15.0';
 // 朝夕 MCP 服务（小爱同学等 AI Agent 用；App/网页版通过同一份状态做双向同步）
 const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp';
 
@@ -3191,6 +3191,6 @@ function init(){
   setTimeout(()=>pollVersion(true),1500); setInterval(()=>pollVersion(true), 30*60*1000);
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ pollVersion(true); try{ const pr=navigator.serviceWorker&&navigator.serviceWorker.getRegistration&&navigator.serviceWorker.getRegistration(); if(pr&&pr.then) pr.then(x=>x&&x.update&&x.update().catch(()=>{})).catch(()=>{}); }catch(e){} } });
 }
-window.App={ACTIONS,render,get S(){return S;},get UI(){return UI;},get town(){return town;},closeModal,syncTownWeather,petStage,playClearAnim,renderCoach,COACH,coachStep,get world(){return WORLD;},worldStore,applyRemoteWorld,pullWorld,pushWorld,worldNote};
+window.App={ACTIONS,render,save,get S(){return S;},get UI(){return UI;},get town(){return town;},closeModal,syncTownWeather,petStage,playClearAnim,renderCoach,COACH,coachStep,get world(){return WORLD;},worldStore,applyRemoteWorld,pullWorld,pushWorld,worldNote};
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();

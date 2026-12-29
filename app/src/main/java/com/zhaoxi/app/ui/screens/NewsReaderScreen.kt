@@ -120,17 +120,7 @@ fun NewsReaderScreen(
     LaunchedEffect(scroll.value, scroll.maxValue, art.id) {
         if (scroll.maxValue > 0 && scroll.value >= scroll.maxValue - 24) scrolledEnd = true
     }
-    // 自动打卡：读到文末 + 查过生词 + 停留满 8 秒
-    LaunchedEffect(scrolledEnd, looked.size, day.news, art.id) {
-        if (!day.news && scrolledEnd && looked.isNotEmpty()) {
-            val wait = 8000L - (System.currentTimeMillis() - startAt)
-            if (wait > 0) kotlinx.coroutines.delay(wait)
-            if (ReadingStore.autoNewsCheckin(ctx, state)) {
-                Sfx.play(ctx, "coin")
-                onBanner(AppLang.t("读完并查了生词 · 自动打卡 +5 工分", "Finished & looked up a word — auto +5 coins"))
-            }
-        }
-    }
+    // 不再自动打卡：由用户在下方主动点击「记录一次阅读」，按自己的频率累计
 
     fun pickWord(raw: String) {
         val info = NewsStore.lookup(ctx, raw, art)
@@ -184,7 +174,7 @@ fun NewsReaderScreen(
                 Modifier.clip(RoundedCornerShape(50)).background(if (done) TealSoft else PaperDeep).padding(horizontal = 9.dp, vertical = 5.dp)
             ) {
                 Text(
-                    if (done) AppLang.t("今日已打卡 ✓", "Checked in ✓") else AppLang.t("读完+查词自动打卡", "Auto check-in"),
+                    AppLang.t("今日已读 ${day.newsCount} 次", "Read ${day.newsCount}x today"),
                     fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = if (done) Teal else InkSoft
                 )
             }
@@ -290,27 +280,31 @@ fun NewsReaderScreen(
             }
         }
 
-        // 自动打卡状态（无需按钮）
+        // 手动按频次记录（不自动开启专注、不强制滑到底）
         Spacer(Modifier.height(8.dp))
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(horizontal = 11.dp, vertical = 8.dp)
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (done) {
-                    Text(AppLang.t("✅ 今日已自动打卡 +5 工分", "✅ Checked in automatically · +5 coins"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal)
-                    Spacer(Modifier.weight(1f))
-                    Text(AppLang.t("每天一篇，明天再来", "One a day — back tomorrow"), fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
-                } else {
-                    StatusChip(on = scrolledEnd, label = AppLang.t("滑到文末", "Reached the end"))
-                    StatusChip(on = lookedN > 0, label = AppLang.t("点词查翻译", "Looked up a word") + if (lookedN > 0) " · $lookedN" else "")
-                    Spacer(Modifier.weight(1f))
-                    Text(AppLang.t("两项完成自动 +5", "Both done → +5 auto"), fontFamily = Sans, fontSize = 9.sp, color = InkFaint)
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(AppLang.t("今日已记录阅读 ${day.newsCount} 次", "Recorded ${day.newsCount} sessions today"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (day.newsCount > 0) Teal else Ink, modifier = Modifier.weight(1f))
+                Text(if (lookedN > 0) "已查 $lookedN 词" else "按自己的节奏来", fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
             }
-            if (!done && scrolledEnd && lookedN == 0) {
-                Spacer(Modifier.height(3.dp))
-                Text(AppLang.t("还差一步：点一下上面任意一个英文生词，看到中文翻译就会自动打卡。", "One more step: tap any English word above and view its meaning to auto check in."), fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
-            }
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(InkSolid)
+                    .clickable {
+                        val beforeCount = ReadingStore.day(ctx).newsCount
+                        val coins = ReadingStore.recordNewsSession(ctx, state)
+                        Sfx.play(ctx, "coin")
+                        val eng = state.data.tasks.firstOrNull {
+                            !it.done && it.date == java.time.LocalDate.now().toString() &&
+                                listOf("英语", "单词", "阅读", "背单词").any { k -> it.title.contains(k) }
+                        }
+                        if (beforeCount == 0 && eng != null) state.toggleTask(eng.id)
+                        onBanner(AppLang.t("已记录本次阅读（今日第 ${beforeCount + 1} 次）" + (if (coins > 0) " · +$coins 工分" else ""), "Session ${beforeCount + 1} recorded" + (if (coins > 0) " · +$coins coins" else "")))
+                    }.padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) { Text("✓ 我读完了一次 · 记录本次阅读", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Lime) }
         }
 
         // 上/下一篇
@@ -321,7 +315,7 @@ fun NewsReaderScreen(
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) { Text(AppLang.t("‹ 上一篇", "‹ Prev"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink) }
             Text(
-                AppLang.t("不用点打卡：读完+查词自动 +5", "No button: read + look up → +5 auto"),
+                AppLang.t("读几次记几次，不自动开启专注", "Record at your own pace, no auto-focus"),
                 fontFamily = Sans, fontSize = 9.sp, color = InkFaint,
                 modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )

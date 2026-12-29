@@ -80,6 +80,14 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
     }.getOrDefault(false)
 
     var notifGranted by remember { mutableStateOf(isNotifListenerGranted()) }
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) notifGranted = isNotifListenerGranted()
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
 
     fun runSmsScan() {
         busy = true
@@ -217,7 +225,22 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
                             )
                         }
                     }
-                    Text("开启后，微信/QQ/邮件等弹窗通知里像行程的消息会在本机筛出来，给你发一条「可能的行程」提醒；点进去确认后才会加入日程，不会自动写入。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkSoft)
+                    Text("支持 QQ邮箱、网易邮箱大师、Gmail、Outlook 等邮件 App，以及 12306、航司、酒店、微信/QQ 通知：只要通知栏弹出且含「日期/时间 + 行程/出票/入住/会议关键词」，App 在前台会立即弹窗向你确认，后台则发通知提醒，确认后才加入日程。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkSoft)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(10.dp)).background(TealSoft).clickable {
+                                val demo = "【测试行程】您预订的高铁 G123 已出票成功，2026-12-30 14:30 从淮安东出发，请提前 40 分钟到站检票。"
+                                val it = android.content.Intent(com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_CLUE_LIVE).apply {
+                                    setPackage(ctx.packageName)
+                                    putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_TEXT, demo)
+                                    putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_SOURCE_LABEL, "邮件 · 测试来源")
+                                }
+                                ctx.sendBroadcast(it)
+                                msg = "已发出一条测试线索广播：请关闭本窗口或直接在上方查看「发现行程」确认弹窗"
+                            }.padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) { Text("发一条测试线索看弹窗", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                    }
                     Text(
                         if (notifGranted) "通知使用权：已授权" else "通知使用权：未授权（点右上角「去授权」跳系统开关）",
                         fontFamily = Sans, fontSize = 10.sp, color = if (notifGranted) Teal else InkFaint,

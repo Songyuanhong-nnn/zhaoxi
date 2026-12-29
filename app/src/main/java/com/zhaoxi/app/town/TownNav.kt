@@ -29,12 +29,29 @@ object TownNav {
     @Volatile private var cachedTownWalk: BooleanArray? = null
     @Volatile private var cachedEdgeOk: BooleanArray? = null
 
+    /** 动态封锁谓词（如未解锁区域的结界门）；null 表示无动态封锁，不影响原行为与几何单测。 */
+    @Volatile var extraBlocker: ((Float, Float) -> Boolean)? = null
+    @Volatile var extraBlockerVersion: Int = 0
+    @Volatile private var cachedBlockerVersion: Int = -1
+
+    private fun passable(scene: TownScene, x: Float, y: Float): Boolean {
+        if (!TownWorldGeometry.walkable(scene, x, y)) return false
+        if (scene == TownScene.TOWN) {
+            val b = extraBlocker
+            if (b != null && b(x, y)) return false
+        }
+        return true
+    }
+
     private fun walkGrid(): BooleanArray {
-        cachedTownWalk?.let { return it }
+        val curVer = extraBlockerVersion
+        if (extraBlocker == null) cachedBlockerVersion = 0 else if (cachedBlockerVersion == -1) cachedBlockerVersion = curVer
+        cachedTownWalk?.let { if (cachedBlockerVersion == (if (extraBlocker == null) 0 else curVer)) return it }
+        val effectiveVer = if (extraBlocker == null) 0 else curVer
         val arr = BooleanArray(N)
         for (r in 0 until ROWS) {
             for (c in 0 until COLS) {
-                arr[r * COLS + c] = TownWorldGeometry.walkable(TownScene.TOWN, centerX(c), centerY(r))
+                arr[r * COLS + c] = passable(TownScene.TOWN, centerX(c), centerY(r))
             }
         }
         val edges = BooleanArray(N * 8)
@@ -55,6 +72,7 @@ object TownNav {
         }
         cachedEdgeOk = edges
         cachedTownWalk = arr
+        cachedBlockerVersion = effectiveVer
         return arr
     }
 
@@ -71,16 +89,16 @@ object TownNav {
         val steps = (d / 1.2f).toInt().coerceAtLeast(1)
         for (i in 0..steps) {
             val t = i.toFloat() / steps
-            if (!TownWorldGeometry.walkable(scene, x0 + dx * t, y0 + dy * t)) return false
+            if (!passable(scene, x0 + dx * t, y0 + dy * t)) return false
         }
         return true
     }
 
     private fun nearestWalkCell(w: BooleanArray, x: Float, y: Float): Int? {
         val c0 = colOf(x); val r0 = rowOf(y)
-        var best = -1
-        var bestD = Float.MAX_VALUE
         for (rad in 0..14) {
+            var best = -1
+            var bestD = Float.MAX_VALUE
             for (dr in -rad..rad) {
                 for (dc in -rad..rad) {
                     if (kotlin.math.abs(dr) != rad && kotlin.math.abs(dc) != rad) continue
@@ -88,15 +106,16 @@ object TownNav {
                     if (c < 0 || c >= COLS || r < 0 || r >= ROWS) continue
                     val idx = r * COLS + c
                     if (!w[idx]) continue
+                    // 起点/终点到吸附格必须有直线视线，避免跨过薄围栏吸附到墙另一侧的格子
+                    if (!canWalkLine(TownScene.TOWN, x, y, centerX(c), centerY(r))) continue
                     val dx = centerX(c) - x; val dy = centerY(r) - y
                     val dd = dx * dx + dy * dy
                     if (dd < bestD) { bestD = dd; best = idx }
                 }
             }
-            if (best >= 0 && rad >= 1) return best
-            if (rad == 0 && best >= 0) return best
+            if (best >= 0) return best
         }
-        return if (best >= 0) best else null
+        return null
     }
 
     private val DIRS = arrayOf(
@@ -150,16 +169,151 @@ object TownNav {
         return null
     }
 
+    /** 最近的可站立且不被动态结界封锁的点（默认搜索不到时退回静态最近点）。 */
+    fun nearestAllowedPoint(scene: TownScene, x: Float, y: Float, maxRadius: Float = 60f): androidx.compose.ui.geometry.Offset {
+        val minX = if (scene == TownScene.TOWN) 14f else 28f
+        val maxX = if (scene == TownScene.TOWN) 1266f else 332f
+        val minY = if (scene == TownScene.TOWN) 44f else 76f
+        val maxY = if (scene == TownScene.TOWN) 810f else 224f
+        val cx = x.coerceIn(minX, maxX); val cy = y.coerceIn(minY, maxY)
+        if (passable(scene, cx, cy)) return androidx.compose.ui.geometry.Offset(cx, cy)
+        var r = 4f
+        while (r <= maxRadius) {
+            val steps = (r * 1.8f).toInt().coerceAtLeast(10)
+            for (i in 0 until steps) {
+                val a = (2.0 * Math.PI * i / steps)
+                val px = (cx + kotlin.math.cos(a).toFloat() * r).coerceIn(minX, maxX)
+                val py = (cy + kotlin.math.sin(a).toFloat() * r).coerceIn(minY, maxY)
+                if (passable(scene, px, py)) return androidx.compose.ui.geometry.Offset(px, py)
+            }
+            r += 4f
+        }
+        return TownWorldGeometry.nearestWalkable(scene, x, y, maxRadius)
+    }
+
     /**
      * 从 (fromX, fromY) 到 (toX, toY) 的平滑可行走路径点列表（最后一个点精确等于目标点，前提是目标点可行走）。
      */
+    private fun indoorFindPath(scene: TownScene, fromX: Float, fromY: Float, toX: Float, toY: Float): List<Pair<Float, Float>> {
+        val goalW = nearestAllowedPoint(scene, toX, toY, 60f)
+        val gx = goalW.x; val gy = goalW.y
+        if (canWalkLine(scene, fromX, fromY, gx, gy)) return listOf(Pair(gx, gy))
+        val (w, edges) = indoorGrid(scene)
+        fun cellOf(x: Float, y: Float): Int? {
+            val c0 = ((x - I_MIN_X) / I_CELL).toInt().coerceIn(0, I_COLS - 1)
+            val r0 = ((y - I_MIN_Y) / I_CELL).toInt().coerceIn(0, I_ROWS - 1)
+            for (rad in 0..15) {
+                var best = -1; var bestD = Float.MAX_VALUE
+                for (dr in -rad..rad) for (dc in -rad..rad) {
+                    if (abs(dr) != rad && abs(dc) != rad) continue
+                    val c = c0 + dc; val r = r0 + dr
+                    if (c < 0 || c >= I_COLS || r < 0 || r >= I_ROWS) continue
+                    val idx = r * I_COLS + c
+                    if (!w[idx]) continue
+                    if (!canWalkLine(scene, x, y, indoorCenterX(c), indoorCenterY(r))) continue
+                    val ddx = indoorCenterX(c) - x; val ddy = indoorCenterY(r) - y
+                    val dd = ddx * ddx + ddy * ddy
+                    if (dd < bestD) { bestD = dd; best = idx }
+                }
+                if (best >= 0) return best
+            }
+            return null
+        }
+        val sIdx = cellOf(fromX, fromY) ?: return listOf(Pair(gx, gy))
+        val gIdx = cellOf(gx, gy) ?: return listOf(Pair(gx, gy))
+        val n = w.size
+        val gc = gIdx % I_COLS; val gr = gIdx / I_COLS
+        val gg = FloatArray(n) { Float.MAX_VALUE }; val ff = FloatArray(n) { Float.MAX_VALUE }
+        val came = IntArray(n) { -1 }; val closed = BooleanArray(n)
+        gg[sIdx] = 0f
+        fun h(idx: Int): Float {
+            val dx = abs(idx % I_COLS - gc); val dy = abs(idx / I_COLS - gr)
+            return dx + dy - 0.6f * minOf(dx, dy)
+        }
+        ff[sIdx] = h(sIdx)
+        val open = PriorityQueue<Int>(compareBy { ff[it] })
+        open.add(sIdx)
+        var found = false
+        while (open.isNotEmpty()) {
+            val cur = open.poll()
+            if (closed[cur]) continue
+            if (cur == gIdx) { found = true; break }
+            closed[cur] = true
+            val cc = cur % I_COLS; val rr = cur / I_COLS
+            for (k in 0..7) {
+                if (!edges[cur * 8 + k]) continue
+                val d = DIRS[k]; val nc = cc + d[0]; val nr = rr + d[1]
+                if (nc < 0 || nc >= I_COLS || nr < 0 || nr >= I_ROWS) continue
+                val ni = nr * I_COLS + nc
+                val ng = gg[cur] + d[2] * 0.1f
+                if (ng < gg[ni]) { came[ni] = cur; gg[ni] = ng; ff[ni] = ng + h(ni); open.add(ni) }
+            }
+        }
+        if (!found) return listOf(Pair(gx, gy))
+        val cells = ArrayList<Int>()
+        var cur = gIdx
+        while (cur != sIdx && cur >= 0) { cells.add(cur); cur = came[cur] }
+        cells.reverse()
+        val raw = ArrayList<Pair<Float, Float>>()
+        raw.add(Pair(fromX, fromY))
+        for (idx in cells) raw.add(Pair(indoorCenterX(idx % I_COLS), indoorCenterY(idx / I_COLS)))
+        raw.add(Pair(gx, gy))
+        val out = ArrayList<Pair<Float, Float>>()
+        var anchor = 0
+        while (anchor < raw.size - 1) {
+            var next = anchor + 1
+            for (j in raw.size - 1 downTo anchor + 1) {
+                if (canWalkLine(scene, raw[anchor].first, raw[anchor].second, raw[j].first, raw[j].second)) { next = j; break }
+            }
+            out.add(raw[next])
+            anchor = next
+        }
+        if (out.isEmpty() || out.last() != Pair(gx, gy)) out.add(Pair(gx, gy))
+        return out
+    }
+
+    private const val I_CELL = 4f
+    private const val I_MIN_X = 16f
+    private const val I_MIN_Y = 70f
+    private const val I_MAX_X = 344f
+    private const val I_MAX_Y = 230f
+    private val I_COLS = ceil(((I_MAX_X - I_MIN_X) / I_CELL).toDouble()).toInt()
+    private val I_ROWS = ceil(((I_MAX_Y - I_MIN_Y) / I_CELL).toDouble()).toInt()
+    private val indoorGridCache = java.util.concurrent.ConcurrentHashMap<TownScene, Pair<BooleanArray, BooleanArray>>()
+
+    private fun indoorCenterX(c: Int): Float = I_MIN_X + (c + 0.5f) * I_CELL
+    private fun indoorCenterY(r: Int): Float = I_MIN_Y + (r + 0.5f) * I_CELL
+
+    private fun indoorGrid(scene: TownScene): Pair<BooleanArray, BooleanArray> {
+        indoorGridCache[scene]?.let { return it }
+        val w = BooleanArray(I_COLS * I_ROWS)
+        for (r in 0 until I_ROWS) for (c in 0 until I_COLS) w[r * I_COLS + c] = passable(scene, indoorCenterX(c), indoorCenterY(r))
+        val edges = BooleanArray(w.size * 8)
+        for (r in 0 until I_ROWS) for (c in 0 until I_COLS) {
+            val idx = r * I_COLS + c
+            if (!w[idx]) continue
+            for (k in 0 until 8) {
+                val d = DIRS[k]
+                val nc = c + d[0]; val nr = r + d[1]
+                if (nc < 0 || nc >= I_COLS || nr < 0 || nr >= I_ROWS) continue
+                val nIdx = nr * I_COLS + nc
+                if (!w[nIdx]) continue
+                if (d[0] != 0 && d[1] != 0 && (!w[r * I_COLS + nc] || !w[nr * I_COLS + c])) continue
+                if (canWalkLine(scene, indoorCenterX(c), indoorCenterY(r), indoorCenterX(nc), indoorCenterY(nr))) edges[idx * 8 + k] = true
+            }
+        }
+        val pair = w to edges
+        indoorGridCache[scene] = pair
+        return pair
+    }
+
     fun findPath(scene: TownScene, fromX: Float, fromY: Float, toX: Float, toY: Float): List<Pair<Float, Float>> {
         if (scene != TownScene.TOWN) {
-            return if (canWalkLine(scene, fromX, fromY, toX, toY)) listOf(Pair(toX, toY)) else listOf(Pair(toX, toY))
+            return indoorFindPath(scene, fromX, fromY, toX, toY)
         }
-        val goalW = TownWorldGeometry.nearestWalkable(scene, toX, toY, 60f)
-        val gx = if (TownWorldGeometry.walkable(scene, toX, toY)) toX else goalW.x
-        val gy = if (TownWorldGeometry.walkable(scene, toX, toY)) toY else goalW.y
+        val goalW = nearestAllowedPoint(scene, toX, toY, if (extraBlocker != null) 240f else 60f)
+        val gx = if (passable(scene, toX, toY)) toX else goalW.x
+        val gy = if (passable(scene, toX, toY)) toY else goalW.y
         if (canWalkLine(scene, fromX, fromY, gx, gy)) return listOf(Pair(gx, gy))
 
         val w = walkGrid()
@@ -173,7 +327,7 @@ object TownNav {
         if (cells != null) {
             for (idx in cells) {
                 val p = Pair(centerX(idx % COLS), centerY(idx / COLS))
-                if (TownWorldGeometry.walkable(scene, p.first, p.second)) raw.add(p)
+                if (passable(scene, p.first, p.second)) raw.add(p)
             }
         }
         // 确保最后一段到精确目标点本身也 100% 可行走：必要时插入一个可达中转点
@@ -185,7 +339,7 @@ object TownNav {
                     val a = (2.0 * Math.PI * k / 24.0)
                     val mx = gx + (kotlin.math.cos(a) * rad).toFloat()
                     val my = gy + (kotlin.math.sin(a) * rad).toFloat()
-                    if (!TownWorldGeometry.walkable(scene, mx, my)) continue
+                    if (!passable(scene, mx, my)) continue
                     if (canWalkLine(scene, mx, my, gx, gy) && canWalkLine(scene, lastBeforeGoal.first, lastBeforeGoal.second, mx, my)) {
                         foundMid = Pair(mx, my); break@outer
                     }

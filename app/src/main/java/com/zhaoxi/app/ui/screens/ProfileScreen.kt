@@ -72,6 +72,8 @@ import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -166,6 +168,9 @@ fun ProfileScreen(
     cloudLoggedIn: Boolean = false,
     onOpenCloud: () -> Unit = {},
     onOpenCaptureWithText: (String) -> Unit = {},
+    onOpenNotebook: () -> Unit = {},
+    onOpenAccountManager: () -> Unit = {},
+    onOpenFeedback: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -197,8 +202,11 @@ fun ProfileScreen(
     var showNameDialog by remember { mutableStateOf(false) }
     var showAvatarPicker by remember { mutableStateOf(false) }
     val avatarPrefs = remember { context.getSharedPreferences("zhaoxi_profile_ui", android.content.Context.MODE_PRIVATE) }
-    var avatarPhoto by remember { mutableStateOf(avatarPrefs.getString("avatar_photo", "").orEmpty()) }
-    var avatarEmoji by remember { mutableStateOf(avatarPrefs.getString("avatar_emoji", "").orEmpty()) }
+    val profileScope = androidx.compose.runtime.rememberCoroutineScope()
+    val cloudSyncRev = com.zhaoxi.app.sync.CloudSyncBus.revision.intValue
+    var layoutModeTick by remember { mutableStateOf(0) }
+    var avatarPhoto by remember(cloudSyncRev) { mutableStateOf(avatarPrefs.getString("avatar_photo", "").orEmpty()) }
+    var avatarEmoji by remember(cloudSyncRev) { mutableStateOf(avatarPrefs.getString("avatar_emoji", "").orEmpty()) }
     val avatarPickLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent()
     ) { uri ->
@@ -207,7 +215,10 @@ fun ProfileScreen(
             if (saved != null) {
                 avatarPhoto = saved; avatarEmoji = ""
                 avatarPrefs.edit().putString("avatar_photo", saved).putString("avatar_emoji", "").apply()
-                onBanner("头像已更新为本机照片")
+                onBanner("头像已更新，正在同步到云端账号")
+                if (com.zhaoxi.app.sync.CloudAuth.hasSession(context)) {
+                    profileScope.launch { com.zhaoxi.app.sync.CloudSyncExtras.pushProfile(context, state, state.data.name.ifBlank { "同学" }, "", state.data.profile.stage, avatarImgDataUrl = "") }
+                }
             } else onBanner("读取图片失败，换一张试试")
         }
     }
@@ -220,13 +231,15 @@ fun ProfileScreen(
     var pendingImport by remember { mutableStateOf<com.zhaoxi.app.data.AppData?>(null) }
     var showWhatsNew by remember { mutableStateOf(false) }
     var showMcpSync by remember { mutableStateOf(false) }
-    var showDiary by remember { mutableStateOf(false) }
+    var showPrivacyPolicy by remember { mutableStateOf(false) }
     var showMemories by remember { mutableStateOf(false) }
     var showReview by remember { mutableStateOf(false) }
     var toolTripOpen by remember { mutableStateOf(false) }
     var toolLeaveOpen by remember { mutableStateOf(false) }
     var toolMeetOpen by remember { mutableStateOf(false) }
     var toolPlaceOpen by remember { mutableStateOf(false) }
+    var showHomeLayoutSettings by remember { mutableStateOf(false) }
+    var bannerTick by remember { mutableStateOf(0) }
     var toolBillOpen by remember { mutableStateOf(false) }
     var toolAiBridgeOpen by remember { mutableStateOf(false) }
     var showGuardSettings by remember { mutableStateOf(false) }
@@ -573,14 +586,14 @@ fun ProfileScreen(
             var toolsOpen by remember { mutableStateOf(false) }
             val catalog = com.zhaoxi.app.data.ProjectCatalog
             val groupA = listOf(
-                ToolCellData("diary", "日记本", "Diary", "心情 · 照片", "Mood", Icons.Rounded.Edit, Amber, AmberSoft) { showDiary = true },
+                ToolCellData("diary", "日程本", "Daybook", "日历内 · 日程手记", "Daily", Icons.Rounded.Edit, Amber, AmberSoft) { onOpenNotebook() },
                 ToolCellData("memories", "回忆录", "Memories", "任务纪念", "Photos", Icons.Rounded.PhotoLibrary, Coral, CoralSoft) { showMemories = true },
                 ToolCellData("review", "一周复盘", "Review", "周报导出", "Recap", Icons.Rounded.Insights, Teal, TealSoft) { showReview = true },
                 ToolCellData("matrix", "矩阵化简器", "Matrix", "独立下载", "Get", Icons.Rounded.Download, Violet, VioletSoft) { catalog.byId("matrix")?.let { onOpenTool(it) } }
             )
             val groupB = listOf(
                 ToolCellData("ai_bridge", "AI 助手", "AI bridge", "记忆搬运", "Bridge", Icons.Rounded.AutoAwesome, Violet, VioletSoft) { toolAiBridgeOpen = true },
-                ToolCellData("place", "地图搜点", "Map", "找地点", "POI", Icons.Rounded.Language, Teal, TealSoft) { toolPlaceOpen = true },
+                ToolCellData("clue_scan", "行程扫描", "Trip scan", "邮件/短信", "Scan", Icons.Rounded.TravelExplore, Teal, TealSoft) { toolPlaceOpen = true },
                 ToolCellData("remote", "远控互传", "Remote", "传文件", "Files", Icons.Rounded.TouchApp, Teal, TealSoft) { onOpenRemote() }
             )
             val groupC = listOf(
@@ -682,6 +695,75 @@ fun ProfileScreen(
                                 }
                             }
                         }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.Widgets,
+                        iconTint = Teal,
+                        iconBg = TealSoft,
+                        title = AppLang.t("主页布局自定义", "Customize home layout"),
+                        subtitle = AppLang.t("自由增减小工具卡片、调整主页模块顺序（天气/周历/签到/任务/小工具…）", "Add tool cards and reorder home modules"),
+                        onClick = { showHomeLayoutSettings = true }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.EmojiEvents,
+                        iconTint = Amber,
+                        iconBg = AmberSoft,
+                        title = AppLang.t("任务完成彩带反馈", "Task completion confetti"),
+                        subtitle = if (com.zhaoxi.app.state.TaskCelebration.enabled(context)) "已完成任务时播放彩带与轻提示音（音效受上方开关控制）" else "已关闭完成彩带",
+                        onClick = {
+                            val next = !com.zhaoxi.app.state.TaskCelebration.enabled(context)
+                            com.zhaoxi.app.state.TaskCelebration.setEnabled(context, next)
+                            bannerTick++ 
+                        }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.Info,
+                        iconTint = Teal,
+                        iconBg = TealSoft,
+                        title = AppLang.t("多设备同步与账号管理", "Account & multi-device"),
+                        subtitle = "同一邮箱多设备同时在线 · 昵称头像与日程全量同步 · 远程下线设备",
+                        onClick = { onOpenAccountManager() }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.Edit,
+                        iconTint = Amber,
+                        iconBg = AmberSoft,
+                        title = AppLang.t("问题反馈与功能建议", "Feedback & feature request"),
+                        subtitle = "Bug/闪退日志一键附带 · 功能想法上传到云端反馈数据库",
+                        onClick = { onOpenFeedback() }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.Info,
+                        iconTint = Amber,
+                        iconBg = AmberSoft,
+                        title = AppLang.t("设备识别与屏幕布局模式", "Device & layout mode"),
+                        subtitle = run {
+                            val cur = remember(layoutModeTick) { com.zhaoxi.app.device.DeviceInfo.layoutMode(context) }
+                            val label = when (cur) { "wide" -> "平板大屏双栏"; "compact" -> "手机紧凑"; else -> "自动按屏幕宽度识别" }
+                            "系统：${com.zhaoxi.app.device.DeviceInfo.osInfo()} · 当前：$label（点击切换）"
+                        },
+                        onClick = {
+                            val cur = com.zhaoxi.app.device.DeviceInfo.layoutMode(context)
+                            val next = when (cur) { "auto" -> "wide"; "wide" -> "compact"; else -> "auto" }
+                            com.zhaoxi.app.device.DeviceInfo.setLayoutMode(context, next)
+                            layoutModeTick++
+                        }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.Info,
+                        iconTint = Amber,
+                        iconBg = AmberSoft,
+                        title = AppLang.t("隐私政策与账号数据说明", "Privacy policy"),
+                        subtitle = "邮箱注册/登录用途、验证码与最小同步边界说明（可随时查看全文）",
+                        onClick = { showPrivacyPolicy = true }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.TravelExplore,
+                        iconTint = Teal,
+                        iconBg = TealSoft,
+                        title = AppLang.t("行程线索扫描与确认", "Trip clue scanning"),
+                        subtitle = AppLang.t("扫描重要邮件/短信/通知，弹窗确认后加入行程", "Scan important mail & notifications, confirm before adding"),
+                        onClick = { toolPlaceOpen = true }
                     )
                     // 屏幕使用提醒（UsageStats：需要「使用情况访问」权限）
                     SettingRow(
@@ -1082,8 +1164,15 @@ fun ProfileScreen(
     }
 
 
+    if (showPrivacyPolicy) {
+        PrivacyConsentDialog(forceRead = false, onAccept = { showPrivacyPolicy = false }, onClose = { showPrivacyPolicy = false })
+    }
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.15.0" to "①云端全量资料同步与多设备管理：同一邮箱可同时在多台手机/平板/电脑登录；昵称、头像（emoji 与照片压缩图）、学段、布局偏好、任务日程、日程本手记与打卡自动合并同步（按最后修改时间选最新，不覆盖较新本机数据，可在账号管理关闭自动同步）；新增账号管理面板查看已登录设备并远程下线其他设备，被下线设备心跳检测后自动退出。②云反馈中心：支持 Bug/闪退、功能推荐、体验优化分类提交到云数据库 feedback 表（未登录也可提交，他人不可读你的反馈），内置全局崩溃捕获器可一键附带异常堆栈，并可查看本人历史反馈。③修复小镇进屋「人物消失像被卡出去」：室内场景补齐主角 chibi 绘制、地面热点光圈与值班居民，室内寻路改为 4px 网格 A* 绕家具行走，点设施可直接自动走过去互动；室内新增常驻「返回小镇」按钮，合并小屏顶部 chip 排并优化镜头构图。④修复远控互传双微信反复弹应用选择器：根因是在组合期执行 launchApp 拉起微信且每 900ms 扫描自增重组重复触发，现改为纯包可见性检查且带 2 秒防连点，只在用户点击「打开微信/QQ」按钮时才跳转；取消选文件时清空挂起发送目标。⑤删除任务编辑页无用的「地图搜点」入口。⑥设备识别与平板适配：新增 HarmonyOS / HyperOS / MIUI / iPad / Android 平板识别与布局模式三档切换（自动/平板双栏/手机紧凑）；舒尔特方格改为按剩余空间自适应正方形盘面，平板/大屏自动左右双栏，手机免滚动一屏操作，彻底去掉切模式 AnimatedContent 与节流。⑦横屏小镇 Dialog 销毁回调不再回写 expanded 状态并捕获系统栏恢复异常，规避鸿蒙/小米切换模式窗口竞态闪退；游戏厅子游戏按返回键退回大厅列表而非关闭整个游戏厅。⑧隐私政策同步更新至 v2.15.0：如实补充多设备云同步、设备管理与反馈上传的数据范围与隔离规则，按重大变更重新确认一次。",
+            "v2.14.9" to "①修复线上版本舒尔特方格切换规模/模板闪退：盘面任何状态都保证满格数据、切规模即时生效（游戏中也可直接切）、格子按尺寸独立 key 隔离并彻底去掉盘面 AnimatedContent 交叉过渡；色词干扰同步去重叠动画并修复切 4/6 色首题取旧色表。②日记本升级为「日程本」并迁入「日历」页第 4 个分区：先看当日日程（点条目直达详情）再写心情/照片/小确幸，支持未来日期预写、一键回月历，原日记数据全部保留；我的页小工具「日程本」直达日历日程本。③首启隐私协议强化：明确写明邮箱地址用于账号注册、登录、6 位验证码发送与找回密码，首启必须滑到底+读满 12 秒+勾选确认后才能进入邮箱登录/注册页，登录页发验证码与登录/注册也带隐私阅读门禁，设置里可随时查看全文。④专注小镇连接真实行程：当天有看电影/观影行程时小镇出现露天电影院（动态银幕、放映光束、爆米花桶与互动观影飘星动画），当天有旅行行程时出现旅行出发站与循环小巴士、纸飞机航迹，并有行李箱小跟班一路跟随主角；作业/会议/行前准备等普通任务不触发。⑤修复小镇彩灯/彩旗跳动：主街彩旗改平滑悬垂彩绳与微风轻摆三角旗、生日气球拱门改连贯波浪、飞椅修复按排序索引回算绳顶导致换椅跳位变色、暖光呼吸频率调慢调柔。",
+            "v2.14.8" to "小镇：节日与节气扩至 75 个主题并配专属展台/道具/天空动画模型，节日窗口整体拉长（圣诞严格 12/24–12/26，非圣诞零圣诞帽/圣诞树残留）；新增 4 个境界解锁秘境（花海风车谷二境、樱花湖岸灯道二境、星砂竹林秘境三境、云杉温泉幽谷四境），围栏与底座碰撞、结界路障与光幕拦截寻路和摇杆移动，秘境导览一键前往门口；13 个新地标模型（摩天轮、旋转木马、音乐喷泉、飞椅、灯塔光束、热气球喷火、冰场滑冰等）与 14 处采集点，互动改为物品抛物线飞入、粒子光环、伸手采集动作与音效实机反馈；小镇坐标改为 Canvas 帧级重绘与静态地表位图缓存大幅减卡顿。行程线索：前台命中邮件/通知关键词立即弹「发现行程」确认框，后台发通知点击进确认，确认才写入且防重复，原「地图搜点」小工具改为「行程扫描」并支持一键测试弹窗。今天页：每次进 App 强制刷新天气、修复天气乱跳与体感不符；右上角新增签到区块且日历下保留签到卡，修复签到后 100% 百分号错位；日历历史改为图标分段选择器；完成今日任务放彩带与提示音（可开关）；设置新增「主页布局自定义」自由开关、排序模块并把小工具宫格等卡片加入主页。智能排期排除旅行本身但自动生成行前准备且幂等不重复。英语阅读打卡按用户自己的频次记录不再自动进入专注中。桌面组件新增「每日任务一览」「快捷签到」并支持一键添加到桌面。白噪音换用所选片段统一响度、限幅防噪并做多 parts 随机交叉淡化过渡（13 种音色）。",
+            "v2.14.7" to "白噪音改用官方音效档案库 Freesound 的 CC0 真实录音（12 种全部离线内置，含真实电视无信号「雪花屏」宽带白噪音，经频谱平坦度验证非高频啸叫），彻底告别代码合成音色，弹窗内可查看每段录音的作者、原始页面与授权；新增多路真实录音无缝循环混音，勾选切换只淡入淡出对应音色，睡眠定时到点自动淡出并修复定时被误清空。修复舒尔特方格「完成后点下一关/切尺寸/快速连点」100% 闪退退回桌面：根因是 AnimatedContent 过渡动画里旧盘面读取了已清空的新列表触发数组越界杀进程，改为原子会话状态机并新增真正的「下一关」进阶按钮（3×3→4×4→5×5→6×6 循环闯关），同时加固背单词「下一题」连点跳题与新手引导越界索引。文件互传借鉴 LocalSend 官方公开机制自研重做（不复制源码）：局域网自动发现附近设备卡片、选文件点设备或点设备选文件、接收端弹窗确认（可勾选部分文件/信任设备免确认）、快捷保存、可选 PIN、通知栏直接接收或拒绝、实时进度与速率与取消联动清理半成品，以及「链接分享」让同网电脑/手机浏览器不装 App 也能下载文件；原配对码远控传文件通道保留兼容。",
             "v2.14.6" to "云端 AI 已登录误报需登录的最终根因修复：平台外层网关会把 /api/* 自定义接口的标准 Authorization 头改写成它自己的凭证（实测到达服务端头长从 324 字节变成 54 字节），改用自定义 x-zx-user-token 头透传用户登录态（服务端已用真实 JWT 端到端实测 AI 拆解、OCR 复核、免费额度扣减全部 200 通过，坏 token 严格 401 不扣次数）；并移除临时诊断字段。包含 v2.14.5 的 NPC A* 防卡脚与今日安排完成二次确认。",
             "v2.14.5" to "修复三处：①已登录仍提示需先登录用云端 AI——服务端核验登录态改走数据库验证通道（此前内部用户接口回环失败导致误报 401），接口返回 401 自动强制续期重试一次；额度与加油包弹窗显示当前已登录邮箱、登录后自动刷新额度，去登录不再关掉底层拆解页丢失原文；②小镇 NPC 走路卡脚与原地踏步——改网格 A* 寻路加视线平滑，禁止斜切墙角，微散步与同行也走可行走路径，只有真实位移才播走路动作，玩家点地自动走路同样走 A* 路径；③今日安排标记完成改为先弹二次确认对话框，取消任务状态不变，确认才完成。",
             "v2.14.4" to "专注页顶部层级修正：页面标题「专注」固定在最上方并完整避开刘海与状态栏安全区（经典专注模式下也保留标题）；「小镇探索 / 经典专注」切换条与「英语阅读与背诵」依次下移到标题下方，其余地图与专注主线再往下排，不再顶到刘海。",
@@ -1262,12 +1351,8 @@ fun ProfileScreen(
         state.addTasks(items); toolMeetOpen = false
         onBanner("已添加 ${items.size} 项到日程（今日/日历已按时间排好）")
     })
-    if (toolPlaceOpen) PlaceSearchDialog(initial = "", onDismiss = { toolPlaceOpen = false }, onPick = { addr ->
-        toolPlaceOpen = false
-        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("任务地点", addr))
-        onBanner("已复制地点「${addr.take(18)}」，在任务地点栏粘贴即可")
-    })
+    if (toolPlaceOpen) ClueImportDialog(state = state, onClose = { toolPlaceOpen = false })
+    if (showHomeLayoutSettings) HomeLayoutSettingsDialog(onClose = { showHomeLayoutSettings = false })
     if (toolBillOpen) {
         com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { toolBillOpen = false }) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1301,6 +1386,10 @@ fun ProfileScreen(
                     listOf("🐰", "🦊", "🐼", "🐱", "🐥", "🦁").forEach { em ->
                         Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(PaperDeep).clickable {
                             avatarEmoji = em; avatarPhoto = ""
+                            com.zhaoxi.app.sync.CloudAuth.setAvatarEmoji(context, em)
+                            if (com.zhaoxi.app.sync.CloudAuth.hasSession(context)) {
+                                profileScope.launch { com.zhaoxi.app.sync.CloudSyncExtras.pushProfile(context, state, state.data.name.ifBlank { "同学" }, em, state.data.profile.stage, avatarImgDataUrl = "") }
+                            }
                             avatarPrefs.edit().putString("avatar_emoji", em).putString("avatar_photo", "").apply()
                             showAvatarPicker = false
                         }, contentAlignment = Alignment.Center) { Text(em, fontSize = 20.sp) }
@@ -1319,9 +1408,7 @@ fun ProfileScreen(
             }
         }
     }
-    if (showDiary) {
-        RichDiaryScreen(state = state, onClose = { showDiary = false })
-    }
+
     if (showMemories) {
         MemoryHallScreen(state = state, onClose = { showMemories = false })
     }
@@ -1361,6 +1448,10 @@ fun ProfileScreen(
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
                         if (draft.isNotBlank()) {
                             state.setName(draft)
+                            val emNow = avatarPrefs.getString("avatar_emoji", "") ?: ""
+                            if (com.zhaoxi.app.sync.CloudAuth.hasSession(context)) {
+                                profileScope.launch { com.zhaoxi.app.sync.CloudSyncExtras.pushProfile(context, state, draft, emNow, state.data.profile.stage, avatarImgDataUrl = "") }
+                            }
                             showNameDialog = false
                             onBanner("昵称已更新为「${draft.trim()}」")
                         }

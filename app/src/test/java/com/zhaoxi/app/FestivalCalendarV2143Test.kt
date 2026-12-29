@@ -61,11 +61,12 @@ class FestivalCalendarV2143Test {
         assertNull(LunarCalendar.lunarToSolar(2026, 13, 1))
     }
 
-    @Test fun twentyTwoThemesAllHaveDecorBlessingsAndOccurrences() {
-        assertEquals(22, TownFestival.ALL_THEMES.size)
-        assertEquals(14, TownFestival.CHINESE_THEMES.size)
-        assertEquals(8, TownFestival.WORLD_THEMES.size)
-        assertEquals(22, TownFestival.ALL_THEMES.distinct().size)
+    @Test fun seventyFiveThemesAllHaveDecorBlessingsAndOccurrences() {
+        assertEquals(75, TownFestival.ALL_THEMES.size)
+        assertEquals(31, TownFestival.CHINESE_THEMES.size)
+        assertEquals(22, TownFestival.WORLD_THEMES.size)
+        assertEquals(22, TownFestival.SOLAR_TERM_THEMES.size)
+        assertEquals(75, TownFestival.ALL_THEMES.distinct().size)
 
         val r2026 = TownFestival.rangesForYear(2026)
         val r2027 = TownFestival.rangesForYear(2027)
@@ -125,3 +126,4 @@ class FestivalCalendarV2143Test {
         assertEquals(TownTheme.MID_AUTUMN, TownFestival.themeFor(mid2035))
     }
 }
+

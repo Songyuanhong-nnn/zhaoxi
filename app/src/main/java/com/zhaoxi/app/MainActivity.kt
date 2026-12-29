@@ -145,6 +145,7 @@ import com.zhaoxi.app.ui.screens.TodayScreen
 import com.zhaoxi.app.ui.screens.UpdateSheet
 import com.zhaoxi.app.ui.screens.WidgetPreviewScreen
 import com.zhaoxi.app.ui.screens.WordStudyScreen
+import com.zhaoxi.app.ui.theme.Amber
 import com.zhaoxi.app.ui.theme.CardWhite
 import com.zhaoxi.app.ui.theme.OnLime
 import com.zhaoxi.app.ui.theme.Coral
@@ -247,6 +248,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.zhaoxi.app.crash.CrashGuard.install(applicationContext)
         applyIntent(intent)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = AndroidColor.TRANSPARENT
@@ -314,9 +316,51 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var calendarFocus by remember { mutableStateOf<String?>(null) }
     var clueConfirmText by remember { mutableStateOf<String?>(null) }
+    var clueConfirmSource by remember { mutableStateOf("") }
+    var showClueScanMain by remember { mutableStateOf(false) }
+
+    // 前台实时接收邮件/通知行程线索广播：立即弹窗确认（后台则由系统通知点击进入确认）
+    val lifecycleOwnerForClue = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwnerForClue) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> com.zhaoxi.app.clue.ZhaoxiNotificationListener.appInForeground = true
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE, androidx.lifecycle.Lifecycle.Event.ON_STOP -> com.zhaoxi.app.clue.ZhaoxiNotificationListener.appInForeground = false
+                else -> {}
+            }
+        }
+        lifecycleOwnerForClue.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwnerForClue.lifecycle.removeObserver(obs) }
+    }
+    DisposableEffect(context) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                val txt = intent?.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_TEXT).orEmpty()
+                if (txt.isNotBlank()) {
+                    clueConfirmSource = intent?.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_SOURCE_LABEL).orEmpty()
+                    clueConfirmText = txt
+                }
+            }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            context, receiver,
+            android.content.IntentFilter(com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_CLUE_LIVE),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
     var todayFocusDate by remember { mutableStateOf<String?>(null) }
     var banner by remember { mutableStateOf<String?>(null) }
     var celebrate by remember { mutableIntStateOf(0) }
+    // 全局任务完成反馈：任意入口勾选完成任务时放彩带 + 轻提示音（可在设置中开关彩带）
+    LaunchedEffect(com.zhaoxi.app.state.TaskCelebration.pulse.intValue) {
+        val pulse = com.zhaoxi.app.state.TaskCelebration.pulse.intValue
+        if (pulse > 0 && com.zhaoxi.app.state.TaskCelebration.enabled(context)) {
+            celebrate++
+            com.zhaoxi.app.audio.Sfx.play(context, "coin")
+        }
+    }
     var permissionState by remember { mutableStateOf(readPermissionState(context)) }
     var aiConfig by remember { mutableStateOf(AiConfigStore.load(context)) }
     var showAiConfig by remember { mutableStateOf(false) }
@@ -325,6 +369,11 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     // v2.9.0：初次进入先登录朝夕账号（可先离线使用）；云端只存昵称 / 工分 / 使用时长
     var cloudLoggedIn by remember { mutableStateOf(com.zhaoxi.app.sync.CloudAuth.hasSession(context)) }
     var cloudSkipped by remember { mutableStateOf(com.zhaoxi.app.sync.CloudAuth.skipped(context)) }
+    // v2.14.9：首次进入必须先读完并同意隐私政策，之后才能邮箱注册/登录
+    var privacyAccepted by remember { mutableStateOf(com.zhaoxi.app.ui.screens.PrivacyConsent.isAccepted(context)) }
+    var calendarNotebookTick by remember { mutableIntStateOf(0) }
+    var showAccountManagerDialog by rememberSaveable { mutableStateOf(false) }
+    var showFeedbackDialog by rememberSaveable { mutableStateOf(false) }
     var showCloud by remember { mutableStateOf(false) }
     var cloudTick by remember { mutableIntStateOf(0) }
     var updateRelease by remember { mutableStateOf<UpdateRelease?>(null) }
@@ -492,7 +541,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             "habits" -> showHabits = true
             "rhythm", "focus" -> tab = "rhythm"
             "remote_files" -> { remoteInitialTab = 2; showRemote = true }
-            "clue" -> clueConfirmText = textRequest.value.orEmpty().ifBlank { null }
+            "clue" -> { clueConfirmSource = "通知消息"; clueConfirmText = textRequest.value.orEmpty().ifBlank { null } }
         }
         openRequest.value = null
         textRequest.value = null
@@ -505,6 +554,12 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     }
 
     LaunchedEffect(cloudLoggedIn, cloudTick) {
+        if (!cloudLoggedIn) return@LaunchedEffect
+        runCatching {
+            val r = com.zhaoxi.app.sync.CloudSyncExtras.fullSyncNow(context, state, force = true)
+            if (r.message.isNotBlank()) banner = r.message
+            if (r.remoteRevoked) { com.zhaoxi.app.sync.CloudAuth.setSkipped(context, true); cloudLoggedIn = false }
+        }
         if (!cloudLoggedIn) return@LaunchedEffect
         var n = 0
         while (true) {
@@ -520,6 +575,17 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     state.data.focus.minutes.toLong(),
                     stage = state.data.profile.stage
                 )
+            }
+            if (n % 4 == 1 && cloudLoggedIn) {
+                if (com.zhaoxi.app.sync.CloudSyncExtras.autoSyncEnabled(context)) {
+                    runCatching {
+                        val r = com.zhaoxi.app.sync.CloudSyncExtras.fullSyncNow(context, state, force = false)
+                        if (r.remoteRevoked) { com.zhaoxi.app.sync.CloudAuth.setSkipped(context, true); cloudLoggedIn = false; banner = r.message }
+                    }
+                } else {
+                    val alive = runCatching { com.zhaoxi.app.sync.CloudSyncExtras.heartbeatDevice(context) }.getOrDefault(true)
+                    if (!alive) { com.zhaoxi.app.sync.CloudAuth.setSkipped(context, true); cloudLoggedIn = false; banner = "本设备已被远程下线" }
+                }
             }
         }
     }
@@ -653,35 +719,52 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
 
     clueConfirmText?.let { rawClue ->
         val preview = remember(rawClue) {
-            val p = com.zhaoxi.app.parser.SmartParser.parse(rawClue.take(180), LocalDate.now(), 12)
-            p.firstOrNull { it.explicitDate || it.time != null } ?: p.firstOrNull()
+            com.zhaoxi.app.clue.ScheduleClue.parseBest(rawClue, LocalDate.now())
+                ?: com.zhaoxi.app.clue.ScheduleClue.extractCandidates(listOf("消息" to rawClue), state.data.tasks).firstOrNull()?.task
         }
         com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { clueConfirmText = null }) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("发现一条可能的行程", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text("本机从这条消息里筛出像日程的内容，全程未上传。确认要加入日程吗？", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = InkSoft)
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(com.zhaoxi.app.ui.theme.PaperDeep).padding(12.dp)) {
-                    Text(rawClue.take(160), fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = Ink)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("📬 发现行程线索", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                    if (clueConfirmSource.isNotBlank()) {
+                        Box(Modifier.clip(RoundedCornerShape(50)).background(com.zhaoxi.app.ui.theme.TealSoft).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                            Text(clueConfirmSource, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.Teal)
+                        }
+                    }
+                }
+                Text("本机识别到邮件/通知中可能有时间安排。只有你点击「加入行程」后才会写入日程，全程未上传原文。", fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = InkSoft)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(com.zhaoxi.app.ui.theme.PaperDeep).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("原始消息摘要", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                    Text(rawClue.take(180), fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = Ink)
                 }
                 if (preview != null) {
-                    Text("解析结果：${preview.title} · ${preview.date} ${preview.time ?: "全天"}", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(com.zhaoxi.app.ui.theme.TealSoft).padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("解析结果", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.Teal)
+                        Text(preview.title, fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text("时间：${preview.date} ${preview.time ?: "全天"}" + (if (preview.place.isNotBlank()) "  ·  地点：${preview.place}" else ""), fontFamily = Sans, fontSize = 12.sp, color = Ink)
+                    }
+                } else {
+                    Text("暂未识别出明确日期时间，确认加入后可手动修改。", fontFamily = Sans, fontSize = 11.sp, color = Amber)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(com.zhaoxi.app.ui.theme.PaperDeep).clickable { clueConfirmText = null }, contentAlignment = Alignment.Center) {
-                        Text("不用了", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                        Text("暂不加入", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = InkSoft)
                     }
                     Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable {
                         val t = preview ?: TaskItem(id = com.zhaoxi.app.data.TaskStore.newId("c"), title = rawClue.take(18), type = com.zhaoxi.app.data.TaskType.TASK, date = LocalDate.now().iso(), source = "clue_local")
                         val dup = state.data.tasks.any { !it.done && it.title == t.title && it.date == t.date }
                         if (!dup) state.addTasks(listOf(t.copy(source = "clue_local")))
                         clueConfirmText = null
-                        banner = if (dup) "这条已经在日程里啦，没重复添加" else "已加入日程"
+                        banner = if (dup) "这条已经在日程里啦，没重复添加" else "已加入行程：${t.date} ${t.time ?: ""}"
                     }, contentAlignment = Alignment.Center) {
-                        Text("加入日程", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Lime)
+                        Text("加入行程", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Lime)
                     }
                 }
             }
         }
+    }
+    if (showClueScanMain) {
+        com.zhaoxi.app.ui.screens.ClueImportDialog(state = state, onClose = { showClueScanMain = false })
     }
 
     val detailTask = detailTaskId?.let { id -> state.data.tasks.firstOrNull { it.id == id } }
@@ -693,19 +776,9 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             scaleX = 0.972f + 0.028f * gateAlpha
             scaleY = 0.972f + 0.028f * gateAlpha
         }) {
-        // 页面切换用 iOS 式淡入 + 轻位移过渡，避免生硬闪切
-        AnimatedContent(
-            targetState = tab,
-            modifier = Modifier.fillMaxSize(),
-            transitionSpec = {
-                val order = listOf("today", "calendar", "rhythm", "me")
-                val forward = order.indexOf(targetState) >= order.indexOf(initialState)
-                (fadeIn(tween(300)) + slideInHorizontally(tween(340)) { if (forward) it / 14 else -it / 14 } + scaleIn(tween(340), initialScale = 0.985f)) togetherWith
-                    (fadeOut(tween(200)) + slideOutHorizontally(tween(260)) { if (forward) -it / 18 else it / 18 })
-            },
-            label = "tabContent"
-        ) { currentTab ->
-            when (currentTab) {
+        // 性能优化：Tab 直接切换，避免过渡期间同时组合并绘制两棵大页面树造成卡顿掉帧
+        Box(modifier = Modifier.fillMaxSize()) {
+            when (tab) {
                 "today" -> TodayScreen(
                     state = state,
                     onOpenCapture = { showCapture = true },
@@ -720,7 +793,10 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onCheckIn = { handleCheckIn() },
                     onOpenCourses = { showCourses = true },
                     onOpenNews = { showNews = true },
-                    onToggleImportant = { state.toggleImportant(it) }
+                    onToggleImportant = { state.toggleImportant(it) },
+                    weatherRefreshTick = foregroundTick,
+                    onOpenRhythm = { tab = "rhythm" },
+                    onOpenClueScan = { showClueScanMain = true }
                 )
                 "calendar" -> CalendarScreen(
                     state = state,
@@ -735,7 +811,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     },
                     onOpenHabits = { showHabits = true },
                     onOpenCourses = { showCourses = true },
-                    onToggleImportant = { state.toggleImportant(it) }
+                    onToggleImportant = { state.toggleImportant(it) },
+                    notebookRequestTick = calendarNotebookTick
                 )
                 "rhythm" -> RhythmScreen(state = state, onBanner = { banner = it }, onOpenCloud = { showCloud = true }, onOpenNews = { showNews = true }, onOpenWord = { showWordStudy = true })
                 else -> ProfileScreen(
@@ -772,7 +849,10 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     cloudEmail = if (cloudLoggedIn) com.zhaoxi.app.sync.CloudAuth.email(context) else "",
                     cloudLoggedIn = cloudLoggedIn,
                     onOpenCloud = { showCloud = true },
-                    onOpenCaptureWithText = { txt -> openCaptureWithText(txt) }
+                    onOpenCaptureWithText = { txt -> openCaptureWithText(txt) },
+                    onOpenNotebook = { calendarNotebookTick++; tab = "calendar" },
+                    onOpenAccountManager = { showAccountManagerDialog = true },
+                    onOpenFeedback = { showFeedbackDialog = true }
                 )
             }
         }
@@ -793,8 +873,21 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     cloudLoggedIn = com.zhaoxi.app.sync.CloudAuth.hasSession(context)
                     cloudTick++
                 },
-                onBanner = { banner = it }
+                onBanner = { banner = it },
+                onOpenAccountManager = { showCloud = false; showAccountManagerDialog = true },
+                onOpenFeedback = { showFeedbackDialog = true }
             )
+        }
+        if (showAccountManagerDialog) {
+            com.zhaoxi.app.ui.screens.AccountManagerDialog(
+                state = state,
+                onOpenLogin = { showAccountManagerDialog = false; showCloud = true },
+                onOpenFeedback = { showAccountManagerDialog = false; showFeedbackDialog = true },
+                onClose = { showAccountManagerDialog = false; cloudLoggedIn = com.zhaoxi.app.sync.CloudAuth.hasSession(context); cloudTick++ }
+            )
+        }
+        if (showFeedbackDialog) {
+            com.zhaoxi.app.ui.screens.FeedbackDialog(onClose = { showFeedbackDialog = false })
         }
         BottomDock(
             selected = tab,
@@ -988,11 +1081,13 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         // 首启流程：权限引导 → 填档案（无返回键）→ 平滑过渡到首页；
         // 整段用淡入 + 轻微放大衔接，保存档案后主界面同时淡入，不再「刷」地一下闪过去。
         val gateStage = when {
+            !privacyAccepted -> -2
             !cloudLoggedIn && !cloudSkipped -> -1
             !onboardingDone -> 0
             !state.data.profile.filled -> 1
             else -> 2
         }
+        BackHandler(enabled = gateStage == -2) { }
         AnimatedContent(
             targetState = gateStage,
             modifier = Modifier.fillMaxSize(),
@@ -1003,6 +1098,10 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             label = "gateFlow"
         ) { stage ->
             when (stage) {
+                -2 -> com.zhaoxi.app.ui.screens.PrivacyConsentScreen(
+                    onAccept = { privacyAccepted = true },
+                    onDecline = { (context as? Activity)?.finish() }
+                )
                 -1 -> com.zhaoxi.app.ui.screens.CloudScreen(
                     state = state,
                     firstRun = true,
