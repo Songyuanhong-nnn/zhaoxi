@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 /**
  * AI 免费额度与加油包中心：
  *  - 智能拆解 AI 版：每用户每天免费 2 次（北京时间 0 点重置），额外次数可邀请码兑换或购买加油包。
- *  - 低置信 OCR AI 复核：每用户每月免费 4 次（每月 1 号重置），本地置信度 <85% 才会用到，同样支持邀请码/购买。
+ *  - OCR AI 复核与课表 AI 整理共用：每用户每月免费 4 次（每月 1 号重置），自动复核限低置信，用户主动点 AI 整理可直接用，激活码/加油包余额共用。
  *  - 本地 NLP 拆解和本地离线 OCR 永远免费不限次。
  */
 @Composable
@@ -176,7 +176,7 @@ fun AiQuotaCenterDialog(
                     ) { Text("登录朝夕账号，领每日 2 次 + 每月 4 次免费额度 ›", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Lime) }
                 } else {
                     Text(
-                        if (q?.providerReady == true) "🟢 云端 AI 已就绪（登录后每日免费 2 次拆解 · 每月免费 4 次 OCR 复核）" else "🟡 云端 AI 暂时未连接（本地免费拆解与离线 OCR 不受影响），可点下方「刷新额度」重试",
+                        if (q?.providerReady == true) "🟢 云端 AI 已就绪（登录后每日免费 2 次拆解 · 每月免费 4 次 OCR 复核与课表整理共用）" else "🟡 云端 AI 暂时未连接（本地免费拆解与离线 OCR 不受影响），可点下方「刷新额度」重试",
                         fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft
                     )
                 }

@@ -9,3 +9,18 @@
 -repackageclasses 'o'
 -allowaccessmodification
 -optimizationpasses 5
+
+# PDFBox-Android：原生 PDF 文本层读取（排除加密用的 BouncyCastle）
+-dontwarn org.bouncycastle.**
+-dontwarn com.tom_roush.pdfbox.**
+-dontwarn com.tom_roush.fontbox.**
+-keep class com.tom_roush.pdfbox.pdmodel.font.** { *; }
+-keep class com.tom_roush.pdfbox.cos.** { *; }
+
+# JavaMail Android（IMAP 正文只读拉取）
+-keep class javax.mail.** { *; }
+-keep class com.sun.mail.** { *; }
+-dontwarn javax.mail.**
+-dontwarn com.sun.mail.**
+-dontwarn javax.activation.**
+-dontwarn com.sun.activation.**

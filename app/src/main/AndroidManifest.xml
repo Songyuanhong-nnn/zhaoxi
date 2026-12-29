@@ -24,6 +24,9 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
     <!-- v2.7.7 远控：会话期间保持亮屏 / 息屏时唤醒被控端 -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- v2.7.9 配置向导：在系统设置 / 应用页上悬浮显示引导卡（特殊用途前台服务） -->
@@ -40,6 +43,8 @@
 
     <application
         android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:networkSecurityConfig="@xml/network_security_config"
@@ -194,15 +199,15 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-        <receiver android:name=".widget.TaskListWidgetProvider" android:exported="false" android:label="每日任务一览">
+        <receiver android:name=".widget.TaskListWidgetProvider" android:exported="true" android:label="每日任务一览">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tasks_info" />
         </receiver>
-        <receiver android:name=".widget.CheckInWidgetProvider" android:exported="false" android:label="朝夕快捷签到">
+        <receiver android:name=".widget.CheckInWidgetProvider" android:exported="true" android:label="朝夕快捷签到">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_checkin_info" />
         </receiver>
-        <receiver android:name=".widget.DdlWidgetProvider" android:exported="false" android:label="DDL 截止日期漏斗">
+        <receiver android:name=".widget.DdlWidgetProvider" android:exported="true" android:label="DDL 截止日期漏斗">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ddl_info" />
         </receiver>
@@ -215,6 +220,7 @@
                     <action android:name="android.service.notification.NotificationListenerService" />
                 </intent-filter>
             </service>
+        <receiver android:name=".sync.SessionKeepAliveReceiver" android:exported="false" />
     </application>
 
 </manifest>

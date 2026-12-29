@@ -214,16 +214,50 @@ fun RhythmScreen(
     var tripInlineOpen by remember { mutableStateOf(false) }
     val worldDeviceKey = remember { WorldService.playerKey(context) }
     LaunchedEffect(onlineMode, onlineRoom, onlineLanUrl) {
-        if (onlineMode == "off") { peers = emptyList(); return@LaunchedEffect }
+        // 局域网服主一旦开服（无论从哪个入口开的），即按服主身份上报自己的坐标/场景并投射小镇场景给网页用户
+        var wasHosting = WorldService.isHosting()
         while (true) {
+            val hostingNow = WorldService.isHosting()
+            if (hostingNow && !wasHosting && onlineMode != "lan_host") {
+                onlineMode = "lan_host"; onlineRoom = "LAN"
+            }
+            wasHosting = hostingNow
+            val effMode = if (hostingNow && onlineMode != "lan_join") "lan_host" else onlineMode
+            if (effMode == "off") { peers = emptyList(); delay(1500); continue }
             val focusing = FocusEngine.running && !FocusEngine.paused
             val nm = state.data.name.ifBlank { "同学" }
-            val next = when (onlineMode) {
+            val sc = game.scene.name
+            val next = when (effMode) {
                 "cloud" -> if (com.zhaoxi.app.sync.CloudAuth.hasSession(context))
                     com.zhaoxi.app.sync.CloudAuth.townBeat(context, onlineRoom, worldDeviceKey, nm, game.px, game.py, game.facing, game.moving, game.emote, "#2F8F83", focusing)
                 else emptyList()
-                "lan_host" -> WorldService.localAvatarBeat(context, worldDeviceKey, nm, game.px, game.py, game.facing, game.moving, game.emote, "#2F8F83", focusing, state.data.focus.level, state.data.focus.minutes)
-                "lan_join" -> if (onlineLanUrl.isNotBlank()) WorldService.avatarBeat(onlineLanUrl, worldDeviceKey, nm, game.px, game.py, game.facing, game.moving, game.emote, "#2F8F83", focusing, state.data.focus.level, state.data.focus.minutes).getOrDefault(emptyList()) else emptyList()
+                "lan_host" -> {
+                    WorldService.seedLocalWorld(state.world())
+                    val farmPlots = runCatching { com.zhaoxi.app.data.TownFarmStore(context).state.plots }.getOrDefault(emptyList())
+                    val farmArr = org.json.JSONArray()
+                    farmPlots.sortedBy { it.index }.forEach { fp ->
+                        farmArr.put(org.json.JSONObject().apply {
+                            put("i", fp.index); put("c", fp.cropId); put("g", fp.growth.toDouble()); put("w", fp.watered)
+                        })
+                    }
+                    val hs = org.json.JSONObject().apply {
+                        put("scene", game.scene.name)
+                        put("sceneZh", game.scene.zh)
+                        put("skin", state.world().town.skin)
+                        put("x", game.px.toDouble()); put("y", game.py.toDouble())
+                        put("hostId", worldDeviceKey)
+                        put("owned", org.json.JSONArray(focus.owned.toList()))
+                        put("farm", farmArr)
+                        put("focus", org.json.JSONObject().apply {
+                            put("running", FocusEngine.running); put("paused", FocusEngine.paused)
+                            put("remainSec", FocusEngine.remainSec); put("totalSec", FocusEngine.totalSec)
+                            put("taskTitle", FocusEngine.taskTitle); put("enforced", FocusEngine.enforced)
+                        })
+                    }
+                    WorldService.publishHostScene(hs)
+                    WorldService.localAvatarBeat(context, worldDeviceKey, nm, game.px, game.py, game.facing, game.moving, game.emote, "#2F8F83", focusing, state.data.focus.level, state.data.focus.minutes, sc)
+                }
+                "lan_join" -> if (onlineLanUrl.isNotBlank()) WorldService.avatarBeat(onlineLanUrl, worldDeviceKey, nm, game.px, game.py, game.facing, game.moving, game.emote, "#2F8F83", focusing, state.data.focus.level, state.data.focus.minutes, scene = sc).getOrDefault(emptyList()) else emptyList()
                 else -> emptyList()
             }
             peers = next
@@ -611,7 +645,8 @@ fun RhythmScreen(
                         ModeChip(
                             AppLang.t("强制模式", "Enforced"),
                             AppLang.t("离开会全屏拦回 · 工分 ×1.2", "Leaving triggers a full-screen lock · coins ×1.2"),
-                            enforcedPref, Modifier.weight(1f)
+                            enforcedPref, Modifier.weight(1f),
+                            deepColor = Color(0xFF241B45), activeText = Color(0xFFC9BCFF)
                         ) {
                             state.setFocusEnforced(true)
                             if (!overlayOk) goOverlaySettings(context, onBanner)
@@ -1352,14 +1387,14 @@ private fun RuleLine(text: String) {
 }
 
 @Composable
-private fun ModeChip(title: String, sub: String, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun ModeChip(title: String, sub: String, active: Boolean, modifier: Modifier = Modifier, deepColor: Color = InkSolid, activeText: Color = Lime, onClick: () -> Unit) {
     PressBox(
         onClick = onClick,
-        modifier = modifier.clip(RoundedCornerShape(16.dp)).background(if (active) InkSolid else PaperDeep)
+        modifier = modifier.clip(RoundedCornerShape(16.dp)).background(if (active) deepColor else PaperDeep)
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp)) {
-            Text(title, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (active) Lime else Ink)
-            Text(sub, fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 13.sp, color = if (active) Color.White.copy(alpha = 0.75f) else InkFaint, maxLines = 2)
+            Text(title, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (active) activeText else Ink)
+            Text(sub, fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 13.sp, color = if (active) Color.White.copy(alpha = 0.85f) else InkFaint, maxLines = 2)
         }
     }
 }
@@ -1439,7 +1474,7 @@ private fun StudyRoom(state: ZhaoxiState, onBanner: (String) -> Unit, onPeers: (
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PressBox(
                     onClick = {
-                        val p = WorldService.startHost(context)
+                        val p = WorldService.startHost(context, forTown = true)
                         if (p > 0) {
                             port = p; ip = WorldService.localIp(); hosting = true
                             onBanner(AppLang.t("已开服 · 房间地址 http://$ip:$p", "Room hosted · http://$ip:$p"))

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.LocationOn
@@ -104,6 +105,16 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 import com.zhaoxi.app.ui.theme.InkSolid
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.input.KeyboardType
+import com.zhaoxi.app.ai.LongImageOcr
+import com.zhaoxi.app.ai.PdfImport
+import com.zhaoxi.app.parser.CourseTextParser
+import com.zhaoxi.app.parser.JwcColumnParser
+import com.zhaoxi.app.parser.TimeInputFormat
 
 /**
  * 课表与准考证：
@@ -128,238 +139,335 @@ fun CourseScreen(
     var tab by remember { mutableIntStateOf(0) } // 0 课表 1 考试
     var editingCourse by remember { mutableStateOf<Course?>(null) }
     var editingExam by remember { mutableStateOf<ExamTicket?>(null) }
+    var editingFromPreviewIndex by remember { mutableIntStateOf(-1) }
     var ocrRunning by remember { mutableStateOf(false) }
+    var ocrAiQuota by remember { mutableStateOf<com.zhaoxi.app.ai.AiQuotaClient.AiQuota?>(null) }
+    var ocrQuotaDialogOpen by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { ocrAiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(context) }
+
+    // 本地低置信兜底卡片（本地完全拆不出结构化字段时使用）
     var lowConfCardOpen by remember { mutableStateOf(false) }
     var lowConfScore by remember { mutableStateOf(0f) }
     var lowConfRaw by remember { mutableStateOf("") }
     var lowConfKind by remember { mutableStateOf("exam") }
-    var lowConfExams by remember { mutableStateOf<List<com.zhaoxi.app.data.ExamTicket>>(emptyList()) }
-    var lowConfCourses by remember { mutableStateOf<List<com.zhaoxi.app.data.Course>>(emptyList()) }
     var lowConfBusy by remember { mutableStateOf(false) }
     var lowConfMsg by remember { mutableStateOf("") }
-    var ocrAiQuota by remember { mutableStateOf<com.zhaoxi.app.ai.AiQuotaClient.AiQuota?>(null) }
-    var ocrQuotaDialogOpen by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { ocrAiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(context) }
+
+    // 识别结果预览确认（先核对日期/时间/课名，再一次批量入库，杜绝「边存边崩」）
+    var examPreviewList by remember { mutableStateOf<List<ExamTicket>>(emptyList()) }
+    var examPreviewOpen by remember { mutableStateOf(false) }
+    var examPreviewMsg by remember { mutableStateOf("") }
+    var coursePreviewList by remember { mutableStateOf<List<Course>>(emptyList()) }
+    var coursePreviewOpen by remember { mutableStateOf(false) }
+    var coursePreviewMsg by remember { mutableStateOf("") }
+
+    var lastRawText by remember { mutableStateOf("") }
+    var aiCourseBusy by remember { mutableStateOf(false) }
+    var aiConfirmChunks by remember { mutableStateOf<List<String>?>(null) }
+    var textDialogKind by remember { mutableStateOf<String?>(null) } // "exam" / "course"
+    var pasteText by remember { mutableStateOf("") }
+    var pendingFileKind by remember { mutableStateOf("course") }
+
+    // 视觉模型兜底遮罩（用户自带模型时才使用）
     var ocrBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var ocrText by remember { mutableStateOf("") }
     var maskMode by remember { mutableStateOf(false) }
     var maskPurpose by remember { mutableStateOf("exam") }
     var maskBoxes by remember { mutableStateOf(listOf<MaskBox>()) }
 
-    // 离线 OCR 入口：本机识别，不上传图片；文字交给本地规则引擎拆成课程 / 考试
-    fun applyLowConfLocalResult() {
+    fun sameCourse(a: Course, b: Course) =
+        a.weekday == b.weekday && a.startPeriod == b.startPeriod && a.endPeriod == b.endPeriod &&
+            a.name.trim() == b.name.trim() && a.weeks.trim() == b.weeks.trim()
+
+    fun showExamResults(list: List<ExamTicket>, msg: String) {
+        val clean = list.filter { it.subject.isNotBlank() || it.date.isNotBlank() }.map { it.copy(ticketNo = "") }
+        if (clean.isEmpty()) {
+            onBanner("没有可预览的有效考试条目")
+            return
+        }
+        examPreviewList = clean
+        examPreviewMsg = msg
         lowConfCardOpen = false
-        if (lowConfKind == "exam") {
-            val exams = lowConfExams
-            if (exams.isEmpty()) { onBanner("这张图上本地没拆出考试字段，建议手动添加或用 AI 复核"); return }
-            if (exams.size == 1) {
-                editingExam = exams[0].copy(ticketNo = "", rawText = KbOcr.desensitize(exams[0].rawText))
-                onBanner("已填入考试编辑页，请核对科目与时间后保存（准考证号已隐藏）")
+        examPreviewOpen = true
+        scope.launch { runCatching { ocrAiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(context) } }
+    }
+
+    fun showCourseResults(list: List<Course>, msg: String) {
+        val dedup = list.filter { it.name.isNotBlank() }.distinctBy { "${it.name.trim()}|${it.weekday}|${it.startPeriod}|${it.endPeriod}|${it.weeks}" }
+        if (dedup.isEmpty()) {
+            onBanner("没有识别到课程，请换清晰图片或用 AI 整理")
+            return
+        }
+        coursePreviewList = dedup
+        coursePreviewMsg = msg
+        lowConfCardOpen = false
+        coursePreviewOpen = true
+        scope.launch { runCatching { ocrAiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(context) } }
+    }
+
+    fun parseExamsLocal(text: String, lines: List<com.zhaoxi.app.ai.OcrBoxLine>): List<ExamTicket> {
+        if (lines.isNotEmpty()) {
+            val visual = runCatching { com.zhaoxi.app.parser.ExamVisualParser.parse(lines) }.getOrDefault(emptyList())
+            if (visual.isNotEmpty()) return visual
+        }
+        val rows = runCatching { KbOcr.parseExamRows(text) }.getOrDefault(emptyList())
+        return rows.ifEmpty { KbOcr.parseExams(text) }
+    }
+
+    fun courseQuality(list: List<Course>, anchorBonus: Int): Int =
+        list.size * 12 + list.count { it.weeks.isNotBlank() } * 2 + list.count { it.place.isNotBlank() } + anchorBonus
+
+    fun parseCoursesLocal(text: String, lines: List<com.zhaoxi.app.ai.OcrBoxLine>, fromLong: Boolean): List<Course> {
+        val boxLines = lines.map { TimetableParser.BoxLine(it.text, it.left, it.top, it.right, it.bottom) }
+        val grid = if (boxLines.isNotEmpty()) runCatching { TimetableParser.parse(boxLines) }.getOrDefault(emptyList()) else emptyList()
+        val jwc = if (boxLines.isNotEmpty()) runCatching { JwcColumnParser.parse(lines) }.getOrDefault(emptyList()) else emptyList()
+        val txt = runCatching { CourseTextParser.parse(text) }.getOrDefault(emptyList())
+        val candidates = listOf(
+            Triple(courseQuality(grid, 8) - (if (fromLong) 10 else 0), 0, grid),
+            Triple(courseQuality(jwc, if (fromLong) 14 else 6), 1, jwc),
+            Triple(courseQuality(txt, 0), 2, txt)
+        )
+        return candidates.filter { it.third.isNotEmpty() }.maxByOrNull { it.first }?.third ?: emptyList()
+    }
+
+    fun handleRecognizedText(rawInput: String, lines: List<com.zhaoxi.app.ai.OcrBoxLine>, kind: String, fromLong: Boolean) {
+        val text = if (lines.isNotEmpty()) runCatching { com.zhaoxi.app.parser.ExamVisualParser.visualRowsText(lines) }.getOrDefault(rawInput).ifBlank { rawInput } else rawInput
+        val orderedText = text
+        lastRawText = orderedText
+        lowConfRaw = orderedText
+        lowConfKind = kind
+        if (kind == "exam") {
+            val exams = parseExamsLocal(text, lines)
+            if (exams.isNotEmpty()) {
+                val best = exams.maxOf { com.zhaoxi.app.ai.OcrConfidence.examScore(text, it.subject, it.date, it.startTime, it.place, it.seatNo) }
+                val missing = exams.any { it.date.isBlank() || it.startTime.isBlank() || it.endTime.isBlank() }
+                showExamResults(
+                    exams,
+                    "本地识别出 ${exams.size} 场考试（参考置信度 ${com.zhaoxi.app.ai.OcrConfidence.percent(best)}%，未消耗 AI 次数）。" +
+                        if (missing) "注意：有部分行缺日期或时间（已标红），点该行「修改」可免冒号一键选时段，或点下方 AI 整理自动补全。"
+                        else "请核对无误后点下方按钮一次写入日历。"
+                )
             } else {
-                exams.forEach { state.saveExam(it.copy(ticketNo = "", rawText = KbOcr.desensitize(it.rawText))) }
-                onBanner("已保存 ${exams.size} 场本地识别考试到日历，请逐条核对")
+                lowConfScore = 0.1f; lowConfMsg = ""
+                lowConfCardOpen = true
+                onBanner(if (text.isBlank()) "没有读出文字：可换清晰正拍图、导出 PDF 原文件或用 AI 识别" else "读出文字但未拆出完整考试字段，可点 AI 整理或手动添加")
             }
         } else {
-            val list = lowConfCourses
-            list.forEach { c ->
-                val dup = state.data.courses.any {
-                    it.weekday == c.weekday && it.startPeriod == c.startPeriod && it.endPeriod == c.endPeriod &&
-                        it.name == c.name && it.weeks == c.weeks
-                }
-                if (!dup) state.saveCourse(c)
-            }
-            onBanner("已把 ${list.size} 门本地识别课程写入课表，请核对")
-            maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = ""
-        }
-    }
-
-    fun runOcrAiVerify() {
-        if (lowConfBusy || lowConfRaw.isBlank()) return
-        lowConfBusy = true
-        lowConfMsg = "正在把去敏后的 OCR 文字发给云端 AI 校对（不上传照片）…"
-        scope.launch {
-            val r = com.zhaoxi.app.ai.AiQuotaClient.verifyOcr(context, lowConfRaw, lowConfScore, lowConfKind)
-            r.onSuccess { (verifiedText, q) ->
-                ocrAiQuota = q
-                lowConfBusy = false
-                if (lowConfKind == "exam") {
-                    val parsed = parseExamText(verifiedText) ?: KbOcr.parseExamRows(verifiedText).firstOrNull() ?: KbOcr.parseExamFromKeywords(verifiedText)
-                    if (parsed != null && parsed.subject.isNotBlank()) {
-                        editingExam = parsed.copy(ticketNo = "", rawText = KbOcr.desensitize(verifiedText))
-                        lowConfCardOpen = false
-                        onBanner("AI 复核完成：已填入编辑页，请核对后保存（本月免费剩 ${q.ocrFreeLeft}/${q.ocrLimit} 次）")
-                    } else {
-                        lowConfMsg = "AI 也没能确认完整科目/时间，请手动补充（本次已自动退回次数，余额不变）"
-                    }
-                } else {
-                    val list = KbOcr.coursesFrom(verifiedText)
-                    if (list.isNotEmpty()) {
-                        lowConfCourses = list
-                        lowConfExams = emptyList()
-                        lowConfScore = 0.92f
-                        lowConfMsg = "AI 复核已重新整理 ${list.size} 门课（本月免费剩 ${q.ocrFreeLeft} 次），请点「仍用本地结果/采用当前结果」核对写入"
-                    } else {
-                        lowConfMsg = "AI 复核仍未识别到明确课程（本次次数已自动退回），建议换张正对的清晰照片"
-                    }
-                }
-            }.onFailure { e ->
-                lowConfBusy = false
-                val qe = e as? com.zhaoxi.app.ai.AiQuotaException
-                if (qe?.quota != null) ocrAiQuota = qe.quota
-                lowConfMsg = e.message ?: "AI 复核失败"
-            }
-        }
-    }
-
-    fun recognize(src: Bitmap) {
-        if (ocrRunning) return
-        ocrRunning = true
-        lowConfCardOpen = false
-        lowConfMsg = ""
-        scope.launch {
-            val page = withContext(Dispatchers.IO) { runCatching { OfflineOcr.recognizeBest(src) }.getOrNull() }
-            val rawText = page?.text.orEmpty()
-            if (maskPurpose == "exam") {
-                val pageLines = page?.lines.orEmpty()
-                val exams = withContext(Dispatchers.Default) {
-                    val table = DocumentLayout.parseExamTable(pageLines)
-                    if (table.isNotEmpty()) table
-                    else {
-                        val blocks = DocumentLayout.splitDocuments(pageLines)
-                        val perBlock = blocks.flatMap { KbOcr.parseExams(it.text) }
-                        perBlock.ifEmpty { KbOcr.parseExams(rawText) }
-                    }
-                }
-                if (exams.isNotEmpty()) {
-                    val conf = exams.maxOf { e -> com.zhaoxi.app.ai.OcrConfidence.examScore(rawText, e.subject, e.date, e.startTime, e.place, e.seatNo) }
-                    ocrRunning = false
-                    ocrAiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(context)
-                    if (conf >= com.zhaoxi.app.ai.OcrConfidence.THRESHOLD) {
-                        if (exams.size == 1) {
-                            editingExam = exams[0].copy(ticketNo = "", rawText = KbOcr.desensitize(exams[0].rawText))
-                            onBanner("本地 OCR 置信度 ${com.zhaoxi.app.ai.OcrConfidence.percent(conf)}%（清晰可信）：${exams[0].subject.ifBlank { "考试信息" }}，请核对保存（未消耗 AI 次数）")
-                        } else {
-                            exams.forEach { state.saveExam(it.copy(ticketNo = "", rawText = KbOcr.desensitize(it.rawText))) }
-                            onBanner("本地 OCR 置信度 ${com.zhaoxi.app.ai.OcrConfidence.percent(conf)}%，已识别 ${exams.size} 场考试（未消耗 AI 次数）")
-                        }
-                        maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = ""
-                    } else {
-                        lowConfKind = "exam"; lowConfScore = conf; lowConfRaw = rawText
-                        lowConfExams = exams; lowConfCourses = emptyList()
-                        lowConfCardOpen = true
-                        maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = rawText
-                        onBanner("识别置信度约 ${com.zhaoxi.app.ai.OcrConfidence.percent(conf)}% 偏低，可用每月免费 AI 复核校对")
-                    }
-                    return@launch
-                }
+            val courses = parseCoursesLocal(text, lines, fromLong)
+            if (courses.isNotEmpty()) {
+                val conf = com.zhaoxi.app.ai.OcrConfidence.courseScore(text, courses.size)
+                showCourseResults(courses, "本地识别出 ${courses.size} 门课程（参考置信度 ${com.zhaoxi.app.ai.OcrConfidence.percent(conf)}%，未消耗 AI 次数）。请核对节次、周次与教室后导入。")
             } else {
-                val list = withContext(Dispatchers.Default) {
-                    val grid = page?.lines?.let { ls ->
-                        TimetableParser.parse(ls.map { TimetableParser.BoxLine(it.text, it.left, it.top, it.right, it.bottom) })
-                    }.orEmpty()
-                    grid.ifEmpty { KbOcr.coursesFrom(rawText) }
-                }
-                val conf = com.zhaoxi.app.ai.OcrConfidence.courseScore(rawText, list.size)
-                ocrRunning = false
-                ocrAiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(context)
-                if (list.isNotEmpty() && conf >= com.zhaoxi.app.ai.OcrConfidence.THRESHOLD) {
-                    var added = 0; var skipped = 0
-                    list.forEach { c ->
-                        val dup = state.data.courses.any {
-                            it.weekday == c.weekday && it.startPeriod == c.startPeriod && it.endPeriod == c.endPeriod &&
-                                it.name == c.name && it.weeks == c.weeks
-                        }
-                        if (dup) skipped++ else { state.saveCourse(c); added++ }
-                    }
-                    onBanner("本地 OCR 置信度 ${com.zhaoxi.app.ai.OcrConfidence.percent(conf)}%：新增 $added 门课${if (skipped > 0) "，跳过重复 $skipped" else ""}（未消耗 AI 次数）")
-                    maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = ""
-                    return@launch
-                } else {
-                    lowConfKind = "course"; lowConfScore = conf; lowConfRaw = rawText
-                    lowConfExams = emptyList(); lowConfCourses = list
-                    lowConfCardOpen = true
-                    maskMode = false; ocrBitmap = null; maskBoxes = emptyList(); ocrText = rawText
-                    onBanner("课表识别置信度约 ${com.zhaoxi.app.ai.OcrConfidence.percent(conf)}%，建议先用 AI 复核或核对后再保存")
-                    return@launch
-                }
-            }
-            ocrRunning = false
-            ocrText = rawText
-            ocrAiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(context)
-            if (rawText.isNotBlank()) {
-                lowConfKind = maskPurpose; lowConfScore = 0.1f; lowConfRaw = rawText
-                lowConfExams = emptyList(); lowConfCourses = emptyList()
+                lowConfScore = 0.1f; lowConfMsg = ""
                 lowConfCardOpen = true
-                onBanner("离线识别文字太少（置信度低），可点下方 AI 文字复核（本月免费剩 ${ocrAiQuota?.ocrFreeLeft ?: 4} 次）")
-            } else if (aiConfig.configured) {
-                ocrBitmap = src
-                maskMode = true
-                onBanner("离线 OCR 没认出文字；可遮住隐私后交给视觉模型再试")
-            } else {
-                onBanner("离线 OCR 没认出文字：换张更清晰、光线均匀正对拍摄的图片")
+                onBanner(if (text.isBlank()) "没有读出文字" else "本地没拆出课程结构（超长图小字可点 AI 整理，共用每月免费 4 次）")
             }
         }
     }
 
-    // 可选兜底：用户确认遮罩后，才把遮罩后的位图发给自己的视觉模型
+    fun executeCourseChunks(chunks: List<String>) {
+        if (chunks.isEmpty() || aiCourseBusy) return
+        aiCourseBusy = true
+        lowConfBusy = true
+        scope.launch {
+            val all = mutableListOf<Course>()
+            var lastQ = ocrAiQuota
+            var err: String? = null
+            try {
+                for (i in chunks.indices) {
+                    val r = com.zhaoxi.app.ai.AiQuotaClient.aiParseCourses(context, chunks[i])
+                    val ok = r.getOrNull()
+                    if (ok != null) {
+                        lastQ = ok.second
+                        ocrAiQuota = ok.second
+                        ok.first.forEach { c -> if (all.none { sameCourse(it, c) }) all.add(c) }
+                    } else {
+                        err = (r.exceptionOrNull()?.message ?: "AI 整理失败（次数已退回）")
+                        break
+                    }
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                err = t.message ?: "网络异常（未扣次数）"
+            } finally {
+                runCatching { ocrAiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(context) }
+                aiCourseBusy = false
+                lowConfBusy = false
+            }
+            if (all.isNotEmpty()) {
+                val freeLeft = ocrAiQuota?.ocrFreeLeft ?: lastQ?.ocrFreeLeft ?: 0
+                showCourseResults(all, "AI 整理出 ${all.size} 门课程（与准考证复核共用每月免费 4 次，当前免费剩 $freeLeft 次）。" + (if (err != null) "部分段落未完成：$err" else "请核对后导入。"))
+                textDialogKind = null
+            } else {
+                val m = err ?: "AI 没能整理出明确课程（次数已自动退回）"
+                lowConfMsg = m
+                onBanner(m)
+            }
+        }
+    }
+
+    fun requestAiCourseStruct(rawText: String) {
+        if (!com.zhaoxi.app.sync.CloudAuth.hasSession(context)) {
+            onOpenCloudLogin()
+            onBanner("使用课表 AI 整理需先登录朝夕账号（每月免费 4 次与准考证复核共用，本地识别免费不限次）")
+            return
+        }
+        val clean = rawText.trim()
+        if (clean.length < 2) { onBanner("没有可交给 AI 整理的课表文字，请先识别图片/文件或粘贴文字"); return }
+        val chunks = splitTextChunks(clean, 4200)
+        if (chunks.size > 1) aiConfirmChunks = chunks else executeCourseChunks(chunks)
+    }
+
+    fun runAiExamExplicit(rawText: String) {
+        if (lowConfBusy || rawText.isBlank()) return
+        if (!com.zhaoxi.app.sync.CloudAuth.hasSession(context)) {
+            onOpenCloudLogin()
+            onBanner("AI 整理需先登录朝夕账号（每月免费 4 次 OCR 额度与课表整理共用）")
+            return
+        }
+        lowConfBusy = true
+        scope.launch {
+            try {
+                val r = com.zhaoxi.app.ai.AiQuotaClient.verifyOcr(context, rawText.take(6500), 0.3f, "exam", force = true)
+                r.onSuccess { (verifiedText, q) ->
+                    ocrAiQuota = q
+                    val list = KbOcr.parseExamJsonArray(verifiedText)
+                    if (list.isNotEmpty()) {
+                        showExamResults(list, "AI 已整理出 ${list.size} 场考试（本月免费剩 ${q.ocrFreeLeft}/${q.ocrLimit} 次），请核对后一键写入日历")
+                    } else {
+                        lowConfMsg = "AI 没能确认完整科目与时间（次数已自动退回），请手动核对补充"
+                        onBanner(lowConfMsg)
+                    }
+                }.onFailure { e ->
+                    (e as? com.zhaoxi.app.ai.AiQuotaException)?.quota?.let { ocrAiQuota = it }
+                    lowConfMsg = e.message ?: "AI 复核失败"
+                    onBanner(lowConfMsg)
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                onBanner("AI 请求异常：${t.message ?: "网络错误"}")
+            } finally {
+                lowConfBusy = false
+            }
+        }
+    }
+
+    // 视觉模型图片兜底（仅用户自带 API 配置时走手动遮罩）
     fun recognizeWithAi(src: Bitmap) {
         if (!aiConfig.configured) {
-            onBanner("未配置 AI 视觉模型：离线 OCR 已在本机识别，无需 AI")
+            onBanner("未配置自带 AI 视觉模型：可使用上方「AI 整理」走平台免费额度")
             return
         }
         ocrRunning = true
         scope.launch {
-            val masked = withContext(Dispatchers.IO) { applyMask(src, maskBoxes) }
-            val base64 = withContext(Dispatchers.IO) { encodeBitmap(masked) }
-            val prompt = if (maskPurpose == "exam") KbOcr.EXAM_PROMPT else KbOcr.COURSE_PROMPT
-            val result = withContext(Dispatchers.IO) {
-                AiClient.visionExtract(config = aiConfig, base64Jpeg = base64, prompt = prompt)
-            }
-            ocrRunning = false
-            result.onSuccess { text ->
-                ocrText = text
-                if (maskPurpose == "exam") {
-                    val parsed = parseExamText(text) ?: KbOcr.parseExamRows(text).firstOrNull() ?: KbOcr.parseExamFromKeywords(text)
-                    if (parsed != null) {
-                        editingExam = parsed.copy(ticketNo = "", rawText = KbOcr.desensitize(text))
-                        onBanner("AI 已提取：${parsed.subject.ifBlank { "考试信息" }} · ${parsed.place.ifBlank { "考场待补" }} 座号 ${parsed.seatNo.ifBlank { "待补" }}（学号 / 姓名自动去敏，准考证号不保存）")
+            try {
+                val masked = withContext(Dispatchers.IO) { applyMask(src, maskBoxes) }
+                val base64 = withContext(Dispatchers.IO) { encodeBitmap(masked) }
+                val prompt = if (maskPurpose == "exam") KbOcr.EXAM_PROMPT else KbOcr.COURSE_PROMPT
+                val result = withContext(Dispatchers.IO) { AiClient.visionExtract(config = aiConfig, base64Jpeg = base64, prompt = prompt) }
+                result.onSuccess { text ->
+                    lastRawText = text
+                    if (maskPurpose == "exam") {
+                        val list = KbOcr.parseExamJsonArray(text).ifEmpty { parseExamText(text)?.let { listOf(it) }.orEmpty() }
+                        if (list.isNotEmpty()) showExamResults(list, "AI 已提取考试信息，请核对保存")
                     } else {
-                        editingExam = ExamTicket(id = TaskStore.newId("e"), subject = "", date = "", rawText = text)
-                        onBanner("AI 没能提取结构化信息，请手动补充")
+                        val list = CourseTextParser.parse(text).ifEmpty { KbOcr.coursesFrom(text) }
+                        if (list.isNotEmpty()) showCourseResults(list, "AI 已识别 ${list.size} 门课，请核对导入")
                     }
-                } else {
-                    val list = KbOcr.coursesFrom(text)
-                    if (list.isEmpty()) onBanner("AI 没识别到课程，换张更清晰的图或手动添加")
-                    else {
-                        list.forEach { state.saveCourse(it) }
-                        onBanner(AppLang.t("AI 已识别 ${list.size} 门课，已同步到日历与今天，可逐条点开修改", "AI recognised ${list.size} classes — synced to Calendar & Today; tap any to edit"))
-                        maskMode = false; ocrBitmap = null; maskBoxes = emptyList()
-                    }
-                }
-                maskMode = false
-            }.onFailure { onBanner("识别失败：${it.message ?: "请检查网络或模型是否支持图片"}") }
+                    maskMode = false
+                }.onFailure { onBanner("识别失败：${it.message ?: "请检查网络或模型是否支持图片"}") }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                onBanner("识别异常：${t.message ?: "未知错误"}")
+            } finally {
+                ocrRunning = false
+            }
         }
     }
 
-    // 拍照 / 选图：先进入「本机脱敏」步骤，确认遮罩后才上传
+    suspend fun runImageOcrJob(src: Bitmap, kind: String) {
+        try {
+            if (kind == "course" && LongImageOcr.isLongImage(src)) {
+                val byCol = withContext(Dispatchers.IO) { runCatching { LongImageOcr.recognizeLongByColumns(src) }.getOrDefault(emptyMap()) }
+                val colText = com.zhaoxi.app.parser.JwcColumnParser.columnsToAiText(byCol)
+                val local = byCol.flatMap { (wd, ls) -> runCatching { JwcColumnParser.parseColumn(ls, wd) }.getOrDefault(emptyList()) }
+                    .distinctBy { "${it.name}|${it.weekday}|${it.startPeriod}|${it.endPeriod}|${it.weeks}" }
+                lastRawText = colText.ifBlank { byCol.values.flatten().joinToString("\n") { it.text } }
+                lowConfRaw = lastRawText
+                if (local.isNotEmpty()) {
+                    showCourseResults(local, "已按星期列切条识别出 ${local.size} 门课（本地免费，未消耗 AI 次数）。窄长图字很小可能有形近字错字，可删掉错行，或点下方「AI 重新整理文字」自动纠错补全（星期已按列标好）。")
+                } else {
+                    lowConfKind = "course"; lowConfScore = 0.1f; lowConfMsg = ""
+                    lowConfCardOpen = true
+                    onBanner("窄长图本地只认出少量文字，推荐：① 教务网页点「输出PDF」后用文件导入（最准、免费）；② 点上方「AI 整理」自动识别纠错")
+                }
+                return
+            }
+            val page = withContext(Dispatchers.IO) { runCatching { LongImageOcr.recognizeAuto(src) }.getOrNull() }
+            handleRecognizedText(page?.text.orEmpty(), page?.lines.orEmpty(), kind, LongImageOcr.isLongImage(src))
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            onBanner("离线 OCR 异常已保护程序不闪退：${t.message?.take(40) ?: "请重试"}")
+        } finally {
+            ocrRunning = false
+            maskMode = false
+            ocrBitmap = null
+        }
+    }
+
+    fun recognize(src: Bitmap) {
+        if (ocrRunning) { onBanner("正在识别上一张，请稍候…"); return }
+        ocrRunning = true
+        lowConfCardOpen = false
+        val kind = maskPurpose
+        scope.launch { runImageOcrJob(src, kind) }
+    }
+
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
+        maskPurpose = if (tab == 1) "exam" else "course"
         scope.launch {
-            val bmp = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                }.getOrNull()
-            }
-            if (bmp == null) {
-                onBanner("读取图片失败")
-                return@launch
-            }
-            ocrBitmap = bmp
-            ocrText = ""
-            maskBoxes = emptyList()
-            maskPurpose = if (tab == 1) "exam" else "course"
-            maskMode = false
+            val bmp = withContext(Dispatchers.IO) { decodeSampledImage(context, uri) }
+            if (bmp == null) { onBanner("读取图片失败，请换一张重试"); return@launch }
             recognize(bmp)
+        }
+    }
+
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val kind = pendingFileKind
+        if (ocrRunning) { onBanner("正在识别中，请稍候"); return@rememberLauncherForActivityResult }
+        ocrRunning = true
+        scope.launch {
+            try {
+                val name = queryDisplayName(context, uri).lowercase()
+                val mime = context.contentResolver.getType(uri).orEmpty().lowercase()
+                when {
+                    name.endsWith(".pdf") || mime == "application/pdf" -> {
+                        val pr = withContext(Dispatchers.IO) { PdfImport.ocrPdf(context, uri) }
+                        if (pr.passwordProtected) onBanner("这个 PDF 有打开密码保护：请先用阅读器打开导出无密码 PDF，或直接截图导入")
+                        else if (pr.error != null && pr.lines.isEmpty()) onBanner(pr.error)
+                        else handleRecognizedText(pr.text, pr.lines, kind, fromLong = pr.text.length > 900 && !pr.usedNativeText)
+                    }
+                    name.endsWith(".xlsx") || name.endsWith(".xls") -> {
+                        onBanner("Excel 文件请先在教务系统点「输出PDF」或另存为 CSV 后导入（PDF 与 CSV 可直接导入）")
+                    }
+                    name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".webp") || mime.startsWith("image/") -> {
+                        val bmp = withContext(Dispatchers.IO) { decodeSampledImage(context, uri) }
+                        if (bmp == null) onBanner("图片读取失败") else { lowConfCardOpen = false; runImageOcrJob(bmp, kind) }
+                    }
+                    else -> {
+                        val txt = withContext(Dispatchers.IO) { readTextFileSmart(context, uri) }
+                        if (txt.isBlank()) onBanner("文件里没有可读文字：若是扫描版 PDF 请换清晰截图")
+                        else handleRecognizedText(txt, emptyList(), kind, fromLong = txt.length > 900)
+                    }
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                onBanner("文件导入异常已保护程序：${t.message?.take(40) ?: "请检查文件格式"}")
+            } finally {
+                ocrRunning = false
+                ocrRunning = false
+            }
         }
     }
 
@@ -395,12 +503,35 @@ fun CourseScreen(
             }
         }
 
+        if (ocrRunning) {
+            item(key = "ocrRunning") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(VioletSoft).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(9.dp))
+                    Text("正在本机离线识别（超长图自动分片、PDF 逐页渲染），请稍候…", fontFamily = Sans, fontSize = 11.5.sp, color = Violet)
+                }
+            }
+        }
+
         if (tab == 0) {
-            item(key = "courseActions") {
+            item(key = "courseActions1") {
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     ActionCard(
-                        "拍照识别课表", "离线 OCR · 本机识别，无需 AI", Icons.Rounded.CameraAlt, Violet, VioletSoft, Modifier.weight(1f)
+                        "图片识别课表", "PDF 最准 · 长图请用原图", Icons.Rounded.CameraAlt, Violet, VioletSoft, Modifier.weight(1f)
                     ) { if (ocrRunning) onBanner("正在识别…") else pickImage.launch("image/*") }
+                    ActionCard(
+                        "文件导入课表", "支持 PDF / CSV / TXT", Icons.Rounded.Description, Teal, TealSoft, Modifier.weight(1f)
+                    ) { if (ocrRunning) onBanner("正在识别…") else { pendingFileKind = "course"; pickFile.launch("*/*") } }
+                }
+            }
+            item(key = "courseActions2") {
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    ActionCard(
+                        "粘贴课表文字", "拗口说法也能整理", Icons.Rounded.Edit, Violet, VioletSoft, Modifier.weight(1f)
+                    ) { textDialogKind = "course"; pasteText = "" }
                     ActionCard(
                         "手动添加课程", "逐项填更准", Icons.Rounded.Add, Teal, TealSoft, Modifier.weight(1f)
                     ) { editingCourse = Course(id = TaskStore.newId("c"), name = "", weekday = 1, startPeriod = 1, endPeriod = 2) }
@@ -416,45 +547,34 @@ fun CourseScreen(
                     subtitle = if (todayCourses.isEmpty()) "今天没有课" else "共 ${todayCourses.size} 节"
                 ) {
                     if (todayCourses.isEmpty()) {
-                        Text(
-                            "今天没有排课，可以安排自习或补作业。",
-                            fontFamily = Sans, fontSize = 12.sp, color = InkSoft
-                        )
+                        Text("今天没有排课，可以安排自习或补作业。", fontFamily = Sans, fontSize = 12.sp, color = InkSoft)
                     } else {
                         todayCourses.forEachIndexed { i, c ->
                             if (i > 0) Spacer(Modifier.height(8.dp))
-                            CourseRow(c, data.periodStart(c.startPeriod), data.periodEnd(c.endPeriod)) {
-                                editingCourse = c
-                            }
+                            CourseRow(c, data.periodStart(c.startPeriod), data.periodEnd(c.endPeriod)) { editingCourse = c }
                         }
                     }
                 }
             }
-
             item(key = "allCourses") {
                 SectionCard(
                     title = "本周课表",
-                    subtitle = if (data.courses.isEmpty()) "还没有课程，点右上角添加" else "按星期与节次排序"
+                    subtitle = if (data.courses.isEmpty()) "还没有课程，可图片/文件导入" else "按星期与节次排序"
                 ) {
                     if (data.courses.isEmpty()) {
                         EmptyHint(
                             icon = Icons.Rounded.CalendarMonth,
                             title = "还没有课程",
-                            desc = "手动添加，或用图片识别导入课表",
+                            desc = "拍照、导入 PDF/文件、粘贴文字或手动添加",
                             actionLabel = "添加课程",
                             onAction = {
-                                editingCourse = Course(
-                                    id = TaskStore.newId("c"), name = "", weekday = 1,
-                                    startPeriod = 1, endPeriod = 2
-                                )
+                                editingCourse = Course(id = TaskStore.newId("c"), name = "", weekday = 1, startPeriod = 1, endPeriod = 2)
                             }
                         )
                     } else {
                         val week = currentWeek(data.termStart, today)
                         (1..7).forEach { wd ->
-                            val list = data.courses
-                                .filter { it.weekday == wd && inWeek(it.weeks, week) }
-                                .sortedBy { it.startPeriod }
+                            val list = data.courses.filter { it.weekday == wd && inWeek(it.weeks, week) }.sortedBy { it.startPeriod }
                             if (list.isNotEmpty()) {
                                 Text(
                                     weekName(wd) + if (wd == today.dayOfWeek.value) " · 今天" else "",
@@ -464,9 +584,7 @@ fun CourseScreen(
                                 )
                                 list.forEachIndexed { i, c ->
                                     if (i > 0) Spacer(Modifier.height(6.dp))
-                                    CourseRow(c, data.periodStart(c.startPeriod), data.periodEnd(c.endPeriod)) {
-                                        editingCourse = c
-                                    }
+                                    CourseRow(c, data.periodStart(c.startPeriod), data.periodEnd(c.endPeriod)) { editingCourse = c }
                                 }
                             }
                         }
@@ -474,98 +592,24 @@ fun CourseScreen(
                 }
             }
         } else {
-            item(key = "examActions") {
+            item(key = "examActions1") {
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     ActionCard(
-                        "拍照识别准考证", "离线 OCR · 自动提取科目与时间", Icons.Rounded.CameraAlt, Violet, VioletSoft,
-                        Modifier.weight(1f)
-                    ) {
-                        if (ocrRunning) onBanner("正在识别…") else pickImage.launch("image/*")
-                    }
+                        "拍照/图片识别", "准考证或考试安排表", Icons.Rounded.CameraAlt, Violet, VioletSoft, Modifier.weight(1f)
+                    ) { if (ocrRunning) onBanner("正在识别…") else pickImage.launch("image/*") }
                     ActionCard(
-                        "手动添加考试", "自己填更准", Icons.Rounded.Add, Teal, TealSoft,
-                        Modifier.weight(1f)
-                    ) {
-                        editingExam = ExamTicket(id = TaskStore.newId("e"), subject = "", date = "")
-                    }
+                        "导入 PDF/文件", "教务准考证 PDF 直接读", Icons.Rounded.Description, Teal, TealSoft, Modifier.weight(1f)
+                    ) { if (ocrRunning) onBanner("正在识别…") else { pendingFileKind = "exam"; pickFile.launch("*/*") } }
                 }
             }
-
-            if (ocrRunning) {
-                item(key = "ocrRunning") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(VioletSoft).padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(9.dp))
-                        Text("正在用 AI 识别准考证，请稍候…", fontFamily = Sans, fontSize = 12.sp, color = Violet)
-                    }
-                }
-            }
-
-            if (lowConfCardOpen) {
-                item(key = "lowConfAiCard") {
-                    Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(AmberSoft)
-                            .border(1.dp, Amber.copy(alpha = 0.5f), RoundedCornerShape(20.dp)).padding(13.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Text(
-                            "⚠️ 本地识别置信度约 ${com.zhaoxi.app.ai.OcrConfidence.percent(lowConfScore)}%（低于 85%）",
-                            fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink
-                        )
-                        Text(
-                            "为了不把模糊照片识别错的时间写进日历，建议让 AI 复核一下文字（只发遮掉姓名/学号后的文字，不发照片；本月免费剩 ${ocrAiQuota?.ocrFreeLeft ?: 4}/4 次）",
-                            fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft
-                        )
-                        if (lowConfMsg.isNotBlank()) Text(lowConfMsg, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = Teal)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(
-                                Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(12.dp)).background(if (lowConfBusy) PaperDeep else InkSolid)
-                                    .clickable(enabled = !lowConfBusy) {
-                                        if (ocrAiQuota?.loggedIn == false) { onOpenCloudLogin(); return@clickable }
-                                        runOcrAiVerify()
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    if (lowConfBusy) "AI 校对中…" else if (ocrAiQuota?.loggedIn == false) "登录后用 AI 复核 ›" else "🤖 AI 复核（剩 ${ocrAiQuota?.ocrFreeLeft ?: 4}次免费）",
-                                    fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (lowConfBusy) InkFaint else Lime
-                                )
-                            }
-                            if (lowConfExams.isNotEmpty() || lowConfCourses.isNotEmpty()) {
-                                Box(
-                                    Modifier.height(42.dp).clip(RoundedCornerShape(12.dp)).background(CardWhite)
-                                        .clickable(enabled = !lowConfBusy) { applyLowConfLocalResult() }.padding(horizontal = 10.dp),
-                                    contentAlignment = Alignment.Center
-                                ) { Text(if (lowConfScore >= 0.85f) "采用 AI 结果" else "仍用本地结果", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink) }
-                            }
-                        }
-                        if (ocrAiQuota?.loggedIn == true) {
-                            Text(
-                                "加油复核余额：${ocrAiQuota?.ocrExtraLeft ?: 0} 次 · 邀请码/加油包 ›",
-                                fontFamily = Sans, fontSize = 10.sp, color = InkSoft,
-                                modifier = Modifier.clickable { ocrQuotaDialogOpen = true }.padding(vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-            }
-            item(key = "privacy") {
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TealSoft.copy(alpha = 0.6f)).padding(13.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Lock, null, tint = Teal, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("隐私说明 · 离线 OCR 在本机识别", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "① 课表 / 准考证默认用内置离线 OCR 在本机识别，照片原图不上传；\n② 本地置信度 ≥85% 直接采用本地结果、不花 AI 次数；低于 85% 时若你选择「AI 复核」，只发送自动遮掉姓名/学号/准考证号后的文字给云端 AI 校对（每月免费 4 次/人），不上传照片、不做训练；\n③ 准考证号、身份证号、考生号一律不入库；\n④ 识别记录仅存本机，可随时删除。",
-                        fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.5.sp, color = InkSoft
-                    )
+            item(key = "examActions2") {
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    ActionCard(
+                        "粘贴考试文字", "通知/口语描述识别", Icons.Rounded.Edit, Violet, VioletSoft, Modifier.weight(1f)
+                    ) { textDialogKind = "exam"; pasteText = "" }
+                    ActionCard(
+                        "手动添加考试", "免冒号时间一键选", Icons.Rounded.Add, Teal, TealSoft, Modifier.weight(1f)
+                    ) { editingFromPreviewIndex = -1; editingExam = ExamTicket(id = TaskStore.newId("e"), subject = "", date = "") }
                 }
             }
             item(key = "examList") {
@@ -577,39 +621,305 @@ fun CourseScreen(
                         EmptyHint(
                             icon = Icons.Rounded.Event,
                             title = "还没有考试安排",
-                            desc = "拍一张准考证，科目、时间、地点会自动填好",
-                            actionLabel = "拍照识别",
-                            onAction = { pickImage.launch("image/*") }
+                            desc = "导入教务准考证 PDF、拍照或手动添加，科目与时间自动填好",
+                            actionLabel = "导入准考证 PDF",
+                            onAction = { pendingFileKind = "exam"; pickFile.launch("*/*") }
                         )
                     } else {
                         data.exams.sortedBy { it.date }.forEachIndexed { i, e ->
                             if (i > 0) Spacer(Modifier.height(8.dp))
-                            ExamRow(e, today) { editingExam = e }
+                            ExamRow(e, today) { editingFromPreviewIndex = -1; editingExam = e }
                         }
                     }
                 }
             }
+        }
+
+        // 本地低置信 / 未拆出字段时的 AI 复核卡片（两个 tab 都可见）
+        if (lowConfCardOpen) {
+            item(key = "lowConfAiCard") {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(AmberSoft)
+                        .border(1.dp, Amber.copy(alpha = 0.5f), RoundedCornerShape(20.dp)).padding(13.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text("本地没拆全字段 · 可用 AI 整理（与课表整理共用每月免费 ${ocrAiQuota?.ocrFreeLeft ?: 4}/4 次）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    if (lowConfRaw.isNotBlank()) {
+                        Text(lowConfRaw.take(220), fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = InkSoft, maxLines = 5)
+                    }
+                    Text(
+                        "只发送自动遮掉姓名/学号后的文字，不上传照片；课表整理和准考证复核共用同一个免费 4 次/月额度，失败自动退回次数。",
+                        fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkSoft
+                    )
+                    if (lowConfMsg.isNotBlank()) Text(lowConfMsg, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = Teal)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(12.dp)).background(if (lowConfBusy) PaperDeep else InkSolid)
+                                .clickable(enabled = !lowConfBusy) {
+                                    if (lowConfKind == "course") requestAiCourseStruct(lowConfRaw)
+                                    else runAiExamExplicit(lowConfRaw)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                if (lowConfBusy || aiCourseBusy) "AI 整理中…" else "🤖 AI 整理（剩 ${ocrAiQuota?.ocrFreeLeft ?: 4} 次免费）",
+                                fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (lowConfBusy || aiCourseBusy) InkFaint else Lime
+                            )
+                        }
+                        Box(
+                            Modifier.height(42.dp).clip(RoundedCornerShape(12.dp)).background(CardWhite)
+                                .clickable(enabled = !lowConfBusy) {
+                                    if (lowConfKind == "course") {
+                                        val list = CourseTextParser.parse(lowConfRaw)
+                                        if (list.isNotEmpty()) showCourseResults(list, "已从 OCR 文本拆出 ${list.size} 门课程，请核对后导入")
+                                        else { textDialogKind = "course"; pasteText = lowConfRaw }
+                                    } else {
+                                        val list = KbOcr.parseExamRows(lowConfRaw).ifEmpty { listOfNotNull(KbOcr.parseExamFromKeywords(lowConfRaw)) }
+                                        if (list.isNotEmpty()) showExamResults(list, "已按本地规则整理出 ${list.size} 场考试，请核对标红的时间")
+                                        else { textDialogKind = "exam"; pasteText = lowConfRaw }
+                                    }
+                                }.padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) { Text("本地再试/手动填", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                    }
+                    if (ocrAiQuota?.loggedIn == true) {
+                        Text(
+                            "加油复核余额：${ocrAiQuota?.ocrExtraLeft ?: 0} 次 · 激活码/加油包 ›",
+                            fontFamily = Sans, fontSize = 10.sp, color = InkSoft,
+                            modifier = Modifier.clickable { ocrQuotaDialogOpen = true }.padding(vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "privacy") {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TealSoft.copy(alpha = 0.6f)).padding(13.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Lock, null, tint = Teal, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("隐私与额度说明", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "① 图片/PDF 默认在本机离线 OCR（超长图自动分片放大识别，PDF 用系统渲染器逐页读），原图不上传；\n" +
+                        "② 识别结果先弹预览让你核对日期、时间和科目，再一次批量写入（不会边识别边重复写导致卡死）；\n" +
+                        "③ AI 整理课表与准考证 AI 复核共用同一个「每月免费 4 次」额度，用完扣激活码/加油包余额，失败自动退回次数；发送前自动遮掉姓名/学号，准考证号一律不存。",
+                    fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.5.sp, color = InkSoft
+                )
+            }
+        }
+
         val bmp = ocrBitmap
         if (bmp != null && maskMode) {
             item(key = "maskPanel") {
                 MaskPanel(
-                    bitmap = bmp,
-                    isExam = maskPurpose == "exam",
-                    boxes = maskBoxes,
-                    onBoxes = { maskBoxes = it },
+                    bitmap = bmp, isExam = maskPurpose == "exam", boxes = maskBoxes, onBoxes = { maskBoxes = it },
                     onCancel = { maskMode = false; ocrBitmap = null; maskBoxes = emptyList() },
                     onConfirm = { recognizeWithAi(bmp) }
                 )
             }
         }
-        }
+    }
+
+    // ---------------- 考试结果预览确认弹窗
+    if (examPreviewOpen) {
+        AlertDialog(
+            onDismissRequest = { examPreviewOpen = false },
+            containerColor = CardWhite, shape = RoundedCornerShape(28.dp),
+            title = { Text("核对考试信息（${examPreviewList.size} 场）", fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            text = {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (examPreviewMsg.isNotBlank()) Text(examPreviewMsg, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(count = examPreviewList.size) { idx ->
+                            val e = examPreviewList[idx]
+                            val missingTime = e.date.isBlank() || e.startTime.isBlank() || e.endTime.isBlank()
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .background(if (missingTime) CoralSoft.copy(alpha = 0.45f) else Paper)
+                                    .clickable { editingFromPreviewIndex = idx; editingExam = e; examPreviewOpen = false }.padding(9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(e.subject.ifBlank { "未识别科目（点我补充）" }, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+                                    Text(
+                                        "${e.date.ifBlank { "日期待补" }}  ${e.startTime.ifBlank { "??:??" }}–${e.endTime.ifBlank { "??:??" }}",
+                                        fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = if (missingTime) Coral else Ink
+                                    )
+                                    Text((e.place.ifBlank { "考场待补" }) + (if (e.seatNo.isNotBlank()) " · 座位 ${e.seatNo}" else ""), fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text("修改", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TealSoft).clickable { editingFromPreviewIndex = idx; editingExam = e; examPreviewOpen = false }.padding(horizontal = 8.dp, vertical = 5.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Icon(Icons.Rounded.DeleteOutline, "移除该行", tint = InkFaint, modifier = Modifier.size(17.dp).clickable {
+                                    examPreviewList = examPreviewList.filterIndexed { i, _ -> i != idx }
+                                    if (examPreviewList.isEmpty()) examPreviewOpen = false
+                                })
+                            }
+                        }
+                    }
+                    Box(
+                        Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(12.dp)).background(if (lowConfBusy) PaperDeep else VioletSoft)
+                            .clickable(enabled = !lowConfBusy) {
+                                val txt = lastRawText.ifBlank { examPreviewList.joinToString("\n") { "${it.subject} ${it.date} ${it.startTime}-${it.endTime} ${it.place} ${it.seatNo}" } }
+                                runAiExamExplicit(txt)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (lowConfBusy) "AI 整理中…" else "🤖 让 AI 补全/校对（剩 ${ocrAiQuota?.ocrFreeLeft ?: 4} 次免费）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (lowConfBusy) InkFaint else Violet)
+                    }
+                }
+            },
+            confirmButton = {
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
+                        val n = state.saveExamsBatch(examPreviewList)
+                        val totalN = examPreviewList.size
+                        examPreviewOpen = false
+                        onBanner("已写入 $n 场新考试到日历" + if (totalN - n > 0) "（${totalN - n} 场已有或重复已跳过）" else "")
+                    }.padding(horizontal = 16.dp, vertical = 10.dp)
+                ) { Text("写入日历（${examPreviewList.size} 场）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+            },
+            dismissButton = {
+                Box(Modifier.clickable { examPreviewOpen = false }.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Text("取消", fontFamily = Sans, fontSize = 12.sp, color = InkSoft)
+                }
+            }
+        )
+    }
+
+    // ---------------- 课程结果预览确认弹窗
+    if (coursePreviewOpen) {
+        val existing = state.data.courses
+        val newCount = coursePreviewList.count { c -> existing.none { sameCourse(it, c) } }
+        AlertDialog(
+            onDismissRequest = { coursePreviewOpen = false },
+            containerColor = CardWhite, shape = RoundedCornerShape(28.dp),
+            title = { Text("核对识别课程（${coursePreviewList.size} 门）", fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            text = {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (coursePreviewMsg.isNotBlank()) Text(coursePreviewMsg, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(count = coursePreviewList.size) { idx ->
+                            val c = coursePreviewList[idx]
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper)
+                                    .padding(9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(c.name, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+                                    Text("${weekName(c.weekday)} · 第${c.startPeriod}${if (c.endPeriod > c.startPeriod) "-${c.endPeriod}" else ""}节", fontFamily = Sans, fontSize = 11.sp, color = Teal)
+                                    Text("${if (c.weeks.isNotBlank()) "${c.weeks}周" else "周次未标（默认每周）"}${if (c.place.isNotBlank()) " · ${c.place}" else ""}", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                                }
+                                Icon(Icons.Rounded.DeleteOutline, "移除该课", tint = InkFaint, modifier = Modifier.size(18.dp).clickable {
+                                    coursePreviewList = coursePreviewList.filterIndexed { i, _ -> i != idx }
+                                    if (coursePreviewList.isEmpty()) coursePreviewOpen = false
+                                })
+                            }
+                        }
+                    }
+                    Box(
+                        Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(12.dp)).background(if (aiCourseBusy) PaperDeep else VioletSoft)
+                            .clickable(enabled = !aiCourseBusy) { requestAiCourseStruct(lastRawText) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (aiCourseBusy) "AI 整理中…" else "🤖 AI 重新整理文字（共用免费 ${ocrAiQuota?.ocrFreeLeft ?: 4}/4 次）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (aiCourseBusy) InkFaint else Violet)
+                    }
+                }
+            },
+            confirmButton = {
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
+                        val (added, skipped) = state.saveCoursesBatch(coursePreviewList)
+                        coursePreviewOpen = false
+                        onBanner("已导入 $added 门新课到课表" + (if (skipped > 0 || newCount != added) "（重复课程已自动跳过）" else ""))
+                    }.padding(horizontal = 16.dp, vertical = 10.dp)
+                ) { Text("导入课表（新增 $newCount 门）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+            },
+            dismissButton = {
+                Box(Modifier.clickable { coursePreviewOpen = false }.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Text("取消", fontFamily = Sans, fontSize = 12.sp, color = InkSoft)
+                }
+            }
+        )
+    }
+
+    // 多段文字 AI 调用确认框（明确告知将消耗几次免费 OCR 额度）
+    aiConfirmChunks?.let { chunks ->
+        AlertDialog(
+            onDismissRequest = { aiConfirmChunks = null }, containerColor = CardWhite,
+            title = { Text("分段调用课表 AI 确认", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            text = {
+                Text(
+                    "这段课表文字较长，需分 ${chunks.size} 段交给 AI 整理。每段消耗 1 次 OCR AI 额度（与准考证复核共用每月免费 4 次，当前免费剩 ${ocrAiQuota?.ocrFreeLeft ?: 4} 次，用完扣加油余额；某段失败会自动退回该段次数）。",
+                    fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = Ink
+                )
+            },
+            confirmButton = {
+                Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { val c = chunks; aiConfirmChunks = null; executeCourseChunks(c) }.padding(horizontal = 14.dp, vertical = 9.dp)) {
+                    Text("继续（${chunks.size} 段）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
+                }
+            },
+            dismissButton = { Box(Modifier.clickable { aiConfirmChunks = null }.padding(10.dp)) { Text("取消", color = InkSoft) } }
+        )
+    }
+
+    // 粘贴/输入文字识别弹窗
+    textDialogKind?.let { kind ->
+        val isExam = kind == "exam"
+        AlertDialog(
+            onDismissRequest = { textDialogKind = null }, containerColor = CardWhite, shape = RoundedCornerShape(26.dp),
+            title = { Text(if (isExam) "粘贴考试通知 / 安排文字" else "粘贴课表文字（可口语化）", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            text = {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (isExam) "支持多场安排或单场描述，如「12月21日10:20-12:20 大学物理C 崇文3-305 53号」。"
+                        else "支持拗口说法，如「周一第1-2节微生物酶工程，1-16周，长江路校区崇文2-308；周三下午3-4节合成生物学实验（单周）」。",
+                        fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft
+                    )
+                    OutlinedTextField(
+                        value = pasteText, onValueChange = { pasteText = it.take(12000) }, minLines = 5, maxLines = 8,
+                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Paper, unfocusedContainerColor = Paper, focusedBorderColor = Ink, unfocusedBorderColor = Line)
+                    )
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable {
+                            if (pasteText.isBlank()) return@clickable
+                            textDialogKind = null
+                            handleRecognizedText(pasteText, emptyList(), kind, fromLong = false)
+                        }.padding(horizontal = 12.dp, vertical = 9.dp)
+                    ) { Text("本地解析", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable(enabled = !aiCourseBusy) {
+                            val t = pasteText
+                            if (t.isBlank()) return@clickable
+                            if (isExam) { textDialogKind = null; lastRawText = t; runAiExamExplicit(t) }
+                            else { textDialogKind = null; requestAiCourseStruct(t) }
+                        }.padding(horizontal = 12.dp, vertical = 9.dp)
+                    ) { Text("AI 整理（耗免费次数）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Lime) }
+                }
+            },
+            dismissButton = { Box(Modifier.clickable { textDialogKind = null }.padding(8.dp)) { Text("取消", color = InkSoft) } }
+        )
     }
 
     if (ocrQuotaDialogOpen) {
         AiQuotaCenterDialog(onDismiss = { ocrQuotaDialogOpen = false }, onOpenCloudLogin = onOpenCloudLogin)
     }
 
-    // ---------------- 课程编辑
     editingCourse?.let { draft ->
         CourseEditor(
             initial = draft,
@@ -627,24 +937,109 @@ fun CourseScreen(
         )
     }
 
-    // ---------------- 考试编辑
     editingExam?.let { draft ->
         ExamEditor(
             initial = draft,
-            onDismiss = { editingExam = null; ocrBitmap = null },
-            onSave = { e ->
-                state.saveExam(e)
+            onDismiss = {
                 editingExam = null
-                ocrBitmap = null
-                onBanner(AppLang.t("已保存考试：${e.subject} · 已同步到日历与今天", "Exam saved: ${e.subject} · synced to Calendar & Today"))
+                if (editingFromPreviewIndex >= 0) { editingFromPreviewIndex = -1; examPreviewOpen = true }
+            },
+            onSave = { e ->
+                if (editingFromPreviewIndex in examPreviewList.indices) {
+                    val idx = editingFromPreviewIndex
+                    examPreviewList = examPreviewList.mapIndexed { i, old -> if (i == idx) e.copy(ticketNo = "") else old }
+                    editingFromPreviewIndex = -1
+                    editingExam = null
+                    examPreviewOpen = true
+                    onBanner("已更新该场时间信息，确认无误后点「写入日历」一次保存")
+                } else {
+                    state.saveExam(e)
+                    editingExam = null
+                    onBanner(AppLang.t("已保存考试：${e.subject} · 已同步到日历与今天", "Exam saved: ${e.subject} · synced to Calendar & Today"))
+                }
             },
             onDelete = { e ->
-                state.deleteExam(e.id)
-                editingExam = null
-                onBanner("已删除考试")
+                if (editingFromPreviewIndex in examPreviewList.indices) {
+                    examPreviewList = examPreviewList.filterIndexed { i, _ -> i != editingFromPreviewIndex }
+                    editingFromPreviewIndex = -1
+                    editingExam = null
+                    examPreviewOpen = examPreviewList.isNotEmpty()
+                } else {
+                    state.deleteExam(e.id)
+                    editingExam = null
+                    onBanner("已删除考试")
+                }
             }
         )
     }
+}
+
+// ---------------------------------------------------------------- 工具与识别辅助（纯函数 / 本机文件读取）
+
+internal fun splitTextChunks(text: String, maxChars: Int): List<String> {
+    val clean = text.trim()
+    if (clean.length <= maxChars) return listOf(clean)
+    val chunks = mutableListOf<String>()
+    var cur = StringBuilder()
+    clean.lines().forEach { line ->
+        if (cur.length + line.length + 1 > maxChars && cur.isNotEmpty()) {
+            chunks.add(cur.toString()); cur = StringBuilder()
+        }
+        if (line.length > maxChars) {
+            var s = line
+            while (s.length > maxChars) { chunks.add(s.take(maxChars)); s = s.drop(maxChars) }
+            if (s.isNotEmpty()) cur.appendLine(s)
+        } else cur.appendLine(line)
+    }
+    if (cur.isNotEmpty()) chunks.add(cur.toString().trim())
+    return chunks.filter { it.isNotBlank() }
+}
+
+private fun queryDisplayName(context: android.content.Context, uri: Uri): String = runCatching {
+    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0).orEmpty() else ""
+    }.orEmpty()
+}.getOrDefault("")
+
+private fun decodeSampledImage(context: android.content.Context, uri: Uri): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    runCatching { context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } }
+    val bw = bounds.outWidth.coerceAtLeast(1); val bh = bounds.outHeight.coerceAtLeast(1)
+    val ratio = bh.toFloat() / bw
+    val sample = if (ratio >= 2.5f) {
+        // 长截图保宽（让后续分片放大清楚），同时限制原图最大高度避免巨型解码
+        maxOf(1, (bh / 12000f).toInt(), (bw / 1800f).toInt())
+    } else {
+        maxOf(1, (maxOf(bw, bh) / 3000f).toInt())
+    }
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+    return runCatching { context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } }.getOrNull()
+}
+
+private fun readTextFileSmart(context: android.content.Context, uri: Uri): String {
+    val bytes = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val buf = java.io.ByteArrayOutputStream()
+            val tmp = ByteArray(16 * 1024)
+            var total = 0
+            while (total < 3 * 1024 * 1024) {
+                val n = input.read(tmp, 0, minOf(tmp.size, 3 * 1024 * 1024 - total))
+                if (n <= 0) break
+                buf.write(tmp, 0, n); total += n
+            }
+            buf.toByteArray()
+        }
+    }.getOrNull() ?: return ""
+    if (bytes.isEmpty()) return ""
+    // 先严格 UTF-8，失败回退中文教务导出常见的 GB18030
+    val utf8 = runCatching {
+        java.nio.charset.Charset.forName("UTF-8").newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+    }.getOrNull()
+    if (utf8 != null) return utf8
+    return runCatching { String(bytes, java.nio.charset.Charset.forName("GB18030")) }.getOrDefault(String(bytes, Charsets.UTF_8))
 }
 
 // ---------------------------------------------------------------- 子组件
@@ -851,7 +1246,7 @@ private fun CourseEditor(
         shape = RoundedCornerShape(28.dp),
         title = { Text(if (initial.name.isBlank()) "添加课程" else "编辑课程", fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 field("课程名", name) { name = it.take(20) }
                 Spacer(Modifier.height(9.dp))
                 Text("星期", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = InkSoft)
@@ -869,12 +1264,19 @@ private fun CourseEditor(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     stepper("$start", "-") { if (start > 1) { start--; if (end < start) end = start } }
                     Text(" 到 ", fontFamily = Sans, fontSize = 12.sp, color = InkSoft)
-                    stepper("$end", "+") { if (end < 11) { end++; if (start > end) start = end } }
+                    stepper("$end", "+") { if (end < 14) { end++; if (start > end) start = end } }
                 }
                 Spacer(Modifier.height(9.dp))
                 field("地点（如 崇文3-202）", place) { place = it.take(20) }
                 Spacer(Modifier.height(9.dp))
                 field("周次（如 1-16，留空为每周）", weeks) { weeks = it.take(20) }
+                Spacer(Modifier.height(5.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf("1-16", "1-8", "9-16", "1,3,5,7,9,11,13,15", "2,4,6,8,10,12,14,16").forEachIndexed { i, w ->
+                        val lb = listOf("1-16周", "前8周", "后8周", "单周", "双周")[i]
+                        chip(lb, weeks == w) { weeks = w }
+                    }
+                }
                 Spacer(Modifier.height(9.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     listOf("讲课", "实验", "实践").forEach { k ->
@@ -913,6 +1315,7 @@ private fun ExamEditor(
     onSave: (ExamTicket) -> Unit,
     onDelete: (ExamTicket) -> Unit
 ) {
+    val ctx = LocalContext.current
     var subject by remember { mutableStateOf(initial.subject) }
     var date by remember { mutableStateOf(initial.date) }
     var startTime by remember { mutableStateOf(initial.startTime) }
@@ -920,13 +1323,29 @@ private fun ExamEditor(
     var place by remember { mutableStateOf(initial.place) }
     var seat by remember { mutableStateOf(initial.seatNo) }
 
+    fun openDatePicker() {
+        val base = runCatching { LocalDate.parse(TimeInputFormat.toIsoDateOrBlank(date)) }.getOrElse { LocalDate.now() }
+        android.app.DatePickerDialog(ctx, { _, y, m, d ->
+            date = "%04d-%02d-%02d".format(y, m + 1, d)
+        }, base.year, base.monthValue - 1, base.dayOfMonth).show()
+    }
+
+    fun openTimePicker(isStart: Boolean) {
+        val cur = TimeInputFormat.toHmOrBlank(if (isStart) startTime else endTime)
+        val t = runCatching { java.time.LocalTime.parse(cur) }.getOrElse { java.time.LocalTime.of(if (isStart) 10 else 12, 0) }
+        android.app.TimePickerDialog(ctx, { _, h, m ->
+            val v = "%02d:%02d".format(h, m)
+            if (isStart) startTime = v else endTime = v
+        }, t.hour, t.minute, true).show()
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         shape = RoundedCornerShape(28.dp),
         title = { Text("考试信息", fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (initial.rawText.isNotBlank()) {
                     Row(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(VioletSoft).padding(9.dp),
@@ -934,32 +1353,57 @@ private fun ExamEditor(
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("以下内容由 OCR 提取，请核对", fontFamily = Sans, fontSize = 10.5.sp, color = Violet)
+                        Text("OCR 提取内容请核对；缺时间可点下方时段一键填", fontFamily = Sans, fontSize = 10.5.sp, color = Violet)
                     }
                     Spacer(Modifier.height(9.dp))
                 }
                 field("科目", subject) { subject = it.take(30) }
                 Spacer(Modifier.height(9.dp))
-                field("日期（YYYY-MM-DD）", date) { date = it.take(10) }
+                field(
+                    label = "日期（直接输 8 位数字，如 20261221）", value = date,
+                    keyboard = KeyboardType.Number, trailingText = "选择日期", onTrailing = { openDatePicker() }
+                ) { date = TimeInputFormat.formatDateTyping(it) }
                 Spacer(Modifier.height(9.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f)) { field("开始 HH:mm", startTime) { startTime = it.take(5) } }
-                    Column(Modifier.weight(1f)) { field("结束 HH:mm", endTime) { endTime = it.take(5) } }
+                    Column(Modifier.weight(1f)) {
+                        field(
+                            label = "开始（输 1020）", value = startTime,
+                            keyboard = KeyboardType.Number, trailingText = "选", onTrailing = { openTimePicker(true) }
+                        ) { startTime = TimeInputFormat.formatTimeTyping(it) }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        field(
+                            label = "结束（输 1220）", value = endTime,
+                            keyboard = KeyboardType.Number, trailingText = "选", onTrailing = { openTimePicker(false) }
+                        ) { endTime = TimeInputFormat.formatTimeTyping(it) }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("常用时段一键填（不用打冒号）", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf("08:00-10:00", "10:20-12:20", "14:00-16:00", "14:30-16:30", "16:20-18:20", "19:00-21:00").forEach { slot ->
+                        val parts = slot.split('-')
+                        chip(slot, startTime == parts[0] && endTime == parts[1]) { startTime = parts[0]; endTime = parts[1] }
+                    }
                 }
                 Spacer(Modifier.height(9.dp))
                 field("考场", place) { place = it.take(24) }
                 Spacer(Modifier.height(9.dp))
-                field("座位号", seat) { seat = it.take(12) }
+                field("座位号", seat, keyboard = KeyboardType.Number) { seat = it.filter { ch -> ch.isLetterOrDigit() }.take(12) }
             }
         },
         confirmButton = {
             Box(
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
                     if (subject.isBlank()) return@clickable
+                    val cleanDate = TimeInputFormat.toIsoDateOrBlank(date).ifBlank { date.trim() }
+                    val cleanSt = TimeInputFormat.toHmOrBlank(startTime).ifBlank { startTime.trim() }
+                    val cleanEt = TimeInputFormat.toHmOrBlank(endTime).ifBlank { endTime.trim() }
                     onSave(
                         initial.copy(
-                            subject = subject.trim(), date = date.trim(), startTime = startTime.trim(),
-                            endTime = endTime.trim(), place = place.trim(), seatNo = seat.trim()
+                            subject = subject.trim(), date = cleanDate, startTime = cleanSt,
+                            endTime = cleanEt, place = place.trim(), seatNo = seat.trim(), ticketNo = ""
                         )
                     )
                 }.padding(horizontal = 18.dp, vertical = 10.dp)
@@ -981,13 +1425,25 @@ private fun ExamEditor(
 }
 
 @Composable
-private fun field(label: String, value: String, onChange: (String) -> Unit) {
+private fun field(
+    label: String, value: String,
+    keyboard: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
+    trailingText: String? = null, onTrailing: (() -> Unit)? = null,
+    onChange: (String) -> Unit
+) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
         singleLine = true,
         label = { Text(label, fontFamily = Sans, fontSize = 11.sp) },
         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = keyboard),
+        trailingIcon = if (trailingText != null) ({
+            Text(
+                trailingText, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
+                modifier = Modifier.clickable { onTrailing?.invoke() }.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }) else null,
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth(),
         colors = OutlinedTextFieldDefaults.colors(

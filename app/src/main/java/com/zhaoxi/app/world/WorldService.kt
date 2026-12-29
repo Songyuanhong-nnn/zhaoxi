@@ -33,7 +33,8 @@ data class WorldPeer(
     val dir: Int = 1,
     val moving: Boolean = false,
     val action: String = "",
-    val color: String = "#5B7F8A"
+    val color: String = "#5B7F8A",
+    val scene: String = "TOWN"
 )
 
 /** 一次房间快照：给 App 端渲染列表用。 */
@@ -63,6 +64,7 @@ object WorldService {
 
     @Volatile private var server: ServerSocket? = null
     @Volatile private var running = false
+    @Volatile private var townHostOwned = false
     private val pool = Executors.newCachedThreadPool()
     private val room = ConcurrentHashMap<String, WorldPeer>()
     private val seen = ConcurrentHashMap<String, Long>()
@@ -84,6 +86,14 @@ object WorldService {
 
     /** 共享世界状态：小镇皮肤 / 小朝资料与成长 / 互动记录，由房主合并所有加入者的快照。 */
     @Volatile private var world: WorldState = WorldState.blank()
+
+    /** 服主当前场景投射（场景枚举名、皮肤、坐标、专注倒计时、农田状态等），由服主 App 每秒级发布给局域网网页。 */
+    @Volatile private var hostSceneJson: JSONObject = JSONObject()
+
+    fun publishHostScene(json: JSONObject) {
+        json.put("ts", System.currentTimeMillis())
+        hostSceneJson = json
+    }
 
     /** 只允许私有网段，防止把明文 HTTP 用到公网上。 */
     fun isPrivateHost(host: String): Boolean {
@@ -110,8 +120,12 @@ object WorldService {
             ?.hostAddress
     }.getOrNull().orEmpty()
 
-    fun startHost(context: Context): Int {
-        if (running) return server?.localPort ?: 0
+    fun startHost(context: Context, forTown: Boolean = false): Int {
+        if (running) {
+            if (forTown) townHostOwned = true
+            return server?.localPort ?: 0
+        }
+        townHostOwned = forTown
         var port = DEFAULT_PORT
         var socket: ServerSocket? = null
         while (port < DEFAULT_PORT + 10) {
@@ -137,6 +151,7 @@ object WorldService {
     }
 
     fun stopHost() {
+        townHostOwned = false
         running = false
         runCatching { server?.close() }
         server = null
@@ -148,6 +163,8 @@ object WorldService {
     }
 
     fun isHosting(): Boolean = running
+    fun currentPort(): Int = if (running) server?.localPort ?: 0 else 0
+    fun isHostingTownRoom(): Boolean = running && townHostOwned
 
     /** 房主把自己的世界快照合进房间共享状态（每次房间轮询前调用）。 */
     fun seedLocalWorld(snapshot: WorldState) {
@@ -159,15 +176,15 @@ object WorldService {
     private fun handle(client: Socket, context: Context) {
         runCatching {
             client.use { c ->
-                c.soTimeout = 5000
-                val reader = BufferedReader(InputStreamReader(c.getInputStream()))
-                val requestLine = reader.readLine().orEmpty()
-                var contentLength = 0
-                while (true) {
-                    val line = reader.readLine() ?: break
+                val ins = java.io.BufferedInputStream(c.getInputStream())
+                val requestLine = readAsciiLine(ins).orEmpty()
+                var contentLength = 0L
+                var headerCount = 0
+                while (headerCount++ < 128) {
+                    val line = readAsciiLine(ins) ?: break
                     if (line.isEmpty()) break
                     if (line.lowercase().startsWith("content-length:")) {
-                        contentLength = line.substringAfter(':').trim().toIntOrNull() ?: 0
+                        contentLength = line.substringAfter(':').trim().toLongOrNull() ?: 0L
                     }
                 }
                 val method = requestLine.substringBefore(' ').uppercase()
@@ -175,13 +192,15 @@ object WorldService {
                 val path = parts.getOrNull(1).orEmpty()
                 val route = path.substringBefore('?')
                 val query = parseQuery(path.substringAfter('?', ""))
+                c.soTimeout = if (route.startsWith("/api/tools/")) 180_000 else 15_000
                 if (method == "OPTIONS") {
-                    val empty = ByteArray(0)
                     val head = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Allow-Private-Network: true\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                     c.getOutputStream().write(head.toByteArray(Charsets.UTF_8))
                     c.getOutputStream().flush()
                     return
                 }
+                // 工具集广播与电量扩展端点（自行处理二进制上传/下载与完整响应头）
+                if (LanToolsAndBatteryEndpoints.handle(route, query, method, ins, contentLength.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), context, c.getOutputStream())) return
 
                 val body: String
                 val mime: String
@@ -198,12 +217,13 @@ object WorldService {
                     val dir = if ((query["dir"]?.toIntOrNull() ?: 1) < 0) -1 else 1
                     val color = (query["color"] ?: "#2F8F83").takeIf { it.matches(Regex("^#[0-9A-Fa-f]{6}$")) } ?: "#2F8F83"
                     val source = if (query["source"] == "web") "web" else "app"
+                    val sc = (query["scene"] ?: "TOWN").uppercase().replace(Regex("[^A-Z_]"), "").take(24).ifBlank { "TOWN" }
                     avatars[id] = WorldPeer(
                         name = nm, level = (query["level"]?.toIntOrNull() ?: 1).coerceIn(1, 999),
                         minutes = (query["minutes"]?.toIntOrNull() ?: 0).coerceAtLeast(0),
                         focusing = query["focus"] == "1", taskTitle = (query["task"] ?: "").take(16),
                         source = source, id = id, x = x, y = y, dir = dir,
-                        moving = query["moving"] == "1", action = (query["action"] ?: "").take(8), color = color
+                        moving = query["moving"] == "1", action = (query["action"] ?: "").take(8), color = color, scene = sc
                     )
                     avatarSeen[id] = now
                     // 同步到旧版自习室成员列表，保证只刷新成员列表的客户端也能看到人
@@ -212,18 +232,20 @@ object WorldService {
                     body = JSONObject().apply {
                         put("ok", true); put("ts", now)
                         put("players", avatarsJson(now)); put("birthdays", birthdaysJson(context))
+                        put("hostScene", hostSceneJson)
                     }.toString()
                     mime = "application/json; charset=utf-8"
                 } else if (route == "/api/world") {
                     if (method == "POST" && contentLength > 0) {
-                        val buf = CharArray(contentLength.coerceAtMost(512 * 1024))
+                        val want = contentLength.coerceAtMost(512 * 1024L).toInt()
+                        val bytesBuf = ByteArray(want)
                         var read = 0
-                        while (read < buf.size) {
-                            val n = reader.read(buf, read, buf.size - read)
+                        while (read < want) {
+                            val n = ins.read(bytesBuf, read, want - read)
                             if (n <= 0) break
                             read += n
                         }
-                        val incoming = WorldState.fromJson(String(buf, 0, read))
+                        val incoming = WorldState.fromJson(String(bytesBuf, 0, read, Charsets.UTF_8))
                         if (incoming != null) world = WorldState.merge(world, incoming)
                     }
                     body = JSONObject().apply { put("ok", true); put("world", world.toJson()) }.toString()
@@ -269,6 +291,20 @@ object WorldService {
         }
     }
 
+    /** 逐字节读 ASCII 行（不经字符集解码缓冲，确保紧随其后的二进制上传字节原样保留在流里）。 */
+    private fun readAsciiLine(ins: java.io.InputStream, maxLen: Int = 8192): String? {
+        val sb = StringBuilder()
+        var readAny = false
+        while (sb.length < maxLen) {
+            val b = ins.read()
+            if (b < 0) return if (readAny) sb.toString().trimEnd('\r') else null
+            readAny = true
+            if (b == '\n'.code) return sb.toString().trimEnd('\r')
+            sb.append(b.toChar())
+        }
+        return sb.toString()
+    }
+
     private fun parseQuery(q: String): Map<String, String> =
         q.split('&').filter { it.contains('=') }.associate { kv ->
             val k = kv.substringBefore('='); val v = kv.substringAfter('=')
@@ -294,6 +330,7 @@ object WorldService {
             arr.put(JSONObject().apply {
                 put("name", p.name); put("level", p.level); put("minutes", p.minutes)
                 put("focusing", p.focusing); put("task", p.taskTitle); put("source", p.source)
+                put("x", p.x.toDouble()); put("y", p.y.toDouble()); put("scene", p.scene)
             })
         }
         return JSONObject().apply {
@@ -308,6 +345,7 @@ object WorldService {
             put("enforced", FocusEngine.enforced)
             put("taskTitle", FocusEngine.taskTitle)
             put("world", world.toJson())
+            put("hostScene", hostSceneJson)
             put("avatars", avatarsJson(now))
             put("birthdays", birthdaysJson(context))
             put("participants", arr)
@@ -324,6 +362,7 @@ object WorldService {
                 put("x", p.x.toDouble()); put("y", p.y.toDouble()); put("dir", p.dir)
                 put("moving", p.moving); put("action", p.action); put("color", p.color)
                 put("focusing", p.focusing); put("focus", if (p.focusing) 1 else 0); put("task", p.taskTitle); put("source", p.source)
+                put("scene", p.scene)
             })
         }
         return arr
@@ -342,13 +381,14 @@ object WorldService {
     /** App 作为加入者向服主上报位置并拉回同房其他小人（过滤掉自己 id）。 */
     suspend fun avatarBeat(
         url: String, id: String, name: String, x: Float, y: Float, dir: Int, moving: Boolean,
-        action: String, color: String, focusing: Boolean, level: Int = 1, minutes: Int = 0, source: String = "app"
+        action: String, color: String, focusing: Boolean, level: Int = 1, minutes: Int = 0, source: String = "app",
+        scene: String = "TOWN"
     ): Result<List<WorldPeer>> = withContext(Dispatchers.IO) {
         runCatching {
             val base = baseUrl(url)
             fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
             val q = "id=${enc(id)}&name=${enc(name)}&x=${x.toInt()}&y=${y.toInt()}&dir=$dir&moving=${if (moving) 1 else 0}" +
-                "&action=${enc(action)}&color=${enc(color)}&focus=${if (focusing) 1 else 0}&level=$level&minutes=$minutes&source=$source"
+                "&action=${enc(action)}&color=${enc(color)}&focus=${if (focusing) 1 else 0}&level=$level&minutes=$minutes&source=$source&scene=${enc(scene)}"
             val text = get("$base/api/avatar?$q")
             parseAvatarArray(JSONObject(text).optJSONArray("players"), id)
         }
@@ -367,16 +407,17 @@ object WorldService {
                 name = o.optString("name", "同学").take(16), level = o.optInt("level", 1), minutes = o.optInt("minutes", 0),
                 focusing = o.optBoolean("focusing", o.optInt("focus", 0) == 1), taskTitle = o.optString("task", ""),
                 source = o.optString("source", "web"), id = pid, x = x, y = y, dir = o.optInt("dir", 1),
-                moving = o.optBoolean("moving", false), action = o.optString("action", ""), color = o.optString("color", "#5B7F8A")
+                moving = o.optBoolean("moving", false), action = o.optString("action", ""), color = o.optString("color", "#5B7F8A"),
+                scene = o.optString("scene", "TOWN").ifBlank { "TOWN" }
             ))
         }
         return out
     }
 
     /** 本机开服时：把自己的位置写进内存服并直接读同房玩家（零网络开销）。 */
-    fun localAvatarBeat(ctx: Context, id: String, name: String, x: Float, y: Float, dir: Int, moving: Boolean, action: String, color: String, focusing: Boolean, level: Int = 1, minutes: Int = 0): List<WorldPeer> {
+    fun localAvatarBeat(ctx: Context, id: String, name: String, x: Float, y: Float, dir: Int, moving: Boolean, action: String, color: String, focusing: Boolean, level: Int = 1, minutes: Int = 0, scene: String = "TOWN"): List<WorldPeer> {
         val now = System.currentTimeMillis()
-        avatars[id] = WorldPeer(name, level, minutes, focusing, "", "app", id, x, y, dir, moving, action, color)
+        avatars[id] = WorldPeer(name, level, minutes, focusing, "", "app", id, x, y, dir, moving, action, color, scene)
         avatarSeen[id] = now
         return parseAvatarArray(avatarsJson(now), id)
     }
@@ -456,7 +497,10 @@ object WorldService {
                         minutes = p.optInt("minutes", 0),
                         focusing = p.optBoolean("focusing", false),
                         taskTitle = p.optString("task", ""),
-                        source = p.optString("source", "app")
+                        source = p.optString("source", "app"),
+                        x = p.optDouble("x", 236.0).toFloat(),
+                        y = p.optDouble("y", 182.0).toFloat(),
+                        scene = p.optString("scene", "TOWN").ifBlank { "TOWN" }
                     )
                 )
             }

@@ -1,0 +1,27 @@
+朝夕 Zhaoxi · iPhone / iPad 原生 Xcode 工程（v2.15.0）使用与打包说明
+
+一、直接编译（有 Mac）
+1. 安装 Xcode 15 或更高版本（macOS 14+）。
+2. 用 Xcode 打开本目录下的 Zhaoxi.xcodeproj（不是文件夹，双击 .xcodeproj）。
+3. 左侧选中蓝色项目根节点 -> TARGETS: Zhaoxi -> Signing & Capabilities：
+   勾选 Automatically manage signing，选择你的 Apple ID（Team）。
+   若 bundle id com.zhaoxi.app 与你的 Team 冲突，改成你独有的如 com.你的英文名.zhaoxi。
+4. 连接 iPhone 或 iPad，顶部选中你的设备，点击 Xcode 运行按钮（三角形）即可安装到真机。
+   如果只想先跑模拟器：设备选任意 iPhone/iPad Simulator 直接点运行即可（不需要付费开发者账号）。
+   真机用免费 Apple ID 签名 7 天有效；付费 Apple Developer（688 元/年）可签名 1 年并可上架 App Store / TestFlight。
+
+二、没有 Mac 怎么办（两条已为你准备好的路）
+方案 A（最快，今天就能在 iPad 上用）：
+   用 iPad Safari 打开朝夕网页版（局域网 http://电脑IP:端口 或线上网页链接），点浏览器分享按钮 -> 「添加到主屏幕」。
+   本次已专门适配 iPad：768px 起自动切换为左侧边栏布局（不再用手机底部 Dock），舒尔特方格在 iPad 上改为左右双栏大屏自适应，不需要滑到底即可点开始和切模式。
+
+方案 B（云端编译 .ipa）：
+   把本工程推到 GitHub 仓库，Actions 页手动运行 ios.yml 工作流（macos-14 云端编译），下载 Artifacts 里的 Zhaoxi-iOS-v2.15.0-unsigned.ipa。
+   未签名包可用 AltStore / Sideloadly 侧载到 iPhone/iPad；上架 App Store 需 Apple Developer 账号与证书描述文件。
+
+三、本工程的原生实现说明
+- SwiftUI 原生壳（ZhaoxiApp / RootView）+ WKWebView 加载内置离线 Web 包（Web 目录随 App 打包，断网也能用）。
+- 内置自定义 scheme 处理器（LocalSchemeHandler）：避免 file:// 本地加载时 fetch JSON 被浏览器 CORS 拒绝。
+- 云端请求桥（window.fetch 拦截到原生 URLSession）：iOS 上官方 Cloud SDK 请求走原生网络栈，与安卓原生一致，避免浏览器 Origin 跨域拦截。
+- 本地存储自动备份到 App Documents，防止 WebView 存储被系统回收后任务数据丢失；支持原生分享与原生 SwiftUI 反馈页（直接写云数据库 feedback 表）。
+- 支持 iPhone 与 iPad（TARGETED_DEVICE_FAMILY = 1,2）、iPad 横竖屏四方向、分屏多任务（UIRequiresFullScreen=false）、Mac Catalyst，并附 PrivacyInfo.xcprivacy 隐私清单。

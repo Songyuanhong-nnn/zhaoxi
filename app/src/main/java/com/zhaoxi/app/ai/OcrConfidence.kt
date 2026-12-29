@@ -87,5 +87,5 @@ object OcrConfidence {
     fun percent(score: Float): Int = (score.coerceIn(0f, 1f) * 100f).toInt()
 
     /** 发送给云端 AI 复核前的去敏：复用 KbOcr.desensitize 遮姓名/学号/身份证/准考证号标签（保留会议号数字）。 */
-    fun sanitizeForAi(rawText: String): String = KbOcr.desensitize(rawText).take(2800)
+    fun sanitizeForAi(rawText: String): String = KbOcr.desensitize(rawText).take(6500)
 }

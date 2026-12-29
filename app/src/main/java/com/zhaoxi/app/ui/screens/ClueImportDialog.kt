@@ -73,6 +73,10 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
     var msg by remember { mutableStateOf("") }
 
     var notifEnabled by remember { mutableStateOf(cluePrefs.getBoolean("notif_clue_enabled", false)) }
+    var imapOpen by remember { mutableStateOf(false) }
+    var pasteTitle by remember { mutableStateOf("") }
+    var pasteBody by remember { mutableStateOf("") }
+    var aiBusy by remember { mutableStateOf(false) }
 
     fun isNotifListenerGranted(): Boolean = runCatching {
         val flat = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners").orEmpty()
@@ -147,6 +151,65 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // v2.17.0 邮件线索：标题智能拆解 / 标题空泛时读取正文（支持可选 IMAP 本机直连原件正文）
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(TealSoft.copy(alpha = 0.5f))
+                        .border(1.dp, Teal.copy(alpha = 0.3f), RoundedCornerShape(18.dp)).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("✉️ 邮件线索智能拆解（读标题，标题空泛读正文）", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("邮件 App 弹通知时会自动读取标题与展开正文：标题具体就直接拆标题，像「出来玩」这种标题会自动从信件正文找时间、地点与事项。广告和验证码一律过滤，其他 App 规则不变。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkSoft)
+                    Box(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(10.dp)).background(CardWhite).clickable { imapOpen = true }, contentAlignment = Alignment.Center) {
+                        Text("📩 配置 IMAP 自动读取邮件原件正文（本机直连、授权码不上云）", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    }
+                    androidx.compose.material3.OutlinedTextField(
+                        value = pasteTitle, onValueChange = { pasteTitle = it.take(120) }, singleLine = true,
+                        placeholder = { Text("邮件标题（可留空或填「出来玩」这类模糊标题）", fontSize = 10.5.sp) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = pasteBody, onValueChange = { pasteBody = it.take(6000) },
+                        placeholder = { Text("邮件正文（粘贴信件细节，如：周六晚上七点海底捞新街口店聚餐）", fontSize = 10.5.sp) },
+                        modifier = Modifier.fillMaxWidth().height(78.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp)).background(Paper).clickable(enabled = !aiBusy) {
+                            val text = pasteBody.trim()
+                            if (pasteTitle.isBlank() && text.isBlank()) { msg = "请先填写标题或正文"; return@clickable }
+                            val input = com.zhaoxi.app.clue.EmailClueHelper.buildMailInput("manual.email", pasteTitle, "", "", pasteBody, emptyList())
+                            if (ScheduleClue.isAdOrNoise(input.combined)) { msg = "这条内容含广告促销或验证码关键词，已按规则过滤"; return@clickable }
+                            val local = com.zhaoxi.app.clue.EmailClueHelper.localSmartBreakdown(pasteTitle, text)
+                            val cands = local.map { ScheduleClue.ClueCandidate("邮件手动输入", text.take(80), it.copy(source = "clue_local")) }
+                            candidates = (cands + candidates).take(30)
+                            checkedIds = (cands.map { it.task.id }.toSet() + checkedIds)
+                            scanned = true
+                            msg = if (cands.isEmpty()) "本地未拆出明确日期时间，可试下方「AI 智能拆解」" else if (com.zhaoxi.app.clue.EmailClueHelper.isVagueTitle(pasteTitle)) "标题较笼统，已根据正文拆出 ${cands.size} 条候选，请勾选确认" else "已从标题与正文本地免费拆出 ${cands.size} 条候选"
+                        }, contentAlignment = Alignment.Center) {
+                            Text("本地智能拆解（免费）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        }
+                        Box(Modifier.weight(1.2f).height(36.dp).clip(RoundedCornerShape(10.dp)).background(if (aiBusy) PaperDeep else InkSolid).clickable(enabled = !aiBusy) {
+                            if (pasteTitle.isBlank() && pasteBody.isBlank()) { msg = "请先粘贴邮件标题或正文"; return@clickable }
+                            if (ScheduleClue.isAdOrNoise(pasteTitle + " " + pasteBody)) { msg = "广告/验证码内容已被过滤，不送 AI"; return@clickable }
+                            aiBusy = true; msg = "AI 正在拆解邮件线索…"
+                            scope.launch {
+                                val r = com.zhaoxi.app.ai.AiQuotaClient.aiClueParse(ctx, pasteTitle, pasteBody, java.time.LocalDate.now().toString())
+                                r.onSuccess { (list, q) ->
+                                    val cands = list.map { ScheduleClue.ClueCandidate("邮件 AI 智能拆解", pasteBody.take(80), it) }
+                                    candidates = (cands + candidates).take(30)
+                                    checkedIds = (cands.map { it.task.id }.toSet() + checkedIds)
+                                    scanned = true
+                                    msg = "✅ AI 拆出 ${list.size} 条事项（今日免费剩余 ${q.parseFreeLeft} 次），勾选后点下方载入"
+                                }.onFailure { e ->
+                                    msg = (e.message ?: "AI 暂不可用") + "（未扣次数，可改用本地免费拆解）"
+                                }
+                                aiBusy = false
+                            }
+                        }, contentAlignment = Alignment.Center) {
+                            Text(if (aiBusy) "AI 拆解中…" else "✨ AI 智能拆解", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (aiBusy) InkSoft else Lime)
+                        }
+                    }
+                }
+
                 // 短信扫描
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Paper)
@@ -241,6 +304,23 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
                             contentAlignment = Alignment.Center
                         ) { Text("发一条测试线索看弹窗", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
                     }
+                    Box(
+                        Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(10.dp)).background(TealSoft).clickable {
+                            val key = "em_vague_" + System.currentTimeMillis()
+                            com.zhaoxi.app.clue.ClueHandoff.put(
+                                ctx, key, "出来玩", "小林你好！这周六（1月2日）晚上19:00我们在新街口海底捞聚餐，吃完去万达影城看20:40那场的《星河漫游》，座位2号厅5排8座，别迟到哈～",
+                                "小林 <lin@example.com>", "邮件 · QQ邮箱"
+                            )
+                            val it = android.content.Intent(com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_CLUE_LIVE).apply {
+                                setPackage(ctx.packageName)
+                                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_TEXT, "出来玩\n小林你好！这周六晚上19:00我们在新街口海底捞聚餐…")
+                                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_SOURCE_LABEL, "邮件 · QQ邮箱")
+                                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_ID, key)
+                            }
+                            ctx.sendBroadcast(it)
+                            msg = "已模拟发送标题为「出来玩」的邮件线索：正文里有聚餐与电影细节，可直接查看弹出的智能拆解结果"
+                        }, contentAlignment = Alignment.Center
+                    ) { Text("🧪 模拟标题「出来玩」邮件测试弹窗", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
                     Text(
                         if (notifGranted) "通知使用权：已授权" else "通知使用权：未授权（点右上角「去授权」跳系统开关）",
                         fontFamily = Sans, fontSize = 10.sp, color = if (notifGranted) Teal else InkFaint,
@@ -257,4 +337,5 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
             }
         }
     }
+    if (imapOpen) ImapSettingsDialog(onClose = { imapOpen = false })
 }

@@ -31,7 +31,7 @@ import java.time.YearMonth
 class TodayWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        appWidgetIds.forEach { updateOne(context, appWidgetManager, it) }
+        appWidgetIds.forEach { runCatching { updateOne(context, appWidgetManager, it) } }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -144,9 +144,11 @@ class TodayWidgetProvider : AppWidgetProvider() {
         private fun themeColor(pi: Int): Int = Color.parseColor(PALETTE_HEX[pi.coerceIn(0, PALETTE_HEX.size - 1)])
 
         fun refreshAll(context: Context) {
-            val manager = AppWidgetManager.getInstance(context) ?: return
-            val ids = manager.getAppWidgetIds(ComponentName(context, TodayWidgetProvider::class.java))
-            ids.forEach { updateOne(context, manager, it) }
+            runCatching {
+                val manager = AppWidgetManager.getInstance(context) ?: return
+                val ids = manager.getAppWidgetIds(ComponentName(context, TodayWidgetProvider::class.java))
+                ids.forEach { runCatching { updateOne(context, manager, it) } }
+            }
         }
 
         /**

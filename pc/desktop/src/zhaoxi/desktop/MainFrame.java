@@ -37,6 +37,7 @@ public final class MainFrame extends JFrame {
             {"account", "账号与多设备", "邮箱登录 · 昵称头像同步 · 多设备同时在线与管理"},
             {"feedback", "问题反馈", "Bug 报告与功能建议直接上传云端数据库"},
             {"settings", "数据与设置", "本地备份 · 界面主题 · 局域网同服设置"},
+            {"tools", "跨端工具与电量", "手机工具集广播 · 无损音视频剪辑 · BatteryLink 电量互看"},
     };
 
     public MainFrame(DesktopStore store, WhiteNoise noise, CloudApi api, LanHost lan) {
@@ -75,6 +76,7 @@ public final class MainFrame extends JFrame {
         content.add(new Pages.AccountPage(store, api, banner), "account");
         content.add(new Pages.FeedbackPage(api, banner), "feedback");
         content.add(new Pages.SettingsPage(store, this::onThemeChanged, banner, lan), "settings");
+        content.add(new ToolsBatteryPanel(store, banner), "tools");
         for (String[] n : NAV) {
             // 查找对应组件
         }
@@ -122,7 +124,7 @@ public final class MainFrame extends JFrame {
         bar.add(focus);
 
         JMenu help = new JMenu("帮助(H)");
-        JMenuItem about = new JMenuItem("关于朝夕桌面版"); about.addActionListener(e -> JOptionPane.showMessageDialog(this, "朝夕 Zhaoxi 桌面版 v" + DesktopStore.VERSION + "\n\n原生 Windows 桌面软件（自带运行时，无需安装 Java）。\n支持多栏自适应桌面布局、游戏厅、像素小镇、云端多端资料与日程同步。\n数据保存在本地 %LOCALAPPDATA%\\Zhaoxi 目录。", "关于朝夕", JOptionPane.INFORMATION_MESSAGE)); help.add(about);
+        JMenuItem about = new JMenuItem("关于朝夕桌面版"); about.addActionListener(e -> JOptionPane.showMessageDialog(this, "朝夕 Zhaoxi 桌面版 v" + DesktopStore.VERSION + "\n\n跨平台桌面软件（支持 Windows / macOS / Linux，原生包自带运行时）。\n支持多栏自适应桌面布局、游戏厅、像素小镇、云端多端资料与日程同步。\n数据保存在本机用户数据目录（Windows：%LOCALAPPDATA%/Zhaoxi，macOS：~/Library/Application Support/Zhaoxi）。", "关于朝夕", JOptionPane.INFORMATION_MESSAGE)); help.add(about);
         JMenuItem feedbackMi = new JMenuItem("提交问题反馈 / 功能建议"); feedbackMi.addActionListener(e -> selectPage("feedback")); help.add(feedbackMi);
         bar.add(help);
         setJMenuBar(bar);

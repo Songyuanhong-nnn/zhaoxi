@@ -28,9 +28,11 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         const val EXTRA_TASK_ID = "task_id"
 
         fun refreshAll(context: Context) {
-            val manager = AppWidgetManager.getInstance(context) ?: return
-            val ids = manager.getAppWidgetIds(ComponentName(context, TaskListWidgetProvider::class.java))
-            ids.forEach { updateOne(context, manager, it) }
+            runCatching {
+                val manager = AppWidgetManager.getInstance(context) ?: return
+                val ids = manager.getAppWidgetIds(ComponentName(context, TaskListWidgetProvider::class.java))
+                ids.forEach { runCatching { updateOne(context, manager, it) } }
+            }
         }
 
         private fun updateOne(context: Context, manager: AppWidgetManager, id: Int) {
@@ -47,7 +49,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             rv.setTextViewText(R.id.tasks_title, "今日任务一览 · $todayIso")
             rv.setTextViewText(R.id.tasks_progress, "$doneCount/${todayTasks.size} ($pct%)")
             rv.setTextViewText(R.id.tasks_checkin, if (checked) "✓ 已签到" else "签到")
-            rv.setInt(R.id.tasks_checkin, "setBackgroundColor", if (checked) Color.parseColor("#FFDFF3EE") else Color.parseColor("#FF14231D"))
+            rv.setInt(R.id.tasks_checkin, "setBackgroundResource", if (checked) R.drawable.widget_btn_mint_round else R.drawable.widget_btn_dark_round)
             rv.setTextColor(R.id.tasks_checkin, if (checked) Color.parseColor("#FF0E9B82") else Color.parseColor("#FFD7F26B"))
 
             val boxIds = intArrayOf(R.id.task_box_1, R.id.task_box_2, R.id.task_box_3, R.id.task_box_4, R.id.task_box_5, R.id.task_box_6)
@@ -92,7 +94,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        appWidgetIds.forEach { updateOne(context, appWidgetManager, it) }
+        appWidgetIds.forEach { runCatching { updateOne(context, appWidgetManager, it) } }
         CheckInWidgetProvider.refreshAll(context)
     }
 
@@ -130,9 +132,11 @@ class TaskListWidgetProvider : AppWidgetProvider() {
 class CheckInWidgetProvider : AppWidgetProvider() {
     companion object {
         fun refreshAll(context: Context) {
-            val manager = AppWidgetManager.getInstance(context) ?: return
-            val ids = manager.getAppWidgetIds(ComponentName(context, CheckInWidgetProvider::class.java))
-            ids.forEach { updateOne(context, manager, it) }
+            runCatching {
+                val manager = AppWidgetManager.getInstance(context) ?: return
+                val ids = manager.getAppWidgetIds(ComponentName(context, CheckInWidgetProvider::class.java))
+                ids.forEach { runCatching { updateOne(context, manager, it) } }
+            }
         }
 
         private fun updateOne(context: Context, manager: AppWidgetManager, id: Int) {
@@ -148,7 +152,7 @@ class CheckInWidgetProvider : AppWidgetProvider() {
             rv.setTextViewText(R.id.ci_title, if (checked) "✓ 今日已签到" else "今日签到")
             rv.setTextViewText(R.id.ci_sub, "连续 $streak 天 · 任务 $done/${list.size}")
             rv.setTextViewText(R.id.ci_btn, if (checked) "已签 ✓" else "签到")
-            rv.setInt(R.id.ci_btn, "setBackgroundColor", if (checked) Color.parseColor("#FFDFF3EE") else Color.parseColor("#FF14231D"))
+            rv.setInt(R.id.ci_btn, "setBackgroundResource", if (checked) R.drawable.widget_btn_mint_round else R.drawable.widget_btn_dark_round)
             rv.setTextColor(R.id.ci_btn, if (checked) Color.parseColor("#FF0E9B82") else Color.parseColor("#FFD7F26B"))
 
             val ciIntent = Intent(context, TaskListWidgetProvider::class.java).apply { action = TaskListWidgetProvider.ACTION_WIDGET_CHECKIN }
@@ -162,6 +166,6 @@ class CheckInWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        appWidgetIds.forEach { updateOne(context, appWidgetManager, it) }
+        appWidgetIds.forEach { runCatching { updateOne(context, appWidgetManager, it) } }
     }
 }

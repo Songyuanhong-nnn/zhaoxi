@@ -1,0 +1,75 @@
+# 朝夕 Zhaoxi 开发进程日志（DEV_LOG）
+
+> 规则（自 2026-12-29 起强制执行）：所有开发进程按时间顺序及时记录到本文件，包含需求来源、技术方案决策、根因定位、改动文件、测试证据与未覆盖边界。日志内容如实记录，不虚构测试结论；竞赛提交版本引用本文件时另行做匿名化处理（不出现学校、学院、姓名、学号）。
+
+---
+
+## 2026-12-29（v2.16.0 交付收尾 + v2.17.0 启动）
+
+### 20:54–21:57 ｜ v2.16.0 收尾与本地交付（承接当日工作）
+- 高德 API Key 仅在云端 `.env`（APK 二进制全文检索零命中）；坐垫露水/结霜/残雪物理模型 `CushionModel` 完成；PDFBox 原生文本层 + `ExamVisualParser` 视觉行解析 + PDF 批量入库后台化修复首次采用闪退；8765 局域网小镇 `hostScene` 投射与服主互见。
+- 结果：349 项 JVM 单测全通过；本地签名包 `朝夕-Zhaoxi-Android-v2.16.0.apk`（versionCode 301，SHA-256 `9dceaff8ddd9faaced92af6f043e389a49b859cef8a42f01a93a21206398b142`）。当时未推 GitHub，待本轮统一推送。
+
+### 21:58–22:20 ｜ v2.17.0 需求拆解与外部依赖核实
+- 用户本轮新需求：
+  1. 邮件形成行程线索改为「智能拆解」风格；先读邮件标题直接拆解，标题空泛（如「出来玩」）时从信件正文找具体细节；其他线索规则不变。
+  2. 邀请腾讯混元 **Hy4.1 flash** 模型作为智能小组成员参与测试。
+  3. 工具集通过局域网/热点/蓝牙广播投给其他人：对方连入网络后在浏览器输入本机 URL + 端口即可选用工具，在本机处理后传回对方；先做 Beta，当前可用工具为「音视频无损剪辑」（导入导出帧率与画质不变）。其余工具位以 Beta 预留形式放置。
+  4. PC 端之外，iPhone 与 MacBook 同步上线/可下载使用这些工具软件。
+  5. 仿 Battery Link 项目识别并共享附近设备电量（Wi-Fi/热点/蓝牙），入口放在「我的」右上角电池小 icon，以网状拓扑展示在线设备、电量与设备信息。
+  6. 邮箱注册登录持久保持 1～2 个月（最少），无需频繁输入密码登录。
+  7. 全部完成后通过 Git 指令上传到 GitHub 仓库；随后评估第二十届全国大学生软件创新大赛适配性、准备材料、按官方新模板重写项目计划书并如实填写测试/开发等文档，简写关键开发节点；建立及时更新的开发日志文档；整理后通过企业微信发送到竞赛群。
+- 依赖与规则调研结论：
+  - **BatteryLink** 为本账号自有开源仓库 `Songyuanhong-nnn/BatteryLink`，已取得 `docs/PROTOCOL.md`、`BleProtocol.kt`、`LanTransport.kt` 原文。协议要点：BLE manufacturer ID `0xFFFF` 10 字节帧（`'B'`、ver=2、type、bat、chg、ps、CRC32(nodeHash) 4 字节大端）；LAN UDP `9876` JSON `magic="BLNK"`，`t=announce/query`，`peers[]` 中继字段，离线窗口 60s/90s，状态变化立即上报。决定直接兼容该协议，使装了 BatteryLink 的设备可与朝夕互看电量。
+  - **Hy4.1 flash** 为腾讯混元 2026-12-24 发布模型（已接入 WorkBuddy 限免至 2027-01-31、腾讯云 TokenHub 与 OpenRouter）。本机模型路由 `http://127.0.0.1:3425/v1/chat/completions` 已配置模型 ID `workbuddy/hy4.1-flash`（支持 `reasoning_effort` 参数，推理 token 需预留足够 `max_tokens`）。实测请求返回 `content="收到"`，`model="workbuddy/hy4.1-flash"`，确认可作为独立模型小组成员调用。
+  - **大赛规则**：第二十届全国大学生软件创新大赛主题「软件定义世界，创新引领未来」，四赛题：AI 赋能学习生产力、AI 融入日常、AI+影像、AI+健康；指定赛题不允许自选；学生队员 ≤4（含队长 1），指导教师 ≤2，总人数 ≤6；手机端展示须基于 Android；严格匿名评审（正文、文件名、文件属性均不得出现学校/学院/专业班级/姓名/指导教师姓名）；报名与区域赛初赛提交截止 **2027-01-15 18:00**；评分权重初赛为创新性 40 / 应用价值 20 / 软件技术 25 / 软件工程质量 15，复赛起引入 AI 辅助代码评测。
+  - 附件《大赛上传附件指南》确认 WorkBuddy 轨迹官方导出方式：对话右上角分享图标 → 全选/选择消息 → 复制链接 → 每个链接存为一个 txt 打包 zip 上传（App 内分享动作需用户在界面点击完成，不能代点）。
+  - 旧版 `deliverables/朝夕项目计划书/朝夕（Zhaoxi）项目计划书.docx` 用的是「中国国际大学生创新大赛（互联网+）」模板（公司简介、股本融资等章节），与本大赛官方《项目计划书模板》完全不匹配，确认作废重写；6 份官方模板骨架已用 tencent-docx 只读提取完成。
+
+### 22:05–22:30 ｜ Git 纯指令通道与部分克隆配置（根因与处理）
+- 问题 1：默认 Git 走 Windows schannel 报 `CRYPT_E_NO_REVOCATION_CHECK`（本地代理 TLS 拦截且吊销检查失败），`http.sslBackend=openssl` 又报本地 CA 缺失（error 20）。
+  - 解决：将仓库本地 `.git/config` 配置 `http.sslBackend=openssl`、`http.sslCAInfo=C:/Users/13951/.workbuddy/system-ca-bundle.pem`（环境变量 `NODE_EXTRA_CA_CERTS` 指向的完整 CA 包），保留完整 SSL 校验。`git ls-remote` 验证通过。
+- 问题 2：普通 `git fetch` / `--depth=1` 因远端 `docs/assets/zhaoxi-v2.14.6.apk` 等大文件 blob 历史包过大，经本地代理下载极慢（~15 KB/s）两次超时；普通 `git status` 因 `core.autocrlf=true` 触发索引归一化差异而懒加载缺失 blob 卡住。
+  - 解决：`git fetch --filter=blob:none --depth=1 --no-tags origin main`（blobless 浅拉取，仅 18.48 KiB 秒级完成）；`git read-tree origin/main` + `git update-ref refs/heads/main origin/main` 对齐索引与分支指针到 `c72e40bf`（不动工作区）；`git config core.autocrlf false`；状态/提交时使用 `GIT_NO_LAZY_FETCH=1`（`git status` 实测 0.78s 完成）。
+  - 安全边界：远端根目录有本地工作区不存在的 Pages 文件（`assets/`、`index.html`、`webapp/` 等，在本地显示为未暂存 `D`），提交时**只显式 `git add` 具体修改/新增路径**，绝不执行 `git add -A` 或 `git add -u`，确保不删除远端任何既有文件、不强推。
+
+### 22:30–23:00 ｜ v2.17.0 核心模块编码（第一批）
+- 新增 `app/src/main/java/com/zhaoxi/app/battery/BatteryLinkProtocol.kt`：BatteryLink v2 BLE 10 字节广播帧编解码、CRC32 nodeHash、UDP `BLNK`/`ZXBAT` JSON announce/query 构造与解析（兼容布尔/0-1 字段、秒/毫秒时间戳、peers 中继摘要）。
+- 新增 `app/src/main/java/com/zhaoxi/app/battery/BatteryShareEngine.kt`：UDP 9876 + 19876 双端口监听与按网卡子网广播发送（含热点/蓝牙 PAN 网卡地址）、query 即时应答、电量/充电状态变化即时上报（`ACTION_BATTERY_CHANGED`）、20s 兜底心跳、BLE 广播/扫描（可选权限开关）、按 nodeHash 跨通道合并去重、中继 `peers` 挂接父节点、网页端上报 `reportWebPeer` 接口。
+- 新增 `app/src/main/java/com/zhaoxi/app/media/MediaTrimmer.kt`：无损音视频剪辑核心——MP3 逐 MPEG 帧头解析帧级直拷（保留 ID3 标签），WAV 流式按 blockAlign 采样块直拷（不全量载入内存），MP4/M4A/MOV 等通过 `MediaExtractor`+`MediaMuxer` 多轨独立 extractor 容器级码流直拷（保留旋转角度、宽高、帧率与编码，起点对齐 IDR 关键帧并在报告中说明实际区间），统一免冒号时长输入解析（`mm:ss`、`hh:mm:ss`、纯数字 `1020`→10分20秒等）。
+- 新增 `app/src/main/java/com/zhaoxi/app/clue/EmailClueHelper.kt`：空泛标题识别（剥 `Re:/回复:/转发:` 前缀，空/≤2字/纯标点数字/「出来玩」「通知」「在吗」等词库识别）、通知多字段正文组装（`android.title/subText/text/bigText` + `MessagingStyle` 消息，兼容 Gmail 类把发件人放在 title 的情况）、HTML 转纯文本、非广告前提下私人邀约放宽预筛、以标题为主或以正文为主的智能拆解提示文本构造、本地多源字段互补拆解。
+
+
+### 23:00–次日 00:20 ｜ v2.17.0 剩余模块、Hy4.1 flash 测试小组、真机与浏览器实测及最终构建
+
+- 完成其余编码模块：
+  - 云端 `ai_proxy.mjs` 新增 `/api/ai/clue-parse`（`kind='parse'` 与智能拆解共用每日免费 2 次与拆解钱包，失败走原有 `refund()` 自动退回）；`AiQuotaClient` 新增 `aiClueParse` 并扩展类型映射（约会/看病/健身/购物/聚餐/电影/旅游）。已部署到线上 `https://zhaoxi-rank.app.workbuddy.host`。
+  - `ZhaoxiNotificationListener` 升级多字段邮件正文提取并接入 `ClueHandoff` 交接；`ClueConfirmDialog` 新组件落地（本地先行 → 可选 IMAP 正文补全 → 已登录自动 AI 拆解，失败不中断）；`ClueImportDialog` 加 IMAP 设置与标题/正文粘贴拆解、模拟「出来玩」邮件测试按钮；`MainActivity` 接入新弹窗与启动保活。
+  - `LanToolsAndBatteryEndpoints` 挂载 `/tools`、PWA manifest/图标、`/api/tools/trim` 上传-进度-下载（支持 `inline=1` 预览）与 `/api/battery`、`/api/battery/report`；`WorldService` 改为逐字节 ASCII 头读取（二进制上传不经过字符解码器）并加 `currentPort()` / `isHostingTownRoom()`，小镇开服与工具广播共存互不误杀。`tools_portal.html` 纯离线单文件门户完成。
+  - PC 桌面新增 `ToolsBatteryPanel.java`（主界面第 9 个导航项），iOS `RootView.swift` 改为原生双 Tab（朝夕 / 跨端工具 `LanToolsView` 自动网段扫描 + WKWebView），iOS 源码复制进仓库 `ios/`，新增 `.github/workflows/ios.yml` 与 `macos-desktop.yml`。
+
+- Hy4.1 flash 智能小组成员测试记录（全部真实调用）：
+  - 调用通道：本机模型路由 `http://127.0.0.1:3425/v1/chat/completions`，模型 ID `workbuddy/hy4.1-flash`（响应 model 字段一致）。
+  - 任务 1（生成单元测试）：耗时 282.84s，completion_tokens 38,237（reasoning 30,709），产出 `Hy4FlashGeneratedTest.kt` 677 行、28 个 `@Test` 方法。仅 1 处 Kotlin 属性 `size` 误写成 Java 风格（配合外层断言调整 `.size()` 形式）使可编译，未改任何断言期望值。
+  - 首轮执行结果：28 跑 **25 过 3 败**。
+    1. `trimMp3ByteExactCutWithPaddingFrames`：`report.bitrateKbps` 为 0——产品 `estimateBitrateKbps` 公式多除 1000（`bytes*8/(ms*1000)`），改为 `bytes*8/durationMs` 直接得 kbps（128 kbps 通过）。
+    2. `vagueTitleEmojiNoiseBugExposure`：`"👋 👋 👋"`、`"🎉 hi 😊"` 未判空泛——`isVagueTitle` 原标点清洗不剔 emoji 代理项，改为 `t.filter { it.isLetterOrDigit() }` 后判断（修复）。
+    3. `stripHtmlQuotedPrintableAndPlainNewlines`：源码 QP 软换行正则误写为字符串替换 `"=&\r?\n"`（多 `&` 且非 Regex），Hy4 测试输入亦照抄写成含 `&` 的 `"=&\r\n"`。修复产品为标准正则 `Regex("=[ \\t]*\\r?\\n")` 并**前置到纯文本快速通道之前**（否则不含 `<`/`&` 的输入不进 HTML 分支导致漏清），同时将测试输入字面量更正为标准 RFC 2045 软换行 `"=\r\n"`——此处测试字面量改动属于与源码笔误同步纠正非法 QP 格式，非为掩盖功能失败，特此如实备注。
+  - 任务 2（代码评审报告）：耗时 59.71s，输出 1605 字报告（Top 5 真机风险：Binder/长正文边界、SAF 权限时效与临时文件清理、SO_REUSEADDR 多监听分发、关键帧对齐时长偏差、IMAP 超时与 MIME 编码，已存入 `_work/hy4_test_team/hy4_response_2_review.md` 备查）。
+  - 修复后重跑：包含 Hy4 全部 28 条在内的全量单测 **389 项 0 失败 / 0 错误 / 0 跳过**。
+
+- 模拟器与浏览器 E2E 实测证据（Medium_Phone_API_36.0，`adb -s emulator-5554` 指定设备）：
+  - 登录与首页天气：覆盖安装后正常进入首页，坐垫卡按新物理模型给出「带抹布擦霜」等实时建议；无 FATAL 日志。
+  - 电量拓扑：「我的」右上角电池 icon 正常打开弹窗；因 toybox `nc` 在 Android 上不实际发出 UDP 报文，改用 `d8` 编译 20 行 Java `DatagramSocket` 发送器经 `app_process` 发送 `BLNK` announce——正确显示直连「BatteryLink小米 73%（充电）」与中继「小米手表S（经 BatteryLink小米 接入）」。首轮截图检查发现圆半径像素钳制过小、`drawText` 未显式传白色导致「100%」黑字出圈与标签截断重叠，修复后重测显示白字、金圈、完整标签，且同时呈现通过 HTTP `/api/battery/report` 上报的 MacBook Air 64% 与浏览器 `navigator.getBattery()` 自动上报的 Windows 电脑 100%（拓扑在线 4 台）。模拟器沙箱无法收到 PC 侧真实局域网广播包，已在真实局域网双设备下仍需用户实机复核的边界予以注明。
+  - 工具集广播远程无损剪辑：开启「工具广播 Beta」开关后 `/api/tools/info` 返回 `ok=true`、`/tools` 可访问。用 Playwright 驱动 Chrome 访问 `http://127.0.0.1:18765/tools`（`adb forward` 转发到模拟器 8765）：
+    - 上传 12.000s 的 `test_720p30.mp4`（H.264 1280×720 30/1 + AAC）→ 选 1s~4s 剪辑 → 页面报告 3.033s → 点击下载回 PC，`ffprobe` 核对输出为 **H.264、1280×720、r_frame_rate=30/1、时长 3.033200s**（帧率与编码分辨率完全未变）；
+    - 上传 15.047s MP3（44.1kHz 128kbps）→ 选 2s~5s → 下载核对 `ffprobe` 为 **MP3、44100 Hz、时长 3.030250s**；
+    - 浏览器电量 Tab 显示发现 4 台设备，全程 Playwright `pageerror` 为 **0**。
+  - 邮件「出来玩」线索：弹窗显示空泛标题提示「原标题『出来玩』看不出具体安排，已按正文内容拆解事项与标题」。首轮发现未登录本地兜底标题/地点啰嗦（问候语与「吃完去」混入），补写邮件分句本地解析器后最终输出两条干净卡片：`海底捞聚餐 2027-01-02 19:00 新街口海底捞（聚餐）` 与 `看《星河漫游》 2027-01-02 20:40 万达影城（电影）`；点击「加入行程」弹窗关闭，杀进程重进后新进程从磁盘读取到已写入的两条（界面正确标记「日程已有同名」去重提示），crash log 为空。另用线上同源 Agnes 接口直接测试 `buildClueParsePrompts`，「出来玩」拆出 2 条（聚餐 19:00、电影 20:30 及对应地点）与具体标题拆出 1 条全部正确。
+  - 收尾：模拟器已 `adb emu kill` 正常关闭，`adb devices` 列表为空，电脑保持开机。
+
+- 最终交付包（待推 GitHub Release `v2.17.0`）：
+  - Android arm64：`software/朝夕-Zhaoxi-Android-v2.17.0.apk`（versionCode 302，32.72 MB，SHA-256 `b4d735197821b80bd0a5c401fb0aee66494a242896e7d22e4181de83ba684a5d`，证书 SHA-256 `bcee788b…f8bd` 不变，APK 二进制检索高德 Key 命中 0）。
+  - Windows 单文件安装器 `朝夕-Zhaoxi-Setup-v2.17.0.exe`（135.58 MB，已跑 `--silent` 静默安装实测成功，释放 351 载荷文件、`Zhaoxi.exe` 就位）。
+  - Windows 便携包 `朝夕-Zhaoxi-PC-v2.17.0-便携版.zip`（52.97 MB）与 Windows/Mac 通用 JAR 包 `朝夕-Zhaoxi-跨平台桌面版-v2.17.0-Windows_Mac通用.zip`。
+  - macOS DMG 与 iOS 未签名 IPA 由推送 tag `v2.17.0` 触发 GitHub Actions macOS runner 自动构建并挂到同一 Release。

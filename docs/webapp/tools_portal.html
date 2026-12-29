@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F4E48">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="朝夕工具">
+<title>朝夕工具集 · Beta</title>
+<link rel="manifest" href="/tools/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/tools/icon-192.png">
+<link rel="icon" href="/tools/icon-192.png">
+<style>
+:root{--bg:#F5F2E9;--card:#FFFFFF;--ink:#1B2A24;--soft:#62706A;--faint:#8E9994;--teal:#2F8F83;--tealbg:#DFF5EE;--lime:#DDF26B;--deep:#142F2B;--line:#E4E0D4;--amber:#E8A03A;--red:#DE5A4B;--violet:#6C63FF;--violetbg:#ECE9FF}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.55;padding-bottom:48px}
+.wrap{max-width:860px;margin:0 auto;padding:16px 14px}
+.hero{background:linear-gradient(135deg,#17444A,#103238 60%,#081E22);color:#fff;border-radius:24px;padding:20px 18px;position:relative;overflow:hidden;box-shadow:0 10px 28px rgba(16,50,56,.18)}
+.hero h1{margin:0;font-size:22px;letter-spacing:.5px}
+.hero p{margin:8px 0 0;font-size:12px;color:rgba(255,255,255,.82);line-height:1.6}
+.badge{display:inline-block;font-size:11px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--tealbg);color:var(--teal);margin-left:6px}
+.badge.beta{background:rgba(221,242,107,.2);color:var(--lime);margin-left:8px}
+.badge.gray{background:var(--violetbg);color:var(--violet);margin-left:6px}
+.nav{display:flex;gap:8px;margin:14px 0}
+.nav button{flex:1;padding:10px 8px;border:none;border-radius:14px;background:var(--card);color:var(--soft);font-weight:700;font-size:13px;cursor:pointer;border:1px solid var(--line)}
+.nav button.on{background:var(--deep);color:var(--lime);border-color:var(--deep)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:14px}
+.card h2{margin:0;font-size:16px;display:flex;align-items:center;flex-wrap:wrap}
+.muted{color:var(--soft);font-size:12px}
+.faint{color:var(--faint);font-size:11px}
+.drop{border:2px dashed #B9D9D2;background:#F7FCFA;border-radius:16px;padding:22px 12px;text-align:center;cursor:pointer;margin:12px 0;transition:.2s}
+.drop.drag{background:var(--tealbg);border-color:var(--teal)}
+.inputs{display:flex;gap:10px;margin-top:10px}
+.inputs>div{flex:1}
+label{display:block;font-size:12px;color:var(--soft);margin-bottom:4px;font-weight:600}
+input[type=text]{width:100%;padding:10px 11px;border-radius:12px;border:1px solid var(--line);background:#FBFAF6;font-size:15px;font-weight:600;color:var(--ink);font-family:inherit}
+input[type=text]:focus{outline:2px solid #8ED4C8;border-color:var(--teal)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px}
+.chip{white-space:nowrap;padding:6px 10px;border-radius:99px;background:var(--bg);border:none;color:var(--ink);font-size:11px;font-weight:600;cursor:pointer}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:13px;border-radius:14px;border:none;font-weight:700;font-size:14px;cursor:pointer;text-decoration:none;margin-top:12px}
+.btn.primary{background:var(--deep);color:var(--lime)}
+.btn.primary:disabled{background:#C9CEC9;color:#F4F4F4;cursor:not-allowed}
+.btn.light{background:var(--tealbg);color:var(--teal)}
+.btn.outline{background:#fff;color:var(--deep);border:1px solid var(--line)}
+.bar{height:8px;background:#E8ECE8;border-radius:99px;overflow:hidden;margin-top:10px;display:none}
+.bar>div{height:100%;width:0%;background:linear-gradient(90deg,#2F8F83,#63C7B2);transition:width .25s}
+.err{display:none;background:#FFF0EC;color:#B63D2F;border-radius:12px;padding:10px 12px;font-size:12px;margin-top:10px}
+.okbox{background:var(--tealbg);border-radius:14px;padding:12px;margin-top:12px;display:none}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px}
+td,th{padding:6px 4px;border-bottom:1px solid rgba(0,0,0,.06);text-align:left;vertical-align:top}
+th{color:var(--soft);font-weight:600}
+video,audio{width:100%;border-radius:12px;margin-top:10px;background:#000}
+video{max-height:300px}
+audio{background:transparent}
+.reserved{opacity:.85;background:#FAF9F5}
+.guide li{margin-bottom:8px;font-size:12px;color:var(--soft);line-height:1.6}
+.guide{padding-left:18px;margin:10px 0 0}
+.row2{display:flex;gap:10px}.row2>*{flex:1}
+canvas{width:100%;height:310px;display:block;background:#F4F8F6;border-radius:16px;border:1px solid var(--line);touch-action:manipulation}
+.legend{font-size:11px;color:var(--soft);margin-top:8px}
+.pill{display:inline-block;background:#fff;border-radius:99px;padding:2px 9px;font-size:11px;color:var(--teal);font-weight:700;margin-right:5px}
+.footer{text-align:center;color:var(--faint);font-size:11px;margin-top:22px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <h1>🛠 朝夕工具集<span class="badge beta">Beta 广播版</span></h1>
+    <p id="heroSub">正在连接提供工具的设备…</p>
+    <p style="color:rgba(221,242,107,.95)">文件只在你的设备与提供工具的手机之间点对点传输：在本机完成无损处理后再传回你的设备，不经过云端。</p>
+  </div>
+
+  <div class="nav">
+    <button id="tabToolsBtn" class="on" onclick="switchTab('tools')">🛠 工具集</button>
+    <button id="tabBatBtn" onclick="switchTab('battery')">🔋 附近电量拓扑</button>
+    <button onclick="location.href='/'">🏘️ 小镇</button>
+  </div>
+
+  <!-- ===================== 工具集 ===================== -->
+  <div id="paneTools">
+    <div class="card">
+      <h2>✂️ 无损音视频剪辑 <span class="badge">可用 · 零重编码</span></h2>
+      <p class="muted">把音频或视频选一段剪下来，直接拷贝原始码流，不改变帧率、分辨率、编码、采样率与音质。支持 MP3 / WAV / MP4 / M4A / MOV 等格式。</p>
+      <div class="drop" id="dropZone" onclick="document.getElementById('fileInput').click()">
+        <div style="font-size:28px">📂</div>
+        <div style="font-weight:700;margin-top:4px">点击选择音频或视频，或把文件拖到这里</div>
+        <div class="faint" id="fileHint">文件先上传给本机，在手机上无损处理后你可以在线预览并下载</div>
+      </div>
+      <input type="file" id="fileInput" accept="audio/*,video/*" style="display:none">
+      <div id="fileMeta" class="muted" style="display:none;background:#F7F6F0;border-radius:12px;padding:10px"></div>
+
+      <div class="inputs">
+        <div>
+          <label>开始时间（mm:ss）</label>
+          <input type="text" id="startInput" value="00:00" inputmode="decimal" placeholder="如 00:10 或 10">
+        </div>
+        <div>
+          <label>结束时间（mm:ss）</label>
+          <input type="text" id="endInput" value="00:30" inputmode="decimal" placeholder="如 00:40 或 1020">
+        </div>
+      </div>
+      <div class="chips">
+        <button class="chip" onclick="setQuick(0,10)">前 10 秒</button>
+        <button class="chip" onclick="setQuick(0,30)">前 30 秒</button>
+        <button class="chip" onclick="setMid(15)">中段 15 秒</button>
+        <button class="chip" onclick="setQuick(0,'all')">全段（仅转封装）</button>
+      </div>
+      <div class="faint">输入小技巧：不打冒号也行——4 位数字如 1020 会识别成 10 分 20 秒，45 识别成 45 秒。视频起点会对齐到就近关键帧保证画面完整可播，导出报告会给出实际区间。</div>
+
+      <button class="btn primary" id="trimBtn" onclick="startTrim()" disabled>请先选择文件</button>
+      <div class="bar" id="upBar"><div></div></div>
+      <div class="muted" id="statusText" style="margin-top:6px"></div>
+      <div class="err" id="errBox"></div>
+
+      <div class="okbox" id="okBox">
+        <div style="font-weight:700;color:var(--teal)">✅ 无损剪辑完成</div>
+        <table id="repTable"></table>
+        <div class="muted" id="noteText" style="margin-top:6px"></div>
+        <div id="previewHolder"></div>
+        <div class="row2">
+          <a class="btn primary" id="downloadLink" href="#" download>⬇ 下载到我的设备</a>
+          <button class="btn outline" onclick="resetFile()">再剪一个</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card reserved">
+      <h2>📄 文档 / 通知 AI 智能整理 <span class="badge gray">预留工具位 · Beta</span></h2>
+      <p class="muted">预留的通用工具插槽：后续将把智能拆解、长文提炼等工具接入同一局域网传输框架，手机算力云端配额共享给临时访客。当前 Beta 暂未开放此槽位。</p>
+      <button class="btn light" disabled style="opacity:.6;cursor:default">规划中（当前开放上方音视频剪辑）</button>
+    </div>
+    <div class="card reserved">
+      <h2>🖼 批量图像压缩与处理 <span class="badge gray">预留工具位 · Beta</span></h2>
+      <p class="muted">预留的图像处理扩展位，用于后续把更多手机端实用小工具广播给同一 Wi-Fi / 热点下的其他设备浏览器使用。</p>
+      <button class="btn light" disabled style="opacity:.6;cursor:default">规划中（预留 Beta 插槽）</button>
+    </div>
+
+    <div class="card">
+      <h2>📱💻 跨设备同步使用与下载</h2>
+      <ul class="guide">
+        <li><b>把本工具站变成桌面/主屏图标（免安装原生 App）：</b>点击下方「安装 / 添加到桌面」。Chrome / Edge 可直接安装；iPhone Safari 请点底部「分享」→「添加到主屏幕」；MacBook Safari 请点「分享 → 添加到程序坞」。</li>
+        <li><b>下载 PC / MacBook / iPhone 对应软件：</b>打开 <b>GitHub Releases</b> 下载 Windows 桌面安装版、macOS 桌面启动包（通用 JAR + 双击脚本，或云端构建的 DMG）、iOS 工程或未签名 IPA（用 AltStore / Sideloadly 自签安装）。原生 iOS 版已内置「跨端工具」页可直接连入本工具站。</li>
+        <li><b>蓝牙连接方式：</b>先在系统蓝牙里配对，手机系统设置打开「蓝牙网络共享（Bluetooth Tethering）」，电脑蓝牙里连接该网络（PAN），再用主机提供的蓝牙网段 IP 打开本页即可。</li>
+      </ul>
+      <div class="row2">
+        <button class="btn primary" id="installBtn" onclick="doInstall()">📲 安装 / 添加到桌面</button>
+        <a class="btn outline" style="margin-top:12px" href="https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest" target="_blank" rel="noopener">⬇ 下载各端安装包</a>
+      </div>
+      <div class="muted" id="installTip" style="margin-top:8px"></div>
+    </div>
+  </div>
+
+  <!-- ===================== 电量拓扑 ===================== -->
+  <div id="paneBattery" style="display:none">
+    <div class="card">
+      <h2>🔋 附近设备电量拓扑 <span class="badge">实时共享</span></h2>
+      <div class="muted" id="batSummary">正在读取局域网电量节点…</div>
+      <div style="margin-top:12px"><canvas id="meshCanvas" width="800" height="620"></canvas></div>
+      <div class="legend">圆点内数字=电量%；外圈金环=充电中；颜色：绿 &gt;50%、橙 20–50%、红 &lt;20%；紫虚线=经其他设备中继上报。点击圆点查看型号与连接详情。</div>
+      <div id="nodeDetail" class="muted" style="margin-top:10px;background:#F7F6F0;padding:10px;border-radius:12px;display:none"></div>
+    </div>
+    <div class="card">
+      <h2>📡 把我这台设备的电量也放进图里</h2>
+      <div id="batApiBox"></div>
+      <div id="manualBatBox" style="display:none;margin-top:10px">
+        <label>本机电量（%）</label>
+        <div class="row2" style="align-items:center"><input type="range" id="manualBatRange" min="1" max="100" value="80" style="flex:2" oninput="document.getElementById('manualBatVal').textContent=this.value+'%'"><div id="manualBatVal" style="font-weight:700">80%</div></div>
+        <label style="margin-top:8px"><input type="checkbox" id="manualChg" style="width:auto"> 正在充电</label>
+        <button class="btn light" onclick="reportManual()">上报本机电池信息</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">朝夕 Zhaoxi · 局域网点对点工具与协同 · 仅限同一可信网络内使用</div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var selectedFile = null, probedDurationSec = 0, pollTimer = null, currentJob = null, currentReport = null;
+  var deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); deferredPrompt = e; document.getElementById('installTip').textContent = '当前浏览器支持一键安装，点击上方按钮即可添加。'; });
+
+  window.doInstall = function(){
+    var tip = document.getElementById('installTip');
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.then(function(){ deferredPrompt = null; }).catch(function(){});
+    } else {
+      var ua = navigator.userAgent || '';
+      if (/iPhone|iPad|iPod/i.test(ua)) tip.textContent = 'iPhone 安装方法：用 Safari 底部中间的「分享」图标 → 下滑选「添加到主屏幕」→ 右上角「添加」，以后点桌面图标就能直接用。';
+      else if (/Mac/i.test(ua)) tip.textContent = 'MacBook 安装方法：Safari 菜单栏「分享 → 添加到程序坞」；Chrome 地址栏右侧点「安装」图标（或菜单 → 投放/保存 → 安装页面）。';
+      else tip.textContent = '请点击浏览器右上角菜单（⋮）→「安装应用」或「添加到主屏幕 / 保存并分享 → 安装」。';
+    }
+  };
+
+  window.switchTab = function(t){
+    document.getElementById('paneTools').style.display = t==='tools' ? '' : 'none';
+    document.getElementById('paneBattery').style.display = t==='battery' ? '' : 'none';
+    document.getElementById('tabToolsBtn').className = t==='tools' ? 'on' : '';
+    document.getElementById('tabBatBtn').className = t==='battery' ? 'on' : '';
+    if (t === 'battery') { refreshBattery(); ensureBatPolling(); setupBatteryReporting(); } else stopBatPolling();
+  };
+
+  // 初始化设备名展示
+  fetch('/api/tools/info').then(function(r){return r.json()}).then(function(j){
+    if (j.ok) document.getElementById('heroSub').textContent = '提供设备：' + (j.device || 'Android 手机') + ' · 端口 ' + (j.port || '') + ' · 已开放 1 个可用工具 + 2 个 Beta 预留位';
+  }).catch(function(){});
+
+  // ---------- 文件选择与元数据探测 ----------
+  var fileInput = document.getElementById('fileInput');
+  var dropZone = document.getElementById('dropZone');
+  fileInput.addEventListener('change', function(){ if (fileInput.files && fileInput.files[0]) pickFile(fileInput.files[0]); });
+  ['dragenter','dragover'].forEach(function(ev){ dropZone.addEventListener(ev, function(e){ e.preventDefault(); dropZone.classList.add('drag'); }); });
+  ['dragleave','drop'].forEach(function(ev){ dropZone.addEventListener(ev, function(e){ e.preventDefault(); dropZone.classList.remove('drag'); }); });
+  dropZone.addEventListener('drop', function(e){ if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) pickFile(e.dataTransfer.files[0]); });
+
+  function pickFile(f){
+    selectedFile = f; currentJob = null; currentReport = null;
+    document.getElementById('okBox').style.display = 'none';
+    document.getElementById('errBox').style.display = 'none';
+    document.getElementById('trimBtn').disabled = false;
+    document.getElementById('trimBtn').textContent = '在手机端无损处理这段音视频';
+    document.getElementById('statusText').textContent = '';
+    document.getElementById('fileMeta').style.display = 'block';
+    var mb = (f.size / 1048576).toFixed(2);
+    document.getElementById('fileMeta').textContent = '已选择：' + f.name + '（' + mb + ' MB），正在读取时长信息…';
+
+    probedDurationSec = 0;
+    var url = URL.createObjectURL(f);
+    var isVideo = /^video\//.test(f.type);
+    var media = document.createElement(isVideo ? 'video' : 'audio');
+    media.preload = 'metadata';
+    var done = false;
+    var timer = setTimeout(function(){
+      if (done) return; done = true;
+      document.getElementById('fileMeta').innerHTML = '已选择：<b>' + escHtml(f.name) + '</b>（' + mb + ' MB）· 浏览器未能预读该封装时长，请按实际时间填起止点';
+      URL.revokeObjectURL(url);
+    }, 4500);
+    media.onloadedmetadata = function(){
+      if (done) return; done = true; clearTimeout(timer);
+      probedDurationSec = isFinite(media.duration) ? media.duration : 0;
+      document.getElementById('fileMeta').innerHTML = '已选择：<b>' + escHtml(f.name) + '</b>（' + mb + ' MB）· 原时长 <b>' + fmtMs(Math.round(probedDurationSec*1000)) + '</b>';
+      document.getElementById('startInput').value = '00:00';
+      document.getElementById('endInput').value = fmtMs(Math.round((probedDurationSec > 0 ? probedDurationSec * 1000 : 30000)));
+      URL.revokeObjectURL(url);
+    };
+    media.onerror = function(){
+      if (done) return; done = true; clearTimeout(timer);
+      document.getElementById('fileMeta').textContent = '已选择：' + f.name + '（' + mb + ' MB），请在下方填写剪辑起止时间';
+      URL.revokeObjectURL(url);
+    };
+    media.src = url;
+  }
+
+  window.resetFile = function(){
+    selectedFile = null; probedDurationSec = 0; currentJob = null; currentReport = null;
+    document.getElementById('okBox').style.display = 'none';
+    document.getElementById('fileMeta').style.display = 'none';
+    document.getElementById('startInput').value = '00:00';
+    document.getElementById('endInput').value = '00:30';
+    var btn = document.getElementById('trimBtn');
+    btn.disabled = true; btn.textContent = '请先选择文件';
+    document.getElementById('statusText').textContent = '';
+    document.getElementById('errBox').style.display = 'none';
+  };
+
+  function parseDurMs(raw){
+    var s = String(raw || '').trim().replace(/[，。]/g, '.');
+    if (!s || s[0] === '-') return null;
+    if (s.indexOf(':') >= 0) {
+      var p = s.split(':');
+      if (p.length < 2 || p.length > 3) return null;
+      if (p.length === 3) {
+        var h = +p[0], m = +p[1], sec = parseFloat(p[2]);
+        if (isNaN(h) || isNaN(m) || isNaN(sec) || m < 0 || m > 59 || sec < 0 || sec >= 60) return null;
+        return Math.round((h*3600 + m*60)*1000 + sec*1000);
+      } else {
+        var mm = +p[0], ss = parseFloat(p[1]);
+        if (isNaN(mm) || isNaN(ss) || mm < 0 || ss < 0 || ss >= 60) return null;
+        return Math.round(mm*60*1000 + ss*1000);
+      }
+    }
+    if (!/^\d+(\.\d+)?$/.test(s)) return null;
+    if (s.indexOf('.') >= 0) return Math.round(parseFloat(s)*1000);
+    if (s.length === 4) { var a = +s.substr(0,2), b = +s.substr(2,2); return b < 60 ? (a*60+b)*1000 : +s*1000; }
+    if (s.length === 3) { var c = +s.substr(0,1), d = +s.substr(1,2); return d < 60 ? (c*60+d)*1000 : +s*1000; }
+    return parseInt(s, 10)*1000;
+  }
+  function fmtMs(ms){
+    ms = Math.max(0, Math.round(ms));
+    var sec = Math.floor(ms/1000), m = Math.floor(sec/60), s = sec%60;
+    var base = (m<10?'0':'')+m+':'+(s<10?'0':'')+s;
+    return base;
+  }
+  function fmtMsPrec(ms){
+    ms = Math.max(0, Math.round(ms));
+    return fmtMs(ms) + '.' + String(ms%1000).padStart(3,'0');
+  }
+  function escHtml(s){ return String(s).replace(/[&<>"']/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]}); }
+
+  window.setQuick = function(s, e){
+    var d = probedDurationSec > 0 ? Math.round(probedDurationSec*1000) : 30000;
+    var end = e === 'all' ? d : Math.min(d, e*1000);
+    document.getElementById('startInput').value = fmtMs(s*1000);
+    document.getElementById('endInput').value = fmtMs(Math.max(1000, end));
+  };
+  window.setMid = function(sec){
+    var d = probedDurationSec > 0 ? Math.round(probedDurationSec*1000) : 30000;
+    var st = Math.max(0, Math.floor(d/2 - sec*500));
+    document.getElementById('startInput').value = fmtMs(st);
+    document.getElementById('endInput').value = fmtMs(Math.min(d, st + sec*1000));
+  };
+
+  window.startTrim = function(){
+    var errBox = document.getElementById('errBox');
+    errBox.style.display = 'none';
+    if (!selectedFile) return;
+    var sMs = parseDurMs(document.getElementById('startInput').value);
+    var eMs = parseDurMs(document.getElementById('endInput').value);
+    if (sMs == null || eMs == null || sMs < 0 || eMs <= sMs || eMs - sMs < 200) {
+      errBox.textContent = '时间范围不合法：请确认结束时间大于开始时间（如 00:05 到 00:35），格式支持 mm:ss 或 mm:ss.毫秒。';
+      errBox.style.display = 'block'; return;
+    }
+    if (probedDurationSec > 0 && sMs >= probedDurationSec*1000) {
+      errBox.textContent = '开始时间超过了原文件总时长（' + fmtMs(probedDurationSec*1000) + '）。'; errBox.style.display = 'block'; return;
+    }
+    var btn = document.getElementById('trimBtn');
+    btn.disabled = true; btn.textContent = '正在上传…';
+    document.getElementById('okBox').style.display = 'none';
+    var upBar = document.getElementById('upBar'); upBar.style.display = 'block';
+    var barInner = upBar.firstElementChild; barInner.style.width = '0%';
+    var stText = document.getElementById('statusText');
+
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/tools/trim?startMs=' + encodeURIComponent(sMs) + '&endMs=' + encodeURIComponent(eMs) + '&name=' + encodeURIComponent(selectedFile.name));
+    xhr.timeout = 30 * 60 * 1000;
+    xhr.upload.onprogress = function(ev){
+      if (ev.lengthComputable) {
+        var pct = Math.round(ev.loaded / ev.total * 100);
+        barInner.style.width = pct + '%';
+        stText.textContent = '正在把文件传到提供工具的手机上… ' + pct + '%';
+      } else stText.textContent = '正在上传文件…';
+    };
+    xhr.onload = function(){
+      var j = null; try { j = JSON.parse(xhr.responseText); } catch(e){}
+      if (!j || !j.ok || !j.jobId) {
+        fail(j && j.message ? j.message : '上传失败（HTTP ' + xhr.status + '）');
+        return;
+      }
+      currentJob = j.jobId;
+      barInner.style.width = '4%';
+      stText.textContent = '文件已到达手机，正在本机进行无损剪辑…';
+      pollTimer = setInterval(function(){ pollJob(currentJob, barInner, stText); }, 900);
+      pollJob(currentJob, barInner, stText);
+    };
+    xhr.onerror = function(){ fail('网络连接中断，请确认仍连接在同一 Wi-Fi 或热点后重试'); };
+    xhr.ontimeout = function(){ fail('上传超时，大文件建议使用 5GHz Wi-Fi 或热点传输'); };
+    xhr.send(selectedFile);
+
+    function fail(msg){
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      upBar.style.display = 'none';
+      btn.disabled = false; btn.textContent = '重新尝试无损剪辑';
+      stText.textContent = '';
+      errBox.textContent = msg; errBox.style.display = 'block';
+    }
+  };
+
+  function pollJob(id, barInner, stText){
+    fetch('/api/tools/trim/status?id=' + encodeURIComponent(id)).then(function(r){return r.json()}).then(function(j){
+      if (!j || !j.ok) { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } return; }
+      var btn = document.getElementById('trimBtn');
+      var errBox = document.getElementById('errBox');
+      if (j.status === 'processing') {
+        var pct = Math.round((j.progress || 0) * 100);
+        barInner.style.width = pct + '%';
+        stText.textContent = '手机正在无损处理中… ' + pct + '%（码流直接拷贝，速度较快）';
+      } else if (j.status === 'done' && j.report) {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        barInner.style.width = '100%';
+        stText.textContent = '处理完成！你可以先在线试听/试看，确认满意后点「下载到我的设备」。';
+        btn.disabled = false; btn.textContent = '再剪一次（当前参数）';
+        currentReport = j.report;
+        var r = j.report;
+        document.getElementById('repTable').innerHTML =
+          '<tr><th>项目</th><th>处理前</th><th>剪辑后</th></tr>' +
+          '<tr><td>方式</td><td colspan="2">' + escHtml(r.method) + '</td></tr>' +
+          '<tr><td>时长</td><td>' + (r.inputDurationMs>0 ? fmtMsPrec(r.inputDurationMs) : '见文件') + '</td><td><b>' + fmtMsPrec(r.outputDurationMs) + '</b></td></tr>' +
+          (r.hasVideo && r.width > 0 ? '<tr><td>分辨率 / 帧率</td><td colspan="2">' + r.width + '×' + r.height + ' · ' + escHtml(r.fpsLabel || '原帧率保持') + '（未重编码）</td></tr>' : '') +
+          (r.codecLabel ? '<tr><td>编码</td><td colspan="2">' + escHtml(r.codecLabel) + '</td></tr>' : '') +
+          (r.sampleRateHz > 0 ? '<tr><td>采样率 / 声道</td><td colspan="2">' + r.sampleRateHz + ' Hz · ' + r.channels + ' 声道</td></tr>' : '') +
+          '<tr><td>文件大小</td><td>' + (r.inputBytes/1048576).toFixed(2) + ' MB</td><td>' + (r.outputBytes/1048576).toFixed(2) + ' MB</td></tr>';
+        document.getElementById('noteText').textContent = r.note || '';
+        var dlUrl = '/api/tools/trim/download?id=' + encodeURIComponent(id);
+        var inlineUrl = dlUrl + '&inline=1';
+        document.getElementById('downloadLink').href = dlUrl;
+        document.getElementById('downloadLink').setAttribute('download', r.outputFileName || 'trimmed');
+        var isVideo = (r.mimeType || '').indexOf('video/') === 0 || r.hasVideo;
+        document.getElementById('previewHolder').innerHTML = isVideo
+          ? '<video controls playsinline preload="metadata" src="' + inlineUrl + '"></video>'
+          : '<audio controls preload="metadata" src="' + inlineUrl + '"></audio>';
+        document.getElementById('okBox').style.display = 'block';
+      } else if (j.status === 'error') {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        document.getElementById('upBar').style.display = 'none';
+        btn.disabled = false; btn.textContent = '重新尝试';
+        stText.textContent = '';
+        errBox.textContent = j.error || '剪辑未完成，请换 MP4/M4A/MP3/WAV 格式重试';
+        errBox.style.display = 'block';
+      }
+    }).catch(function(){ /* 临时断网继续轮询 */ });
+  }
+
+  // ---------- 电量拓扑绘制与上报 ----------
+  var batTimer = null, lastBatData = null, batCanvasBound = false;
+  function ensureBatPolling(){ if (!batTimer) batTimer = setInterval(refreshBattery, 3500); }
+  function stopBatPolling(){ if (batTimer) { clearInterval(batTimer); batTimer = null; } }
+  function refreshBattery(){
+    fetch('/api/battery').then(function(r){return r.json()}).then(function(j){
+      if (!j || !j.ok) return;
+      lastBatData = j;
+      document.getElementById('batSummary').textContent = '本机：' + (j.self ? j.self.model + ' · ' + j.self.bat + '%' + (j.self.chg ? '（充电中）' : '') : '') + ' · 发现附近在线设备 ' + j.peers.length + ' 台';
+      drawMesh(j);
+    }).catch(function(){});
+  }
+
+  var nodePositions = [];
+  function drawMesh(j){
+    var cv = document.getElementById('meshCanvas');
+    var dpr = window.devicePixelRatio || 1;
+    var cssW = cv.clientWidth || 800, cssH = 310;
+    if (cv.width !== Math.round(cssW*dpr) || cv.height !== Math.round(cssH*dpr)) { cv.width = Math.round(cssW*dpr); cv.height = Math.round(cssH*dpr); }
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,cssW,cssH);
+    ctx.fillStyle = '#F4F8F6'; ctx.fillRect(0,0,cssW,cssH);
+
+    var peers = j.peers || [], direct = peers.filter(function(p){return p.hop!==1}), relays = peers.filter(function(p){return p.hop===1});
+    var cx = cssW/2, cy = cssH*0.51, rx = Math.max(50, Math.min(cssW*0.34, cssW/2 - 48)), ry = cssH*0.32;
+    var slots = [];
+    slots.push({key:'self', x:cx, y:cy, r:33, name:'本机', bat:j.self?j.self.bat:0, chg:j.self&&j.self.chg, obj:null, self:true});
+    direct.forEach(function(p, i){
+      var a = (-90 + 360*i/Math.max(1,direct.length)) * Math.PI/180;
+      slots.push({key:p.key, x:cx + rx*Math.cos(a), y:cy + ry*Math.sin(a), r:24, name:p.name, bat:p.bat, chg:p.chg, obj:p, hop:0});
+    });
+    var byKey = {}; slots.forEach(function(s){byKey[s.key]=s});
+    relays.forEach(function(r, i){
+      var par = byKey[r.parentKey] || slots[0];
+      var dx = par.x - cx, dy = par.y - cy, len = Math.sqrt(dx*dx+dy*dy)||1;
+      var px = par.x + dx/len*44, py = par.y + dy/len*44;
+      px = Math.max(24, Math.min(cssW-24, px)); py = Math.max(26, Math.min(cssH-32, py));
+      slots.push({key:r.key, x:px, y:py, r:19, name:r.name, bat:r.bat, chg:r.chg, obj:r, hop:1});
+    });
+    nodePositions = slots;
+
+    function line(a,b,color,dash,w){ ctx.save(); ctx.strokeStyle=color; ctx.lineWidth=w||1.5; if(dash) ctx.setLineDash(dash); ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); ctx.restore(); }
+    // mesh cross links
+    if (direct.length >= 2 && direct.length <= 14) {
+      for (var i=0;i<direct.length;i++) for (var k=i+1;k<direct.length;k++) if (k-i===1) line(slots[i+1], slots[k+1], '#9ACFC3', [3,5], 1);
+    }
+    slots.filter(function(s){return s.hop===1}).forEach(function(s){
+      var r = s.obj; var par = byKey[r.parentKey] || slots[0];
+      line(par, s, 'rgba(122,111,240,.7)', [6,5], 1.8);
+    });
+    slots.filter(function(s){return !s.self && !s.hop}).forEach(function(s){ line(slots[0], s, 'rgba(47,143,131,.4)', null, 2); });
+
+    slots.forEach(function(s){
+      var fill = s.self ? '#1F6B5E' : (s.bat>50 ? '#3B9C8F' : (s.bat>=20 ? '#E8A03A' : '#DE5A4B'));
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fillStyle=fill; ctx.fill();
+      ctx.lineWidth = s.chg ? 4 : 2.5; ctx.strokeStyle = s.chg ? '#F4C542' : '#FFFFFF'; ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold ' + (s.self ? 14 : (s.hop?10:12)) + 'px "Microsoft YaHei", sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(s.bat + '%', s.x, s.y);
+      var lbl = (s.name || '设备').substring(0, 7) + (s.chg ? '⚡' : '');
+      ctx.font = 'bold 11px "Microsoft YaHei", sans-serif';
+      var tw = ctx.measureText(lbl).width + 10;
+      ctx.fillStyle = 'rgba(255,255,255,.92)';
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(s.x - tw/2, s.y + s.r + 3, tw, 18, 9) : ctx.rect(s.x - tw/2, s.y + s.r + 3, tw, 18); ctx.fill();
+      ctx.fillStyle = '#1B2A24'; ctx.fillText(lbl, s.x, s.y + s.r + 12);
+    });
+    if (!direct.length && !relays.length) {
+      ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fillRect(cssW/2-140, cssH-44, 280, 30);
+      ctx.fillStyle = '#62706A'; ctx.font = '12px sans-serif'; ctx.fillText('暂未发现其他在线设备 · 同 Wi-Fi/热点设备会自动出现', cx, cssH-29);
+    }
+
+    if (!batCanvasBound) {
+      batCanvasBound = true;
+      cv.addEventListener('click', function(ev){
+        var rect = cv.getBoundingClientRect();
+        var px = ev.clientX - rect.left, py = ev.clientY - rect.top;
+        var hit = null;
+        for (var i=nodePositions.length-1;i>=0;i--){ var s=nodePositions[i]; if (Math.hypot(px-s.x, py-s.y) <= s.r+8) { hit=s; break; } }
+        var box = document.getElementById('nodeDetail');
+        if (hit) {
+          if (hit.self) {
+            var sf = (lastBatData && lastBatData.self) || {};
+            box.textContent = '本机 · ' + (sf.model||'') + ' · ' + (sf.os||'') + ' · 电量 ' + (sf.bat||0) + '%' + (sf.chg?'（充电中）':'') + (sf.ps?' · 省电模式':'');
+          } else {
+            var p = hit.obj;
+            box.innerHTML = '<b>' + escHtml(p.name) + '</b> · ' + p.bat + '%' + (p.chg ? '（充电中）' : '') + '<br>型号/系统：' + escHtml((p.model||'-') + ' ' + (p.os||'')) +
+              '<br>类型与通道：' + typeName(p.type) + ' · ' + (p.transports||[]).join('、') + (p.hop===1 ? (' · 中继自「'+escHtml(p.parentName||'')+'」') : ' · 直连') + '<br>来源：' + escHtml(p.sourceApp||'') + ' · ' + (p.ageSec||0) + ' 秒前更新' + (p.temp ? (' · 电池温度 '+p.temp+'℃') : '');
+          }
+          box.style.display = 'block';
+        } else box.style.display = 'none';
+      });
+    }
+  }
+  function typeName(t){ return ({1:'手机',2:'平板',3:'笔记本',4:'手环',5:'手表',6:'台式机'})[t] || '设备'; }
+
+  var webId = '';
+  try { webId = localStorage.getItem('zx_bat_web_id') || ''; } catch(e){}
+  if (!webId) { webId = 'web-' + Math.random().toString(36).slice(2, 11); try { localStorage.setItem('zx_bat_web_id', webId); } catch(e){} }
+  var batApiBound = false;
+  function setupBatteryReporting(){
+    if (batApiBound) return;
+    batApiBound = true;
+    var box = document.getElementById('batApiBox');
+    if (navigator.getBattery) {
+      navigator.getBattery().then(function(bm){
+        var myName = /Mac/i.test(navigator.userAgent) ? 'MacBook 笔记本' : (/Windows/i.test(navigator.userAgent) ? 'Windows 电脑' : '移动设备');
+        function send(){
+          var bat = Math.round(bm.level*100);
+          fetch('/api/battery/report?id='+encodeURIComponent(webId)+'&name='+encodeURIComponent(myName)+'&model='+encodeURIComponent(navigator.platform||'PC')+'&os='+encodeURIComponent('Web Browser')+'&type=3&bat='+bat+'&chg='+(bm.charging?'1':'0')).catch(function(){});
+        }
+        box.innerHTML = '<span class="muted">✅ 已通过浏览器电池接口自动上报这台设备的电量（' + Math.round(bm.level*100) + '%' + (bm.charging?' · 充电中':'') + '），其他打开此页的设备也会看到你。</span>';
+        send();
+        bm.addEventListener('levelchange', send); bm.addEventListener('chargingchange', send);
+        setInterval(send, 20000);
+      }).catch(function(){ showManual(box); });
+    } else showManual(box);
+  }
+  function showManual(box){
+    box.innerHTML = '<span class="muted">当前浏览器（如 iPhone Safari）不向网页开放电池电量 API，无法自动读取本机电量；你仍然可以在上方查看所有其他设备的电量，或拖动滑块手动上报你的电量。</span>';
+    document.getElementById('manualBatBox').style.display = 'block';
+  }
+  window.reportManual = function(){
+    var bat = document.getElementById('manualBatRange').value;
+    var chg = document.getElementById('manualChg').checked ? '1' : '0';
+    fetch('/api/battery/report?id='+encodeURIComponent(webId)+'&name='+encodeURIComponent('手动上报设备')+'&model='+encodeURIComponent(navigator.platform||'Device')+'&os='+encodeURIComponent('Web')+'&type=3&bat='+bat+'&chg='+chg)
+      .then(function(){ refreshBattery(); document.getElementById('batApiBox').innerHTML = '<span class="muted" style="color:var(--teal)">已上报本机电量 ' + bat + '%，已同步到附近设备拓扑图。</span>'; });
+  };
+})();
+</script>
+</body>
+</html>

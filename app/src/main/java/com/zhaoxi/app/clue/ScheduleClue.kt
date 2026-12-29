@@ -33,6 +33,17 @@ object ScheduleClue {
      * 严格版行程/计划识别：只认「已出票/预订确认的车票航班酒店」与「正式会议/医疗预约」，
      * 不再把「活动、演出、诚邀、讲座」等泛活动词当作行程；广告促销词一票否决。
      */
+    /** 统一广告促销与验证码/账单噪声硬拦截（邮件与普通通知都绝不放行此类文本）。 */
+    fun isAdOrNoise(rawText: String): Boolean {
+        val text = rawText.replace(Regex("\\s+"), " ").trim()
+        if (AD_BLOCK_HINT.containsMatchIn(text)) return true
+        if (NOISE_HINT.containsMatchIn(text)) {
+            val hardTicket = ("已出票" in text || "出票成功" in text) && TRAIN_NO.containsMatchIn(text)
+            if (!hardTicket) return true
+        }
+        return false
+    }
+
     fun looksLikeScheduleClue(sourceLabel: String, rawText: String): Boolean {
         val text = rawText.replace(Regex("\\s+"), " ").trim()
         if (text.length < 8 || text.length > 2000) return false

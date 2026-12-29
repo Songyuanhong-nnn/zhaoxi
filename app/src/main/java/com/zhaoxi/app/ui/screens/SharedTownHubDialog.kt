@@ -183,7 +183,7 @@ fun SharedTownHubDialog(
                             Text("点一下你的手机就变成服主：生成一个 http://IP:端口 地址。同一 WiFi 的平板、电脑、手机浏览器打开这个网址，**直接在同一张地图上操控自己的小人和你互动**。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
                             Spacer(Modifier.height(8.dp))
                             PressBox(onClick = {
-                                val port = WorldService.startHost(ctx)
+                                val port = WorldService.startHost(ctx, forTown = true)
                                 if (port <= 0) { onBanner("端口被占用，开服失败"); return@PressBox }
                                 hosting = true; hostPort = port
                                 onModeChange("lan_host", "LAN", "")

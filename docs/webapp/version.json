@@ -1,7 +1,7 @@
 {
-  "version": "2.15.2",
+  "version": "2.17.0",
   "released": "2026-12-29",
-  "notes": "日历历史改为右上角图标弹窗（不占分段）、签到进度并入天气卡、远控微信QQ跳转与目录授权修复、小镇加载页与后台预热、行程线索只认车票行程并按通知生命周期去重。",
+  "notes": "邮件标题/正文智能拆解、无损音视频剪辑与工具集广播 Beta、BatteryLink 兼容电量网状拓扑、60天登录保持与多端下载。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }

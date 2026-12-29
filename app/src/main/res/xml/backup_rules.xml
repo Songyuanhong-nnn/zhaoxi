@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- 登录刷新令牌会轮换，禁止随备份恢复到其他设备导致双端互相挤下线 -->
+    <exclude domain="sharedpref" path="zhaoxi_cloud.xml" />
+</full-backup-content>

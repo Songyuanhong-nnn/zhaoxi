@@ -43,6 +43,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -238,6 +240,8 @@ fun ProfileScreen(
     var toolLeaveOpen by remember { mutableStateOf(false) }
     var toolMeetOpen by remember { mutableStateOf(false) }
     var toolPlaceOpen by remember { mutableStateOf(false) }
+    var showBatteryMesh by remember { mutableStateOf(false) }
+    var showToolsHub by remember { mutableStateOf(false) }
     var showHomeLayoutSettings by remember { mutableStateOf(false) }
     var bannerTick by remember { mutableStateOf(0) }
     var toolBillOpen by remember { mutableStateOf(false) }
@@ -321,6 +325,14 @@ fun ProfileScreen(
                     Text("我的", fontFamily = Sans, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Ink)
                     Spacer(Modifier.height(2.dp))
                     Text(AppLang.t("小工具、徽章与设置，都在这里", "Tools, badges and settings — all here"), fontFamily = Sans, fontSize = 12.sp, color = InkSoft)
+                }
+                // 右上角电池小图标：查看附近设备电量与网状拓扑（仿 BatteryLink）
+                Box(
+                    modifier = Modifier.size(40.dp).clip(CircleShape).background(PaperDeep)
+                        .clickable { showBatteryMesh = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.BatteryChargingFull, contentDescription = "附近设备电量拓扑", tint = Teal, modifier = Modifier.size(21.dp))
                 }
             }
         }
@@ -594,7 +606,8 @@ fun ProfileScreen(
             val groupB = listOf(
                 ToolCellData("ai_bridge", "AI 助手", "AI bridge", "记忆搬运", "Bridge", Icons.Rounded.AutoAwesome, Violet, VioletSoft) { toolAiBridgeOpen = true },
                 ToolCellData("clue_scan", "行程扫描", "Trip scan", "邮件/短信", "Scan", Icons.Rounded.TravelExplore, Teal, TealSoft) { toolPlaceOpen = true },
-                ToolCellData("remote", "远控互传", "Remote", "传文件", "Files", Icons.Rounded.TouchApp, Teal, TealSoft) { onOpenRemote() }
+                ToolCellData("remote", "远控互传", "Remote", "传文件", "Files", Icons.Rounded.TouchApp, Teal, TealSoft) { onOpenRemote() },
+                ToolCellData("av_tools", "音视频工具", "Media tools", "无损剪辑·广播", "Cut", Icons.Rounded.ContentCut, Violet, VioletSoft) { showToolsHub = true }
             )
             val groupC = listOf(
                 ToolCellData("courses", "课表考试", "Courses", "课表准考证", "Schedule", Icons.Rounded.CalendarMonth, Violet, VioletSoft) { onOpenCourses() },
@@ -1354,6 +1367,8 @@ fun ProfileScreen(
         onBanner("已添加 ${items.size} 项到日程（今日/日历已按时间排好）")
     })
     if (toolPlaceOpen) ClueImportDialog(state = state, onClose = { toolPlaceOpen = false })
+    if (showBatteryMesh) BatteryMeshDialog(onClose = { showBatteryMesh = false }, onBanner = onBanner)
+    if (showToolsHub) ToolsHubDialog(initialTab = 0, onClose = { showToolsHub = false }, onBanner = onBanner)
     if (showHomeLayoutSettings) HomeLayoutSettingsDialog(onClose = { showHomeLayoutSettings = false })
     if (toolBillOpen) {
         com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { toolBillOpen = false }) {

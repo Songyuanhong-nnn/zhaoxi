@@ -178,6 +178,15 @@ object DocumentLayout {
         }
         val out = mutableListOf<ExamTicket>()
         for (row in rows) {
+            // 若 ML Kit 把整行合并成一条 line，先按行内「日期 时间 科目 教室 座号」正则整体解析
+            val rowJoined = row.sortedBy { it.left }.joinToString(" ") { it.text }
+            val rowRegexParsed = KbOcr.parseExamRows(rowJoined)
+            if (rowRegexParsed.size == 1 && rowRegexParsed[0].subject.isNotBlank() &&
+                (rowRegexParsed[0].date.isNotBlank() || rowRegexParsed[0].startTime.isNotBlank())) {
+                val e0 = rowRegexParsed[0]
+                out.add(e0.copy(rawText = row.joinToString("\n") { it.text }, id = com.zhaoxi.app.data.TaskStore.newId("e")))
+                continue
+            }
             val cells = mutableMapOf<Col, MutableList<String>>()
             for (l in row) {
                 val cx = (l.left + l.right) / 2f

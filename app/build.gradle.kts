@@ -21,8 +21,8 @@ android {
         applicationId = "com.zhaoxi.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 300
-        versionName = "2.15.2"
+        versionCode = 302
+        versionName = "2.17.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -49,6 +49,20 @@ android {
     lint {
         checkReleaseBuilds = false
         abortOnError = false
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
+    packaging {
+        resources {
+            excludes += listOf(
+                "META-INF/NOTICE.md", "META-INF/LICENSE.md", "META-INF/LICENSE.txt", "META-INF/NOTICE.txt",
+                "META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA"
+            )
+            merges += listOf("META-INF/mailcap", "META-INF/mailcap.default")
+        }
     }
 
     compileOptions {
@@ -92,6 +106,13 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     // 离线 OCR：ML Kit 中文 + 拉丁/数字模型（bundled，APK 内置，无需联网与 Play Services 下载）
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+    // 邮件正文 IMAP 只读拉取（用户配置邮箱授权码后本机直连邮件服务器，标题空泛时补全信件正文细节）
+    implementation("com.sun.mail:android-mail:1.6.7")
+    implementation("com.sun.mail:android-activation:1.6.7")
+    // PDF 原文件直接文本层提取（优先精确文字坐标，扫描版 PDF 自动回退系统渲染 OCR）；排除未用到的 BouncyCastle 减小体积
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
+        exclude(group = "org.bouncycastle")
+    }
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

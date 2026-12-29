@@ -24,7 +24,11 @@ public final class Theme {
     public static Color soft() { return dark ? new Color(0xA9BBB3) : new Color(0x5E6A64); }
     public static Color deep() { return dark ? new Color(0x2C3F38) : new Color(0xEFEAD9); }
 
-    public static Font font(int style, int size) { return new Font("Microsoft YaHei UI", style, Math.max(9, size + fontDelta)); }
+    public static Font font(int style, int size) {
+        String os = System.getProperty("os.name", "").toLowerCase();
+        String family = os.contains("mac") ? "PingFang SC" : (os.contains("linux") ? "SansSerif" : "Microsoft YaHei UI");
+        return new Font(family, style, Math.max(9, size + fontDelta));
+    }
 
     public static void installLaf() {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch (Exception ignored) {}

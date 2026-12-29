@@ -48,6 +48,8 @@ object CloudAuth {
     private const val K_EMAIL = "email"
     private const val K_NAME = "user_name"
     private const val K_SKIP = "login_skipped"
+    private const val K_LAST_REFRESH = "last_refresh_at"
+    private val refreshLock = Any()
     private const val K_USAGE = "usage_sec"
     private const val K_BOARD_NAME = "board_name"
 
@@ -112,18 +114,23 @@ object CloudAuth {
         if (at.isBlank()) throw CloudException("云服务返回不完整，请重试")
         val rt = o.optString("refresh_token").ifBlank { o.optString("refreshToken") }
         val expIn = if (o.has("expires_in")) o.optLong("expires_in", 3600) else 3600L
-        val meta = o.optJSONObject("user_metadata")
-        val uid = o.optString("sub").ifBlank { o.optString("uid") }.ifBlank { o.optString("id") }
-        val email = o.optString("email").ifBlank { meta?.optString("email").orEmpty() }.ifBlank { emailFallback }
-        val name = o.optString("name").ifBlank { meta?.optString("name").orEmpty() }
+        // 部分认证服务把用户资料放在 user 对象内，刷新响应也可能不带 user 字段（由调用方回退旧值）
+        val userObj = o.optJSONObject("user")
+        val meta = o.optJSONObject("user_metadata") ?: userObj?.optJSONObject("user_metadata")
+        val uid = o.optString("sub").ifBlank { o.optString("uid") }.ifBlank { o.optString("id") }.ifBlank { userObj?.optString("id").orEmpty() }
+        val email = o.optString("email").ifBlank { meta?.optString("email").orEmpty() }.ifBlank { userObj?.optString("email").orEmpty() }.ifBlank { emailFallback }
+        val name = o.optString("name").ifBlank { meta?.optString("name").orEmpty() }.ifBlank { userObj?.optString("name").orEmpty() }
         return CloudSession(at, rt, System.currentTimeMillis() + expIn * 1000, uid, email, name)
     }
 
+    /** 会话落盘使用同步 commit()，避免刚轮换 refresh_token 进程即被系统杀死导致磁盘仍是旧令牌。 */
     private fun save(ctx: Context, s: CloudSession) {
         prefs(ctx).edit()
             .putString(K_AT, s.accessToken).putString(K_RT, s.refreshToken).putLong(K_EXP, s.expiresAt)
             .putString(K_UID, s.userId).putString(K_EMAIL, s.email).putString(K_NAME, s.name)
-            .apply()
+            .putLong(K_LAST_REFRESH, System.currentTimeMillis())
+            .commit()
+        runCatching { SessionKeepAlive.schedule(ctx) }
     }
 
     fun readSession(ctx: Context): CloudSession? {
@@ -145,7 +152,7 @@ object CloudAuth {
     fun setSkipped(ctx: Context, v: Boolean) { prefs(ctx).edit().putBoolean(K_SKIP, v).apply() }
 
     fun clearSession(ctx: Context) {
-        prefs(ctx).edit().remove(K_AT).remove(K_RT).remove(K_EXP).remove(K_UID).remove(K_EMAIL).remove(K_NAME).apply()
+        prefs(ctx).edit().remove(K_AT).remove(K_RT).remove(K_EXP).remove(K_UID).remove(K_EMAIL).remove(K_NAME).remove(K_LAST_REFRESH).commit()
     }
 
     fun boardName(ctx: Context): String = prefs(ctx).getString(K_BOARD_NAME, "").orEmpty()
@@ -158,39 +165,90 @@ object CloudAuth {
         p.edit().putLong(K_USAGE, p.getLong(K_USAGE, 0L) + sec).apply()
     }
 
-    /** 执行一次 refresh token 续期；成功返回 true。仅服务端明确判 invalid_grant/401 时才清本地会话，网络异常不误登出。 */
-    private fun tryRefresh(ctx: Context): Boolean {
-        val s = readSession(ctx) ?: return false
-        if (s.refreshToken.isBlank()) return false
+    private enum class RefreshResult { SUCCESS, INVALID_GRANT, TRANSIENT_FAILURE }
+
+    private fun refreshOnce(ctx: Context, old: CloudSession): RefreshResult {
         val r = runCatching {
             req("POST", "$AUTH/v1/token", null, JSONObject().apply {
-                put("grant_type", "refresh_token"); put("refresh_token", s.refreshToken)
+                put("grant_type", "refresh_token"); put("refresh_token", old.refreshToken)
             })
-        }.getOrNull() ?: return false
+        }.getOrNull() ?: return RefreshResult.TRANSIENT_FAILURE
         if (r.code in 200..299) {
-            val fresh = runCatching { parseSession(JSONObject(r.body), s.email) }.getOrNull() ?: return false
-            save(ctx, fresh)
-            return true
+            val fresh = runCatching { parseSession(JSONObject(r.body), old.email) }.getOrNull() ?: return RefreshResult.TRANSIENT_FAILURE
+            // 关键保护：刷新接口若不返回新 refresh_token（非轮换模式）或 user.id，必须保留旧值，绝不覆盖成空串！
+            val merged = fresh.copy(
+                refreshToken = fresh.refreshToken.ifBlank { old.refreshToken },
+                userId = fresh.userId.ifBlank { old.userId },
+                email = fresh.email.ifBlank { old.email },
+                name = fresh.name.ifBlank { old.name }
+            )
+            save(ctx, merged)
+            return RefreshResult.SUCCESS
         }
         if (r.code == 401 || r.code == 400) {
             val b = runCatching { JSONObject(r.body) }.getOrNull()
-            val err = ((b?.optString("error") ?: "") + " " + (b?.optString("error_description") ?: "")).lowercase(Locale.US)
-            if (r.code == 401 || "invalid_grant" in err || "invalid_token" in err) clearSession(ctx)
+            val err = ((b?.optString("error") ?: "") + " " + (b?.optString("error_description") ?: "") + " " + b?.optString("code").orEmpty()).lowercase(Locale.US)
+            if ("invalid_grant" in err || "invalid_token" in err || "refresh_token" in err) return RefreshResult.INVALID_GRANT
         }
-        return false
+        // 5xx / 429 / 超时等一律视为临时失败，绝不清除本地登录
+        return RefreshResult.TRANSIENT_FAILURE
     }
 
-    /** 取可用 access token；快过期 / 已过期时用 refresh token 续期（同步、须在 IO 线程）。 */
+    /**
+     * 执行一次 refresh token 续期；使用全局互斥锁 + 双检防止多线程并发拿同一 refresh_token 去刷新导致「旧令牌已作废」误判登出。
+     * 只有连续两次被服务端明确判 invalid_grant（间隔 1.5s）才清除本地会话；网络异常一律不清除。
+     */
+    private fun tryRefresh(ctx: Context, expectedAccessToken: String? = null): Boolean {
+        synchronized(refreshLock) {
+            val s = readSession(ctx) ?: return false
+            if (expectedAccessToken != null && s.accessToken != expectedAccessToken) {
+                // 另一线程已完成刷新并写入新令牌，直接复用结果
+                return true
+            }
+            if (s.refreshToken.isBlank()) return false
+            when (val first = refreshOnce(ctx, s)) {
+                RefreshResult.SUCCESS -> return true
+                RefreshResult.TRANSIENT_FAILURE -> return false
+                RefreshResult.INVALID_GRANT -> {
+                    Thread.sleep(1500L)
+                    // 再次确认期间没有别的线程把会话清掉或换掉
+                    val cur = readSession(ctx) ?: return false
+                    return when (refreshOnce(ctx, cur)) {
+                        RefreshResult.SUCCESS -> true
+                        RefreshResult.TRANSIENT_FAILURE -> false
+                        RefreshResult.INVALID_GRANT -> { clearSession(ctx); false }
+                    }
+                }
+            }
+        }
+    }
+
+    /** 取可用 access token；快过期 / 已过期时用 refresh token 续期（同步、须在 IO 线程）。临时续期失败仍返回本地现有 token 尝试。 */
     private fun validToken(ctx: Context): String? {
         val s = readSession(ctx) ?: return null
         if (s.expiresAt - System.currentTimeMillis() > 90_000L) return s.accessToken
         if (s.refreshToken.isBlank()) return s.accessToken
-        tryRefresh(ctx)
-        return readSession(ctx)?.accessToken
+        tryRefresh(ctx, s.accessToken)
+        return readSession(ctx)?.accessToken ?: s.accessToken
     }
 
     /** 当接口返回 401/login_required 但本地看似已登录时，强制续期一次并重试。 */
-    suspend fun forceRefreshSession(ctx: Context): Boolean = withContext(Dispatchers.IO) { tryRefresh(ctx) }
+    suspend fun forceRefreshSession(ctx: Context): Boolean = withContext(Dispatchers.IO) {
+        tryRefresh(ctx, readSession(ctx)?.accessToken)
+    }
+
+    /**
+     * 后台保活（启动时与每 12h 定时触发）：只要距上次刷新超过 20 小时或令牌 2 小时内将过期就静默续期一次，
+     * 让 refresh_token 在滑动有效期内持续续期，轻松覆盖并超过 1～2 个月免密登录。
+     */
+    suspend fun keepAliveNow(ctx: Context): Boolean = withContext(Dispatchers.IO) {
+        val s = readSession(ctx) ?: return@withContext false
+        if (s.refreshToken.isBlank()) return@withContext false
+        val now = System.currentTimeMillis()
+        val last = prefs(ctx).getLong(K_LAST_REFRESH, 0L)
+        if (now - last < 20 * 3600 * 1000L && s.expiresAt - now > 2 * 3600 * 1000L) return@withContext true
+        tryRefresh(ctx, s.accessToken)
+    }
 
     private fun userMe(ctx: Context, token: String): CloudSession? = runCatching {
         val r = req("GET", "$AUTH/v1/user/me", token, null)

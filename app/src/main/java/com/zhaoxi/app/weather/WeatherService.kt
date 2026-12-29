@@ -40,6 +40,19 @@ data class WeatherDay(
     val uv: Int
 )
 
+/** 逐小时物理量（用于坐垫露点/结霜/残雪模型；time 为当地时间 yyyy-MM-ddTHH:mm）。 */
+data class HourlyPoint(
+    val time: String,
+    val temp: Double,
+    val hum: Int,
+    val dew: Double,       // 露点 ℃；999.0 表示缺失由温度湿度重算
+    val precip: Double,    // mm
+    val snow: Double,      // cm
+    val cloud: Int,        // 云量 %
+    val windKmh: Double,
+    val code: Int
+)
+
 data class WeatherBundle(
     val city: String,
     val now: WeatherNow,
@@ -52,7 +65,14 @@ data class WeatherBundle(
     /** 今天累计降水量（mm） */
     val todayPrecipMm: Double = 0.0,
     /** 当前露点（℃），由温度与湿度按 Magnus 公式算出 */
-    val dewPoint: Int = 0
+    val dewPoint: Int = 0,
+    /** 连续逐小时数据（未来约 36 小时），供露水/结霜/残雪物理模型使用 */
+    val hourly: List<HourlyPoint> = emptyList(),
+    /** 高德官方实况天气文字（如 晴/雾/小雪）与今晚天气文字（如 小雪转阴） */
+    val amapLiveText: String = "",
+    val amapNightText: String = "",
+    /** 行政区划编码（国内区县 6 位，天气精确到区县） */
+    val adcode: String = ""
 )
 
 data class OutfitAdvice(
@@ -71,7 +91,9 @@ data class CityInfo(
     val timezone: String = "",
     val lat: Double,
     val lon: Double,
-    val district: String = ""
+    val district: String = "",
+    val adcode: String = "",
+    val subName: String = ""
 ) {
     private fun shortAdmin(s: String): String = s.replace(Regex("(?:省|市|自治区|壮族自治区|回族自治区|维吾尔自治区)$"), "").trim()
     val label: String
@@ -79,17 +101,33 @@ data class CityInfo(
             val prov = admin1.trim()
             val sameProv = prov.isBlank() || prov == name || name.startsWith(prov) || prov.startsWith(name)
             val dt = district.trim()
-            return when {
-                country.isNotBlank() && country != "中国" && country != name ->
-                    (if (sameProv) name + " · " + country else name + " · " + prov + " · " + country) + (if (dt.isNotBlank() && dt != name && !sameProv) " · $dt" else "")
-                !sameProv -> name + " · " + prov + (if (dt.isNotBlank() && dt != name) " · $dt" else "")
-                else -> name + (if (dt.isNotBlank() && dt != name) " · $dt" else "")
+            if (country.isBlank() || country == "中国") {
+                if (dt.isNotBlank() && dt != name) return name + " · " + dt
+                return name + (if (sameProv || prov.isBlank()) "" else " · " + prov)
             }
+            return when {
+                country != name && !sameProv -> name + " · " + prov + " · " + country
+                country != name -> name + " · " + country
+                !sameProv -> name + " · " + prov
+                else -> name
+            }
+        }
+
+    /** 搜索结果列表展示用的完整路径（含省市区与具体 POI/街道），方便区分同名地点。 */
+    val fullLabel: String
+        get() {
+            val parts = mutableListOf<String>()
+            if (admin1.isNotBlank() && admin1 != name) parts.add(admin1)
+            if (name.isNotBlank()) parts.add(name)
+            if (district.isNotBlank() && district != name && district != admin1) parts.add(district)
+            if (subName.isNotBlank() && subName != district && subName != name) parts.add(subName)
+            return parts.joinToString(" · ").ifBlank { label }
         }
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("name", name); put("country", country); put("admin1", admin1); put("district", district)
         put("timezone", timezone); put("lat", lat); put("lon", lon)
+        put("adcode", adcode); put("subName", subName)
     }
 
     companion object {
@@ -104,20 +142,28 @@ data class CityInfo(
                 timezone = o.optString("timezone", ""),
                 lat = o.optDouble("lat", 33.59),
                 lon = o.optDouble("lon", 119.02),
-                district = o.optString("district", "")
+                district = o.optString("district", ""),
+                adcode = o.optString("adcode", ""),
+                subName = o.optString("subName", "")
             )
         }
     }
 }
+
+/** 高德行政区划节点（用于省→市→区县逐级选择）。 */
+data class DistItem(val name: String, val adcode: String, val level: String, val lat: Double, val lon: Double)
 
 enum class CushionLevel { DRY, SLIGHT, DAMP }
 
 data class CushionAdvice(
     val level: CushionLevel,
     val score: Int,        // 0–100 返潮指数
-    val title: String,     // 坐垫会返潮 / 有点潮 / 干爽
+    val title: String,     // 坐垫会返潮 / 清晨露水 / 结霜 / 残雪 / 干爽
     val detail: String,    // 判据与建议
-    val advice: String     // 一句话做法
+    val advice: String,    // 一句话做法
+    val kind: String = "rain",      // dry / dew / frost / snow / snowmelt / rain / humid
+    val gear: String = "",          // 给用户的明确装备结论：不用带 / 带纸巾 / 带小抹布 / 掸雪+抹布
+    val windowLabel: String = ""    // 风险时段（如 清晨 / 今夜至明早）
 )
 
 object WeatherService {
@@ -185,8 +231,23 @@ object WeatherService {
     fun isManualCity(context: android.content.Context): Boolean =
         context.getSharedPreferences(CACHE_PREFS, android.content.Context.MODE_PRIVATE).getBoolean("manual_city", false)
 
-    private fun amapKey(context: android.content.Context): String =
-        runCatching { context.getSharedPreferences("zhaoxi_food", android.content.Context.MODE_PRIVATE).getString("amap_key", "").orEmpty().trim() }.getOrDefault("")
+    private const val CLOUD_SHARECODE = "2D3TVCPQPK"
+
+    /** 通过朝夕云端调用高德（Key 只在云端 .env，客户端只带公开 sharecode 与 publishableKey）。 */
+    private fun cloudGet(path: String, timeoutMs: Int = 6500): String? = runCatching {
+        val u = com.zhaoxi.app.sync.CloudAuth.cloudBaseUrl().trimEnd('/') + path + (if ("?" in path) "&" else "?") + "sharecode=" + CLOUD_SHARECODE
+        val conn = (URL(u).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = minOf(timeoutMs, 4000); readTimeout = timeoutMs
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("x-wb-webapp-access-key", com.zhaoxi.app.sync.CloudAuth.publishableKey())
+        }
+        try {
+            val code = conn.responseCode
+            val s = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return null
+            if (code !in 200..299) return null else s
+        } finally { conn.disconnect() }
+    }.getOrNull()
 
     private fun httpGet(u: String, timeout: Int = 8000): String? = runCatching {
         val conn = (URL(u).openConnection() as HttpURLConnection).apply {
@@ -213,21 +274,10 @@ object WeatherService {
 
     /** 经纬度逆地理编码：高德 regeo（有 Key 时精确到区）→ Nominatim → Android Geocoder，返回真实省市区。 */
     suspend fun reverseGeocode(context: android.content.Context, lat: Double, lon: Double): CityInfo? = withContext(Dispatchers.IO) {
-        val k = amapKey(context)
-        if (k.isNotBlank()) {
-            httpGet("https://restapi.amap.com/v3/geocode/regeo?key=$k&location=$lon,$lat&extensions=base&output=json")?.let { t ->
-                val o = runCatching { JSONObject(t) }.getOrNull()
-                if (o?.optString("status") == "1") {
-                    val ac = o.optJSONObject("regeocode")?.optJSONObject("addressComponent")
-                    val prov = jsonStrOrNull(ac, "province")
-                    var city = jsonStrOrNull(ac, "city")
-                    if (city.isBlank()) city = prov
-                    val dist = jsonStrOrNull(ac, "district")
-                    val nm = city.replace(Regex("市$"), "").let { if (prov.isNotBlank() && it == prov.replace(Regex("省$"), "")) city else city }
-                    if (nm.isNotBlank() || dist.isNotBlank()) {
-                        return@withContext CityInfo(name = normalizeChineseCity(if (dist.isNotBlank() && city.isBlank()) dist else city), country = "中国", admin1 = normalizeChineseProvince(prov), district = normalizeChineseCity(dist), timezone = "Asia/Shanghai", lat = lat, lon = lon)
-                    }
-                }
+        cloudGet("/api/weather/regeo?location=$lon,$lat")?.let { raw ->
+            val o = runCatching { JSONObject(raw) }.getOrNull()
+            if (o?.optBoolean("ok", false) == true) {
+                cityFromCloudJson(o.optJSONObject("city"), fallbackLat = lat, fallbackLon = lon)?.let { return@withContext it }
             }
         }
         // Nominatim 逆编码
@@ -331,35 +381,95 @@ object WeatherService {
         CityInfo("西安", "中国", "陕西", "Asia/Shanghai", 34.3416, 108.9398)
     )
 
-    /** 搜索城市（中文 / 拼音 / 英文，国内外都行）。失败返回空列表。 */
-    suspend fun searchCity(query: String): List<CityInfo> = withContext(Dispatchers.IO) {
+    private fun cityFromCloudJson(o: JSONObject?, fallbackLat: Double = 0.0, fallbackLon: Double = 0.0): CityInfo? {
+        if (o == null) return null
+        val n = o.optString("name", "").trim()
+        if (n.isBlank()) return null
+        return CityInfo(
+            name = n,
+            country = o.optString("country", "中国"),
+            admin1 = o.optString("admin1", ""),
+            timezone = o.optString("timezone", "Asia/Shanghai").ifBlank { "Asia/Shanghai" },
+            lat = if (o.has("lat")) o.optDouble("lat") else fallbackLat,
+            lon = if (o.has("lon")) o.optDouble("lon") else fallbackLon,
+            district = o.optString("district", ""),
+            adcode = o.optString("adcode", ""),
+            subName = o.optString("subName", "")
+        )
+    }
+
+    /** 行政区划下级列表（省→市→区县逐级浏览，云端高德 config/district）。 */
+    suspend fun districtItems(keywords: String, subdistrict: Int = 1): List<DistItem> = withContext(Dispatchers.IO) {
+        val kw = java.net.URLEncoder.encode(keywords.trim().ifBlank { "中国" }, "UTF-8")
+        val raw = cloudGet("/api/weather/district?keywords=$kw&subdistrict=$subdistrict", 8000) ?: return@withContext emptyList()
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext emptyList()
+        if (!root.optBoolean("ok", false)) return@withContext emptyList()
+        val top = root.optJSONArray("districts") ?: return@withContext emptyList()
+        // 中国返回时顶层是国家节点，取其 districts；省/市查询顶层是省/市节点，返回其 districts
+        val listArr: org.json.JSONArray = if (top.length() == 1 && top.optJSONObject(0)?.optString("level") == "country") {
+            top.optJSONObject(0)!!.optJSONArray("districts") ?: return@withContext emptyList()
+        } else {
+            // 按省/市编码查下级时顶层是目标省/市节点
+            top.optJSONObject(0)?.optJSONArray("districts") ?: top
+        }
+        val out = mutableListOf<DistItem>()
+        for (i in 0 until listArr.length()) {
+            val d = listArr.optJSONObject(i) ?: continue
+            val nm = d.optString("name", "").trim()
+            if (nm.isBlank()) continue
+            val center = d.optString("center", "").split(',')
+            val lon = center.getOrNull(0)?.toDoubleOrNull() ?: 0.0
+            val lat = center.getOrNull(1)?.toDoubleOrNull() ?: 0.0
+            out.add(DistItem(nm, d.optString("adcode", ""), d.optString("level", ""), lat, lon))
+        }
+        out
+    }
+
+    /** 搜索城市：国内走云端高德（覆盖全部地级市/区/县/乡镇街道/POI/拼音），国外自动并查 Open-Meteo，永不暴露高德 Key。 */
+    suspend fun searchCity(query: String, context: android.content.Context? = null): List<CityInfo> = withContext(Dispatchers.IO) {
         val q = query.trim()
         if (q.isBlank()) return@withContext emptyList()
-        runCatching {
-            val url = URL(
-                "https://geocoding-api.open-meteo.com/v1/search?name=" +
-                    java.net.URLEncoder.encode(q, "UTF-8") + "&count=6&language=zh&format=json"
-            )
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"; connectTimeout = 3500; readTimeout = 4500
-                setRequestProperty("Accept", "application/json")
+        val out = mutableListOf<CityInfo>()
+        // 1) 云端高德全国行政地名 + POI 搜索（支持汉字、拼音、区县、街道、学校等）
+        cloudGet("/api/weather/city-search?keywords=" + java.net.URLEncoder.encode(q, "UTF-8"), 8000)?.let { raw ->
+            val root = runCatching { JSONObject(raw) }.getOrNull()
+            if (root?.optBoolean("ok", false) == true) {
+                val arr = root.optJSONArray("cities")
+                if (arr != null) for (i in 0 until arr.length()) {
+                    cityFromCloudJson(arr.optJSONObject(i))?.let { ci -> if (out.none { it.adcode == ci.adcode && it.lat == ci.lat && it.subName == ci.subName }) out.add(ci) }
+                }
             }
-            val text = try { conn.inputStream.bufferedReader().use { it.readText() } } finally { conn.disconnect() }
-            val arr = JSONObject(text).optJSONArray("results") ?: return@runCatching emptyList<CityInfo>()
-            (0 until arr.length()).mapNotNull { i ->
-                val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                val n = o.optString("name", "")
-                if (n.isBlank()) return@mapNotNull null
-                CityInfo(
-                    name = n,
-                    country = o.optString("country", ""),
-                    admin1 = o.optString("admin1", ""),
-                    timezone = o.optString("timezone", ""),
-                    lat = o.optDouble("latitude", 0.0),
-                    lon = o.optDouble("longitude", 0.0)
-                )
+        }
+        // 2) 纯英文/拉丁字母输入或高德结果过少时，补充 Open-Meteo（保证国外城市如 London / Paris 也能搜到）
+        val asciiQuery = q.all { it.code < 128 }
+        if (asciiQuery || out.size < 3) {
+            runCatching {
+                val url = URL("https://geocoding-api.open-meteo.com/v1/search?name=" + java.net.URLEncoder.encode(q, "UTF-8") + "&count=6&language=zh&format=json")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"; connectTimeout = 3500; readTimeout = 4500
+                    setRequestProperty("Accept", "application/json")
+                }
+                val text = try { conn.inputStream.bufferedReader().use { it.readText() } } finally { conn.disconnect() }
+                val arr = JSONObject(text).optJSONArray("results") ?: return@runCatching
+                (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val n = o.optString("name", "")
+                    val country = o.optString("country", "")
+                    if (n.isBlank()) return@mapNotNull null
+                    // 高德已命中的中国城市不重复添加 Open-Meteo 的国外同名点；纯英文查询时国外结果优先排前面
+                    if (!asciiQuery && country != "中国" && country != "China" && out.isNotEmpty()) return@mapNotNull null
+                    CityInfo(
+                        name = n, country = if (country == "China") "中国" else country, admin1 = o.optString("admin1", ""),
+                        timezone = o.optString("timezone", ""), lat = o.optDouble("latitude", 0.0), lon = o.optDouble("longitude", 0.0)
+                    )
+                }.forEach { ci ->
+                    if (out.none { it.name == ci.name && it.country == ci.country && kotlin.math.abs(it.lat - ci.lat) < 0.05 }) {
+                        if (asciiQuery) out.add(0, ci) else out.add(ci)
+                    }
+                }
             }
-        }.getOrDefault(emptyList())
+        }
+        out.distinctBy { "${it.name}|${it.district}|${it.subName}|${it.lat}|${it.lon}" }.take(20)
     }
 
     @Volatile private var memoryBundle: WeatherBundle? = null
@@ -413,8 +523,8 @@ object WeatherService {
                     "https://api.open-meteo.com/v1/forecast" +
                         "?latitude=$lat&longitude=$lon" +
                         "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m" +
-                        "&hourly=temperature_2m,precipitation_probability,relative_humidity_2m,precipitation" +
-                        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max" +
+                        "&hourly=temperature_2m,precipitation_probability,relative_humidity_2m,precipitation,dew_point_2m,snowfall,cloud_cover,wind_speed_10m,weather_code" +
+                        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,snowfall_sum" +
                         "&timezone=auto&forecast_days=3"
                 )
                 val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -436,7 +546,7 @@ object WeatherService {
                 val root = JSONObject(text)
                 val cur = root.getJSONObject("current")
                 val nowCode = cur.optInt("weather_code", 0)
-                val now = WeatherNow(
+                var now = WeatherNow(
                     temp = cur.optDouble("temperature_2m", 0.0).roundToInt(),
                     feels = cur.optDouble("apparent_temperature", 0.0).roundToInt(),
                     humidity = cur.optInt("relative_humidity_2m", 0),
@@ -467,8 +577,8 @@ object WeatherService {
                     )
                 }
 
-                val today = day(0)
-                val tomorrow = if (dates.length() > 1) day(1) else null
+                var today = day(0)
+                var tomorrow = if (dates.length() > 1) day(1) else null
 
                 // 逐小时：从当前小时起每 2 小时取一点，最多 8 点
                 val hourly = root.getJSONObject("hourly")
@@ -525,12 +635,88 @@ object WeatherService {
                 }
                 if (precipSum == 0.0 && (now.code in 51..67 || now.code in 80..99)) precipSum = 0.3
 
+                // 连续逐小时物理序列（未来 36 小时，含露点/云量/降雪/风速/天气码）供坐垫露水/结霜/残雪模型使用
+                val hDew = hourly.optJSONArray("dew_point_2m")
+                val hSnow = hourly.optJSONArray("snowfall")
+                val hCloud = hourly.optJSONArray("cloud_cover")
+                val hWind = hourly.optJSONArray("wind_speed_10m")
+                val hCode = hourly.optJSONArray("weather_code")
+                val hList = mutableListOf<HourlyPoint>()
+                for (j in startIdx until minOf(hTimes.length(), startIdx + 36)) {
+                    val tempJ = hTemps.optDouble(j, now.temp.toDouble())
+                    val humJ = hHumidity?.optInt(j, now.humidity) ?: now.humidity
+                    val dewJ = if (hDew != null && !hDew.isNull(j)) hDew.optDouble(j) else CushionModel.dewPointExact(tempJ, humJ.toDouble())
+                    hList.add(HourlyPoint(
+                        time = hTimes.getString(j), temp = tempJ, hum = humJ, dew = dewJ,
+                        precip = hPrecip?.optDouble(j, 0.0) ?: 0.0, snow = hSnow?.optDouble(j, 0.0) ?: 0.0,
+                        cloud = hCloud?.optInt(j, 50) ?: 50, windKmh = hWind?.optDouble(j, now.wind.toDouble()) ?: now.wind.toDouble(),
+                        code = hCode?.optInt(j, today.code) ?: today.code
+                    ))
+                }
+
+                // 国内城市：叠加高德官方实况（气温/湿度/天气文字）与未来昼夜预报（今晚小雪/霜冻等官方文字）
+                var amapLiveText = ""
+                var amapNightText = ""
+                val isChinaCity = cityInfo.country.isBlank() || cityInfo.country == "中国" || cityInfo.country == "China"
+                if (isChinaCity) {
+                    val amapPath = if (cityInfo.adcode.matches(Regex("""\d{6}"""))) "/api/weather/amap?adcode=" + cityInfo.adcode
+                        else "/api/weather/amap?city=" + java.net.URLEncoder.encode(cityInfo.name.ifBlank { cityInfo.district }, "UTF-8")
+                    cloudGet(amapPath, 7000)?.let { aj ->
+                        val o = runCatching { JSONObject(aj) }.getOrNull()
+                        if (o != null && o.optBoolean("ok", false)) {
+                            val live = o.optJSONObject("live")
+                            if (live != null) {
+                                val wTxt = live.optString("weather", "").trim()
+                                if (wTxt.isNotEmpty()) {
+                                    val mapped = amapTextToWmo(wTxt)
+                                    amapLiveText = wTxt
+                                    val amapT = live.optDouble("temperature", now.temp.toDouble()).roundToInt()
+                                    val feelDelta = amapT - now.temp
+                                    now = now.copy(
+                                        temp = amapT,
+                                        feels = (now.feels + feelDelta).coerceIn(-45, 55),
+                                        humidity = live.optInt("humidity", now.humidity).coerceIn(0, 100),
+                                        code = if (mapped != null) mapped else now.code,
+                                        text = if (mapped != null) wTxt else now.text,
+                                        icon = if (mapped != null) codeIcon(mapped) else now.icon
+                                    )
+                                    maxHum = maxOf(maxHum, now.humidity)
+                                }
+                            }
+                            val casts = o.optJSONArray("casts")
+                            if (casts != null && casts.length() > 0) {
+                                val c0 = casts.optJSONObject(0)
+                                val nightW = c0?.optString("nightweather", "").orEmpty()
+                                val todayIso = today.date.toString()
+                                amapNightText = if (c0 != null && c0.optString("date", "") == todayIso) nightW else nightW
+                                fun castToDay(idx: Int, fallback: WeatherDay?): WeatherDay? {
+                                    val c = casts.optJSONObject(idx) ?: return fallback
+                                    val dw = c.optString("dayweather", "")
+                                    val code = amapTextToWmo(dw) ?: fallback?.code ?: 0
+                                    return WeatherDay(
+                                        date = runCatching { LocalDate.parse(c.optString("date")) }.getOrDefault(fallback?.date ?: today.date),
+                                        max = c.optInt("daytemp", fallback?.max ?: today.max),
+                                        min = c.optInt("nighttemp", fallback?.min ?: today.min),
+                                        code = code, text = dw.ifBlank { fallback?.text ?: codeText(code) },
+                                        rainProb = fallback?.rainProb ?: 0, uv = fallback?.uv ?: 0
+                                    )
+                                }
+                                today = castToDay(0, today) ?: today
+                                tomorrow = castToDay(1, tomorrow)
+                            }
+                        }
+                    }
+                }
+
                 val bundle = WeatherBundle(
                     city = cityInfo.label, now = now, today = today, tomorrow = tomorrow,
                     hours = hours, rainWindow = rainWindow,
                     todayMaxHumidity = maxHum,
                     todayPrecipMm = precipSum,
-                    dewPoint = dewPointOf(now.temp, now.humidity)
+                    dewPoint = dewPointOf(now.temp, now.humidity),
+                    hourly = hList,
+                    amapLiveText = amapLiveText, amapNightText = amapNightText,
+                    adcode = cityInfo.adcode
                 )
                 save(context, bundle)
                 bundle
@@ -542,17 +728,11 @@ object WeatherService {
      * 先试国内 IP 库，再试国际 IP 库；得到城市名后用地理编码查到坐标，覆盖全国地级市 / 县。
      */
     suspend fun locateByIp(context: android.content.Context): CityInfo? = withContext(Dispatchers.IO) {
-        val key = amapKey(context)
-        // 1) 高德 IP 定位（填了高德 Key 时国内省市最准，且接口国内秒达）
-        if (key.isNotBlank()) {
-            httpGet("https://restapi.amap.com/v3/ip?key=$key&output=json", 3500)?.let { t ->
-                val o = runCatching { JSONObject(t) }.getOrNull()
-                if (o?.optString("status") == "1") {
-                    val prov = jsonStrOrNull(o, "province").removeSuffix("省").ifBlank { "中国" }
-                    val city = jsonStrOrNull(o, "city").removeSuffix("市").ifBlank { prov }
-                    val co = cityCoords(city)
-                    if (co != null) return@withContext CityInfo(name = city, country = "中国", admin1 = prov, timezone = "Asia/Shanghai", lat = co.first, lon = co.second)
-                }
+        // 1) 云端高德 IP 定位（服务端用反代拿到的真实公网 IP 调高德，Key 不下发；返回精确城市中心坐标与 adcode）
+        cloudGet("/api/weather/ip", 4500)?.let { raw ->
+            val o = runCatching { JSONObject(raw) }.getOrNull()
+            if (o?.optBoolean("ok", false) == true) {
+                cityFromCloudJson(o.optJSONObject("city"))?.let { return@withContext it }
             }
         }
 
@@ -792,72 +972,34 @@ object WeatherService {
      *  - 气温与露点越接近（差 ≤2℃），水汽越容易在低温物体表面凝结；
      *  - 有雨或刚下过雨，室内带入的水汽会明显增加。
      */
-    fun cushion(bundle: WeatherBundle): CushionAdvice {
-        val temp = bundle.now.temp
-        val hum = maxOf(bundle.now.humidity, bundle.todayMaxHumidity)
-        val dew = if (bundle.dewPoint != 0) bundle.dewPoint else dewPointOf(temp, hum)
-        val spread = temp - dew
-        val raining = bundle.now.code in 51..67 || bundle.now.code in 80..99
-        val foggy = bundle.now.code == 45 || bundle.now.code == 48
-        val rainProb = bundle.today.rainProb
+    fun cushion(bundle: WeatherBundle, now: java.time.LocalDateTime = java.time.LocalDateTime.now()): CushionAdvice =
+        CushionModel.evaluate(bundle, now)
 
-        var score = 0
-        score += when {
-            hum >= 88 -> 35
-            hum >= 80 -> 26
-            hum >= 72 -> 16
-            hum >= 65 -> 8
-            else -> 0
+    /** 高德天气文字（晴、多云、阴、小雪、中雪、大雪、雨夹雪、冻雨、雾、霾、雷阵雨等）映射到 WMO 天气码。 */
+    fun amapTextToWmo(text: String): Int? {
+        val t = text.trim()
+        if (t.isBlank()) return null
+        return when {
+            t.contains("雷") && (t.contains("冰雹") || t.contains("冰")) -> 99
+            t.contains("雷") -> 95
+            t.contains("冻雨") -> 66
+            t.contains("雨夹雪") || t.contains("雨夹") -> 68
+            t.contains("暴雪") || t.contains("特大") && t.contains("雪") -> 75
+            t.contains("大雪") -> 75
+            t.contains("中雪") -> 73
+            t.contains("阵雪") || t.contains("小雪") || t.contains("雪") -> 71
+            t.contains("暴雨") || t.contains("大暴雨") -> 82
+            t.contains("大雨") -> 65
+            t.contains("中雨") -> 63
+            t.contains("毛毛雨") || t.contains("细雨") -> 51
+            t.contains("小雨") || t.contains("阵雨") || t.contains("雨") -> if (t.contains("阵")) 80 else 61
+            t.contains("雾") || t.contains("霾") || t.contains("沙尘") || t.contains("浮尘") -> 45
+            t == "晴" -> 0
+            t.contains("少云") -> 1
+            t.contains("多云") -> 2
+            t.contains("阴") -> 3
+            else -> null
         }
-        score += when {
-            spread <= 2 -> 30
-            spread <= 4 -> 20
-            spread <= 6 -> 10
-            else -> 0
-        }
-        score += when {
-            rainProb >= 70 -> 25
-            rainProb >= 45 -> 15
-            rainProb >= 25 -> 6
-            else -> 0
-        }
-        score += when {
-            bundle.todayPrecipMm >= 5.0 -> 20
-            bundle.todayPrecipMm >= 0.5 -> 12
-            bundle.todayPrecipMm > 0.0 -> 5
-            else -> 0
-        }
-        if (raining) score += 10
-        if (foggy) score += 10
-        score = score.coerceIn(0, 100)
-
-        val level = when {
-            score >= 55 -> CushionLevel.DAMP
-            score >= 30 -> CushionLevel.SLIGHT
-            else -> CushionLevel.DRY
-        }
-
-        val humText = "湿度 $hum%"
-        val dewText = "露点 $dew°（离室温 $spread°）"
-        val rainText = when {
-            bundle.todayPrecipMm >= 0.5 -> "今天降水约 ${"%.1f".format(bundle.todayPrecipMm)} mm"
-            raining -> "正在下雨"
-            rainProb >= 45 -> "降水概率 $rainProb%"
-            else -> "今天基本无雨"
-        }
-        val detail = "$humText · $dewText · $rainText"
-        // detail 保留给测试与通知使用；界面改为分项卡片展示，见 TodayScreen
-        val title = when (level) {
-            CushionLevel.DAMP -> "坐垫会返潮"
-            CushionLevel.SLIGHT -> "坐垫有点潮"
-            CushionLevel.DRY -> "坐垫干爽"
-        }
-        val advice = when (level) {
-            CushionLevel.DAMP -> "起来后翻面晾一会，别贴墙放；有除湿机就开 1 小时"
-            CushionLevel.SLIGHT -> "不用特意处理，离开自习室时把坐垫立起来"
-            CushionLevel.DRY -> "放心用，不用管它"
-        }
-        return CushionAdvice(level, score, title, detail, advice)
     }
 
     // ---------------------------------------------------------- 天气代码
@@ -874,6 +1016,7 @@ object WeatherService {
         63 -> "中雨"
         65 -> "大雨"
         66, 67 -> "冻雨"
+        68 -> "雨夹雪"
         71 -> "小雪"
         73 -> "中雪"
         75 -> "大雪"
@@ -903,7 +1046,7 @@ object WeatherService {
     // ---------------------------------------------------------- 缓存编解码
 
     private fun encode(b: WeatherBundle): String = JSONObject().apply {
-        put("v", 2)
+        put("v", 3)
         put("city", b.city)
         put("now", JSONObject().apply {
             put("temp", b.now.temp); put("feels", b.now.feels); put("humidity", b.now.humidity)
@@ -922,6 +1065,15 @@ object WeatherService {
         put("maxHum", b.todayMaxHumidity)
         put("precipMm", b.todayPrecipMm)
         put("dew", b.dewPoint)
+        put("amapLiveText", b.amapLiveText); put("amapNightText", b.amapNightText); put("adcode", b.adcode)
+        put("hourly", org.json.JSONArray().apply {
+            b.hourly.forEach { h ->
+                put(JSONObject().apply {
+                    put("t", h.time); put("tp", h.temp); put("hm", h.hum); put("dw", h.dew)
+                    put("pr", h.precip); put("sn", h.snow); put("cl", h.cloud); put("wd", h.windKmh); put("cd", h.code)
+                })
+            }
+        })
     }.toString()
 
     private fun decode(raw: String): WeatherBundle {
@@ -954,7 +1106,16 @@ object WeatherService {
             rainWindow = if (o.has("rainWindow")) o.getString("rainWindow") else null,
             todayMaxHumidity = o.optInt("maxHum", 0),
             todayPrecipMm = o.optDouble("precipMm", 0.0),
-            dewPoint = o.optInt("dew", 0)
+            dewPoint = o.optInt("dew", 0),
+            hourly = o.optJSONArray("hourly")?.let { arr ->
+                (0 until arr.length()).mapNotNull { i ->
+                    val h = arr.optJSONObject(i) ?: return@mapNotNull null
+                    HourlyPoint(h.optString("t"), h.optDouble("tp"), h.optInt("hm"), h.optDouble("dw", 999.0), h.optDouble("pr"), h.optDouble("sn"), h.optInt("cl", 50), h.optDouble("wd", 8.0), h.optInt("cd", 0))
+                }
+            } ?: emptyList(),
+            amapLiveText = o.optString("amapLiveText", ""),
+            amapNightText = o.optString("amapNightText", ""),
+            adcode = o.optString("adcode", "")
         )
     }
 }

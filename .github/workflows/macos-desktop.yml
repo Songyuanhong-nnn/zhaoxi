@@ -1,0 +1,66 @@
+name: Build Zhaoxi macOS Desktop DMG
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+    paths:
+      - 'pc/desktop/**'
+      - '.github/workflows/macos-desktop.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    runs-on: macos-14
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (includes jpackage)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Compile desktop app into self-contained jar
+        run: |
+          set -e
+          mkdir -p pc/desktop/build/fat pc/desktop/build/jpkg-input pc/desktop/build/dmg
+          find pc/desktop/src -name "*.java" > pc/desktop/build/sources.txt
+          javac -encoding UTF-8 -cp pc/desktop/json-20240303.jar -d pc/desktop/build/fat @pc/desktop/build/sources.txt
+          (cd pc/desktop/build/fat && jar xf ../../json-20240303.jar && rm -rf META-INF/*.SF META-INF/*.RSA META-INF/*.DSA 2>/dev/null || true)
+          cp -r pc/desktop/src/zhaoxi/desktop/*.png pc/desktop/build/fat/zhaoxi/desktop/ 2>/dev/null || true
+          jar cfe pc/desktop/build/jpkg-input/zhaoxi-desktop.jar zhaoxi.desktop.DesktopApp -C pc/desktop/build/fat .
+
+      - name: jpackage DMG installer for MacBook (Apple Silicon / Intel native)
+        run: |
+          set -e
+          jpackage --type dmg \
+            --name Zhaoxi \
+            --app-version 2.17.0 \
+            --vendor Zhaoxi \
+            --mac-package-identifier com.zhaoxi.desktop \
+            --mac-package-name Zhaoxi \
+            --input pc/desktop/build/jpkg-input \
+            --main-jar zhaoxi-desktop.jar \
+            --main-class zhaoxi.desktop.DesktopApp \
+            --dest pc/desktop/build/dmg
+          ls -lh pc/desktop/build/dmg/*.dmg
+          cp pc/desktop/build/dmg/*.dmg Zhaoxi-Mac-Desktop-v2.17.0.dmg
+
+      - name: Upload DMG workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zhaoxi-Mac-Desktop-v2.17.0-dmg
+          path: Zhaoxi-Mac-Desktop-v2.17.0.dmg
+
+      - name: Attach DMG to GitHub Release (tag builds only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Zhaoxi-Mac-Desktop-v2.17.0.dmg
+          overwrite: true

@@ -173,6 +173,7 @@ import java.time.LocalTime
 import com.zhaoxi.app.ui.theme.InkSolid
 
 class MainActivity : ComponentActivity() {
+ 
     internal val pendingOpen = mutableStateOf<String?>(null)
     internal val pendingText = mutableStateOf<String?>(null)
 
@@ -233,6 +234,7 @@ class MainActivity : ComponentActivity() {
             if (!pt.isNullOrBlank()) { open = "capture"; text = pt }
         } else if (intent.action == com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_CLUE_CONFIRM) {
             val ct = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_TEXT).orEmpty()
+            com.zhaoxi.app.clue.ClueHandoff.latestIntentId = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_ID).orEmpty()
             if (ct.isNotBlank()) { open = "clue"; text = ct }
         } else if (intent.action == Intent.ACTION_VIEW) {
             val data = intent.data
@@ -250,6 +252,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         com.zhaoxi.app.crash.CrashGuard.install(applicationContext)
         applyIntent(intent)
+        // 邮箱登录 1~2 个月持久保持：安排每 12h 定时保活 + 启动后台静默续期（异常绝不清除本地会话）
+        runCatching { com.zhaoxi.app.sync.SessionKeepAlive.schedule(applicationContext) }
+        Thread {
+            runCatching { kotlinx.coroutines.runBlocking { com.zhaoxi.app.sync.CloudAuth.keepAliveNow(applicationContext) } }
+        }.apply { isDaemon = true }.start()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = AndroidColor.TRANSPARENT
         window.navigationBarColor = AndroidColor.TRANSPARENT
@@ -317,6 +324,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     var calendarFocus by remember { mutableStateOf<String?>(null) }
     var clueConfirmText by remember { mutableStateOf<String?>(null) }
     var clueConfirmSource by remember { mutableStateOf("") }
+    var clueHandoffId by remember { mutableStateOf("") }
+    var showImapFromClue by remember { mutableStateOf(false) }
     var showClueScanMain by remember { mutableStateOf(false) }
 
     // 前台实时接收邮件/通知行程线索广播：立即弹窗确认（后台则由系统通知点击进入确认）
@@ -339,6 +348,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                 // 已有确认弹窗展示时绝不覆盖/叠弹（原通知未消失前只处理一次）
                 if (txt.isNotBlank() && clueConfirmText == null) {
                     clueConfirmSource = intent?.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_SOURCE_LABEL).orEmpty()
+                    clueHandoffId = intent?.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_ID).orEmpty()
                     clueConfirmText = txt
                 }
             }
@@ -542,7 +552,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             "habits" -> showHabits = true
             "rhythm", "focus" -> tab = "rhythm"
             "remote_files" -> { remoteInitialTab = 2; showRemote = true }
-            "clue" -> { clueConfirmSource = "通知消息"; clueConfirmText = textRequest.value.orEmpty().ifBlank { null } }
+            "clue" -> { clueHandoffId = com.zhaoxi.app.clue.ClueHandoff.latestIntentId; clueConfirmSource = "通知消息"; clueConfirmText = textRequest.value.orEmpty().ifBlank { null } }
         }
         openRequest.value = null
         textRequest.value = null
@@ -719,50 +729,30 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     }
 
     clueConfirmText?.let { rawClue ->
-        val preview = remember(rawClue) {
-            com.zhaoxi.app.clue.ScheduleClue.parseBest(rawClue, LocalDate.now())
-                ?: com.zhaoxi.app.clue.ScheduleClue.extractCandidates(listOf("消息" to rawClue), state.data.tasks).firstOrNull()?.task
+        val handoff = remember(rawClue, clueHandoffId) {
+            val byKey = if (clueHandoffId.isNotBlank()) com.zhaoxi.app.clue.ClueHandoff.find(context, clueHandoffId) else null
+            byKey ?: com.zhaoxi.app.clue.ClueHandoff.find(context, "", maxAgeMs = 20_000L)
         }
-        com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { clueConfirmText = null }) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("📬 发现行程线索", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-                    if (clueConfirmSource.isNotBlank()) {
-                        Box(Modifier.clip(RoundedCornerShape(50)).background(com.zhaoxi.app.ui.theme.TealSoft).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                            Text(clueConfirmSource, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.Teal)
-                        }
-                    }
+        val srcLabel = handoff?.sourceLabel?.takeIf { it.isNotBlank() } ?: clueConfirmSource
+        com.zhaoxi.app.ui.screens.ClueConfirmDialog(
+            rawClue = rawClue,
+            mailTitle = handoff?.title.orEmpty(),
+            mailBody = handoff?.body.orEmpty(),
+            senderHint = handoff?.sender.orEmpty(),
+            sourceLabel = srcLabel,
+            existingTasks = state.data.tasks,
+            onClose = { clueConfirmText = null },
+            onAddTasks = { list ->
+                if (list.isNotEmpty()) {
+                    state.addTasks(list)
+                    banner = "已加入 ${list.size} 条行程：" + (list.first().date + " " + (list.first().time ?: "")).trim()
                 }
-                Text("本机识别到邮件/通知中可能有时间安排。只有你点击「加入行程」后才会写入日程，全程未上传原文。", fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = InkSoft)
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(com.zhaoxi.app.ui.theme.PaperDeep).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("原始消息摘要", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = InkSoft)
-                    Text(rawClue.take(180), fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = Ink)
-                }
-                if (preview != null) {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(com.zhaoxi.app.ui.theme.TealSoft).padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("解析结果", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.Teal)
-                        Text(preview.title, fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Text("时间：${preview.date} ${preview.time ?: "全天"}" + (if (preview.place.isNotBlank()) "  ·  地点：${preview.place}" else ""), fontFamily = Sans, fontSize = 12.sp, color = Ink)
-                    }
-                } else {
-                    Text("暂未识别出明确日期时间，确认加入后可手动修改。", fontFamily = Sans, fontSize = 11.sp, color = Amber)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(com.zhaoxi.app.ui.theme.PaperDeep).clickable { clueConfirmText = null }, contentAlignment = Alignment.Center) {
-                        Text("暂不加入", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = InkSoft)
-                    }
-                    Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable {
-                        val t = preview ?: TaskItem(id = com.zhaoxi.app.data.TaskStore.newId("c"), title = rawClue.take(18), type = com.zhaoxi.app.data.TaskType.TASK, date = LocalDate.now().iso(), source = "clue_local")
-                        val dup = state.data.tasks.any { !it.done && it.title == t.title && it.date == t.date }
-                        if (!dup) state.addTasks(listOf(t.copy(source = "clue_local")))
-                        clueConfirmText = null
-                        banner = if (dup) "这条已经在日程里啦，没重复添加" else "已加入行程：${t.date} ${t.time ?: ""}"
-                    }, contentAlignment = Alignment.Center) {
-                        Text("加入行程", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Lime)
-                    }
-                }
-            }
-        }
+            },
+            onOpenImapSettings = { showImapFromClue = true }
+        )
+    }
+    if (showImapFromClue) {
+        com.zhaoxi.app.ui.screens.ImapSettingsDialog(onClose = { showImapFromClue = false })
     }
     if (showClueScanMain) {
         com.zhaoxi.app.ui.screens.ClueImportDialog(state = state, onClose = { showClueScanMain = false })

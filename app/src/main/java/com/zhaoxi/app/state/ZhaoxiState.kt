@@ -90,22 +90,34 @@ class ZhaoxiState(private val appContext: Context) {
         commit(data.copy(diary = data.diary.filterNot { it.date == date }))
     }
 
+    // 副作用（闹钟重排 + 5 个桌面组件刷新）放到后台串行线程执行并做代次合并：
+    // 防止批量写入考试/课程时在主线程反复 IPC 导致 ANR/闪退（此前「采用本地 OCR 结果后闪退，重启后数据已写入」的根因之一）。
+    private val sideEffectExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "zhaoxi-commit-effects").apply { isDaemon = true }
+    }
+    @Volatile private var commitGen: Long = 0L
+
     private fun commit(newData: AppData) {
         if (!suppressDirty) {
             val old = data.tasks.associateBy { it.id }
             newData.tasks.forEach { t ->
                 val p = old[t.id]
-                if (p == null || p.updatedAt != t.updatedAt || p.done != t.done || p.title != t.title) McpSync.addDirty(appContext, t.id)
+                if (p == null || p.updatedAt != t.updatedAt || p.done != t.done || p.title != t.title) runCatching { McpSync.addDirty(appContext, t.id) }
             }
         }
         data = newData
-        TaskStore.save(appContext, newData)
-        ReminderScheduler.rescheduleAll(appContext, newData)
-        TodayWidgetProvider.refreshAll(appContext)
-        com.zhaoxi.app.widget.PetWidgetProvider.refreshAll(appContext)
-        com.zhaoxi.app.widget.TaskListWidgetProvider.refreshAll(appContext)
-        com.zhaoxi.app.widget.CheckInWidgetProvider.refreshAll(appContext)
-        com.zhaoxi.app.widget.DdlWidgetProvider.refreshAll(appContext)
+        runCatching { TaskStore.save(appContext, newData) }
+        val gen = ++commitGen
+        val appCtx = appContext.applicationContext
+        sideEffectExecutor.execute {
+            if (gen != commitGen) return@execute
+            runCatching { ReminderScheduler.rescheduleAll(appCtx, newData) }
+            runCatching { TodayWidgetProvider.refreshAll(appCtx) }
+            runCatching { com.zhaoxi.app.widget.PetWidgetProvider.refreshAll(appCtx) }
+            runCatching { com.zhaoxi.app.widget.TaskListWidgetProvider.refreshAll(appCtx) }
+            runCatching { com.zhaoxi.app.widget.CheckInWidgetProvider.refreshAll(appCtx) }
+            runCatching { com.zhaoxi.app.widget.DdlWidgetProvider.refreshAll(appCtx) }
+        }
     }
 
     fun toggleTask(id: String) {
@@ -349,6 +361,41 @@ class ZhaoxiState(private val appContext: Context) {
         val list = if (exists) data.courses.map { if (it.id == course.id) course else it }
         else data.courses + course
         commit(data.copy(courses = list))
+    }
+
+    /** 批量导入课程：只提交一次，按「星期+节次+课名+周次」去重；返回 (新增门数, 跳过重复门数)。 */
+    fun saveCoursesBatch(courses: List<Course>): Pair<Int, Int> {
+        if (courses.isEmpty()) return 0 to 0
+        fun keyOf(c: Course) = "${c.weekday}|${c.startPeriod}|${c.endPeriod}|${c.name.trim()}|${c.weeks.trim()}"
+        val existingKeys = data.courses.map { keyOf(it) }.toMutableSet()
+        val existingIds = data.courses.map { it.id }.toSet()
+        val byId = courses.filter { it.id in existingIds }.associateBy { it.id }
+        var skipped = 0
+        val added = mutableListOf<Course>()
+        courses.distinctBy { keyOf(it) }.forEach { c ->
+            if (c.id in existingIds) return@forEach
+            if (existingKeys.add(keyOf(c))) added.add(c) else skipped++
+        }
+        val merged = data.courses.map { old -> byId[old.id] ?: old } + added
+        commit(data.copy(courses = merged))
+        return added.size to skipped
+    }
+
+    /** 批量保存考试：只提交一次并去除同内容重复项，强制清空准考证号；返回新增场数。 */
+    fun saveExamsBatch(tickets: List<ExamTicket>): Int {
+        if (tickets.isEmpty()) return 0
+        fun keyOf(e: ExamTicket) = "${e.subject.trim()}|${e.date.trim()}|${e.startTime.trim()}|${e.place.trim()}|${e.seatNo.trim()}"
+        val cleaned = tickets.map { it.copy(ticketNo = "") }.distinctBy { keyOf(it) }
+        val oldKeys = data.exams.map { keyOf(it) }.toMutableSet()
+        val newOnes = mutableListOf<ExamTicket>()
+        cleaned.forEach { e ->
+            if (data.exams.any { it.id == e.id }) return@forEach
+            if (oldKeys.add(keyOf(e))) newOnes.add(e)
+        }
+        val updates = cleaned.filter { c -> data.exams.any { it.id == c.id } }
+        val next = data.exams.map { old -> updates.firstOrNull { it.id == old.id } ?: old } + newOnes
+        commit(data.copy(exams = next))
+        return newOnes.size
     }
 
     fun deleteCourse(id: String) {

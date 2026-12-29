@@ -62,7 +62,7 @@ object AiQuotaClient {
     val DEFAULT_PACKAGES = listOf(
         PackageInfo("parse_30", "智能拆解加油包 · 30次", 490, 30, 0, "赶 DDL / 论文季临时加量"),
         PackageInfo("parse_100", "智能拆解畅享包 · 100次", 1290, 100, 0, "重度拆解用户每天多次用"),
-        PackageInfo("ocr_10", "OCR AI 复核包 · 10次", 390, 0, 10, "准考证 / 会议截图拍糊时校对"),
+        PackageInfo("ocr_10", "OCR AI 复核包 · 10次", 390, 0, 10, "准考证复核 / 课表 AI 整理共用"),
         PackageInfo("combo_65", "学习组合包 · 50拆解+15复核", 990, 50, 15, "两类次数都包含，更划算")
     )
 
@@ -85,10 +85,14 @@ object AiQuotaClient {
     private fun mapType(label: String): TaskType = when {
         label.contains("作业") || label.contains("实验报告") -> TaskType.HOMEWORK
         label.contains("考") -> TaskType.EXAM
-        label.contains("会") -> TaskType.MEETING
-        label.contains("旅") || label.contains("旅行") -> TaskType.TRIP
+        label.contains("会") && !label.contains("约会") -> TaskType.MEETING
+        label.contains("约会") || label.contains("社交") -> TaskType.DATE
+        label.contains("旅") || label.contains("旅行") || label.contains("出行") -> TaskType.TRIP
         label.contains("餐") || label.contains("饭") -> TaskType.MEAL
-        label.contains("电影") -> TaskType.MOVIE
+        label.contains("电影") || label.contains("观影") -> TaskType.MOVIE
+        label.contains("看病") || label.contains("医疗") || label.contains("医院") || label.contains("复诊") -> TaskType.MEDICAL
+        label.contains("健身") || label.contains("运动") -> TaskType.FITNESS
+        label.contains("购物") || label.contains("采购") -> TaskType.SHOPPING
         else -> TaskType.TASK
     }
 
@@ -293,16 +297,54 @@ object AiQuotaClient {
         return Result.failure(AiQuotaException(code, msg, q ?: runCatching { status(ctx) }.getOrNull()))
     }
 
+    /** 邮件/通知线索 AI 智能拆解：与「智能拆解」共用每日免费额度池与拆解加油包（失败服务端自动退款）。 */
+    suspend fun aiClueParse(ctx: Context, title: String, body: String, todayIso: String): Result<Pair<List<TaskItem>, AiQuota>> {
+        val payload = JSONObject().apply {
+            put("title", title.take(200)); put("body", body.take(6000)); put("today", todayIso)
+        }
+        val (resp, q) = try {
+            var first = postProxy(ctx, "/api/ai/clue-parse", payload)
+            if (first.first.code == 401 && runCatching { CloudAuth.forceRefreshSession(ctx) }.getOrDefault(false)) {
+                first = postProxy(ctx, "/api/ai/clue-parse", payload)
+            }
+            first
+        } catch (e: AiQuotaException) {
+            return Result.failure(e)
+        } catch (e: Exception) {
+            return Result.failure(AiQuotaException("network", "连接云端 AI 失败（未扣次数）：${e.message?.take(40) ?: "网络超时"}"))
+        }
+        val obj = runCatching { JSONObject(resp.body) }.getOrNull()
+        if (resp.code == 401 || obj?.optString("code") == "login_required") {
+            return Result.failure(AiQuotaException("login_required", "请先登录朝夕账号再使用云端 AI 拆解", q))
+        }
+        if (obj != null && obj.optBoolean("ok", false)) {
+            val items = mapAiItemsJson(obj.optJSONArray("items")?.toString().orEmpty(), todayIso, body)
+                .map { it.copy(source = "clue_ai", note = body.replace(Regex("\\s+"), " ").take(120)) }
+            val quota = q ?: status(ctx)
+            if (items.isEmpty()) return Result.failure(AiQuotaException("empty", "AI 没有拆出可用事项（本次未扣费），已保留本地结果", quota))
+            return Result.success(items to quota)
+        }
+        val code = obj?.optString("code")?.ifBlank { "upstream_error" } ?: "network"
+        val refunded = obj?.optBoolean("refunded", false) == true
+        val rawMsg = obj?.optString("message").orEmpty()
+        val defaultMsg = when (code) {
+            "quota_exhausted" -> "今日免费 2 次 AI 拆解已用完，可等明日恢复或到 AI 加油包兑换次数"
+            else -> "云端 AI 暂时不可用，已保留本地免费拆解结果"
+        }
+        val msg = rawMsg.ifBlank { defaultMsg } + (if (refunded && !rawMsg.contains("退回")) "（本次次数已退回）" else "")
+        return Result.failure(AiQuotaException(code, msg, q ?: runCatching { status(ctx) }.getOrNull()))
+    }
+
     private fun msgContainsRefund(m: String): Boolean = m.contains("退回")
 
     /**
      * 低置信 OCR 的 AI 复核。调用方传入原始 OCR 文本与本地计算的置信度（服务端也会二次强制校验 <0.85）。
      * scene: exam / meeting / course。exam 返回 text 为 JSON 字符串（可直接交给 parseExamText）。
      */
-    suspend fun verifyOcr(ctx: Context, rawText: String, confidence: Float, scene: String): Result<Pair<String, AiQuota>> {
+    suspend fun verifyOcr(ctx: Context, rawText: String, confidence: Float, scene: String, force: Boolean = false): Result<Pair<String, AiQuota>> {
         val safeText = OcrConfidence.sanitizeForAi(rawText)
         val payload = JSONObject().apply {
-            put("rawText", safeText); put("confidence", confidence.toDouble()); put("scene", scene)
+            put("rawText", safeText); put("confidence", confidence.toDouble()); put("scene", scene); put("force", force)
         }
         val (resp, q) = try {
             var first = postProxy(ctx, "/api/ai/ocr-verify", payload)
@@ -323,11 +365,46 @@ object AiQuotaClient {
         val code = obj?.optString("code")?.ifBlank { "upstream_error" } ?: "network"
         val refunded = obj?.optBoolean("refunded", false) == true
         val defaultMsg = when (code) {
-            "quota_exhausted" -> "本月免费 4 次 OCR 复核已用完"
+            "quota_exhausted" -> "本月免费 4 次 OCR 额度已用完（课表整理与复核共用）"
             "login_required" -> "请先登录朝夕账号再使用 AI 复核"
             else -> "AI 复核暂时不可用"
         }
         val rawMsg = obj?.optString("message").orEmpty().ifBlank { defaultMsg }
+        val msg = rawMsg + (if (refunded && !rawMsg.contains("退回")) "（本次次数已退回）" else "")
+        return Result.failure(AiQuotaException(code, msg, q ?: runCatching { status(ctx) }.getOrNull()))
+    }
+
+    /**
+     * 课表 AI 整理（与准考证 OCR 复核共用每月 4 次免费 OCR 额度及 OCR 加油包余额；失败服务端自动退回）。
+     * 支持 PDF/文件文本、超长图 OCR 文本、拗口口语课表文字，返回结构化课程列表。
+     */
+    suspend fun aiParseCourses(ctx: Context, rawText: String): Result<Pair<List<com.zhaoxi.app.data.Course>, AiQuota>> {
+        val safeText = KbOcr.desensitize(rawText).take(6800)
+        if (safeText.trim().length < 2) return Result.failure(AiQuotaException("bad_input", "没有可交给 AI 整理的课表文字"))
+        val payload = JSONObject().apply { put("rawText", safeText) }
+        val (resp, q) = try {
+            var first = postProxy(ctx, "/api/ai/course-parse", payload)
+            if (first.first.code == 401 && runCatching { CloudAuth.forceRefreshSession(ctx) }.getOrDefault(false)) {
+                first = postProxy(ctx, "/api/ai/course-parse", payload)
+            }
+            first
+        } catch (e: Exception) {
+            return Result.failure(AiQuotaException("network", "连接课表 AI 服务失败（未扣次数）：${e.message?.take(40) ?: "网络超时"}"))
+        }
+        val obj = runCatching { JSONObject(resp.body) }.getOrNull()
+        if (obj != null && obj.optBoolean("ok", false)) {
+            val courses = KbOcr.parseCourses(obj.optJSONArray("courses")?.toString() ?: obj.optString("text", ""))
+            if (courses.isNotEmpty()) return Result.success(courses to (q ?: status(ctx)))
+        }
+        val code = obj?.optString("code")?.ifBlank { "upstream_error" } ?: "network"
+        val refunded = obj?.optBoolean("refunded", false) == true
+        val rawMsg = obj?.optString("message").orEmpty().ifBlank {
+            when (code) {
+                "quota_exhausted" -> "本月免费 4 次 OCR AI 额度已用完，可用激活码加油包或改用本地识别"
+                "login_required" -> "请先登录朝夕账号再使用课表 AI 整理"
+                else -> "课表 AI 整理暂时不可用"
+            }
+        }
         val msg = rawMsg + (if (refunded && !rawMsg.contains("退回")) "（本次次数已退回）" else "")
         return Result.failure(AiQuotaException(code, msg, q ?: runCatching { status(ctx) }.getOrNull()))
     }

@@ -70,15 +70,30 @@ object KbOcr {
     /** 周次：支持 "1-16周"、"1,3,5周"、"单周"、"双周"、"1-8周,10-16周"。 */
     fun weeksOf(text: String): String {
         val parts = mutableListOf<String>()
-        Regex("(\\d{1,2})\\s*[-~—]\\s*(\\d{1,2})\\s*周").findAll(text).forEach { parts.add("${it.groupValues[1]}-${it.groupValues[2]}") }
+        Regex("(\\d{1,2})\\s*[-~—–－]\\s*(\\d{1,2})\\s*周").findAll(text).forEach { parts.add("${it.groupValues[1]}-${it.groupValues[2]}") }
         Regex("(\\d{1,2}(?:\\s*[,，、]\\s*\\d{1,2})+)\\s*周").findAll(text).forEach { m ->
             m.groupValues[1].split(',', '，', '、').map { it.trim() }.filter { it.isNotEmpty() }.forEach { parts.add(it) }
         }
         if (parts.isEmpty()) {
             Regex("第?\\s*(\\d{1,2})\\s*周").findAll(text).forEach { parts.add(it.groupValues[1]) }
         }
-        if (parts.isEmpty() && text.contains("单周")) return "1,3,5,7,9,11,13,15"
-        if (parts.isEmpty() && text.contains("双周")) return "2,4,6,8,10,12,14,16"
+        val odd = text.contains("单周") || Regex("[（(\\s]\\s*单\\s*[）)]").containsMatchIn(text)
+        val even = text.contains("双周") || Regex("[（(\\s]\\s*双\\s*[）)]").containsMatchIn(text)
+        if (parts.isEmpty() && odd) return "1,3,5,7,9,11,13,15"
+        if (parts.isEmpty() && even) return "2,4,6,8,10,12,14,16"
+        if (parts.isEmpty()) return ""
+        if (odd || even) {
+            val nums = sortedSetOf<Int>()
+            parts.forEach { part ->
+                val r = Regex("^(\\d{1,2})-(\\d{1,2})$").matchEntire(part)
+                if (r != null) {
+                    val a = r.groupValues[1].toInt(); val b = r.groupValues[2].toInt()
+                    for (i in a..b) if (i in 1..30) nums.add(i)
+                } else part.toIntOrNull()?.let { if (it in 1..30) nums.add(it) }
+            }
+            val filtered = nums.filter { if (odd) it % 2 == 1 else it % 2 == 0 }
+            return filtered.joinToString(",")
+        }
         return parts.distinct().joinToString(",")
     }
 
@@ -175,11 +190,76 @@ object KbOcr {
      *   2026-12-22 10:20-12:20 生物化学（1） 弘文1-319 22
      * 一页多行 / 多场考试一并拆出；自动去掉学号、姓名等个人信息。
      */
+    /**
+     * PDF 直接复制/提取文字常把每个字符之间插一个空格（如「2 0 2 6 - 1 2 - 2 1  1 0 : 2 0」与「崇文3 - 3 0 5」）。
+     * 先把双空格暂存，再删除数字/时间符号之间的单个空格，最后恢复双空格分隔（日期与时间段保留空格分隔）。
+     */
+    fun collapseDigitSpaces(s: String): String {
+        fun isIsolatedDigitAt(idx: Int): Boolean {
+            if (idx < 0 || idx >= s.length || s[idx] !in '0'..'9') return false
+            val leftOk = idx == 0 || s[idx - 1] !in '0'..'9'
+            val rightOk = idx == s.length - 1 || s[idx + 1] !in '0'..'9'
+            return leftOk && rightOk
+        }
+        val sb = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch == ' ') {
+                // 连续多个空格视为字段分隔，压缩成一个空格并跳过，绝不粘字
+                if ((i > 0 && s[i - 1] == ' ') || (i + 1 < s.length && s[i + 1] == ' ')) {
+                    sb.append(' '); i++; continue
+                }
+                val prev = sb.lastOrNull()
+                val next = if (i + 1 < s.length) s[i + 1] else ' '
+                val skip = when {
+                    // 右边是独立单个数字（如 PDF 逐字空格「5 3」「1 0」），且左边是数字或连字符/冒号
+                    isIsolatedDigitAt(i + 1) && (prev == null || prev in "0123456789-:") -> true
+                    // 连字符/冒号后的空格（「3- 305」「10: 20」）
+                    (prev == '-' || prev == ':') && next in '0'..'9' -> true
+                    // 数字后紧接连字符/冒号的空格（「3 -305」「10 :20」）
+                    (prev != null && prev in '0'..'9') && (next == '-' || next == ':') -> true
+                    else -> false
+                }
+                if (!skip) sb.append(' ')
+                i++; continue
+            }
+            sb.append(ch); i++
+        }
+        return sb.toString()
+            .replace("  ".toRegex(), " ")
+            .replace(Regex("""（\s*([\d]+)\s*）"""), "（$1）")
+            .replace(Regex("""\(\s*([\d]+)\s*\)"""), "($1)")
+    }
+
+    /** 保长度归一：全角数字/冒号/连字符转半角（1 对 1 字符替换，字符串下标完全不变，方便按 range 切原文）。 */
+    fun normalizeOcrChars(input: String): String {
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            val c = ch.code
+            when {
+                c in 0xFF10..0xFF19 -> sb.append(('0'.code + (c - 0xFF10)).toChar())
+                c in 0xFF21..0xFF3A -> sb.append(('A'.code + (c - 0xFF21)).toChar())
+                c == 0xFF1A -> sb.append(':') // ：
+                c == 0xFF0E || c == 0x3002 -> sb.append('.') // ． 。
+                c == 0xFF0D || c == 0x2014 || c == 0x2015 || c == 0x2013 -> sb.append('-') // － — ― –
+                c == 0xFF5E -> sb.append('~') // ～
+                else -> sb.append(ch)
+            }
+        }
+        var s = sb.toString()
+        s = s.replace(Regex("(?<=[0-9:])[Oo](?=[0-9:])"), "0")
+        s = s.replace(Regex("(?<=:)[lI](?=[0-9])"), "1").replace(Regex("(?<=[0-9])[lI](?=:)"), "1")
+        s = s.replace(Regex("(?<=[0-9])[lI](?=: )"), "1")
+        s = s.replace(Regex("(?<=[:：])\\s+(?=\\d)"), "") // 只用于解析匹配前副本
+        return s
+    }
+
     private val EXAM_ROW_RE = Regex(
-        "(20\\d{2})\\s*[-/.年]\\s*(\\d{1,2})\\s*[-/.月]\\s*(\\d{1,2})\\s*[日号]?\\s+" +
-            "(?:周[一二三四五六日天]\\s*)?(\\d{1,2})\\s*[:：]\\s*(\\d{2})\\s*(?:[-~—–至到]|\\s+到\\s+)\\s*(\\d{1,2})\\s*[:：]\\s*(\\d{2})"
+        "(20\\d{2})\\s*[-/.年]\\s*(\\d{1,2}(?:[lI|]\\d{1,2})?)\\s*[-/.月]\\s*(\\d{1,2})\\s*[日号]?\\s+" +
+            "(?:周[一二三四五六日天]\\s*)?(\\d{1,2})\\s*[:：.]\\s*(\\d{2})\\s*(?:[-~—–－至到]|\\s+到\\s+)\\s*(\\d{1,2})\\s*[:：.]\\s*(\\d{2})"
     )
-    private val ROOM_RE = Regex("^(?:[\\u4e00-\\u9fa5]{1,5}[A-Za-z]?\\d+(?:[-－]\\d+)?|[A-Za-z]\\d+[A-Za-z0-9-]*|[\\u4e00-\\u9fa5]{1,8}(?:楼|室|馆|厅|场|教室)[A-Za-z0-9-]*)$")
+    private val ROOM_RE = Regex("""^(?:[\u4e00-\u9fa5]{1,5}[A-Za-z]?\d+(?:[-－]\d+)?|[A-Za-z0-9]{1,6}-\d{2,4}|[A-Za-z]\d+[A-Za-z0-9-]*|[\u4e00-\u9fa5]{1,8}(?:楼|室|馆|厅|场|教室)[A-Za-z0-9-]*)$""")
 
     /** 敏感信息去敏：学号 / 姓名 / 性别 / 班级 / 身份证 / 考生号 / 准考证号一律打码。 */
     fun desensitize(raw: String): String {
@@ -195,28 +275,47 @@ object KbOcr {
     }
 
     fun parseExamRows(raw: String): List<ExamTicket> {
-        val text = desensitize(raw.replace("\r", "\n"))
+        val rawLines = collapseDigitSpaces(raw.replace("\r", "\n"))
+        val norm = normalizeOcrChars(rawLines)
+            .replace(Regex("(?<=[:：])\\s+(?=\\d)"), "")
+        val text = norm
         val matches = EXAM_ROW_RE.findAll(text).toList()
         if (matches.isEmpty()) return emptyList()
         val out = mutableListOf<ExamTicket>()
         for ((i, m) in matches.withIndex()) {
-            val y = m.groupValues[1].toInt(); val mo = m.groupValues[2].toInt(); val d = m.groupValues[3].toInt()
+            val y = m.groupValues[1].toInt(); val mo = m.groupValues[2].replace(Regex("[lI|]"), "").toIntOrNull() ?: -1; val d = m.groupValues[3].toInt()
             if (mo !in 1..12 || d !in 1..31) continue
             val date = "%04d-%02d-%02d".format(y, mo, d)
             val sh = m.groupValues[4].toInt(); val sm = m.groupValues[5].toInt()
             val eh = m.groupValues[6].toInt(); val em = m.groupValues[7].toInt()
             if (sh !in 0..23 || eh !in 0..23 || sm !in 0..59 || em !in 0..59) continue
             val tailEnd = matches.getOrNull(i + 1)?.range?.first ?: text.length
-            val tail = text.substring(m.range.last + 1, tailEnd).trim()
-            // 按空白拆 token，过滤纯分隔符
-            val tokens = tail.split(Regex("[\\s|｜,，;；]+")).map { it.trim() }.filter { it.isNotEmpty() && !it.matches(Regex("^[-—–]+$")) }
+            // 先把「3 - 305」「3- 305」教室号连字符两侧空格合并成「3-305」，避免拆成「崇文3」+「305」导致座号错位成 305
+            val tailRaw = text.substring(m.range.last + 1, tailEnd).trim()
+            val tail = tailRaw.replace(Regex("(?<=\\d)\\s*[-－—–]\\s*(?=\\d)"), "-")
+            val tokensRaw = tail.split(Regex("[\\s|｜,，;；]+")).map { it.trim() }.map { it.replace("|", "").replace("丨", "").trim() }.filter { it.isNotEmpty() && !it.matches(Regex("^[-—–]+$")) }
+            // 若教室被拆成「崇文3-」+「305」，把后一个纯数字段并回教室 token
+            val mergedTokens = mutableListOf<String>()
+            for (tk in tokensRaw) {
+                val prev = mergedTokens.lastOrNull()
+                if (prev != null && prev.endsWith("-") && tk.matches(Regex("^\\d{1,4}$")) && prev.any { it in '\u4e00'..'\u9fa5' }) {
+                    mergedTokens[mergedTokens.lastIndex] = prev + tk
+                } else mergedTokens.add(tk)
+            }
+            val tokens = mergedTokens
             var place = ""
             var seat = ""
-            var subjectParts = mutableListOf<String>()
-            val roomIdx = tokens.indexOfFirst { ROOM_RE.matches(it) || (it.any { c -> c.isDigit() } && it.any { c -> c in "楼室馆厅场教" } && it.length >= 3) }
+            val subjectParts = mutableListOf<String>()
+            val roomIdx = tokens.indexOfFirst { ROOM_RE.matches(it) || (it.any { c -> c.isDigit() } && it.any { c -> c in "楼室馆厅场教崇文弘" } && it.length >= 3) }
             if (roomIdx >= 0) {
-                place = tokens[roomIdx]
+                val tkRoom = tokens[roomIdx].replace(Regex("\\s+"), "")
                 subjectParts.addAll(tokens.subList(0, roomIdx))
+                val subRoom = Regex("""([\u4e00-\u9fa5]{1,6}[A-Za-z]{0,3}\d{1,3}(?:-\d{1,4})?(?!-?\d)|[A-Za-z]\d{2,4}(?:-\d+)?)""").find(tkRoom)
+                if (subRoom != null) {
+                    place = subRoom.groupValues[1]
+                    val prefix = tkRoom.substring(0, subRoom.range.first).trim()
+                    if (prefix.isNotBlank()) subjectParts.add(0, prefix)
+                } else place = tkRoom
                 val after = tokens.drop(roomIdx + 1)
                 seat = after.firstOrNull { it.matches(Regex("^\\d{1,4}$")) }
                     ?: Regex("(?:座号?|座位号?)[:：]?\\s*(\\d{1,4})").find(tail)?.groupValues?.get(1).orEmpty()
@@ -275,7 +374,7 @@ object KbOcr {
 
     /** 兼容旧入口：返回第一条考试。 */
     fun parseExamFromKeywords(raw: String): ExamTicket? {
-        val text = raw.replace("\r", "\n")
+        val text = collapseDigitSpaces(raw.replace("\r", "\n"))
         fun field(vararg keys: String): String {
             for (k in keys) {
                 // 1) 标签后同行跟值；2) 标签独占一行、值在下一行
@@ -339,7 +438,7 @@ object KbOcr {
             m.contains("三刻") -> 45
             else -> m.filter { it.isDigit() }.toIntOrNull() ?: 0
         }
-        val range = Regex("(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上)?\\s*(\\d{1,2})\\s*[:：点时]\\s*(\\d{2}|半|一刻|三刻)?\\s*(?:分)?\\s*(?:到|至|[-~—–－]+)\\s*(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上)?\\s*(\\d{1,2})\\s*[:：点时]\\s*(\\d{2}|半|一刻|三刻)?\\s*(?:分)?").find(timeField.ifBlank { text })
+        val range = Regex("(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上)?\\s*(\\d{1,2})\\s*[:：点时.]\\s*(\\d{2}|半|一刻|三刻)?\\s*(?:分)?\\s*(?:到|至|[-~—–－]+)\\s*(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上)?\\s*(\\d{1,2})\\s*[:：点时.]\\s*(\\d{2}|半|一刻|三刻)?\\s*(?:分)?").find(timeField.ifBlank { text })
         var startTime = ""; var endTime = ""
         if (range != null) {
             val p1 = periodOf(range.groupValues[1]); val p2 = periodOf(range.groupValues[4]) ?: p1
@@ -353,7 +452,7 @@ object KbOcr {
             }
             startTime = s; endTime = end ?: ""
         } else {
-            val single = Regex("(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上)?\\s*(\\d{1,2})\\s*[:：点时]\\s*(\\d{2}|半|一刻|三刻)?").find(timeField.ifBlank { text })
+            val single = Regex("(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上)?\\s*(\\d{1,2})\\s*[:：点时.]\\s*(\\d{2}|半|一刻|三刻)?").find(timeField.ifBlank { text })
             if (single != null) startTime = hhmm(single.groupValues[2].toIntOrNull() ?: 0, minuteOf(single.groupValues[3]), periodOf(single.groupValues[1])).orEmpty()
         }
 
@@ -363,5 +462,106 @@ object KbOcr {
             id = TaskStore.newId("e"), subject = subject, date = date,
             startTime = startTime, endTime = endTime, place = place, seatNo = seat, ticketNo = "", rawText = desensitize(raw)
         )
+    }
+
+    /** 从「考试时间」单元格文字提取 (date, startTime, endTime)。 */
+    fun dateTimeOf(timeText: String): Triple<String, String, String> {
+        val s = collapseDigitSpaces(timeText).trim()
+        if (s.isBlank()) return Triple("", "", "")
+        val t = parseExamFromKeywords("考试时间：" + s + "\n科目名称：占位科目")
+        return Triple(t?.date.orEmpty(), t?.startTime.orEmpty(), t?.endTime.orEmpty())
+    }
+
+    /** 解析云端 AI 返回的考试 JSON（单对象或数组），兼容中文日期与带噪时间。 */
+    fun parseExamJsonArray(raw: String): List<ExamTicket> {
+        val trimmed = raw.trim()
+        val arr = when {
+            trimmed.startsWith("[") -> runCatching { JSONArray(trimmed) }.getOrNull()
+            trimmed.contains("\"exams\"") -> runCatching {
+                val a = trimmed.indexOf('{'); val b = trimmed.lastIndexOf('}')
+                if (a < 0 || b <= a) null else JSONObject(trimmed.substring(a, b + 1)).optJSONArray("exams")
+            }.getOrNull()
+            else -> {
+                val one = parseExamTextLikeJson(trimmed)
+                if (one != null) return listOf(one)
+                null
+            }
+        } ?: return parseExamRows(raw)
+        val out = mutableListOf<ExamTicket>()
+        for (i in 0 until arr.length().coerceAtMost(40)) {
+            val o = arr.optJSONObject(i) ?: continue
+            val one = fromExamJsonObj(o) ?: continue
+            if (out.none { it.subject == one.subject && it.date == one.date && it.startTime == one.startTime }) out.add(one)
+        }
+        return out
+    }
+
+    private fun parseExamTextLikeJson(s: String): ExamTicket? {
+        val a = s.indexOf('{'); val b = s.lastIndexOf('}')
+        if (a < 0 || b <= a) return null
+        return runCatching { fromExamJsonObj(JSONObject(s.substring(a, b + 1))) }.getOrNull()
+    }
+
+    private fun fromExamJsonObj(o: JSONObject): ExamTicket? {
+        val subject = o.optString("subject", "").trim().take(30)
+        val dateRaw = o.optString("date", "").trim()
+        val dm = Regex("(\\d{4})\\D{0,2}(\\d{1,2})\\D{0,2}(\\d{1,2})").find(dateRaw)
+        val date = if (dm != null) {
+            val y = dm.groupValues[1].toInt(); val m = dm.groupValues[2].toInt(); val d = dm.groupValues[3].toInt()
+            if (m in 1..12 && d in 1..31) "%04d-%02d-%02d".format(y, m, d) else ""
+        } else ""
+        fun hm(v: String): String {
+            val m = Regex("(\\d{1,2})\\D{0,2}(\\d{2})").find(v) ?: return ""
+            val h = m.groupValues[1].toInt(); val mm = m.groupValues[2].toInt()
+            return if (h in 0..23 && mm in 0..59) "%02d:%02d".format(h, mm) else ""
+        }
+        val st = hm(o.optString("startTime", ""))
+        val et = hm(o.optString("endTime", ""))
+        val place = o.optString("place", "").replace(Regex("(?<=\\d)\\s*[-－—–]\\s*(?=\\d)"), "-").trim().take(24)
+        val seat = o.optString("seatNo", "").replace(Regex("[^0-9A-Za-z]"), "").take(8)
+        if (subject.isBlank() && date.isBlank() && st.isBlank()) return null
+        return ExamTicket(id = TaskStore.newId("e"), subject = subject, date = date, startTime = st, endTime = et, place = place, seatNo = seat, ticketNo = "")
+    }
+
+    /**
+     * 合并多个解析器（表格列坐标法、整行正则法、关键词法、AI 法）的候选考试：
+     * - 同一场考试（日期相同且开始时间相同，或科目相同且日期相同）合并缺失字段，优先采用字段完整度高的来源；
+     * - 只补齐空缺，绝不把别场的时间串到本场；
+     * - 按日期+开始时间排序（缺失日期排最后）。
+     */
+    fun mergeExamCandidates(lists: List<List<ExamTicket>>): List<ExamTicket> {
+        fun completeness(e: ExamTicket): Int = listOf(e.subject, e.date, e.startTime, e.endTime, e.place, e.seatNo).count { it.isNotBlank() }
+        val merged = mutableListOf<ExamTicket>()
+        for (l in lists) {
+            for (cand0 in l) {
+                if (cand0.subject.isBlank() && cand0.date.isBlank()) continue
+                val cand = cand0.copy(ticketNo = "")
+                fun bad(v: String) = v.isBlank() || v.startsWith("序号") || v.matches(Regex("[\\d\\s:：\\-]+"))
+                val idx = merged.indexOfFirst { m ->
+                    val subjectMatch = cand.subject.isNotBlank() && !bad(cand.subject) && m.subject == cand.subject
+                    val timeSame = cand.date.isNotBlank() && cand.date == m.date && cand.startTime.isNotBlank() && m.startTime == cand.startTime
+                    val conflict = (cand.date.isNotBlank() && m.date.isNotBlank() && cand.date != m.date) ||
+                        (cand.startTime.isNotBlank() && m.startTime.isNotBlank() && cand.startTime != m.startTime) ||
+                        (subjectMatch.not() && cand.subject.isNotBlank() && m.subject.isNotBlank() && !bad(cand.subject) && !bad(m.subject) && cand.subject != m.subject)
+                    !conflict && (subjectMatch || timeSame)
+                }
+                if (idx < 0) merged.add(cand)
+                else {
+                    val old = merged[idx]
+                    val hi = if (completeness(cand) >= completeness(old)) cand else old
+                    val lo = if (hi === cand) old else cand
+                    merged[idx] = hi.copy(
+                        subject = hi.subject.ifBlank { lo.subject },
+                        date = hi.date.ifBlank { lo.date },
+                        startTime = hi.startTime.ifBlank { lo.startTime },
+                        endTime = hi.endTime.ifBlank { lo.endTime },
+                        place = hi.place.ifBlank { lo.place },
+                        seatNo = hi.seatNo.ifBlank { lo.seatNo },
+                        ticketNo = ""
+                    )
+                }
+            }
+        }
+        return merged.sortedWith(compareBy<ExamTicket>({ it.date.ifBlank { "9999-99-99" } }, { it.startTime.ifBlank { "99:99" } }))
     }
 }

@@ -271,6 +271,7 @@ function mount(rootEl, opts) {
         <button class="zxo-btn dark" id="zxoBoard">公告</button>
         <button class="zxo-btn pale" id="zxoFarmBtn">农场</button>
         <button class="zxo-btn pale" id="zxoZoom">视野</button>
+        ${mode !== 'cloud' ? '<button class="zxo-btn dark" id="zxoFollowBtn">跟随服主·朝夕镇</button>' : ''}
         ${opts.onClose ? '<button class="zxo-btn ghost" id="zxoClose">退出</button>' : ''}
       </div>
       <div class="zxo-qj" id="zxoQj"></div>
@@ -303,6 +304,29 @@ function mount(rootEl, opts) {
   const peers = new Map(); // id -> {target..., x,y,dir,moving...}
   let connected = false, netErr = '', lastNetAt = 0, closed = false, entered = false;
   let camX = 0, camY = 0, camInit = false, viewW = 390, zoomIdx = 1;
+  // 服主场景投射：默认跟随服主所在场景（室外 1280×820 或室内 360×240）、皮肤与农田
+  let curScene = 'TOWN', followHost = true, hostProj = null, hostSkin = 'meadow', lastSceneToast = '';
+  const INDOOR_STYLE = {
+    WORKSHOP: { wall: '#5C4632', floor: '#C9A77A', accent: '#8A5A34', zh: '木工坊', item: '刨床与工具墙' },
+    KILN: { wall: '#6B3E2E', floor: '#B98B6B', accent: '#C4693E', zh: '陶窑', item: '窑炉与陶器架' },
+    WEAVING: { wall: '#4A3F63', floor: '#C7B8D6', accent: '#8A5AA8', zh: '织造坊', item: '织机与染缸' },
+    SHOP: { wall: '#244A47', floor: '#A8C9C2', accent: '#2F7E78', zh: '巧工阁', item: '柜台与零件柜' },
+    STAR: { wall: '#1E2A4A', floor: '#2E3B63', accent: '#3D5DBF', zh: '星象台', item: '望远镜与星图' },
+    CAFE_IN: { wall: '#4A3528', floor: '#D8B98F', accent: '#B9803F', zh: '咖啡馆 · 店内', item: '吧台与咖啡桌' },
+    CANTEEN_IN: { wall: '#3F4A3A', floor: '#D9C9AE', accent: '#B03A2E', zh: '食堂 · 店内', item: '打饭窗口与餐桌' }
+  };
+  function isIndoorScene(s) { return !!s && s !== 'TOWN'; }
+  function indoorBoundsOk(x, y) { return x >= 20 && x <= 340 && y >= 56 && y <= 226; }
+  function switchSceneLocal(target) {
+    curScene = target || 'TOWN';
+    walkTarget = null; pendingHotspot = null; camInit = false;
+    if (isIndoorScene(curScene)) {
+      me.x = clamp(me.x, 36, 324); me.y = clamp(me.y, 64, 220);
+      if (me.x > 300 || me.y > 224) { me.x = 180; me.y = 196; }
+    } else if (me.x < 14 || me.x > 1260 || me.y < 44 || me.y > 808) { me.x = 236; me.y = 182; }
+    const fb = $('zxoFollowBtn'); if (fb) fb.textContent = followHost ? '跟随服主·' + (INDOOR_STYLE[curScene] ? INDOOR_STYLE[curScene].zh : '朝夕镇') : '自由逛小镇';
+    refreshHud();
+  }
   const zooms = [310, 390, 500];
   let walkTarget = null, pendingHotspot = null, nearSpot = null, joyX = 0, joyY = 0;
   const keys = {};
@@ -326,7 +350,20 @@ function mount(rootEl, opts) {
   function refreshHud() {
     if (!$('zxoWallet')) return;
     $('zxoWallet').textContent = `💰 ${coins()} · 🌱 ${farm.seeds} 种`;
-    $('zxoNet').textContent = connected ? `${mode === 'cloud' ? '云服' : '服主'} ${mode === 'cloud' ? room : 'LAN'} · ${peers.size + 1} 人在线` : (netErr ? '未连上' : '连接中…');
+    const inScene = [...peers.values()].filter(p => (p.scene || 'TOWN') === curScene).length;
+    let hostBit = '';
+    if (mode !== 'cloud' && hostProj && hostProj.focus && hostProj.focus.running) {
+      const rem = Math.max(0, (hostProj.focus.remainSec || 0) - Math.max(0, Math.floor((Date.now() - (hostProj._recvAt || Date.now())) / 1000)));
+      const mm = String(Math.floor(rem / 60)).padStart(2, '0'), ss = String(rem % 60).padStart(2, '0');
+      hostBit = ` · 服主专注 ${mm}:${ss}`;
+    }
+    $('zxoNet').textContent = connected ? `${mode === 'cloud' ? '云服' : '服主'} · 同场景 ${inScene + 1} 人${hostBit}` : (netErr ? '未连上' : '连接中…');
+    const st = $('zxoStatus');
+    if (st && isIndoorScene(curScene) && entered) {
+      st.textContent = `已同步服主所在室内「${(INDOOR_STYLE[curScene] && INDOOR_STYLE[curScene].zh) || curScene}」 · 摇杆/方向键/点地面移动，和服主及其他同学在这里互相可见`;
+    } else if (st && mode !== 'cloud' && hostSkin === 'snow' && entered && curScene === 'TOWN') {
+      st.textContent = '服主当前是雪景小镇 · 方向键 / WASD / 左下摇杆移动 · 点地面走路';
+    }
   }
 
   // 顶部快速跳转
@@ -334,6 +371,7 @@ function mount(rootEl, opts) {
   qjEl.innerHTML = map.quickJumps.map(q => `<button data-jump="${q.id}">${esc(q.zh)}</button>`).join('') +
     `<button data-jump="__party" id="zxoPartyJump" style="display:none;background:#D9774B;color:#fff">🎂 生日派对</button>`;
   qjEl.addEventListener('click', e => {
+    if (isIndoorScene(curScene)) { say('你在室内，点顶部「跟随服主」可切换是否跟随服主场景'); return; }
     const b = e.target.closest('[data-jump]'); if (!b) return;
     const id = b.getAttribute('data-jump');
     if (id === '__party') {
@@ -349,6 +387,11 @@ function mount(rootEl, opts) {
   $('zxoPartyJump').style.display = activeBirthdays().length ? '' : 'none';
 
   function walkTo(x, y, hotspot) {
+    if (isIndoorScene(curScene)) {
+      walkTarget = { x: clamp(x, 22, 338), y: clamp(y, 58, 226) };
+      pendingHotspot = null;
+      return;
+    }
     walkTarget = { x: clamp(x, 12, map.width - 12), y: clamp(y, 44, map.height - 10) };
     pendingHotspot = hotspot || null;
   }
@@ -386,6 +429,7 @@ function mount(rootEl, opts) {
   cv.addEventListener('pointerdown', e => {
     if (!entered || modalRoot.innerHTML) return;
     const w = toWorld(e.clientX, e.clientY);
+    if (isIndoorScene(curScene)) { if (indoorBoundsOk(w.x, w.y)) walkTo(w.x, w.y, null); return; }
     // 点小地图或点附近热点：自动走过去并触发互动（网页端不需要只走不互动的限制）
     const spots = allSpots();
     let best = null, bd = Infinity;
@@ -395,12 +439,14 @@ function mount(rootEl, opts) {
   });
 
   mini.addEventListener('click', e => {
+    if (isIndoorScene(curScene)) return;
     const r = mini.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width * map.width, y = (e.clientY - r.top) / r.height * map.height;
     me.x = clamp(x, 14, map.width - 14); me.y = clamp(y, 48, map.height - 12); walkTarget = null; forceBeat();
   });
 
   function allSpots() {
+    if (isIndoorScene(curScene)) return [];
     const out = map.hotspots.map(h => ({ id: h.id, x: h.x, y: h.y, r: h.r, zh: h.zh, apx: approachOf(h).x, apy: approachOf(h).y }));
     // 动态 NPC 热点（位置跟随游荡动画，走近按互动就能对话）
     npcEntities().forEach(n => out.push({ id: 'dyn:' + n.key, x: n.x, y: n.y, r: 20, zh: '和' + n.name + '聊天' }));
@@ -752,6 +798,12 @@ function mount(rootEl, opts) {
   $('zxoBoard').onclick = openBoard;
   $('zxoFarmBtn').onclick = () => openFarm(0);
   $('zxoZoom').onclick = () => { zoomIdx = (zoomIdx + 1) % zooms.length; viewW = zooms[zoomIdx]; say('视野范围：' + (zoomIdx === 0 ? '近景沉浸' : zoomIdx === 1 ? '标准' : '广角看大地图')); };
+  const fbBtn = $('zxoFollowBtn');
+  if (fbBtn) fbBtn.onclick = () => {
+    followHost = !followHost;
+    if (followHost && hostProj) applyHostProjection(hostProj);
+    else { fbBtn.textContent = '自由逛小镇'; if (isIndoorScene(curScene)) switchSceneLocal('TOWN'); say(followHost ? '已恢复跟随服主场景' : '已切为自由逛（不自动切场景，仍可互相看到同场景的人）'); }
+  };
   if ($('zxoClose')) $('zxoClose').onclick = () => destroy();
   modalRoot.addEventListener('click', e => { const b = e.target.closest('[data-em]'); if (b) sendEmote(b.getAttribute('data-em')); });
   wrap.querySelectorAll('[data-em]').forEach(b => b.onclick = () => sendEmote(b.getAttribute('data-em')));
@@ -794,7 +846,7 @@ function mount(rootEl, opts) {
       } else {
         const q = new URLSearchParams({
           id: me.id, name: me.name, x: String(Math.round(me.x)), y: String(Math.round(me.y)), dir: String(me.dir),
-          moving: me.moving ? '1' : '0', action: me.action || '', color: me.color, focus: me.focusing ? '1' : '0', source: 'web',
+          moving: me.moving ? '1' : '0', action: me.action || '', color: me.color, focus: me.focusing ? '1' : '0', source: 'web', scene: curScene,
         });
         const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const to = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
@@ -804,6 +856,7 @@ function mount(rootEl, opts) {
         const j = await r.json();
         const list = (j.players || []).filter(p => p && p.id !== me.id);
         applyRemotePlayers(list);
+        if (j.hostScene && typeof j.hostScene === 'object' && Object.keys(j.hostScene).length) applyHostProjection(j.hostScene);
         if (Array.isArray(j.birthdays) && j.birthdays.length) {
           // 服主近 3 天日历生日同步进网页生日列表，供今天派对/公告预览
           birthdays = j.birthdays.slice(0, 30);
@@ -824,11 +877,34 @@ function mount(rootEl, opts) {
       const id = String(p.id || p.name); if (!id || id === me.id) return;
       seen.add(id);
       let cur = peers.get(id);
-      if (!cur) cur = peers.set(id, { id, x: +p.x || 236, y: +p.y || 182, tx: +p.x || 236, ty: +p.y || 182 }).get(id);
-      cur.tx = +p.x || 236; cur.ty = +p.y || 182; cur.name = p.name || '朋友'; cur.dir = p.dir || 1;
+      const px = +p.x || 236, py = +p.y || 182;
+      const prevScene = cur ? (cur.scene || 'TOWN') : '';
+      if (!cur) cur = peers.set(id, { id, x: px, y: py, tx: px, ty: py }).get(id);
+      // 跨场景切换时瞬移不滑过整张地图
+      if (prevScene && prevScene !== (p.scene || 'TOWN')) { cur.x = px; cur.y = py; }
+      cur.tx = px; cur.ty = py; cur.name = p.name || '朋友'; cur.dir = p.dir || 1;
+      cur.scene = p.scene || 'TOWN';
       cur.movingRep = !!p.moving; cur.action = p.action || ''; cur.color = p.color || '#5B7F8A'; cur.focusing = !!(p.focusing || p.focus === 1); cur.source = p.source || 'web';
     });
     for (const k of peers.keys()) if (!seen.has(k)) peers.delete(k);
+  }
+
+  function applyHostProjection(hs) {
+    hostProj = hs;
+    hostProj._recvAt = Date.now(); // 用本地接收时刻计算倒计时递减基准，避免手机与电脑时钟偏差
+    const sk = hs.skin || (hs.world && hs.world.town && hs.world.town.skin);
+    if (sk && ['meadow', 'sakura', 'dusk', 'snow'].includes(sk)) hostSkin = sk;
+    // 农田作物同步服主（只改内存展示，不写网页本地存储）
+    if (Array.isArray(hs.farm) && hs.farm.length === farm.plots.length) {
+      farm.plots = hs.farm.map(fp => ({ c: fp.c || '', g: Number(fp.g || 0), u: Date.now(), w: !!fp.w, lw: fp.lw || 0 }));
+    }
+    const target = hs.scene || 'TOWN';
+    if (followHost && target !== curScene) {
+      switchSceneLocal(target);
+      const tag = 'scene:' + target;
+      if (lastSceneToast !== tag) { lastSceneToast = tag; say('🏠 已跟随服主进入「' + (hs.sceneZh || target) + '」场景'); }
+    }
+    refreshHud();
   }
 
   // ---------------- 绘制 ----------------
@@ -885,12 +961,13 @@ function mount(rootEl, opts) {
       else { vx = dx / d; vy = dy / d; }
     }
     const len = Math.hypot(vx, vy);
+    const canStand = (x, y) => isIndoorScene(curScene) ? indoorBoundsOk(x, y) : waterWalkable(map, x, y);
     if (len > 0.05) {
       vx /= Math.max(1, len); vy /= Math.max(1, len);
       const speed = 105;
       const nx = me.x + vx * speed * dt, ny = me.y + vy * speed * dt;
-      if (waterWalkable(map, nx, me.y)) me.x = nx; else walkTarget = null;
-      if (waterWalkable(map, me.x, ny)) me.y = ny; else walkTarget = null;
+      if (canStand(nx, me.y)) me.x = nx; else walkTarget = null;
+      if (canStand(me.x, ny)) me.y = ny; else walkTarget = null;
       me.moving = true; if (Math.abs(vx) > 0.05) me.dir = vx > 0 ? 1 : -1;
     } else me.moving = false;
 
@@ -910,12 +987,13 @@ function mount(rootEl, opts) {
       if (Math.abs(dx) > 0.5) p.dir = dx > 0 ? 1 : -1;
     });
 
-    // 镜头跟随
+    // 镜头跟随（室外地图或 360×240 室内场景）
+    const cw = isIndoorScene(curScene) ? 360 : map.width, ch = isIndoorScene(curScene) ? 240 : map.height;
     const r = cv.getBoundingClientRect();
     const scale = Math.min((r.width * dpr) / viewW, (r.height * dpr) / (viewW * 0.66));
     const viewH = (r.height * dpr) / scale, vw = viewW;
-    const tcx = vw >= map.width ? (map.width - vw) / 2 : clamp(me.x - vw / 2, 0, map.width - vw);
-    const tcy = viewH >= map.height ? (map.height - viewH) / 2 : clamp(me.y - viewH / 2, 0, map.height - viewH);
+    const tcx = vw >= cw ? (cw - vw) / 2 : clamp(me.x - vw / 2, 0, cw - vw);
+    const tcy = viewH >= ch ? (ch - viewH) / 2 : clamp(me.y - viewH / 2, 0, ch - viewH);
     if (!camInit) { camX = tcx; camY = tcy; camInit = true; } else { camX += (tcx - camX) * Math.min(1, dt * 8); camY += (tcy - camY) * Math.min(1, dt * 8); }
 
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#14231D'; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -923,9 +1001,61 @@ function mount(rootEl, opts) {
     drawWorld(t);
     ctx.restore();
     drawMinimap();
-    nearSpot = nearestSpot();
-    if ($('zxoNear')) $('zxoNear').textContent = nearSpot ? ('按互动：' + nearSpot.zh) : (me.focusing ? `专注中 · 剩 ${Math.max(1, Math.ceil((me.focusEnd - now) / 60000))} 分钟` : '点建筑/菜畦自动走过去互动 · E 键互动');
+    nearSpot = isIndoorScene(curScene) ? null : nearestSpot();
+    if ($('zxoNear')) $('zxoNear').textContent = nearSpot ? ('按互动：' + nearSpot.zh) : (isIndoorScene(curScene) ? `室内场景：${(INDOOR_STYLE[curScene] && INDOOR_STYLE[curScene].zh) || curScene}` : (me.focusing ? `专注中 · 剩 ${Math.max(1, Math.ceil((me.focusEnd - now) / 60000))} 分钟` : '点建筑/菜畦自动走过去互动 · E 键互动'));
     requestAnimationFrame(render);
+  }
+
+  function drawIndoorRoom(t, R, C, O, T) {
+    const cfg = INDOOR_STYLE[curScene] || INDOOR_STYLE.WORKSHOP;
+    R(-400, -400, 1200, 1100, '#14231D');
+    R(0, 0, 360, 240, cfg.wall);
+    R(18, 54, 324, 176, cfg.floor);
+    for (let i = 0; i <= 10; i++) R(18 + i * 29.5, 54, 1.2, 176, 'rgba(0,0,0,.13)');
+    for (let j = 0; j <= 5; j++) R(18, 54 + j * 29.5, 324, 1.2, 'rgba(0,0,0,.13)');
+    R(18, 52, 324, 4, 'rgba(20,35,29,.5)');
+    R(156, 218, 48, 14, '#3A2A1C'); R(158, 220, 44, 10, '#E6D3A3');
+    T('室内活动区', 180, 213, 7, '#FFF6D6');
+    T(cfg.zh, 180, 34, 15, '#F7F4EC');
+    T('已同步服主所在室内场景 · 与服主在这里互相可见', 180, 47, 6.8, '#E8F2EC');
+    // 房间陈设（与 Android drawIndoorTownScene 布局呼应）
+    R(32, 68, 86, 30, cfg.accent); R(36, 71, 78, 7, 'rgba(255,255,255,.22)');
+    T(cfg.item.split('与')[0], 75, 91, 7, '#FFF6D6');
+    R(242, 68, 86, 30, cfg.accent); R(246, 71, 78, 7, 'rgba(255,255,255,.22)');
+    T(cfg.item.split('与')[1] || cfg.item, 285, 91, 7, '#FFF6D6');
+    R(32, 160, 54, 28, cfg.accent); R(274, 160, 54, 28, cfg.accent);
+  }
+
+  function drawPeersMeAndFx(t, R) {
+    // 远端真人玩家（只画同一场景里的真人，室内室外坐标系不混用）
+    peers.forEach(p => {
+      if ((p.scene || 'TOWN') !== curScene) return;
+      drawAvatar(p.x, p.y, p.color, p.dir, p.renderMoving, t, { phase: p.id.length });
+      const isHost = !!(hostProj && hostProj.hostId && p.id === hostProj.hostId);
+      const tag = isHost ? ' · 服主' : '';
+      drawLabel(`${p.name}${tag}${p.focusing ? ' · 专注中' : ''}`, p.x, p.y - 29, isHost ? 'rgba(46,33,90,.92)' : 'rgba(27,42,74,.88)', isHost ? '#FFE98A' : '#E9F4FF', 6.6);
+      if (p.action) drawLabel(p.action, p.x, p.y - 41, 'rgba(255,253,247,.96)', '#14231D', 7.5);
+      if (p.focusing) R(p.x - 11, p.y + 4, 22, 2.5, '#DDF26B');
+    });
+
+    // 主角自己
+    drawAvatar(me.x, me.y, me.color, me.dir, me.moving, t, { phase: 0 });
+    if (me.focusing) {
+      const remain = Math.max(0, (me.focusEnd - Date.now()) / (me.focusTotal * 1000));
+      R(me.x - 14, me.y + 4, 28, 3.5, 'rgba(20,35,29,.8)'); R(me.x - 14, me.y + 4, 28 * remain, 3.5, '#DDF26B');
+    }
+    drawLabel(me.name + (me.focusing ? ' · 专注中' : ''), me.x, me.y - 43, 'rgba(20,35,29,.92)', '#DDF26B', 7);
+    if (me.action) drawLabel(me.action, me.x, me.y - 55, 'rgba(255,253,247,.97)', '#14231D', 8);
+
+    if (nearSpot) { ctx.strokeStyle = 'rgba(255,242,122,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(nearSpot.x, nearSpot.y - 2, 14, 6, 0, 0, Math.PI * 2); ctx.stroke(); }
+    if (walkTarget) { ctx.strokeStyle = 'rgba(221,242,107,.85)'; ctx.beginPath(); ctx.arc(walkTarget.x, walkTarget.y, 5 + Math.sin(t * 8) * 2, 0, Math.PI * 2); ctx.stroke(); }
+
+    // 粒子
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i]; p.x += p.vx / 60; p.y += p.vy / 60; p.vy += 28 / 60; p.life -= 1 / 60;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      R(p.x, p.y, 3, 3, p.c);
+    }
   }
 
   function drawWorld(t) {
@@ -934,8 +1064,16 @@ function mount(rootEl, opts) {
     const O = (cx, cy, rx, ry, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); };
     const T = (txt, x, y, sz, c) => { ctx.fillStyle = c || '#14231D'; ctx.font = `700 ${sz || 8}px "Microsoft YaHei", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText(txt, x, y); };
 
-    R(0, 0, map.width, map.height, '#86C365');
-    for (let gx = 0; gx < 64; gx++) for (let gy = 0; gy < 41; gy++) if ((gx + gy) % 2 === 0) R(gx * 20, gy * 20, 20, 20, '#8FCC6E');
+    if (isIndoorScene(curScene)) {
+      drawIndoorRoom(t, R, C, O, T);
+      drawPeersMeAndFx(t, R);
+      return;
+    }
+
+    const g1 = hostSkin === 'snow' ? '#E6EEF2' : hostSkin === 'dusk' ? '#6F9164' : hostSkin === 'sakura' ? '#92C87B' : '#86C365';
+    const g2 = hostSkin === 'snow' ? '#EEF5F8' : hostSkin === 'dusk' ? '#7A9D6E' : hostSkin === 'sakura' ? '#9BD285' : '#8FCC6E';
+    R(0, 0, map.width, map.height, g1);
+    for (let gx = 0; gx < 64; gx++) for (let gy = 0; gy < 41; gy++) if ((gx + gy) % 2 === 0) R(gx * 20, gy * 20, 20, 20, g2);
 
     // 路网（老城主街 + 北门大道 + 东门大街 + 农场环路 + 南区路）
     const roads = (map.roads && map.roads.length ? map.roads.map(r => [r.x, r.y, r.w, r.h]) : [[0, 112, map.width, 22], [24, 224, 432, 14]]);
@@ -1145,33 +1283,19 @@ function mount(rootEl, opts) {
       if (Math.sin(t * 0.35 + idx * 1.9) > 0.93) drawLabel(n.line.slice(0, 14), n.x, n.y - 41, 'rgba(247,244,236,.96)', '#1B2A24', 6);
     });
 
-    // 远端真人玩家（平滑移动）
-    peers.forEach(p => {
-      drawAvatar(p.x, p.y, p.color, p.dir, p.renderMoving, t, { phase: p.id.length });
-      drawLabel(`${p.name}${p.focusing ? ' · 专注中' : ''}`, p.x, p.y - 29, 'rgba(27,42,74,.88)', '#E9F4FF', 6.6);
-      if (p.action) drawLabel(p.action, p.x, p.y - 41, 'rgba(255,253,247,.96)', '#14231D', 7.5);
-      if (p.focusing) R(p.x - 11, p.y - 34, 22, 3, '#DDF26B');
-    });
-
-    // 主角自己
-    drawAvatar(me.x, me.y, me.color, me.dir, me.moving, t, { phase: 0 });
-    if (me.focusing) {
-      const remain = Math.max(0, (me.focusEnd - Date.now()) / (me.focusTotal * 1000));
-      R(me.x - 14, me.y - 36, 28, 3.5, 'rgba(20,35,29,.8)'); R(me.x - 14, me.y - 36, 28 * remain, 3.5, '#DDF26B');
+    // 皮肤光照与落雪/花瓣氛围（同步服主小镇皮肤）
+    if (hostSkin === 'snow') {
+      ctx.fillStyle = 'rgba(230,244,255,.35)'; ctx.fillRect(0, 0, map.width, map.height);
+      ctx.fillStyle = 'rgba(255,255,255,.85)';
+      for (let i = 0; i < 70; i++) { const sx = (i * 97 + t * 12) % map.width, sy = (i * 53 + t * 26) % map.height; ctx.fillRect(sx, sy, 2.4, 2.4); }
+    } else if (hostSkin === 'dusk') {
+      ctx.fillStyle = 'rgba(255,140,66,.14)'; ctx.fillRect(0, 0, map.width, map.height);
+    } else if (hostSkin === 'sakura') {
+      ctx.fillStyle = 'rgba(255,182,206,.75)';
+      for (let i = 0; i < 36; i++) { const sx = (i * 131 + t * 14) % map.width, sy = (i * 71 + t * 19) % map.height; ctx.fillRect(sx, sy, 3, 2); }
     }
-    drawLabel(me.name + (me.focusing ? ' · 专注中' : ''), me.x, me.y - 43, 'rgba(20,35,29,.92)', '#DDF26B', 7);
-    if (me.action) drawLabel(me.action, me.x, me.y - 55, 'rgba(255,253,247,.97)', '#14231D', 8);
 
-    // 互动目标光圈与自动寻路落点
-    if (nearSpot) { ctx.strokeStyle = 'rgba(255,242,122,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(nearSpot.x, nearSpot.y - 2, 14, 6, 0, 0, Math.PI * 2); ctx.stroke(); }
-    if (walkTarget) { ctx.strokeStyle = 'rgba(221,242,107,.85)'; ctx.beginPath(); ctx.arc(walkTarget.x, walkTarget.y, 5 + Math.sin(t * 8) * 2, 0, Math.PI * 2); ctx.stroke(); }
-
-    // 粒子
-    for (let i = particles.length - 1; i >= 0; i--) {
-      const p = particles[i]; p.x += p.vx / 60; p.y += p.vy / 60; p.vy += 28 / 60; p.life -= 1 / 60;
-      if (p.life <= 0) { particles.splice(i, 1); continue; }
-      R(p.x, p.y, 3, 3, p.c);
-    }
+    drawPeersMeAndFx(t, R);
   }
 
   function spawnConfetti(x, y, n) {
@@ -1179,12 +1303,20 @@ function mount(rootEl, opts) {
   }
 
   function drawMinimap() {
+    if (isIndoorScene(curScene)) {
+      const w = mini.width, h = mini.height, sx = w / 360, sy = h / 240;
+      mctx.fillStyle = '#14231D'; mctx.fillRect(0, 0, w, h);
+      mctx.fillStyle = '#C9A77A'; mctx.fillRect(18 * sx, 54 * sy, 324 * sx, 176 * sy);
+      peers.forEach(p => { if ((p.scene || 'TOWN') !== curScene) return; mctx.fillStyle = '#67E8F9'; mctx.beginPath(); mctx.arc(p.x * sx, p.y * sy, 4, 0, Math.PI * 2); mctx.fill(); });
+      mctx.fillStyle = '#DDF26B'; mctx.beginPath(); mctx.arc(me.x * sx, me.y * sy, 5, 0, Math.PI * 2); mctx.fill();
+      return;
+    }
     const w = mini.width, h = mini.height, sx = w / map.width, sy = h / map.height;
-    mctx.fillStyle = '#2B5237'; mctx.fillRect(0, 0, w, h);
+    mctx.fillStyle = hostSkin === 'snow' ? '#DCEAF2' : '#2B5237'; mctx.fillRect(0, 0, w, h);
     mctx.fillStyle = '#D8C897'; mctx.fillRect(0, 112 * sy, w, 20 * sy); mctx.fillRect(0, 38 * sy, w, 13 * sy); mctx.fillRect(486 * sy, 0, 8 * sx, h);
     mctx.fillStyle = '#58B7DA'; map.waters.forEach(wt => { mctx.beginPath(); mctx.ellipse(wt.x * sx, wt.y * sy, wt.rx * sx, wt.ry * sy, 0, 0, Math.PI * 2); mctx.fill(); });
     mctx.fillStyle = '#C6A46B'; mctx.fillRect(832 * sx, 548 * sy, 334 * sx, 170 * sy);
-    peers.forEach(p => { mctx.fillStyle = '#67E8F9'; mctx.beginPath(); mctx.arc(p.x * sx, p.y * sy, 3.2, 0, Math.PI * 2); mctx.fill(); });
+    peers.forEach(p => { if ((p.scene || 'TOWN') !== curScene) return; mctx.fillStyle = '#67E8F9'; mctx.beginPath(); mctx.arc(p.x * sx, p.y * sy, 3.2, 0, Math.PI * 2); mctx.fill(); });
     if (activeBirthdays().length) { mctx.fillStyle = '#FF6B6B'; mctx.beginPath(); mctx.arc(180 * sx, 198 * sy, 5, 0, Math.PI * 2); mctx.fill(); }
     mctx.fillStyle = '#DDF26B'; mctx.beginPath(); mctx.arc(me.x * sx, me.y * sy, 4.5, 0, Math.PI * 2); mctx.fill();
     // 镜头框
@@ -1240,6 +1372,9 @@ function mount(rootEl, opts) {
   requestAnimationFrame(render);
   showWelcome();
   const beatTimer = setInterval(() => { if (!closed) beat(false); }, 500);
+  const hudTimer = setInterval(() => { if (!closed) refreshHud(); }, 1000);
+  const origDestroyHud = destroy;
+  destroy = function () { clearInterval(hudTimer); origDestroyHud(); };
   // 专注计时时如果人在专注状态，支持整房间共享倒计时同步
   const timerSync = setInterval(() => { if (entered && !closed && nowSafe() - lastFocusSync > 5000) { lastFocusSync = nowSafe(); } }, 1000);
   function nowSafe() { return Date.now(); }
@@ -1253,7 +1388,7 @@ const api = { mount, core: Core };
 root.ZhaoxiOnlineTown = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 if (typeof window !== 'undefined' && window.ZX_ONLINE_CONFIG) {
-  const boot = () => { const el = document.getElementById('zxTownRoot'); if (el) window.ZhaoxiOnlineTown.mount(el, window.ZX_ONLINE_CONFIG); };
+  const boot = () => { const el = document.getElementById('zxTownRoot'); if (el) window.__zxTownClient = window.ZhaoxiOnlineTown.mount(el, window.ZX_ONLINE_CONFIG); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);
 }
 })(typeof window !== 'undefined' ? window : globalThis);

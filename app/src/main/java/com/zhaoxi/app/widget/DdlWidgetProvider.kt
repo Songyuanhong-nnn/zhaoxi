@@ -18,15 +18,17 @@ import java.time.LocalDateTime
 class DdlWidgetProvider : AppWidgetProvider() {
     companion object {
         fun refreshAll(context: Context) {
-            val manager = AppWidgetManager.getInstance(context) ?: return
-            val ids = manager.getAppWidgetIds(ComponentName(context, DdlWidgetProvider::class.java))
-            val p = DdlWidgetProvider()
-            ids.forEach { p.updateOne(context, manager, it) }
+            runCatching {
+                val manager = AppWidgetManager.getInstance(context) ?: return
+                val ids = manager.getAppWidgetIds(ComponentName(context, DdlWidgetProvider::class.java))
+                val p = DdlWidgetProvider()
+                ids.forEach { runCatching { p.updateOne(context, manager, it) } }
+            }
         }
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        appWidgetIds.forEach { updateOne(context, appWidgetManager, it) }
+        appWidgetIds.forEach { runCatching { updateOne(context, appWidgetManager, it) } }
     }
 
     private fun updateOne(context: Context, appWidgetManager: AppWidgetManager, id: Int) {
@@ -37,7 +39,7 @@ class DdlWidgetProvider : AppWidgetProvider() {
         ids.forEachIndexed { i, viewId ->
             if (i < list.size) {
                 val t = list[i]
-                rv.setTextViewText(viewId, "${t.date.substring(5)} ${t.title.take(9)} · ${ScheduleTools.ddlRemainText(now, t.date, t.time)}")
+                rv.setTextViewText(viewId, "${t.date.takeLast(5)} ${t.title.take(9)} · ${ScheduleTools.ddlRemainText(now, t.date, t.time)}")
                 rv.setViewVisibility(viewId, android.view.View.VISIBLE)
             } else rv.setViewVisibility(viewId, android.view.View.GONE)
         }

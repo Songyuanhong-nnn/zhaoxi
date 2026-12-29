@@ -465,7 +465,8 @@ fun TownGame(
     val todayB = remember(birthdayAll, todayIsoStr) { birthdayAll.filter { it.date == todayIsoStr } }
     val activeBdays = birthdayPreview?.let { listOf(it) } ?: todayB
     val pulse = state.agentPulse
-    val visualPeers = peers.map { pr ->
+    val sameScenePeers = remember(peers, state.scene) { peers.filter { (it.scene.ifBlank { "TOWN" }) == state.scene.name } }
+    val visualPeers = sameScenePeers.map { pr ->
         val k = pr.id.ifBlank { pr.name }
         val cur = state.peerLerp[k] ?: Offset(pr.x, pr.y)
         val nx = cur.x + (pr.x - cur.x) * 0.2f; val ny = cur.y + (pr.y - cur.y) * 0.2f
@@ -478,7 +479,7 @@ fun TownGame(
     }
     state.lifeScenes = lifeScenes
     val lifeHotspots = if (state.scene == TownScene.TOWN) lifeScenes.map { it.hotspot } else emptyList()
-    val spots = remember(pulse, state.scene, tier, running, owned, peers, activeBdays, activeTheme, lifeHotspots) { spotsOf(state.scene, tier, owned, running, agents, peers, activeBdays) + festivalSpots + lifeHotspots }
+    val spots = remember(pulse, state.scene, tier, running, owned, sameScenePeers, activeBdays, activeTheme, lifeHotspots) { spotsOf(state.scene, tier, owned, running, agents, sameScenePeers, activeBdays) + festivalSpots + lifeHotspots }
 
     var regionPanelOpen by remember { mutableStateOf(false) }
     var regionFocusId by remember { mutableStateOf<String?>(null) }
@@ -1727,8 +1728,9 @@ private fun DrawScope.drawScene(
     val ox = if (isTown) 0f else (size.width - 360f * s) / 2f
     val oy = if (isTown) 0f else (size.height - 240f * s) / 2f
     val env = TownDrawEnv(this, s, ox, oy, camX, camY, pal)
-    if (isTown) drawOutdoorTownScene(env, t, minute, tier, owned, running, paused, progress, enforced, nearId, landscape, agents, wallMs, px, py, facing, moving, playerAction, peers, theme, birthdays, farmPlots, pal, playerSantaHat, npcSantaHat, cheerBursts, cheerActive, actionEffects, camState)
-    else drawIndoorTownScene(env, scene, running, paused, progress, enforced, owned, t, px, py, facing, moving, nearId, agents, playerSantaHat, playerAction)
+    val scenePeers = peers.filter { (it.scene.ifBlank { "TOWN" }) == scene.name }
+    if (isTown) drawOutdoorTownScene(env, t, minute, tier, owned, running, paused, progress, enforced, nearId, landscape, agents, wallMs, px, py, facing, moving, playerAction, scenePeers, theme, birthdays, farmPlots, pal, playerSantaHat, npcSantaHat, cheerBursts, cheerActive, actionEffects, camState)
+    else drawIndoorTownScene(env, scene, running, paused, progress, enforced, owned, t, px, py, facing, moving, nearId, agents, playerSantaHat, playerAction, scenePeers)
 }
 
 private fun DrawScope.drawOutdoorTownScene(
@@ -3010,7 +3012,8 @@ private fun DrawScope.drawExtraFestivalSky(env: TownDrawEnv, theme: com.zhaoxi.a
 
 private fun DrawScope.drawIndoorTownScene(
     env: TownDrawEnv, scene: TownScene, running: Boolean, paused: Boolean, progress: Float, enforced: Boolean, owned: Set<String>, t: Float,
-    px: Float, py: Float, facing: Int, moving: Boolean, nearId: String?, agents: TownAgents, playerSantaHat: Boolean, playerAction: String
+    px: Float, py: Float, facing: Int, moving: Boolean, nearId: String?, agents: TownAgents, playerSantaHat: Boolean, playerAction: String,
+    peers: List<com.zhaoxi.app.world.WorldPeer> = emptyList()
 ) {
     with(env) {
         // ============================================== 室内场景（360×240）
@@ -3201,6 +3204,14 @@ private fun DrawScope.drawIndoorTownScene(
             val ny = 186f + (i % 2) * 8f
             chibi(nx, ny, if (i == 0) 1 else -1, false, t, 1.2f + i * 2.1f, npcShirts[i % 2], Color(0xFF3A3F4B), Color(0xFFF5CDA6), Color(0xFF3A2A20))
             T(p.def.zh, nx, ny - 33f, 5.6f, Color(0xFFFFF6D6), bold = true)
+        }
+
+        // 同房间的其他真人玩家（网页访客 / 其他 App 加入者，室内同样可见）
+        peers.take(16).forEachIndexed { i, pr ->
+            chibi(pr.x, pr.y, if (pr.dir >= 0) 1 else -1, pr.moving && !pr.focusing, t, i * 1.3f,
+                if (pr.focusing) Color(0xFF4F6FBF) else parseHex(pr.color, Color(0xFF5B7F8A)), Color(0xFF2C3E55), Color(0xFFF5CDA6), Color(0xFF2A1F1A))
+            pill(pr.name.take(8) + if (pr.focusing) " · 专注" else "", pr.x, pr.y - 31f, 6.2f, Color(0xF221274A), Color(0xFFE9F4FF), bold = true)
+            if (pr.action.isNotBlank()) pill(pr.action.take(10), pr.x, pr.y - 42f, 6.4f, Color(0xF5F7F4EC), Color(0xFF14231D), bold = true)
         }
 
         // 主角 chibi（修复进屋后人物从不绘制导致“被卡出去/人消失”）

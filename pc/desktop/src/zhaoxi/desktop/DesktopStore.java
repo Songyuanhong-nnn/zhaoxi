@@ -14,12 +14,15 @@ import java.util.*;
 
 /** 桌面版本地数据持久化（原子写入 + .bak 备份），JSON 字段与 Android TaskStore 对齐，可直接多端合并同步。 */
 public final class DesktopStore {
-    public static final String VERSION = "2.15.0";
+    public static final String VERSION = "2.17.0";
     public static final File DATA_DIR;
     public static final File DATA_FILE;
 
     static {
-        String base = System.getenv("LOCALAPPDATA");
+        String osName = System.getProperty("os.name", "").toLowerCase();
+        String base;
+        if (osName.contains("mac")) base = System.getProperty("user.home") + "/Library/Application Support";
+        else base = System.getenv("LOCALAPPDATA");
         DATA_DIR = new File(base != null ? base : System.getProperty("user.home"), "Zhaoxi");
         DATA_DIR.mkdirs();
         DATA_FILE = new File(DATA_DIR, "desktop_data.json");

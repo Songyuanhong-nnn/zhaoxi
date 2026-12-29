@@ -1,0 +1,7 @@
+{
+  "version": "2.14.6",
+  "released": "2026-12-28",
+  "notes": "修复已登录仍提示需先登录云端 AI、小镇 NPC 卡脚（A* 寻路）与今日安排完成二次确认；含 22 个中外节日与看漂提竿品质钓鱼。",
+  "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
+  "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
+}

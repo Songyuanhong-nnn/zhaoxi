@@ -34,12 +34,22 @@ const MIME = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset
 const peers = new Map(); // name -> {name, level, minutes, task, focusing, source, seen}
 const avatars = new Map(); // id -> {id,name,x,y,dir,moving,action,color,focus,source,level,minutes,seen}
 const AVATAR_TTL = 18000;
+function normScene(v){ const s=String(v||'TOWN').toUpperCase().replace(/[^A-Z_]/g,''); return s||'TOWN'; }
 function avatarList(){
   const now=Date.now();
   for(const [k,v] of avatars){ if(now-v.seen>AVATAR_TTL) avatars.delete(k); }
-  return [...avatars.values()].sort((a,b)=>String(a.id).localeCompare(String(b.id))).slice(0,80).map(v=>({id:v.id,name:v.name,level:v.level||1,minutes:v.minutes||0,x:v.x,y:v.y,dir:v.dir||1,moving:!!v.moving,action:v.action||'',color:v.color||'#2F8F83',focusing:!!v.focus,focus:v.focus?1:0,task:v.task||'',source:v.source||'web'}));
+  return [...avatars.values()].sort((a,b)=>String(a.id).localeCompare(String(b.id))).slice(0,80).map(v=>({id:v.id,name:v.name,level:v.level||1,minutes:v.minutes||0,x:v.x,y:v.y,dir:v.dir||1,moving:!!v.moving,action:v.action||'',color:v.color||'#2F8F83',focusing:!!v.focus,focus:v.focus?1:0,task:v.task||'',source:v.source||'web',scene:v.scene||'TOWN'}));
 }
-let host = { name:'朝夕主机', level:1, minutes:0, focusing:false, paused:false, remainSec:0, totalSec:0, enforced:false, taskTitle:'', ts:0, x:300, y:186 };
+let host = { name:'朝夕主机', level:1, minutes:0, focusing:false, paused:false, remainSec:0, totalSec:0, enforced:false, taskTitle:'', ts:0, x:300, y:186, scene:'TOWN', sceneZh:'朝夕镇' };
+function buildHostScene(){
+  return {
+    scene: host.scene||'TOWN', sceneZh: host.sceneZh||'朝夕镇',
+    skin: (world && world.town && world.town.skin) || 'meadow',
+    x: host.x, y: host.y, hostId: 'node_host',
+    focus: { running:!!(hostAlive()&&host.focusing), paused:!!(hostAlive()&&host.paused), remainSec:host.remainSec||0, totalSec:host.totalSec||0, taskTitle:host.taskTitle||'', enforced:!!host.enforced },
+    world: world && typeof world.toJson === 'function' ? undefined : world
+  };
+}
 // 共享世界状态（小镇皮肤 / 小朝 / 互动记录）：房主合并所有加入者的快照，再回传
 let world = World.blank();
 
@@ -65,7 +75,7 @@ function roomJson(){
     focusing:!!(live&&host.focusing&&!host.paused), paused:!!(live&&host.paused),
     remainSec: live?(host.remainSec||0):0, totalSec: live?(host.totalSec||0):0,
     enforced: live?!!host.enforced:false, taskTitle:host.taskTitle||'',
-    participants, avatars: avatarList(), players: avatarList(), host:'node'
+    participants, avatars: avatarList(), players: avatarList(), host:'node', hostScene: buildHostScene()
   };
 }
 function q(url){ const u=new URL(url,'http://x'); return Object.fromEntries(u.searchParams.entries()); }
@@ -89,7 +99,7 @@ const server=http.createServer((req,res)=>{
   if(req.method==='OPTIONS'){ send(res,204,'text/plain',''); return; }
   const u=new URL(req.url,'http://x');
   const route=u.pathname;
-  if(route.startsWith('/api/ai/')){
+  if(route.startsWith('/api/ai/') || route.startsWith('/api/weather/')){
     handleAiApi(req,res,route,readBody).catch(()=>{ try{ json(res,{ok:false,message:'服务繁忙，请稍后再试'}); }catch(e){} });
     return;
   }
@@ -99,15 +109,16 @@ const server=http.createServer((req,res)=>{
     const id=String(p.id||('web_'+name)).replace(/[^A-Za-z0-9_-]/g,'').slice(0,40)||'anon';
     const numf=(v,d)=>{ const n=parseFloat(v); return Number.isFinite(n)?n:d; };
     const color=/^#[0-9A-Fa-f]{6}$/.test(p.color||'')?p.color:'#2F8F83';
-    avatars.set(id,{id,name,x:Math.max(10,Math.min(1270,numf(p.x,236))),y:Math.max(40,Math.min(810,numf(p.y,182))),dir:numf(p.dir,1)<0?-1:1,moving:p.moving==='1',action:String(p.action||'').slice(0,8),color,focus:p.focus==='1'||p.focus==='true',source:p.source==='app'?'app':'web',level:num(p.level,1),minutes:num(p.minutes,0),task:String(p.task||'').slice(0,16),seen:now});
+    avatars.set(id,{id,name,x:Math.max(10,Math.min(1270,numf(p.x,236))),y:Math.max(20,Math.min(810,numf(p.y,182))),dir:numf(p.dir,1)<0?-1:1,moving:p.moving==='1',action:String(p.action||'').slice(0,8),color,focus:p.focus==='1'||p.focus==='true',source:p.source==='app'?'app':'web',level:num(p.level,1),minutes:num(p.minutes,0),task:String(p.task||'').slice(0,16),scene:normScene(p.scene),seen:now});
     peers.set(name,{name,level:num(p.level,1),minutes:num(p.minutes,0),task:String(p.task||'').slice(0,16),focusing:p.focus==='1',source:p.source==='app'?'app':'web',seen:now,x:Math.round(numf(p.x,236)),y:Math.round(numf(p.y,182))});
-    json(res,{ok:true,ts:now,players:avatarList(),birthdays:[]}); return;
+    json(res,{ok:true,ts:now,players:avatarList(),birthdays:[],hostScene:buildHostScene()}); return;
   }
   if(route==='/api/ping'){ json(res,{ok:true,app:'zhaoxi-host',version:'2.14.6',avatar:true,room:hostAlive()}); return; }
   if(route==='/state'){ json(res,roomJson()); return; }
   if(route==='/api/host'){
     const p=q(req.url);
-    host={name:(p.name||host.name||'朝夕主机').slice(0,12), level:num(p.level,1), minutes:num(p.minutes,0), focusing:p.focusing==='1', paused:p.paused==='1', remainSec:num(p.remainSec,0), totalSec:num(p.totalSec,0), enforced:p.enforced==='1', taskTitle:(p.taskTitle||'').slice(0,20), ts:Date.now(), x:num(p.hx,host.x||300), y:num(p.hy,host.y||186)};
+    host={name:(p.name||host.name||'朝夕主机').slice(0,12), level:num(p.level,1), minutes:num(p.minutes,0), focusing:p.focusing==='1', paused:p.paused==='1', remainSec:num(p.remainSec,0), totalSec:num(p.totalSec,0), enforced:p.enforced==='1', taskTitle:(p.taskTitle||'').slice(0,20), ts:Date.now(), x:num(p.hx,host.x||300), y:num(p.hy,host.y||186), scene:normScene(p.scene||host.scene), sceneZh:String(p.sceneZh||host.sceneZh||'朝夕镇').slice(0,12)};
+    if(p.hx!==undefined) avatars.set('node_host',{id:'node_host',name:host.name,level:host.level,minutes:host.minutes,focus:host.focusing,task:host.taskTitle,color:'#2F8F83',dir:1,moving:false,action:'',x:host.x,y:host.y,scene:host.scene,source:'app',seen:Date.now()});
     json(res,roomJson()); return;
   }
   if(route==='/api/join'){
@@ -133,7 +144,7 @@ const server=http.createServer((req,res)=>{
     const old=peers.get(name)||{};
     const gx=p.gx!==undefined?num(p.gx,old.x||236):old.x, gy=p.gy!==undefined?num(p.gy,old.y||182):old.y;
     peers.set(name,{name, level:num(p.level,old.level||1), minutes:num(p.minutes,old.minutes||0), task:(p.task||'').slice(0,20), focusing:p.focus==='1', source:(p.source==='web'?'web':'app'), seen:Date.now(), x:gx, y:gy});
-    if(p.gx!==undefined){ const id='legacy_'+name; avatars.set(id,{id,name,x:gx,y:gy,dir:1,moving:false,action:'',color:p.color||'#5B7F8A',focus:p.focus==='1',source:p.source||'web',level:num(p.level,1),minutes:num(p.minutes,0),task:p.task||'',seen:Date.now()}); }
+    if(p.gx!==undefined){ const id='legacy_'+name; avatars.set(id,{id,name,x:gx,y:gy,dir:1,moving:false,action:'',color:p.color||'#5B7F8A',focus:p.focus==='1',source:p.source||'web',level:num(p.level,1),minutes:num(p.minutes,0),task:p.task||'',scene:normScene(p.scene),seen:Date.now()}); }
     json(res,roomJson()); return;
   }
   // ----- static files（安全加固：禁止访问 .env 等点开头的隐藏文件、禁止下载服务端源码，防 Key 泄露）
@@ -141,7 +152,7 @@ const server=http.createServer((req,res)=>{
   if(rel==='/') rel='/index.html';
   const segs=rel.split(/[\\/]+/).filter(Boolean);
   const base=segs[segs.length-1]||'';
-  if(segs.some(seg=>seg.startsWith('.')) || base==='server.mjs' || base==='ai_proxy.mjs'){
+  if(segs.some(seg=>seg.startsWith('.')) || base.endsWith('.mjs') || base==='package.json' || base==='package-lock.json'){
     send(res,403,'text/plain; charset=utf-8','forbidden'); return;
   }
   const file=path.resolve(__dirname,'.'+rel);

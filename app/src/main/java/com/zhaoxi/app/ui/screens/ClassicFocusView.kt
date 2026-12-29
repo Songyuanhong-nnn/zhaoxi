@@ -105,40 +105,46 @@ fun ClassicFocusView(
         animationSpec = tween(500), label = "classicRing"
     )
     val shape = RoundedCornerShape(28.dp)
+    // 强制模式专属深靛紫配色：与普通模式的青绿/墨绿明显区分，更深更沉稳
+    val enfBg = Color(0xFF241B45)
+    val enfInk = Color(0xFFF3EFFF)
+    val enfMuted = Color(0xFFC9BCFF)
+    val enfAccent = Color(0xFF8E7BFF)
 
     Column(Modifier.fillMaxWidth().padding(bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // 大圆环计时主卡
         Column(
-            Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line, shape).padding(horizontal = 20.dp, vertical = 22.dp),
+            Modifier.fillMaxWidth().clip(shape).background(if (enforced) enfBg else CardWhite)
+                .border(1.dp, if (enforced) enfAccent.copy(alpha = 0.5f) else Line, shape).padding(horizontal = 20.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(if (running) (if (enforced) "强制专注进行中" else "专注进行中") else "经典专注 · 一键开始", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (enforced && running) Coral else Teal)
+            Text(if (running) (if (enforced) "强制专注进行中" else "专注进行中") else if (enforced) "强制模式 · 深度专注" else "经典专注 · 一键开始", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (enforced) enfMuted else Teal)
             Spacer(Modifier.height(18.dp))
             Box(Modifier.size(232.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxWidth().height(232.dp)) {
                     val stroke = 14.dp.toPx()
                     val pad = stroke / 2 + 4.dp.toPx()
-                    drawArc(Color(0xFFE9E5D8), -90f, 360f, false, topLeft = Offset(pad, pad), size = Size(size.width - pad * 2, size.height - pad * 2), style = Stroke(stroke, cap = StrokeCap.Round))
+                    drawArc(if (enforced) Color(0xFF3A2E66) else Color(0xFFE9E5D8), -90f, 360f, false, topLeft = Offset(pad, pad), size = Size(size.width - pad * 2, size.height - pad * 2), style = Stroke(stroke, cap = StrokeCap.Round))
                     drawArc(
-                        if (enforced) Coral else Teal, -90f, 360f * progress, false,
+                        if (enforced) enfAccent else Teal, -90f, 360f * progress, false,
                         topLeft = Offset(pad, pad), size = Size(size.width - pad * 2, size.height - pad * 2),
                         style = Stroke(stroke, cap = StrokeCap.Round)
                     )
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        FocusEngine.clock(leftSec), fontFamily = Display, fontSize = 52.sp, fontWeight = FontWeight.Bold, color = Ink
+                        FocusEngine.clock(leftSec), fontFamily = Display, fontSize = 52.sp, fontWeight = FontWeight.Bold, color = if (enforced) enfInk else Ink
                     )
                     Text(
-                        if (paused) "已暂停" else if (running) "${total / 60} 分钟目标" else "准备开始",
-                        fontFamily = Sans, fontSize = 11.sp, color = InkSoft
+                        if (paused) "已暂停" else if (running) "${total / 60} 分钟目标" else if (enforced) "强制模式已就绪" else "准备开始",
+                        fontFamily = Sans, fontSize = 11.sp, color = if (enforced) enfMuted else InkSoft
                     )
                 }
             }
             Spacer(Modifier.height(16.dp))
             Text(
                 FocusEngine.taskTitle.ifBlank { if (running) "自由专注" else "不绑任务也可以，直接计时" },
-                fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1
+                fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (enforced) enfInk else Ink, maxLines = 1
             )
             Spacer(Modifier.height(14.dp))
 
@@ -146,31 +152,34 @@ fun ClassicFocusView(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(15, 25, 45, 60).forEach { m ->
                         val on = duration == m
-                        PressBox(onClick = { onDurationChange(m) }, modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) InkSolid else PaperDeep).padding(vertical = 9.dp)) {
-                            Text("${m}分", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft)
+                        PressBox(onClick = { onDurationChange(m) }, modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) (if (enforced) enfAccent else InkSolid) else (if (enforced) Color(0xFF352A5E) else PaperDeep)).padding(vertical = 9.dp)) {
+                            Text("${m}分", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else (if (enforced) enfMuted else InkSoft))
                         }
                     }
                     val isC = duration !in listOf(15, 25, 45, 60)
-                    PressBox(onClick = onCustomDuration, modifier = Modifier.weight(1.2f).clip(RoundedCornerShape(50)).background(if (isC) InkSolid else PaperDeep).padding(vertical = 9.dp)) {
-                        Text(if (isC) "${duration}分" else "自定义", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (isC) Lime else InkSoft)
+                    PressBox(onClick = onCustomDuration, modifier = Modifier.weight(1.2f).clip(RoundedCornerShape(50)).background(if (isC) (if (enforced) enfAccent else InkSolid) else (if (enforced) Color(0xFF352A5E) else PaperDeep)).padding(vertical = 9.dp)) {
+                        Text(if (isC) "${duration}分" else "自定义", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (isC) Color.White else (if (enforced) enfMuted else InkSoft))
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                PressBox(onClick = onOpenTaskPicker, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Paper).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                PressBox(onClick = onOpenTaskPicker, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (enforced) Color(0xFF352A5E) else Paper).padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Flag, null, tint = Teal, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Rounded.Flag, null, tint = if (enforced) enfMuted else Teal, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
                             FocusEngine.taskTitle.ifBlank { "绑定今天要做的任务（可不选）" },
-                            fontFamily = Sans, fontSize = 12.sp, color = if (FocusEngine.taskTitle.isBlank()) InkSoft else Ink,
+                            fontFamily = Sans, fontSize = 12.sp, color = if (enforced) enfInk else (if (FocusEngine.taskTitle.isBlank()) InkSoft else Ink),
                             modifier = Modifier.weight(1f), maxLines = 1
                         )
-                        Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.ChevronRight, null, tint = if (enforced) enfMuted else InkFaint, modifier = Modifier.size(16.dp))
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                PressBox(onClick = onDirectStart, modifier = Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(18.dp)).background(Brush.horizontalGradient(listOf(Color(0xFFDDF26B), Color(0xFFCDEB47))))) {
-                    Text("开始专注 · ${duration} 分钟", fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF14231D))
+                PressBox(onClick = onDirectStart, modifier = Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(18.dp)).background(
+                    if (enforced) Brush.horizontalGradient(listOf(Color(0xFF7B62E8), Color(0xFF5740B8)))
+                    else Brush.horizontalGradient(listOf(Color(0xFFDDF26B), Color(0xFFCDEB47)))
+                )) {
+                    Text(if (enforced) "开始强制专注 · ${duration} 分钟" else "开始专注 · ${duration} 分钟", fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (enforced) Color.White else Color(0xFF14231D))
                 }
                 Spacer(Modifier.height(6.dp))
                 Text("点击立即开始，不用先走到作坊。完成可得 ${Workshop.rewardCoins(duration, enforced)} 工分" + if (enforced) "（强制模式 ×1.2）" else "", fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
@@ -209,12 +218,12 @@ fun ClassicFocusView(
                 listOf(false to ("普通模式" to "随时可看消息"), true to ("强制模式" to "切出全屏拦回")).forEach { (flag, pair) ->
                     val on = enforced == flag
                     Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) InkSolid else Paper).clickable(enabled = !running || flag == enforced) {
+                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) (if (flag) enfBg else InkSolid) else Paper).clickable(enabled = !running || flag == enforced) {
                             onEnforcedChange(flag)
                             if (!flag) FocusOverlay.hide()
                         }.padding(vertical = 10.dp, horizontal = 12.dp)
                     ) {
-                        Text(pair.first, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink)
+                        Text(pair.first, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) (if (flag) enfMuted else Lime) else Ink)
                         Text(pair.second, fontFamily = Sans, fontSize = 10.sp, color = if (on) Color.White.copy(alpha = 0.85f) else InkSoft)
                     }
                 }
@@ -228,7 +237,7 @@ fun ClassicFocusView(
                 )
             }
             // 白名单入口始终可见（先设白名单再开强制也可以）
-            PressBox(onClick = onOpenWhitelist, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (enforced) TealSoft else Paper).padding(horizontal = 12.dp, vertical = 10.dp)) {
+            PressBox(onClick = onOpenWhitelist, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (enforced) Color(0xFFEDE9FF) else Paper).padding(horizontal = 12.dp, vertical = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("专注白名单 · 已选 ${wl.size} 个应用", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
