@@ -51,4 +51,13 @@ object TownMotionPace {
     const val SKATE_ANGULAR_SPEED_2 = 0.42f
 
     fun periodSeconds(radPerSec: Float): Float = (2.0 * PI).toFloat() / radPerSec
+
+    /**
+     * 帧时间戳单位换算（纯函数，防回归）：withFrameNanos 给的是纳秒（1 秒 = 1_000_000_000 纳秒）。
+     * drawScene 的 tickMs 参数按毫秒解释、再除以 1000f 得到秒时钟；若误把纳秒当毫秒只除 1000，
+     * 秒时钟流速会放大 1,000,000 倍，风车/花草等所有 sin(t*ω) 动画会频闪失真，而按 wallMs 走的 NPC 步速正常。
+     */
+    fun millisFromFrameNanos(frameNanos: Long): Long = frameNanos / 1_000_000L
+
+    fun secondsFromFrameNanos(frameNanos: Long): Float = frameNanos / 1_000_000_000f
 }

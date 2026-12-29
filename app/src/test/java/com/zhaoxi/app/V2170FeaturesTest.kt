@@ -169,6 +169,17 @@ class V2170FeaturesTest {
         assertNull(MediaTrimmer.parseDurationInputToMs("-10"))
         assertNull(MediaTrimmer.parseDurationInputToMs("abc"))
         assertEquals("10:20", MediaTrimmer.formatDurationMs(620000L))
+        // 快捷预设防重合（修复短视频多个预设算出同一段区间导致点击看似无响应）
+        for (d in listOf(3_000L, 8_000L, 15_000L, 25_000L, 50_000L, 120_000L)) {
+            val presets = MediaTrimmer.buildTrimPresets(d)
+            assertEquals(5, presets.size)
+            val pairs = presets.map { it.second to it.third }
+            assertEquals("预设区间不得重合 d=$d: $presets", presets.size, pairs.toSet().size)
+            pairs.forEach { (s, e) -> assertTrue(s >= 0L && e > s && e <= d) }
+        }
+        // 小镇帧时钟单位换算防回归：1_000_000_000 纳秒 = 1000 毫秒 = 1 秒（而非 1,000,000 秒）
+        assertEquals(1000L, com.zhaoxi.app.town.TownMotionPace.millisFromFrameNanos(1_000_000_000L))
+        assertEquals(2.0f, com.zhaoxi.app.town.TownMotionPace.secondsFromFrameNanos(2_000_000_000L), 1e-4f)
     }
 
     @Test fun mp3LosslessFrameCutPreservesEveryBitAndHeader() {

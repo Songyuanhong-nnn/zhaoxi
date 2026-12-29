@@ -172,6 +172,23 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
                         placeholder = { Text("邮件正文（粘贴信件细节，如：周六晚上七点海底捞新街口店聚餐）", fontSize = 10.5.sp) },
                         modifier = Modifier.fillMaxWidth().height(78.dp)
                     )
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(CardWhite).clickable(enabled = !aiBusy) {
+                            val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                            val clipText = cm?.primaryClip?.let { clip -> if (clip.itemCount > 0) clip.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty() else "" }.orEmpty().trim()
+                            when {
+                                clipText.isEmpty() -> msg = "剪贴板是空的：请先在腾讯会议纪要页或邮件正文里点「复制」文字，再点本按钮"
+                                clipText.startsWith("http") && clipText.length < 300 && !clipText.contains("\n") -> msg = "剪贴板里是链接（云纪要网页需要登录权限，不能直接当正文读）：请在纪要页面全选复制正文文字后再粘贴到这里"
+                                else -> {
+                                    if (pasteTitle.isBlank()) pasteTitle = "会议纪要/通知导入".take(40)
+                                    pasteBody = clipText.take(6000)
+                                    msg = "已从剪贴板填入 ${pasteBody.length} 字，可直接点下方「本地智能拆解」或「AI 智能拆解」"
+                                }
+                            }
+                        }.padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Text("📋 读取剪贴板里的会议纪要 / 邀约正文（自动跨 App 检索受限，复制后在此一键拆行程）", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp)).background(Paper).clickable(enabled = !aiBusy) {
                             val text = pasteBody.trim()

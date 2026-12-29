@@ -38,6 +38,7 @@ input[type=text]{width:100%;padding:10px 11px;border-radius:12px;border:1px soli
 input[type=text]:focus{outline:2px solid #8ED4C8;border-color:var(--teal)}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px}
 .chip{white-space:nowrap;padding:6px 10px;border-radius:99px;background:var(--bg);border:none;color:var(--ink);font-size:11px;font-weight:600;cursor:pointer}
+  .chip.active{background:#183D33;color:#D8F26E;border-color:#183D33;}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:13px;border-radius:14px;border:none;font-weight:700;font-size:14px;cursor:pointer;text-decoration:none;margin-top:12px}
 .btn.primary{background:var(--deep);color:var(--lime)}
 .btn.primary:disabled{background:#C9CEC9;color:#F4F4F4;cursor:not-allowed}
@@ -300,17 +301,30 @@ canvas{width:100%;height:310px;display:block;background:#F4F8F6;border-radius:16
   }
   function escHtml(s){ return String(s).replace(/[&<>"']/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]}); }
 
+  function markActiveChip(btn){
+    document.querySelectorAll('.chips .chip').forEach(function(b){ b.classList.remove('active'); });
+    if (btn) btn.classList.add('active');
+    var sv = document.getElementById('startInput').value, ev = document.getElementById('endInput').value;
+    var stEl = document.getElementById('statusText');
+    if (stEl) stEl.textContent = '已选区间 ' + sv + ' ~ ' + ev + '，可直接点开始剪辑或继续微调。';
+  }
+  document.addEventListener('click', function(ev){
+    var b = ev.target && ev.target.closest ? ev.target.closest('.chips .chip') : null;
+    if (b) setTimeout(function(){ markActiveChip(b); }, 0);
+  });
   window.setQuick = function(s, e){
     var d = probedDurationSec > 0 ? Math.round(probedDurationSec*1000) : 30000;
     var end = e === 'all' ? d : Math.min(d, e*1000);
+    if (end - s*1000 < 1000) s = Math.max(0, Math.floor((end - 1000)/1000));
     document.getElementById('startInput').value = fmtMs(s*1000);
-    document.getElementById('endInput').value = fmtMs(Math.max(1000, end));
+    document.getElementById('endInput').value = fmtMs(Math.max(Math.min(d, s*1000+1000), Math.min(d, end)));
   };
   window.setMid = function(sec){
     var d = probedDurationSec > 0 ? Math.round(probedDurationSec*1000) : 30000;
-    var st = Math.max(0, Math.floor(d/2 - sec*500));
+    var use = Math.min(d, sec*1000);
+    var st = Math.max(0, Math.floor(d/2 - use/2));
     document.getElementById('startInput').value = fmtMs(st);
-    document.getElementById('endInput').value = fmtMs(Math.min(d, st + sec*1000));
+    document.getElementById('endInput').value = fmtMs(Math.min(d, st + use));
   };
 
   window.startTrim = function(){

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -75,6 +78,7 @@ import java.io.File
 @Composable
 fun MediaTrimPanel(onBanner: (String) -> Unit = {}) {
     val ctx = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
 
     var inputFile by remember { mutableStateOf<File?>(null) }
@@ -86,6 +90,7 @@ fun MediaTrimPanel(onBanner: (String) -> Unit = {}) {
     var preparing by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var errorMsg by remember { mutableStateOf("") }
+    var infoMsg by remember { mutableStateOf("") }
     var report by remember { mutableStateOf<MediaTrimmer.TrimReport?>(null) }
     var outputFile by remember { mutableStateOf<File?>(null) }
     var savedLocationMsg by remember { mutableStateOf("") }
@@ -102,6 +107,7 @@ fun MediaTrimPanel(onBanner: (String) -> Unit = {}) {
         if (uri == null || busy || preparing) return
         preparing = true
         errorMsg = ""
+        infoMsg = ""
         report = null
         outputFile = null
         scope.launch {
@@ -144,8 +150,17 @@ fun MediaTrimPanel(onBanner: (String) -> Unit = {}) {
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { handlePicked(it) }
 
     fun adjustField(isStart: Boolean, deltaSec: Int) {
+        focusManager.clearFocus()
+        errorMsg = ""
         val cur = MediaTrimmer.parseDurationInputToMs(if (isStart) startText else endText) ?: 0L
-        val next = (cur + deltaSec * 1000L).coerceAtLeast(0L)
+        var next = (cur + deltaSec * 1000L).coerceAtLeast(0L)
+        if (durationMs > 0L) next = minOf(next, durationMs)
+        if (next == cur) {
+            infoMsg = if (deltaSec < 0) "已经是 00:00 起点，不能再往前调了" else (if (durationMs > 0L) "已经是文件末尾（${MediaTrimmer.formatDurationMs(durationMs)}），不能再往后调了" else "已到当前可调上限")
+            onBanner(infoMsg)
+            return
+        }
+        infoMsg = ""
         val formatted = MediaTrimmer.formatDurationMs(next)
         if (isStart) startText = formatted else endText = formatted
     }
@@ -186,12 +201,17 @@ fun MediaTrimPanel(onBanner: (String) -> Unit = {}) {
                                 onValueChange = { startText = it.filter { c -> c.isDigit() || c == ':' || c == '.' }.take(10) },
                                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                                 modifier = Modifier.weight(1f).onFocusChanged { st -> if (!st.isFocused) MediaTrimmer.parseDurationInputToMs(startText)?.let { startText = MediaTrimmer.formatDurationMs(it) } },
-                                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp)
+                                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = Ink),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Ink, unfocusedTextColor = Ink,
+                                    focusedBorderColor = Teal, unfocusedBorderColor = Line,
+                                    cursorColor = Teal, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite
+                                )
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("-5s", fontSize = 10.sp, color = Teal, modifier = Modifier.clickable { adjustField(true, -5) }.padding(2.dp))
-                            Text("+5s", fontSize = 10.sp, color = Teal, modifier = Modifier.clickable { adjustField(true, 5) }.padding(2.dp))
+                            Text("-5s", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TealSoft).clickable(enabled = !busy) { adjustField(true, -5) }.padding(horizontal = 12.dp, vertical = 6.dp))
+                            Text("+5s", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TealSoft).clickable(enabled = !busy) { adjustField(true, 5) }.padding(horizontal = 12.dp, vertical = 6.dp))
                         }
                     }
                     Column(Modifier.weight(1f)) {
@@ -201,29 +221,41 @@ fun MediaTrimPanel(onBanner: (String) -> Unit = {}) {
                             onValueChange = { endText = it.filter { c -> c.isDigit() || c == ':' || c == '.' }.take(10) },
                             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                             modifier = Modifier.fillMaxWidth().onFocusChanged { st -> if (!st.isFocused) MediaTrimmer.parseDurationInputToMs(endText)?.let { endText = MediaTrimmer.formatDurationMs(it) } },
-                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp)
+                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = Ink),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Ink, unfocusedTextColor = Ink,
+                                    focusedBorderColor = Teal, unfocusedBorderColor = Line,
+                                    cursorColor = Teal, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite
+                                )
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("-5s", fontSize = 10.sp, color = Teal, modifier = Modifier.clickable { adjustField(false, -5) }.padding(2.dp))
-                            Text("+5s", fontSize = 10.sp, color = Teal, modifier = Modifier.clickable { adjustField(false, 5) }.padding(2.dp))
+                            Text("-5s", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TealSoft).clickable(enabled = !busy) { adjustField(false, -5) }.padding(horizontal = 12.dp, vertical = 6.dp))
+                            Text("+5s", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TealSoft).clickable(enabled = !busy) { adjustField(false, 5) }.padding(horizontal = 12.dp, vertical = 6.dp))
                         }
                     }
                 }
                 Text("输入小技巧：可直接打数字不用冒号，如 1020 自动当 10 分 20 秒；45 当 45 秒。", fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    val d = if (durationMs > 0) durationMs else 30_000L
-                    listOf(
-                        "前10秒" to (0L to minOf(10_000L, d)),
-                        "前30秒" to (0L to minOf(30_000L, d)),
-                        "中段15秒" to ((d / 2 - 7500L).coerceAtLeast(0) to minOf((d / 2 + 7500L).coerceAtMost(d), d)),
-                        "后30秒" to ((d - 30_000L).coerceAtLeast(0) to d),
-                        "全段" to (0L to d)
-                    ).forEach { (label, r) ->
-                        Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable(enabled = !busy) {
-                            startText = MediaTrimmer.formatDurationMs(r.first)
-                            endText = MediaTrimmer.formatDurationMs(r.second)
-                        }.padding(horizontal = 9.dp, vertical = 5.dp)) {
-                            Text(label, fontFamily = Sans, fontSize = 10.sp, color = Ink)
+                if (infoMsg.isNotBlank()) {
+                    Text(infoMsg, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val presets = MediaTrimmer.buildTrimPresets(if (durationMs > 0) durationMs else 30_000L)
+                    val sCur = MediaTrimmer.parseDurationInputToMs(startText)
+                    val eCur = MediaTrimmer.parseDurationInputToMs(endText)
+                    presets.forEach { (label, sMs, eMs) ->
+                        val selected = sCur == sMs && eCur == eMs
+                        Box(
+                            Modifier.heightIn(min = 34.dp).clip(RoundedCornerShape(50)).background(if (selected) InkSolid else PaperDeep)
+                                .clickable(enabled = !busy) {
+                                    focusManager.clearFocus()
+                                    errorMsg = ""
+                                    startText = MediaTrimmer.formatDurationMs(sMs)
+                                    endText = MediaTrimmer.formatDurationMs(eMs)
+                                    infoMsg = "已选「$label」：$startText ~ $endText"
+                                }.padding(horizontal = 12.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(label, fontFamily = Sans, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, color = if (selected) Lime else Ink)
                         }
                     }
                 }

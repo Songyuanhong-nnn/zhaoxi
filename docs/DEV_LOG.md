@@ -103,3 +103,29 @@
 ### 5. 匿名 Beta 程序包实测与企业微信交付（2026-12-30 00:27）
 - 匿名 Beta 包（`赛题1-朝暮知行-Beta版程序（可运行程序+源代码）.zip`，约 46.44 MB）：内含正式签名的 arm64 APK（含 TCP 优雅关闭与班级正则泛化，SHA-256 见包内说明）与 532 个匿名源文件（剔除旧根目录 Pages 镜像重复与旧 v2.14.6 APK）。对匿名源码副本单独实测 `testDebugUnitTest assembleDebug --offline`（70.3s，exit 0），389 项单测 0 失败且成功产出两种 ABI 的 Debug APK；zip 前剔除临时 `local.properties` 与全部 `build`/`.gradle` 目录，扫描学号、姓名、校名、班级码、拼音姓名与 GitHub 账号均为 0 命中。
 - 通过企业微信 `wecom-cli`（v1.3.5，已授权）向用户指定竞赛群聊发送 Markdown 整理说明及上述 6 份匿名套版文档、AI 原始交互证据 zip、Beta 程序 zip，共 1 条说明 + 8 个文件，接口回执全部成功；作者自留非匿名指引与实名对照表未发群、不上传。
+
+
+---
+
+## 2026-12-30 凌晨第二轮 · 小镇动画时钟单位修复、入场丝滑化、剪辑预设按钮修复与 LOGO 统一
+
+### 1. 小镇动画频率过快根因（单位错误导致时间放大 1,000,000 倍）
+- 用户反馈「风车等 1 秒转很多下、快得看不清，NPC 步速正常」。定位 `TownGame.kt`：`withFrameNanos { now -> ... state.frameTick.longValue = now }` 存的是**纳秒**时间戳（1 秒 ≈ 1×10^9），Canvas 把 `frameTick.longValue` 直接传给 `drawScene(tickMs = frameNow)`，而 `drawScene` 内 `val t = tickMs / 1000f` 按毫秒换算秒——结果秒时钟 `t` 每秒增长 1,000,000，所有 `sin(t * ω)` 环境动画（风车、花草、飞椅、灯笼、喷泉水柱等）全部高频混叠失真。NPC 步速走 `System.currentTimeMillis()` 真实毫秒，因此正常。上一轮只调小 `TownMotionPace` 角速度常量属于治标未治本。
+- 修复：新增纯函数 `TownMotionPace.millisFromFrameNanos` 与 `secondsFromFrameNanos`（带防回归注释），Canvas 传给 `drawScene` 前统一经 `millisFromFrameNanos` 换算为毫秒；NPC 逻辑、主循环 `dt`（原已是纳秒差除以 1e9）不变。在 `V2170FeaturesTest.durationInputParsingRules` 内补充 `1_000_000_000L` 纳秒 = `1000L` 毫秒、`2.0s` 秒时钟断言（**保持 `@Test` 方法总数 389 项不变**）。
+
+### 2. 小镇入场动画丝滑化（消除硬切与黑幕闪入）
+- 原实现：加载遮罩 `townBootReady=true` 后整块瞬间移除，`sceneFade` 用 320ms 黑色半透明遮罩覆盖淡入，视觉上是「咔一下闪出来」。
+- 改进：① 加载进度条用 `animateFloatAsState`（380ms LinearOutSlowIn）平滑推进，最短展示 620ms 并给「加载完成」140ms 可读停顿；② 遮罩通过 `bootMaskAlpha` 以 520ms `FastOutSlowInEasing` 整体淡出，淡出阶段不拦截触控；③ 场景画布改为自身 `alpha`（900ms `FastOutSlowInEasing`）配合 `0.975 → 1.0` 轻微推近缩放，叠加暗层不透明度由 0.88 降为 0.45，消除生硬黑闪；④ 全局弹窗入场资源 `zx_dialog_enter.xml` 调整为 360–380ms 缓出（位移幅度从 10% 降到 6%），关闭保持干脆。
+
+### 3. 音频剪辑预设按钮「点了没反应但能导出」根因与修复（模拟器实测复现）
+- 模拟器装入 15 秒测试 MP3 实测：修复前 `前30秒`、`后30秒`、`全段` 点击后输入框值均为 `['00:00','00:15']` 完全不变（短视频多个预设算出同一区间），且 chip 无选中态；`-5s` 在 `00:00` 边界钳制时也无反馈。同时截图目视发现**深色主题下 `OutlinedTextField` 未显式设文字颜色**，框内 `00:05` 等数字呈深灰/黑字落在深底上几乎看不见（即使 `startText/endText` 状态已正确更新，肉眼也察觉不到变化，导出却能正常读值）。
+- 修复：① `MediaTrimmer.buildTrimPresets(d)` 按素材总时长动态生成**5 个互不重复区间**的预设（例如 15s 素材输出 `前5秒 / 后5秒 / 中段5秒 / 前10秒 / 全段`，对应 `0-5 / 10-15 / 5-10 / 0-10 / 0-15s`），单测断言任意测试时长下区间两两不同且合法；② 当前区间匹配的 chip 用深底亮字高亮选中态；③ 预设按钮加大为 34dp 高胶囊，加减 `-5s/+5s` 加大为 6dp 纵向内边距胶囊并加聚焦清除；④ 边界加减不变、点击预设均在弹窗内部显示可见提示行（不再只发被弹窗挡在下层的 `onBanner`）；⑤ 两个时间输入框显式设置 `focusedTextColor/unfocusedTextColor = Ink` 与 `focusedContainerColor/unfocusedContainerColor = CardWhite` 及青色边框光标，深浅主题都清晰可读；⑥ Web 门户 `tools_portal.html`（assets、`docs/webapp` 与外部 `zhaoxi-web` 三份同步）预设 chip 增加选中高亮与「已选区间」状态提示。
+- 回归验证：全量 `testDebugUnitTest assembleRelease --offline`（JDK 21）通过，XML 汇总 **389 tests / 0 failures / 0 errors / 0 skipped**；修复版 arm64 APK SHA-256 `e1602516e84ef70595b5196ae88b826e36466f7cefdfa04015d86c17822f2e86`，模拟器实测 15s 音频五个预设分别得到 `00:00-00:05`、`00:10-00:15`、`00:05-00:10`、`00:00-00:10`、`00:00-00:15`，连续帧 >100 强度跳变像素比例仅约 0.04%（原频闪大幅消除），crash 缓冲区 0 条。
+
+### 4. 跨 App 自动检索腾讯会议纪要的可行性评估与取舍（按用户「不能做就舍弃」原则）
+- **舍弃自动跨 App 检索**：Android 沙箱禁止读取其他 App 私有数据库；腾讯会议个人云纪要无免登录开放 API，抓取私有接口/Cookie 不稳定且违反平台条款；用无障碍服务自动遍历操控第三方 App 存在账号风控与上架合规风险。按用户明确指示舍弃该设想，不改非邮件通知监听规则、不新增无障碍权限。
+- **保留安全半自动入口**：在「行程扫描」导入页新增「📋 读取剪贴板里的会议纪要 / 邀约正文」按钮——用户在腾讯会议纪要页「复制」正文文字后回到朝夕一键读入正文框，直接走现有本地免费拆解或云端 AI 拆解生成可勾选任务卡；若剪贴板里只有云纪要 URL，明确提示需复制正文文字而非链接。
+
+### 5. 六份竞赛文档 LOGO 统一与占位说明
+- 项目 LOGO 换为应用真实启动图标 `drawable-nodpi/ic_launcher_full.png`（深绿底荧光圆环白勾）；团队 LOGO 位置放入单独设计的「朝暮日月山形」圆形占位徽章（非产品图标，待后续正式团队 LOGO 设计完成后替换，重新构建脚本 `_work/build_docs_offline.py` 可一键替换重出）。
+- 封面精减 3 个纯空白间隔段确保双 LOGO 下封面仍为单页（6 份总页数保持 27 / 27 / 45 / 14 / 21 / 18 页不变），Word 重新生成目录页码、清洗元数据与批注部件，全文敏感词扫描 0 命中。

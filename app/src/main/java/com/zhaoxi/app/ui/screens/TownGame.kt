@@ -53,6 +53,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -491,9 +493,16 @@ fun TownGame(
     var townBootReady by remember { mutableStateOf(false) }
     var townBootProgress by remember { mutableFloatStateOf(0.06f) }
     var townBootStage by remember { mutableStateOf("正在准备进入" + state.scene.zh + "…") }
+    val bootMaskAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
+    val animatedBootProgress by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = townBootProgress,
+        animationSpec = tween(380, easing = androidx.compose.animation.core.LinearOutSlowInEasing),
+        label = "townBootProgress"
+    )
     LaunchedEffect(state.scene, tier) {
         val t0 = System.currentTimeMillis()
         townBootReady = false
+        bootMaskAlpha.snapTo(1f)
         townBootProgress = 0.08f
         townBootStage = "正在加载场景配置与结界边界…"
         kotlinx.coroutines.withTimeoutOrNull(4500L) {
@@ -519,11 +528,13 @@ fun TownGame(
             townBootProgress = 0.95f
             townBootStage = "即将进入" + state.scene.zh + "…"
             val elapsed = System.currentTimeMillis() - t0
-            if (elapsed < 450L) kotlinx.coroutines.delay(450L - elapsed)
+            if (elapsed < 620L) kotlinx.coroutines.delay(620L - elapsed)
         }
         townBootProgress = 1f
         townBootStage = "加载完成"
+        kotlinx.coroutines.delay(140L) // 让用户看清「加载完成」再柔和揭开
         townBootReady = true
+        bootMaskAlpha.animateTo(0f, tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing))
     }
     val minuteNow = agents.minuteOfDay(System.currentTimeMillis())
 
@@ -1083,16 +1094,26 @@ fun TownGame(
         }
     }
 
-    val sceneFade = remember { androidx.compose.animation.core.Animatable(1f) }
-    LaunchedEffect(state.scene) { sceneFade.snapTo(0f); sceneFade.animateTo(1f, tween(320)) }
+    val sceneFade = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(state.scene, landscape) {
+        sceneFade.snapTo(0f)
+        sceneFade.animateTo(1f, tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    val worldLayerModifier = worldModifier.graphicsLayer {
+        val f = sceneFade.value.coerceIn(0f, 1f)
+        this.alpha = f
+        val s = 0.975f + 0.025f * f
+        this.scaleX = s
+        this.scaleY = s
+    }
     Box(modifier = modifier.clip(if (landscape) RoundedCornerShape(0.dp) else RoundedCornerShape(22.dp)).background(Color(0xFF1B2A24))) {
-        Canvas(worldModifier) {
+        Canvas(worldLayerModifier) {
             // 在 DrawScope 内读取帧时钟与高频坐标：60fps 只触发本 Canvas 重绘，不触发上层 Composable 重组
-            val frameNow = state.frameTick.longValue
+            val frameNow = state.frameTick.longValue // 纳秒帧时钟，仅用于触发本 Canvas 每帧重绘
             drawScene(
                 scene = state.scene,
                 px = state.px, py = state.py, facing = state.facing,
-                tickMs = frameNow, moving = state.moving && !paused,
+                tickMs = com.zhaoxi.app.town.TownMotionPace.millisFromFrameNanos(frameNow), moving = state.moving && !paused,
                 tier = tier, owned = owned, running = running, paused = paused,
                 progress = progress, enforced = enforced, nearId = near?.id,
                 landscape = landscape, agents = agents, minute = minuteNow.toFloat(),
@@ -1107,7 +1128,7 @@ fun TownGame(
             )
         }
         if (sceneFade.value < 0.995f) {
-            Box(Modifier.fillMaxSize().background(Color(0xFF14231D).copy(alpha = (1f - sceneFade.value) * 0.88f)))
+            Box(Modifier.fillMaxSize().background(Color(0xFF14231D).copy(alpha = (1f - sceneFade.value) * 0.45f)))
         }
 
         // 左上：档位 · 场景 · 小镇时钟
@@ -1386,11 +1407,12 @@ fun TownGame(
         }
 
         // 小镇完整加载页遮罩（位于最上层：遮盖所有按钮与未渲染完的画面并拦截点击，全部加载好后一次性揭开）
-        if (!townBootReady) {
+        if (!townBootReady || bootMaskAlpha.value > 0.005f) {
             Box(
                 Modifier.fillMaxSize()
+                    .alpha(bootMaskAlpha.value.coerceIn(0f, 1f))
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF16362E), Color(0xFF0E231E))))
-                    .pointerInput(Unit) { detectTapGestures { } },
+                    .then(if (!townBootReady) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier),
                 contentAlignment = Alignment.Center
             ) {
                 Column(
@@ -1404,12 +1426,12 @@ fun TownGame(
                     Text("全部场景、寻路与光影准备就绪后再进入", fontFamily = Sans, fontSize = 11.sp, color = Color(0xFF4A5C53), modifier = Modifier.padding(top = 3.dp))
                     Spacer(Modifier.height(16.dp))
                     Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFFE4E7DF))) {
-                        Box(Modifier.fillMaxWidth(townBootProgress.coerceIn(0.06f, 1f)).height(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFF2F8F83)))
+                        Box(Modifier.fillMaxWidth(animatedBootProgress.coerceIn(0.06f, 1f)).height(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFF2F8F83)))
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(townBootStage, fontFamily = Sans, fontSize = 10.5.sp, color = Color(0xFF4A5C53), maxLines = 1, modifier = Modifier.weight(1f))
-                        Text("${(townBootProgress * 100).toInt()}%", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1E7A6E))
+                        Text("${(animatedBootProgress * 100).toInt().coerceIn(0, 100)}%", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1E7A6E))
                     }
                 }
             }

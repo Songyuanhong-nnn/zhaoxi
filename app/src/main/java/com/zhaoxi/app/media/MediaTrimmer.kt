@@ -99,6 +99,56 @@ object MediaTrimmer {
         }
     }
 
+    /**
+     * 构造互不重复的快捷剪辑区间（修复短视频中「前30秒/后30秒/全段」算出完全相同时段，点击后看起来「没反应」的问题）。
+     * 任何两个按钮返回的 (startMs, endMs) 组合都不同，且满足 0 <= start < end <= d。
+     */
+    fun buildTrimPresets(durationMs: Long): List<Triple<String, Long, Long>> {
+        val d = durationMs.coerceAtLeast(1_000L)
+        fun secLabel(ms: Long): String {
+            return if (ms % 1000L == 0L) "${ms / 1000}秒"
+            else String.format(Locale.US, "%.1f秒", ms / 1000.0)
+        }
+        val ranges = LinkedHashSet<Pair<Long, Long>>()
+        val result = ArrayList<Triple<String, Long, Long>>()
+        fun add(label: String, s: Long, e: Long) {
+            if (result.size >= 5) return
+            val ss = s.coerceIn(0L, (d - 200L).coerceAtLeast(0L))
+            var ee = e.coerceIn(ss + 200L, d)
+            if (ee <= ss || ee > d) ee = d
+            val pair = ss to ee
+            if (pair !in ranges) {
+                ranges.add(pair)
+                result.add(Triple(label, ss, ee))
+            }
+        }
+        if (d >= 75_000L) {
+            add("前10秒", 0L, 10_000L)
+            add("前30秒", 0L, 30_000L)
+            add("中段15秒", d / 2 - 7_500L, d / 2 + 7_500L)
+            add("后30秒", d - 30_000L, d)
+            add("全段", 0L, d)
+        } else {
+            val slice: Long = when {
+                d >= 40_000L -> 15_000L
+                d >= 16_000L -> 10_000L
+                d >= 10_000L -> 5_000L
+                else -> minOf(2_000L, (d / 5).coerceAtLeast(200L))
+            }
+            add("前${secLabel(slice)}", 0L, slice)
+            add("后${secLabel(slice)}", d - slice, d)
+            add("中段${secLabel(slice)}", d / 2 - slice / 2, d / 2 + slice / 2)
+            val wider = minOf(d, slice * 2)
+            add("前${secLabel(wider)}", 0L, wider)
+            add("全段", 0L, d)
+            for (alt in listOf(d / 4, d / 3, 2_000L, 1_000L)) {
+                if (result.size >= 5) break
+                if (alt >= 200L && alt < d) add("前${secLabel(alt)}", 0L, alt)
+            }
+        }
+        return result
+    }
+
     fun formatDurationMs(ms: Long, withMillis: Boolean = false): String {
         val v = ms.coerceAtLeast(0L)
         val totalSec = v / 1000
