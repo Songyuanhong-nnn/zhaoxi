@@ -25,13 +25,13 @@ class V2121Test {
     }
 
     @Test fun meetingOcrExtractsNoTimeAndTopic() {
-        val raw = "腾讯会议\n会议主题：生工组会\n会议号：123-456-789\n2027年1月5日 15:00-16:00\n链接 https://meeting.tencent.com/dm/abc"
+        val raw = "腾讯会议\n会议主题：项目组会\n会议号：123-456-789\n2027年1月5日 15:00-16:00\n链接 https://meeting.tencent.com/dm/abc"
         val d = ScheduleTools.parseMeetingText(raw, LocalDate.of(2026, 12, 28))
         assertNotNull(d)
         assertEquals("123456789", d!!.meetingNo)
         assertEquals("2027-01-05", d.date)
         assertEquals("15:00", d.time)
-        assertEquals("生工组会", d.title)
+        assertEquals("项目组会", d.title)
         assertEquals("腾讯会议", d.platform)
     }
 

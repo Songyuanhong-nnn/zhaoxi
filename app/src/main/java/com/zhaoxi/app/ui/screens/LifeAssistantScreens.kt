@@ -179,7 +179,7 @@ fun GroupTasksScreen(state: ZhaoxiState, onClose: () -> Unit) {
             if (tab == 0) {
                 Text(AppLang.t("把小组暗号发给组员，输入同一个暗号就能看到同一张任务表。", "Share a room code with teammates to see the same board."), fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    LInput(room, { room = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(12); prefs.edit().putString("room", room).apply() }, AppLang.t("如 BIO2506", "e.g. BIO2506"), Modifier.weight(1f))
+                    LInput(room, { room = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(12); prefs.edit().putString("room", room).apply() }, AppLang.t("如 A203", "e.g. A203"), Modifier.weight(1f))
                     LBtn(AppLang.t("进入", "Join"), { scope.launch { items = CloudAuth.groupList(ctx, room); msg = if (items.isEmpty()) "已连接或暂无任务（登录后才能新增）" else "已同步 ${items.size} 条" } })
                 }
                 if (room.length >= 4) {
@@ -338,7 +338,7 @@ fun MeetingOcrSheet(state: ZhaoxiState? = null, onClose: () -> Unit, commitOverr
             LBtn(if (busy) AppLang.t("识别中…", "Recognizing…") else AppLang.t("从相册选会议截图 OCR", "OCR from photo"), { pick.launch("image/*") }, accent = Teal)
             OutlinedTextField(
                 value = raw, onValueChange = { raw = it.take(1000) }, modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("粘贴会议通知，如：腾讯会议号：123-456-789\n明天下午三点\n会议主题：生工组会", fontFamily = Sans, fontSize = 12.sp, color = InkFaint) },
+                placeholder = { Text("粘贴会议通知，如：腾讯会议号：123-456-789\n明天下午三点\n会议主题：项目组会", fontFamily = Sans, fontSize = 12.sp, color = InkFaint) },
                 minLines = 4, maxLines = 8, shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
             )

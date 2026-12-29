@@ -89,7 +89,11 @@
 - 全量回归 `testDebugUnitTest` 时偶发 `NearbyTransferTest.checksumMismatchReturns422AndDeletesPartialAndBadTokenRejected` 失败：客户端抛 `SocketException: 你的主机中的软件中止了一个已建立的连接`（`readLineRaw` 读响应行时），位置在 403 错误 token 用例。
 - 根因：`NearbyCore.handleClient` 用 `BufferedInputStream` 读请求头后即进入 `handleUpload` 校验 token，token 错误时直接 `writeResponse(out, 403)` 并 `close()` socket，而 64KB 请求体大部分仍未从 TCP 接收缓冲区读取；Windows/Linux 在接收缓冲区有未读字节时 `close()` 会发送 TCP RST，冲掉尚未被对端读取的 403 响应数据。真实 Wi-Fi 下接收方提前拒绝（token 过期、会话取消、参数错误）同样可能让发送端把「明确的 4xx 业务拒绝」误读成「网络中断」。
 - 修复：新增 `gracefulCloseUnconsumedBody(sock, inp, req)`，在正常返回路径 `client.use` 关闭前先 `sock.shutdownOutput()`（让响应字节后紧跟正常 FIN），再对含请求体的 POST 以 `soTimeout=300ms`、上限 4MB 短暂排空剩余请求体后由 `use{}` 关闭；`HttpParseException` 分支亦先 `shutdownOutput()`。既不改变正常传输吞吐，也避免 4xx 响应被 RST 吞掉。
-- 回归验证：`testDebugUnitTest assembleRelease --offline`（JDK 21.0.13）执行通过，XML 汇总 **389 tests / 0 failures / 0 errors / 0 skipped**。修复后重新构建的 arm64 Release APK 为 34,307,892 B，SHA-256 `e1420b7c241d8e4d4ec981d4b649a465f2f62b67a625e34400d1edb021fb19ef`，签名证书 SHA-256 `bcee788b…f8bd` 未变，APK 内高德 Key 检索 0 命中。
+- 回归验证：`testDebugUnitTest assembleRelease --offline`（JDK 21.0.13）执行通过，XML 汇总 **389 tests / 0 failures / 0 errors / 0 skipped**。修复后重新构建的 arm64 Release APK 为 34,307,892 B，SHA-256（第二轮含班级泛化正则构建）`9f36c03af3aec8a393f9a76d3995a11b30fd7f4cef4b1f7d96aaf121addefee1`，签名证书 SHA-256 `bcee788b…f8bd` 未变，APK 内高德 Key 检索 0 命中。
 
 ### 3. 仓库测试样本与示例地名脱敏
 - 将旧测试中作为隐私掩码断言样本使用的真实姓名、10 位学号与学校全称替换为等长虚拟样本（`张示例`、`2024999999`、`某某师范学院`），昵称清洗断言同步替换；把演示占位中的具体校区楼栋与本地高校示例串改为通用地标（`市民中心`、`教学楼`、`大学城`）与通用城市区名（`玄武区`）；`V11LogicTest` 大一推荐用例 major 参数改为 `软件工程`（该用例只断言 `stage=大一` 首项为 `matrix`），389 项全量测试复跑确认仍全部通过。
+
+### 4. 补充清除班级代码与校区前缀样本（2026-12-30 第二轮）
+- 匿名源码扫描进一步发现 `2506`（班级数字）与 `生工2506` / `BIO2506` 出现在旧测试样本、UI 输入提示与云端课表解析提示词中；生产 `CourseTextParser` 原硬编码 `startsWith` 特定专业前缀识别教学班噪声行。
+- 改进为通用正则匹配「2–4 个汉字专业简称 + 20xx 年份/班号（可带“班”字）且总长不超过 8」，兼容所有专业班级代码同时不再硬编码特定专业前缀；`长江路校区` 示例改为通用的 `大学路校区`（解析器本就走 `X校区` 通用正则），`BIO2506` 提示改为 `A203`，会议示例改为 `项目组会`。修改后重跑 389 项单测验证。

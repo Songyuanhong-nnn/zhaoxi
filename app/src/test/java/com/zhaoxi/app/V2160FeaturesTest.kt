@@ -207,7 +207,7 @@ class V2160FeaturesTest {
     }
 
     @Test fun awkwardCourseTextMultiWeekdayAndParity() {
-        val raw = "周一、周三 第3-4节 微生物酶工程（1-16周单周，长江路校区崇文2-308，王老师）\n周二 第(5-6节) 合成生物学实习 1-8周(双) 弘文1-319"
+        val raw = "周一、周三 第3-4节 微生物酶工程（1-16周单周，大学路校区崇文2-308，王老师）\n周二 第(5-6节) 合成生物学实习 1-8周(双) 弘文1-319"
         val list = CourseTextParser.parse(raw)
         // 周一和周三两门微生物酶工程 + 周二一门合成生物学实习 = 3 条
         assertTrue("多星期应拆成多条，实际 ${list.map { it.name + it.weekday }}", list.any { it.weekday == 1 && it.name.contains("微生物酶工程") })
@@ -236,7 +236,7 @@ class V2160FeaturesTest {
         lines += box("合成生物", 240, 370, 80); lines += box("学生产实", 240, 394, 80); lines += box("习(1)", 240, 418, 60)
         lines += box("◎(3-4节)", 248, 444, 70)
         lines += box("3-18周(单)", 245, 468, 85)
-        lines += box("长江路校区", 245, 492, 80); lines += box("理工楼-201", 245, 515, 80)
+        lines += box("大学路校区", 245, 492, 80); lines += box("理工楼-201", 245, 515, 80)
         val list = JwcColumnParser.parse(lines)
         val tue = list.filter { it.weekday == 2 }
         assertTrue("星期二应解析出两门课，实际 ${list.map { "${it.weekday}:${it.name}" }}", tue.size >= 2)
@@ -283,7 +283,7 @@ class V2160FeaturesTest {
     val realPdfBoxes = listOf(
         OcrBoxLine("某市某某学院2026-2027学年第一学期期末考试准考", 272, 74, 1575, 123),
         OcrBoxLine("学号:9999999999", 247, 257, 554, 289),
-        OcrBoxLine("班级: 生工2506", 247, 307, 496, 339),
+        OcrBoxLine("班级: 软工2401", 247, 307, 496, 339),
         OcrBoxLine("|序", 266, 407, 301, 443),
         OcrBoxLine("号", 265, 454, 298, 490),
         OcrBoxLine("1", 277, 513, 288, 537),
@@ -398,7 +398,7 @@ class V2160FeaturesTest {
         addG("学号：9999999999", 209, 226, 473, 243)
         addG("姓名：李某", 668, 226, 844, 243)
         addG("性别：男", 1051, 226, 1168, 243)
-        addG("班级：生工2506", 209, 269, 423, 286)
+        addG("班级：软工2401", 209, 269, 423, 286)
         addG("序", 225, 354, 259, 374)
         addG("考试时间", 401, 375, 542, 394)
         addG("考试科目", 783, 375, 925, 394)

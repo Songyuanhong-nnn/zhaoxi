@@ -883,7 +883,7 @@ fun CourseScreen(
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         if (isExam) "支持多场安排或单场描述，如「12月21日10:20-12:20 大学物理C 崇文3-305 53号」。"
-                        else "支持拗口说法，如「周一第1-2节微生物酶工程，1-16周，长江路校区崇文2-308；周三下午3-4节合成生物学实验（单周）」。",
+                        else "支持拗口说法，如「周一第1-2节数据结构，1-16周，大学路校区崇文2-308；周三下午3-4节合成生物学实验（单周）」。",
                         fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft
                     )
                     OutlinedTextField(

@@ -8,7 +8,7 @@ import kotlin.math.abs
 
 /**
  * 拗口课程文字本地解析器（纯 Kotlin，可 JVM 单测）：
- * 支持「周一、周三 第3-4节」「星期一下午 1-2节 高等数学A（1-16周单周，长江路校区崇文2-308，王老师）」
+ * 支持「周一、周三 第3-4节」「星期一下午 1-2节 高等数学A（1-16周单周，大学路校区崇文2-308，王老师）」
  * 「(1-2节) 合成生物学实验 双周 弘文1-319」「第3,4节 无机化学」等多星期、中文数字节次、单双周区间、校区教室写法。
  */
 object CourseTextParser {
@@ -355,7 +355,7 @@ object JwcColumnParser {
         if (t.matches(Regex("^(考查|考试|学分|课程性质)$"))) return true
         if (Regex("^[\\u4e00-\\u9fa5]{2,3}\\d{4}$").matches(t)) return true // 教师+工号 如 张德3692
         if (t.matches(Regex("^[\\d.,]+$"))) return true // 纯学分数字
-        if (t.startsWith("生工") && t.length <= 8) return true // 教学班班级号
+        if (t.matches(Regex("^[\\u4e00-\\u9fa5]{2,4}20\\d{2}班?$")) && t.length <= 8) return true // 通用教学班班级号（如 软工2401），不再硬编码特定专业
         return false
     }
 
