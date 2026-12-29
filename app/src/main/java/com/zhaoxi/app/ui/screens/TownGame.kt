@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.town.TownMotionPace
 import com.zhaoxi.app.ui.components.AnimatedAppDialog
 
 import com.zhaoxi.app.ui.theme.PaperDeep
@@ -1755,7 +1756,7 @@ private fun DrawScope.drawOutdoorTownScene(
             R(x - 38f, y - 17f, 11f, 7f, Color(0xFFF7F0D8)); T("${pl.i + 1}", x - 32.5f, y - 11.5f, 4.6f, Color(0xFF5A3A20), bold = true)
             if (st >= 0) {
                 val crop = com.zhaoxi.app.data.farmCropOf(fp.cropId)
-                val sway = sin(t * 2.2f + pl.i) * 1.2f
+                val sway = sin(t * TownMotionPace.GENTLE_SWAY_RAD_PER_SEC + pl.i) * 1f
                 for (k in 0 until 5) {
                     val cx = x - 24f + k * 12f; val cy = y + if (k % 2 == 0) -3f else 4f
                     when (st) {
@@ -1921,7 +1922,7 @@ private fun DrawScope.drawOutdoorTownScene(
             R(504f, 58f, 16f, 6f, Color(0xFF8A5A34))
             pathTri(503f, 58f, 512f, 48f, 521f, 58f, Color(0xFFA63A2E))
             for (k in 0..3) {
-                val a2 = t * 1.1f + k * 1.57f
+                val a2 = t * TownMotionPace.WINDMILL_RAD_PER_SEC + k * 1.57f
                 line(512f, 64f, 512f + cos(a2) * 20f, 64f + sin(a2) * 20f, Color(0xFFFFF4D8), 3.8f)
                 C(512f + cos(a2) * 19f, 64f + sin(a2) * 19f, 2.6f, Color(0xFFFFE27A))
             }
@@ -2093,7 +2094,7 @@ private fun DrawScope.drawOutdoorTownScene(
                     R(lx + 4f, ly + 3f, 4f, 1.3f, Color(0xFFFFD86B)); R(lx + 4f, ly + 10f, 4f, 1.3f, Color(0xFFFFD86B))
                 }
                 if (theme == com.zhaoxi.app.data.TownTheme.NATIONAL_DAY) {
-                    val wav = sin(t * 4f + lx) * 0.8f
+                    val wav = sin(t * 1.3f + lx) * 0.8f
                     R(lx - 9f, ly + 1f, 8f, 6f + wav * 0.3f, Color(0xFFE02828))
                     C(lx - 7.2f, ly + 3f, 1.1f, Color(0xFFFFE27A))
                 }
@@ -2171,7 +2172,7 @@ private fun DrawScope.drawOutdoorTownScene(
     // 稻草木人与鸡舍蜂箱细节（原位置在路上的箱子已挪到路旁）
     add(548f) {
         with(env) {
-            val wave = sin(t * 2.2f) * 3f
+            val wave = sin(t * TownMotionPace.GENTLE_SWAY_RAD_PER_SEC) * 2.2f
             R(834f, 524f, 3f, 24f, Color(0xFF7A5230)); R(824f, 532f + wave * .3f, 24f, 2.6f, Color(0xFF7A5230))
             R(828f, 529f, 14f, 12f, Color(0xFF4E8FBF)); R(831f, 534f, 4f, 4f, Color(0xFFFFD86B))
             C(835.5f, 522f, 4.5f, Color(0xFFE8C89A)); R(828f, 516f, 15f, 3f, Color(0xFFD8B356)); R(831f, 512f, 9f, 5f, Color(0xFFD8B356))
@@ -2686,7 +2687,7 @@ private fun DrawScope.drawExtraFestivalGroundProps(env: TownDrawEnv, theme: com.
                 listOf(-14f, 0f, 14f).forEachIndexed { i, dx ->
                     line(x + dx, y, x + dx, y - 24f, Color(0xFF8A5A34), 1.4f)
                     for (k in 0..3) {
-                        val a = t * 6f + k * 1.57f + i
+                        val a = t * TownMotionPace.PINWHEEL_RAD_PER_SEC + k * 1.57f + i
                         pathTri(x + dx, y - 24f, x + dx + cos(a) * 10f, y - 24f + sin(a) * 10f,
                             x + dx + cos(a + 0.8f) * 6f, y - 24f + sin(a + 0.8f) * 6f,
                             listOf(Color(0xFFFF5D73), Color(0xFFFFC93C), Color(0xFF4CC9F0), Color(0xFF9B5DE5))[(k + i) % 4])
@@ -2779,7 +2780,7 @@ private fun DrawScope.drawExtraFestivalWaterProps(env: TownDrawEnv, theme: com.z
                     val rx = bx - 28f + k * 15f
                     R(rx - 3f, by - 13f, 6f, 9f, if (k % 2 == 0) Color(0xFF2F8F83) else Color(0xFFFFC93C))
                     C(rx, by - 17f, 3.4f, Color(0xFFF5CDA6))
-                    val ph = sin(t * 6f + k * 0.5f)
+                    val ph = sin(t * TownMotionPace.DRAGON_BOAT_STROKE_RAD_PER_SEC + k * 0.5f)
                     line(rx + 2f, by - 11f, rx + 10f + ph * 4f, by + 4f + ph * 2f, Color(0xFFE8C89A), 1.8f)
                     C(rx + 11f + ph * 4f, by + 5f, 2f, Color(0x99FFFFFF))
                 }
@@ -2813,7 +2814,7 @@ private fun DrawScope.drawExtraFestivalSky(env: TownDrawEnv, theme: com.zhaoxi.a
                     val yBase = 142f + row * 22f
                     line(150f, yBase, 330f, yBase, Color(0xFF5B3A22), 1f)
                     for (k in 0..5) {
-                        val lx = 162f + k * 30f; val ly = yBase + 7f + sin(t * 2f + k) * 1.2f
+                        val lx = 162f + k * 30f; val ly = yBase + 7f + sin(t * TownMotionPace.LANTERN_SWAY_RAD_PER_SEC + k * 0.5f) * 1f
                         val col = listOf(Color(0xFFFF5D73), Color(0xFFFF9F43), Color(0xFFFFC93C), Color(0xFFD65DB1))[k % 4]
                         O(lx, ly, 6.5f, 6f, col)
                         R(lx - 3.5f, ly - 6.8f, 7f, 2f, Color(0xFFFFD86B)); R(lx - 3.5f, ly + 4.8f, 7f, 2f, Color(0xFFFFD86B))
@@ -2842,7 +2843,7 @@ private fun DrawScope.drawExtraFestivalSky(env: TownDrawEnv, theme: com.zhaoxi.a
             com.zhaoxi.app.data.TownTheme.QINGMING -> {
                 for (k in 0..6) {
                     val wx = 140f + k * 28f
-                    val sway = sin(t * 1.8f + k) * 5f
+                    val sway = sin(t * TownMotionPace.GENTLE_SWAY_RAD_PER_SEC + k * 0.6f) * 4f
                     line(wx, 40f, wx + sway, 88f, Color(0xAA3F8F4A), 1.4f)
                     for (j in 0..3) { O(wx + sway * (j + 1) / 4f + 2f, 50f + j * 10f, 2.4f, 1.2f, Color(0xCC7BD66F)) }
                 }
@@ -3012,7 +3013,7 @@ private fun DrawScope.drawIndoorTownScene(
                 O(112f, 150f, 48f, 9f, Color(0x55203020))
                 R(68f, 92f, 88f, 60f, Color(0xFFB5643C)); R(76f, 84f, 72f, 12f, Color(0xFF8A4A2E))
                 R(92f, 112f, 40f, 28f, Color(0xFF2A1A12)); R(98f, 118f, 28f, 18f, Color(0xFFFF9A4A))
-                val flame = 0.5f + 0.5f * sin(t * 5f)
+                val flame = 0.5f + 0.5f * sin(t * TownMotionPace.FLAME_BREATH_RAD_PER_SEC)
                 O(112f, 128f, 9f + flame * 2f, 6f + flame * 2f, Color(0xFFFFD86B))
                 for (k in 0..2) {
                     val ph = ((t * 0.6f + k * 0.33f) % 1f)

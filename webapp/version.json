@@ -1,7 +1,7 @@
 {
-  "version": "2.15.0",
+  "version": "2.15.1",
   "released": "2026-12-29",
-  "notes": "新增多设备全量同步与设备管理、云反馈中心；修复小镇进屋人物消失与室内绕障寻路、远控双微信循环弹选择器；舒尔特/游戏厅自适应平板免滚动与切规模闪退加固；日程本迁入日历。",
+  "notes": "调慢小镇风车/飞椅/旋转木马/摩天轮等机械动画与装饰摇摆频率，使背景节奏与 NPC 步行速度协调（风车由 5.7 秒一圈降至约 24 秒一圈）。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }

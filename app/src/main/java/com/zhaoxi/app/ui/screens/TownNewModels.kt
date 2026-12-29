@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.zhaoxi.app.town.TownMotionPace
 import com.zhaoxi.app.town.TownRegions
 import kotlin.math.abs
 import kotlin.math.cos
@@ -124,7 +125,7 @@ fun drawRegionGate(env: TownDrawEnv, regionId: String, tier: Int, t: Float) {
             pill("✓ ${r.zh}", r.gateX, r.gateY - 37f, 6.2f, Color(0xE61B3A2E), Color(0xFFB8F5C8), bold = true)
         } else {
             // 未解锁：光幕呼吸 + 六芒/菱形魔法阵纹路 + 红白木路障
-            val pulse = 0.5f + 0.5f * sin(t * 3.2f)
+            val pulse = 0.5f + 0.5f * sin(t * 1.5f)
             val barrierAlpha = 0.22f + 0.16f * pulse
             if (!verticalGate) {
                 R(r.gateX - 21f, r.gateY - 27f, 42f, 28f, c.copy(alpha = barrierAlpha))
@@ -183,7 +184,7 @@ fun drawRegionAmbientProps(env: TownDrawEnv, t: Float) {
         patches.forEachIndexed { i, (px, py) ->
             R(px - 11f, py - 4f, 22f, 9f, Color(0x332D8A4E))
             for (k in 0..5) {
-                val fx = px - 8f + (k % 3) * 7.5f + sin(t * 2.1f + i + k) * 0.7f
+                val fx = px - 8f + (k % 3) * 7.5f + sin(t * TownMotionPace.GENTLE_SWAY_RAD_PER_SEC + i * 0.3f + k) * 0.55f
                 val fy = py - 2f + (k / 3) * 4.5f
                 C(fx, fy, 1.9f, flowerCols[(i + k) % flowerCols.size])
                 C(fx - 0.4f, fy - 0.4f, 0.7f, Color(0xFFFFF3B0))
@@ -255,7 +256,7 @@ fun drawNewLandmark(env: TownDrawEnv, id: String, t: Float, px: Float, py: Float
                 line(cx + 19f, 391f, cx, hubY, Color(0xFF7B4B27), 3.4f)
                 line(cx - 14f, 378f, cx + 14f, 378f, Color(0xFF9C6236), 2.4f)
                 // 大转轮（双圈 + 8 根轮辐持续旋转）
-                val rot = t * 0.42f
+                val rot = t * TownMotionPace.FERRIS_RAD_PER_SEC
                 ds.drawCircle(Color(0xFFFFF3D6), R0 * s, Offset(sx(cx), sy(hubY)), style = Stroke(2.6f * s))
                 ds.drawCircle(Color(0xFFFFB84D), (R0 - 3f) * s, Offset(sx(cx), sy(hubY)), style = Stroke(1.2f * s))
                 val gondolaCols = listOf(0xFFFF5D73, 0xFF4CC9F0, 0xFFFFC93C, 0xFF7BD66F, 0xFFB892FF, 0xFFFF8C42, 0xFF5CE1E6, 0xFFF472B6)
@@ -264,7 +265,7 @@ fun drawNewLandmark(env: TownDrawEnv, id: String, t: Float, px: Float, py: Float
                     val rx = cx + cos(a) * R0; val ry = hubY + sin(a) * R0
                     line(cx, hubY, rx, ry, Color(0xFFF4E2C6), 1.3f)
                     // 座舱保持竖直悬挂（只平移不翻转）
-                    val sway = sin(t * 2.4f + k) * 1.2f
+                    val sway = sin(t * TownMotionPace.CABIN_SWAY_RAD_PER_SEC + k * 0.5f) * 0.75f
                     line(rx, ry, rx + sway * 0.4f, ry + 4f, Color(0xFF4A3A2A), 1.1f)
                     val col = Color(gondolaCols[k])
                     R(rx - 4.2f + sway * 0.4f, ry + 3.5f, 8.4f, 6.8f, col)
@@ -283,7 +284,7 @@ fun drawNewLandmark(env: TownDrawEnv, id: String, t: Float, px: Float, py: Float
                 O(cx, baseY - 1.4f, 19f, 4.4f, Color(0xFFF6E4BA))
                 // 中心柱与条纹顶棚
                 R(cx - 2f, baseY - 28f, 4f, 27f, Color(0xFFFFD166))
-                val rot = t * 0.85f
+                val rot = t * TownMotionPace.CAROUSEL_RAD_PER_SEC
                 val horseCols = listOf(Color(0xFFFFFFFF), Color(0xFFFFD6E0), Color(0xFFD8F3DC), Color(0xFFEDE4FF))
                 // 后排木马先画
                 val horses = (0 until 8).map { k ->
@@ -294,7 +295,7 @@ fun drawNewLandmark(env: TownDrawEnv, id: String, t: Float, px: Float, py: Float
                 }.sortedBy { it.second }
                 // 顶棚圆锥（分色扇面）
                 for (k in 0 until 10) {
-                    val a1 = (k * 0.6283f) + (t * 0.35f)
+                    val a1 = (k * 0.6283f) + rot
                     val xTop = cx + cos(a1) * 8f; val xBot = cx + cos(a1) * 22f
                     if (sin(a1) > -0.3f) {
                         line(xTop, baseY - 32f, xBot, baseY - 25f, if (k % 2 == 0) Color(0xFFE0453A) else Color(0xFFFFF3D6), 4.5f)
@@ -304,7 +305,7 @@ fun drawNewLandmark(env: TownDrawEnv, id: String, t: Float, px: Float, py: Float
                 O(cx, baseY - 26f, 21f, 3f, Color(0xFFFFD86B))
                 for (k in 0..9) C(cx - 19f + k * 4.2f, baseY - 24.5f + sin(k * 0.6f) * 0.4f, 1.3f, if (k % 2 == 0) Color(0xFFFFD86B) else Color(0xFFFF7A8A))
                 horses.forEach { (hx, depth, k) ->
-                    val bob = sin(t * 4.5f + k * 1.6f) * 2.6f
+                    val bob = sin(t * TownMotionPace.CAROUSEL_BOB_RAD_PER_SEC + k * 1.1f) * 1.8f
                     val hy = baseY - 7f + depth * 3.5f + bob
                     line(hx, baseY - 25f, hx, hy + 2f, Color(0xFFD4AF37), 1.1f)
                     val hc = horseCols[k % 4]
@@ -326,7 +327,7 @@ fun drawNewLandmark(env: TownDrawEnv, id: String, t: Float, px: Float, py: Float
                 val cols = listOf(0xFFFF5D73, 0xFFFFC93C, 0xFF7BD66F, 0xFF4CC9F0, 0xFFB892FF, 0xFFFF8C42, 0xFFF472B6, 0xFFFFFFFF)
                 for (k in 0 until 8) {
                     val a = k * 0.7854f
-                    val h = 14f + 8f * (0.5f + 0.5f * sin(t * 5f + k * 0.9f))
+                    val h = 14f + 8f * (0.5f + 0.5f * sin(t * TownMotionPace.FOUNTAIN_RAD_PER_SEC + k * 0.7f))
                     val x0 = cx + cos(a) * 11f; val y0 = cy + 1.5f + sin(a) * 2.8f
                     val steps = 6
                     var lx = x0; var ly = y0
@@ -353,7 +354,7 @@ fun drawNewLandmark(env: TownDrawEnv, id: String, t: Float, px: Float, py: Float
                 R(cx - 18f, by - 28f, 2f, 18f, Color(0xFF6E4526)); R(cx + 16f, by - 28f, 2f, 18f, Color(0xFF6E4526))
                 // 条纹遮阳布棚（布边随微风起伏）
                 for (k in 0 until 8) {
-                    val sway = sin(t * 2.6f + k * 0.5f) * 0.8f
+                    val sway = sin(t * TownMotionPace.GENTLE_SWAY_RAD_PER_SEC + k * 0.4f) * 0.7f
                     R(cx - 21f + k * 5.25f, by - 31f, 5.25f, 6f, if (k % 2 == 0) Color(0xFFFF8A6E) else Color(0xFFFFF4E0))
                     C(cx - 18.4f + k * 5.25f, by - 25f + sway, 2.6f, if (k % 2 == 0) Color(0xFFFF8A6E) else Color(0xFFFFF4E0))
                 }
@@ -362,7 +363,7 @@ fun drawNewLandmark(env: TownDrawEnv, id: String, t: Float, px: Float, py: Float
                 val flowerC = listOf(Color(0xFFFF4D6D), Color(0xFFFFD166), Color(0xFFB892FF), Color(0xFF4CC9F0), Color(0xFFFF8C42))
                 for (k in 0..7) {
                     val fx = cx - 14f + k * 4f
-                    val sway = sin(t * 2.8f + k) * 0.8f
+                    val sway = sin(t * TownMotionPace.GENTLE_SWAY_RAD_PER_SEC + k * 0.6f) * 0.65f
                     R(fx - 1.8f, by - 15f, 3.6f, 5f, Color(0xFF5C8D89))
                     line(fx, by - 14f, fx + sway, by - 18.5f, Color(0xFF3F8E4D), 1.1f)
                     C(fx + sway, by - 19.5f, 2.5f, flowerC[k % 5])
@@ -376,7 +377,7 @@ fun drawNewLandmark(env: TownDrawEnv, id: String, t: Float, px: Float, py: Float
                 O(cx, baseY + 2f, 20f, 4.5f, Color(0x3318281C))
                 O(cx, baseY, 15f, 3.8f, Color(0xFF3E8E6E))
                 R(cx - 2f, topY, 4f, baseY - topY, Color(0xFFD4AF37))
-                val rot = t * 1.25f
+                val rot = t * TownMotionPace.SWING_RIDE_RAD_PER_SEC
                 // 顶棚旋转条纹
                 for (k in 0 until 8) {
                     val a = rot + k * 0.7854f
@@ -420,7 +421,7 @@ fun drawNewLandmark(env: TownDrawEnv, id: String, t: Float, px: Float, py: Float
                 R(cx - 26f, by - 25.5f, 52f, 2.4f, Color(0xFF2E5238))
                 C(cx, by - 43f, 2.4f, Color(0xFFFFD166))
                 // 悬挂红灯笼轻晃
-                val sway = sin(t * 2.2f) * 1.8f
+                val sway = sin(t * TownMotionPace.LANTERN_SWAY_RAD_PER_SEC) * 1.4f
                 line(cx - 14f, by - 24f, cx - 14f + sway, by - 18f, Color(0xFF332211), 0.9f)
                 O(cx - 14f + sway, by - 15.5f, 3.2f, 3.8f, Color(0xFFE8483F))
                 C(cx - 14f + sway, by - 15.5f, 5.6f, Color(0xFFFFB74D).copy(alpha = 0.18f))
@@ -436,7 +437,7 @@ fun drawNewLandmark(env: TownDrawEnv, id: String, t: Float, px: Float, py: Float
             "landmark_sakura_arch_w", "landmark_sakura_arch_e" -> {
                 val cx = if (id.endsWith("_w")) 984f else 1104f
                 val by = 448f
-                val sway = sin(t * 2f + if (id.endsWith("_w")) 0f else 1.5f)
+                val sway = sin(t * TownMotionPace.LANTERN_SWAY_RAD_PER_SEC + if (id.endsWith("_w")) 0f else 1.5f)
                 // 两根粉木拱门立柱
                 R(cx - 14f, by - 22f, 3.4f, 22f, Color(0xFFE57373))
                 R(cx + 10.6f, by - 22f, 3.4f, 22f, Color(0xFFE57373))
@@ -445,7 +446,7 @@ fun drawNewLandmark(env: TownDrawEnv, id: String, t: Float, px: Float, py: Float
                 for (k in 0 until 9) {
                     val u = k / 8f
                     val ax = cx - 17f + u * 34f + sway * 0.5f
-                    val ay = by - 25f - sin(u * 3.14159f) * 9f + sin(t * 2.4f + k) * 0.5f
+                    val ay = by - 25f - sin(u * 3.14159f) * 9f + sin(t * TownMotionPace.GENTLE_SWAY_RAD_PER_SEC + k * 0.5f) * 0.4f
                     C(ax, ay, 4.6f, if (k % 2 == 0) Color(0xFFFFB7C5) else Color(0xFFFFE3EB))
                     C(ax - 1f, ay - 1f, 2f, Color(0xFFFFF0F4))
                 }
@@ -547,7 +548,7 @@ fun drawNewLandmark(env: TownDrawEnv, id: String, t: Float, px: Float, py: Float
                 O(cx, baseY + 2f, 16f, 4f, Color(0x3318281C))
                 R(cx - 12f, baseY - 5f, 24f, 5f, Color(0xFF8D6E63))
                 // 燃烧器喷火动画
-                val flameH = 6f + 5f * abs(sin(t * 18f))
+                val flameH = 6f + 3f * abs(sin(t * TownMotionPace.FLAME_BREATH_RAD_PER_SEC))
                 pathTri(cx - 3f, by + 21f, cx + 3f, by + 21f, cx, by + 21f + flameH, Color(0xFFFF9800))
                 C(cx, by + 21f + flameH * 0.6f, 2f, Color(0xFFFFEE58))
                 // 吊篮与拉绳
@@ -574,16 +575,16 @@ fun drawNewLandmark(env: TownDrawEnv, id: String, t: Float, px: Float, py: Float
                 O(cx - 10f, cy - 3f, 24f, 8f, Color(0xFFFFFFFF).copy(alpha = 0.42f))
                 // 冰面刮痕弧线
                 for (k in 0..3) {
-                    val a0 = t * 0.6f + k * 1.5f
+                    val a0 = t * 0.2f + k * 1.5f
                     line(cx + cos(a0) * 24f, cy + sin(a0) * 10f, cx + cos(a0 + 0.5f) * 28f, cy + sin(a0 + 0.5f) * 12f, Color.White.copy(alpha = 0.7f), 1f)
                 }
                 // 两个绕椭圆持续滑行的滑冰小人
                 for (k in 0..1) {
-                    val a = t * (if (k == 0) 1.05f else -0.85f) + k * 2.4f
+                    val a = t * (if (k == 0) TownMotionPace.SKATE_ANGULAR_SPEED_1 else -TownMotionPace.SKATE_ANGULAR_SPEED_2) + k * 2.4f
                     val sx2 = cx + cos(a) * 30f
                     val sy2 = cy + sin(a) * 13f
                     val dir = if (k == 0) 1 else -1
-                    chibi(sx2, sy2, dir, true, t, k * 3f, if (k == 0) Color(0xFFFF5D8F) else Color(0xFF4CC9F0), Color(0xFF2C3E55), Color(0xFFF5CDA6), Color(0xFF3E2723))
+                    chibi(sx2, sy2, dir, false, t, k * 3f, if (k == 0) Color(0xFFFF5D8F) else Color(0xFF4CC9F0), Color(0xFF2C3E55), Color(0xFFF5CDA6), Color(0xFF3E2723))
                 }
                 tag("冰晶溜冰场", cx, cy + 25f)
             }
@@ -611,7 +612,7 @@ fun drawNewGatherModel(env: TownDrawEnv, id: String, t: Float) {
                 for (k in 0..5) {
                     val x = 144f + (k % 3) * 11f
                     val y = 442f + (k / 3) * 7f
-                    val sway = sin(t * 2.4f + k) * 1.2f
+                    val sway = sin(t * TownMotionPace.GENTLE_SWAY_RAD_PER_SEC + k * 0.5f) * 0.9f
                     line(x, y, x + sway, y - 13f, Color(0xFF43A047), 1.6f)
                     C(x + sway, y - 14f, 4f, Color(0xFFFFCA28))
                     C(x + sway, y - 14f, 2.1f, Color(0xFF5D4037))
@@ -645,7 +646,7 @@ fun drawNewGatherModel(env: TownDrawEnv, id: String, t: Float) {
                 for (k in 0..4) {
                     val x = 614f + k * 5f
                     val y = 450f + (k % 2) * 3f
-                    val sway = sin(t * 1.8f + k) * 0.6f
+                    val sway = sin(t * TownMotionPace.GENTLE_SWAY_RAD_PER_SEC + k * 0.5f) * 0.5f
                     pathTri(x - 3f, y, x + 3f, y, x + sway, y - 14f, Color(0xFF8D6E63))
                     line(x - 2f, y - 5f, x + 2f, y - 5f, Color(0xFFD7CCC8), 1f)
                     line(x - 1.2f, y - 9f, x + 1.2f, y - 9f, Color(0xFFD7CCC8), 1f)
@@ -655,7 +656,7 @@ fun drawNewGatherModel(env: TownDrawEnv, id: String, t: Float) {
                 for (k in 0..5) {
                     val x = 737f + (k % 3) * 8f
                     val y = 344f + (k / 3) * 6f
-                    val sway = sin(t * 2.2f + k) * 1f
+                    val sway = sin(t * TownMotionPace.GENTLE_SWAY_RAD_PER_SEC + k * 0.6f) * 0.85f
                     O(x + sway * 0.5f, y - 3f, 3.6f, 2.4f, Color(0xFF66BB6A))
                     C(x + sway, y - 7f, 2.3f, Color(0xFFB2FF59))
                 }
@@ -682,7 +683,7 @@ fun drawNewGatherModel(env: TownDrawEnv, id: String, t: Float) {
                 O(244f, 624f, 12f, 3.6f, Color(0xFFECEFF1))
                 for (k in 0..4) {
                     val x = 236f + k * 4f
-                    line(x, 623f, x + sin(t * 2f + k) * 1.2f, 615f, Color(0xFF66BB6A), 1.4f)
+                    line(x, 623f, x + sin(t * TownMotionPace.GENTLE_SWAY_RAD_PER_SEC + k) * 0.9f, 615f, Color(0xFF66BB6A), 1.4f)
                     C(x, 614f, 2.2f, Color(0xFF81C784))
                     C(x + 0.6f, 613.4f, 0.8f, Color(0xFFE53935))
                 }

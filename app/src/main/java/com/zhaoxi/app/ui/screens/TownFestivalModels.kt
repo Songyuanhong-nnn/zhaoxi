@@ -1,5 +1,6 @@
 package com.zhaoxi.app.ui.screens
 
+import com.zhaoxi.app.town.TownMotionPace
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import com.zhaoxi.app.data.FestivalCatalog
@@ -67,7 +68,7 @@ object TownFestivalModels {
                 R(x - 27f, y - 44f, 54f, 3f, Color(0xFFB03A2E))
                 for (k in 0 until 5) {
                     val lx = x - 18f + k * 9f
-                    val sway = sin(t * 2.5f + k * 0.8f) * 2f
+                    val sway = sin(t * TownMotionPace.LANTERN_SWAY_RAD_PER_SEC + k * 0.5f) * 1.4f
                     line(lx, y - 41f, lx + sway, y - 35f, Color(0xFF5D4037), 0.9f)
                     O(lx + sway, y - 29f, 4.4f, 5.4f, if (k % 2 == 0) c1 else c2)
                     R(lx + sway - 2.4f, y - 35f, 4.8f, 1.4f, Color(0xFFFFD86B))
@@ -225,7 +226,7 @@ object TownFestivalModels {
                 for (k in 0..5) {
                     val bx = x - 18f + k * 7f
                     val h = 34f + (k % 3) * 7f
-                    val sway = sin(t * 1.8f + k) * 2f
+                    val sway = sin(t * TownMotionPace.GENTLE_SWAY_RAD_PER_SEC + k * 0.5f) * 1.5f
                     R(bx - 1.4f + sway * 0.4f, y - h, 2.8f, h, if (k % 2 == 0) c1 else c2)
                     O(bx - 4f + sway, y - h + 4f, 4.5f, 1.8f, c1); O(bx + 4f + sway, y - h + 8f, 4.5f, 1.8f, c2)
                 }
@@ -275,7 +276,7 @@ object TownFestivalModels {
             }
             FestivalPropKind.HEART_BALLOON -> {
                 for (k in 0..4) {
-                    val hover = sin(t * 2f + k) * 3f
+                    val hover = sin(t * TownMotionPace.GENTLE_SWAY_RAD_PER_SEC + k * 0.6f) * 2f
                     val hx = x - 18f + k * 9f; val hy = y - 28f - (k % 2) * 9f + hover
                     line(hx, hy + 5f, x, y - 2f, Color(0xAAFFFFFF), 0.9f)
                     heart(hx, hy, 7f, if (k % 2 == 0) c1 else c2)
@@ -297,7 +298,7 @@ object TownFestivalModels {
                 // 荷花水盆与荷叶灯
                 O(x, y - 2f, 26f, 8f, Color(0xFF4FC3F7)); O(x, y - 3f, 23f, 6.5f, Color(0xFF81D4FA))
                 for (k in 0..4) {
-                    val lx = x - 14f + k * 7f; val ly = y - 4f + sin(t * 2f + k) * 1f
+                    val lx = x - 14f + k * 7f; val ly = y - 4f + sin(t * TownMotionPace.GENTLE_SWAY_RAD_PER_SEC + k) * 0.8f
                     O(lx, ly, 5f, 2.4f, Color(0xFF43A047))
                     C(lx, ly - 3.5f, 3f, if (k % 2 == 0) c1 else c2)
                 }
@@ -322,7 +323,7 @@ object TownFestivalModels {
             FestivalPropKind.SUNFLOWER_FIELD -> {
                 for (k in 0..5) {
                     val sx2 = x - 20f + k * 8f
-                    val sway = sin(t * 2.4f + k) * 1.5f
+                    val sway = sin(t * TownMotionPace.GENTLE_SWAY_RAD_PER_SEC + k * 0.6f) * 1.3f
                     line(sx2, y, sx2 + sway, y - 24f, Color(0xFF43A047), 1.8f)
                     C(sx2 + sway, y - 26f, 5.5f, c1); C(sx2 + sway, y - 26f, 2.8f, Color(0xFF5D4037))
                 }
@@ -333,7 +334,7 @@ object TownFestivalModels {
                     val a = k * 0.78f
                     line(x + cos(a) * 12f, y - 2f + sin(a) * 3f, x - cos(a) * 12f, y - 4f - sin(a) * 3f, Color(0xFF6D4C41), 3.6f)
                 }
-                val flick = sin(t * 14f) * 2.5f
+                val flick = sin(t * TownMotionPace.FLAME_BREATH_RAD_PER_SEC) * 1.8f
                 pathTri(x - 11f, y - 4f, x + 11f, y - 4f, x + flick, y - 30f, c1)
                 pathTri(x - 7f, y - 4f, x + 7f, y - 4f, x - flick * 0.5f, y - 23f, Color(0xFFFFC93C))
                 for (k in 0..4) { val ph = ((t * 0.6f + k * 0.2f) % 1f); C(x - 10f + k * 5f, y - 30f - ph * 18f, 2.4f, c2.copy(alpha = 1f - ph)) }
