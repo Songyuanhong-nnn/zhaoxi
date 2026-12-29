@@ -586,7 +586,7 @@ fun PlaceSearchDialog(initial: String, onDismiss: () -> Unit, onPick: (String) -
     var msg by remember { mutableStateOf("") }
 
     fun search() {
-        if (q.trim().length < 2) { msg = "至少输入两个字，如「淮阴工学院」"; return }
+        if (q.trim().length < 2) { msg = "至少输入两个字，如「市民中心」"; return }
         busy = true; msg = ""
         scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -632,7 +632,7 @@ fun PlaceSearchDialog(initial: String, onDismiss: () -> Unit, onPick: (String) -
                     LBtn(if (busy) "…" else "搜", { if (!busy) search() }, accent = Teal)
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("宿舍", "图书馆", "崇文楼", "火车站", "淮阴工学院").forEach { hint ->
+                    listOf("宿舍", "图书馆", "教学楼", "火车站", "市民中心").forEach { hint ->
                         Text(hint, fontFamily = Sans, fontSize = 10.sp, color = InkSoft, modifier = Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { q = hint; search() }.padding(horizontal = 8.dp, vertical = 5.dp))
                     }
                 }
@@ -685,7 +685,7 @@ fun TaskCommuteInlineCard(task: TaskItem, onAddTasks: (List<TaskItem>) -> Unit) 
                     }
                 }.padding(5.dp))
         }
-        LInput(origin, { origin = it.take(24) }, "从哪里出发？如 宿舍 / 家 / 淮阴区")
+        LInput(origin, { origin = it.take(24) }, "从哪里出发？如 宿舍 / 家 / 大学城")
         Text(
             info.ifBlank { "填好出发地后点「算高德路况」，没配 Key 时先按 35 分钟估算。建议 $travel 分钟路程外再多留 15 分钟余量。" } +
                 if (task.time != null) "\n→ 建议 ${depart.format(tod)} 出发（已含 15 分钟提前量）" else "\n→ 这是全天事项，出发时间可在下方写入时自定义",

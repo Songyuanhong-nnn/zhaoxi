@@ -61,7 +61,7 @@ class V11LogicTest {
     // ---------------------------------------------------------- 推荐
 
     @Test fun recommendForFreshmanPutsMatrixFirst() {
-        val recs = ProjectCatalog.recommend(Profile(stage = "大一", major = "生物制药"))
+        val recs = ProjectCatalog.recommend(Profile(stage = "大一", major = "软件工程"))
         assertEquals("matrix", recs.first().id)
     }
 

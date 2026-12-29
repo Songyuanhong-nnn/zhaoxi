@@ -1011,7 +1011,7 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
                         androidx.compose.material3.OutlinedTextField(
                             value = query, onValueChange = { query = it.take(28) }, singleLine = true,
                             modifier = Modifier.weight(1f),
-                            placeholder = { Text(AppLang.t("城市/区县/镇街/拼音，如 淮阴区 / 清河 / huaian", "City / district / town / pinyin"), fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint) },
+                            placeholder = { Text(AppLang.t("城市/区县/镇街/拼音，如 玄武区 / 北京 / nanjing", "City / district / town / pinyin"), fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint) },
                             textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 12.5.sp, color = Ink),
                             shape = RoundedCornerShape(14.dp),
                             colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(

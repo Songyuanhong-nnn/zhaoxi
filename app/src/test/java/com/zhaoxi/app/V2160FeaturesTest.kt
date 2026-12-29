@@ -44,7 +44,7 @@ class V2160FeaturesTest {
         val t0 = tempAt(now).toInt()
         val h0 = humAt(now)
         return WeatherBundle(
-            city = "淮安 · 淮阴区", now = WeatherNow(t0, t0, h0, wind.toInt(), 0, amapLive.ifBlank { "晴" }, "☀️"),
+            city = "南京 · 玄武区", now = WeatherNow(t0, t0, h0, wind.toInt(), 0, amapLive.ifBlank { "晴" }, "☀️"),
             today = WeatherDay(LocalDate.of(2026, 12, 20), 6, -3, 0, "晴", 5, 2), tomorrow = null,
             hours = emptyList(), rainWindow = null, todayMaxHumidity = h0, todayPrecipMm = 0.0,
             dewPoint = WeatherService.dewPointOf(t0, h0), hourly = list, amapLiveText = amapLive, amapNightText = amapNight

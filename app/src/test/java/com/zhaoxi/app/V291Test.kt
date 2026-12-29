@@ -124,8 +124,8 @@ class V291Test {
     // ---------------- 准考证 OCR ----------------
 
     private val ticketText = """
-        淮阴师范学院2026-2027学年第一学期期末考试准考证
-        学号：1912250058 姓名：宋沅鸿 性别：男
+        某某师范学院2026-2027学年第一学期期末考试准考证
+        学号：2024999999 姓名：张示例 性别：男
         班级：生工2506
         序号 考试时间 考试科目 教室名称 座号 备注
         1 2026-12-21 10:20-12:20 大学物理C 崇文3-305 53
@@ -160,8 +160,8 @@ class V291Test {
         assertEquals("大学英语III", exams[3].subject)
         // 每场都不应带出学号 / 姓名
         exams.forEach { e ->
-            assertFalse(e.rawText.contains("1912250058"))
-            assertFalse(e.rawText.contains("宋沅鸿"))
+            assertFalse(e.rawText.contains("2024999999"))
+            assertFalse(e.rawText.contains("张示例"))
         }
     }
 
@@ -179,8 +179,8 @@ class V291Test {
 
     @Test fun desensitizeMasksStudentAndPersonalInfo() {
         val masked = KbOcr.desensitize(ticketText)
-        assertFalse(masked.contains("1912250058"))
-        assertFalse(masked.contains("宋沅鸿"))
+        assertFalse(masked.contains("2024999999"))
+        assertFalse(masked.contains("张示例"))
         assertTrue(masked.contains("学号：[已隐藏]"))
         assertTrue(masked.contains("姓名：[已隐藏]"))
         assertFalse(KbOcr.desensitize("身份证号 320804200001011234").contains("320804200001011234"))

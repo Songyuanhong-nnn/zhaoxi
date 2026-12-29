@@ -36,7 +36,7 @@ class V2110Test {
     }
 
     @Test fun nicknameSanitizedAgainstMarkupAndControls() {
-        assertEquals("宋沅鸿", CloudAuth.sanitizeNickname("  宋沅鸿  "))
+        assertEquals("张示例", CloudAuth.sanitizeNickname("  张示例  "))
         assertEquals("ab", CloudAuth.sanitizeNickname("<b>a</b>\u0000b"))
         assertTrue(CloudAuth.sanitizeNickname("12345678901234567890").length <= 16)
     }

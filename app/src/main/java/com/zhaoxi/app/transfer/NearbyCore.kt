@@ -542,12 +542,37 @@ class NearbyCore(
                     }
                     else -> NearbyProtocol.writeResponse(out, 404, "{\"error\":\"not found\"}".toByteArray())
                 }
+                gracefulCloseUnconsumedBody(sock, inp, req)
             }
         } catch (e: NearbyProtocol.HttpParseException) {
             runCatching { NearbyProtocol.writeResponse(client.getOutputStream(), e.status, "{\"error\":\"bad request\"}".toByteArray()) }
+            runCatching { client.shutdownOutput() }
             runCatching { client.close() }
         } catch (_: Exception) {
             runCatching { client.close() }
+        }
+    }
+
+    /**
+     * 提前拒绝请求（如错误 token 403、会话取消 409）时，请求体可能尚未从 socket 读完。
+     * Windows / Linux 在接收缓冲区残留未读数据时直接 close() 会发送 TCP RST，
+     * 导致对端在读到已写出的 HTTP 响应前先收到连接中止（WSAECONNABORTED）。
+     * 先 shutdownOutput() 让已写响应后紧跟正常 FIN，再用短超时小上限排空剩余请求体，最后交由 use{} 关闭。
+     */
+    private fun gracefulCloseUnconsumedBody(sock: Socket, inp: InputStream, req: NearbyProtocol.HttpRequest?) {
+        runCatching { sock.shutdownOutput() }
+        val hasBody = req != null && (req.bodyLength != null && req.bodyLength > 0 || req.chunked || req.method == "POST")
+        if (!hasBody) return
+        runCatching {
+            sock.soTimeout = 300
+            val buf = ByteArray(64 * 1024)
+            var drained = 0L
+            val limit = 4L * 1024 * 1024
+            while (drained < limit) {
+                val n = try { inp.read(buf) } catch (_: Exception) { break }
+                if (n <= 0) break
+                drained += n
+            }
         }
     }
 

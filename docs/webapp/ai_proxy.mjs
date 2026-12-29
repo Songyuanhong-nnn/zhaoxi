@@ -753,7 +753,7 @@ export function buildAmapCityResults(districtJson, tipsJson, keywords) {
   const seen = new Set();
   const tips = tipsJson && Array.isArray(tipsJson.tips) ? tipsJson.tips : [];
 
-  // 先扫描 inputtips 的完整 district 串（如 江苏省淮安市淮阴区），建立 adcode / 城市 adcode → 省市区名称映射，
+  // 先扫描 inputtips 的完整 district 串（如 江苏省南京市玄武区），建立 adcode / 城市 adcode → 省市区名称映射，
   // 解决高德 district 接口直接返回区节点（顶层不是省/市父节点）时父级名称缺失的问题。
   const pathByAdcode = new Map();
   const cityPathByCode4 = new Map();

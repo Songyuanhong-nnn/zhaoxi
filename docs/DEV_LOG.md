@@ -72,4 +72,24 @@
   - Android arm64：`software/朝夕-Zhaoxi-Android-v2.17.0.apk`（versionCode 302，32.72 MB，SHA-256 `b4d735197821b80bd0a5c401fb0aee66494a242896e7d22e4181de83ba684a5d`，证书 SHA-256 `bcee788b…f8bd` 不变，APK 二进制检索高德 Key 命中 0）。
   - Windows 单文件安装器 `朝夕-Zhaoxi-Setup-v2.17.0.exe`（135.58 MB，已跑 `--silent` 静默安装实测成功，释放 351 载荷文件、`Zhaoxi.exe` 就位）。
   - Windows 便携包 `朝夕-Zhaoxi-PC-v2.17.0-便携版.zip`（52.97 MB）与 Windows/Mac 通用 JAR 包 `朝夕-Zhaoxi-跨平台桌面版-v2.17.0-Windows_Mac通用.zip`。
-  - macOS DMG 与 iOS 未签名 IPA 由推送 tag `v2.17.0` 触发 GitHub Actions macOS runner 自动构建并挂到同一 Release。
+  - macOS DMG 与 iOS 未签名 IPA 已配置 GitHub Actions（macos-13）手动与推送触发；截至 2026-12-30 00:12 云端 macos-13 runner 仍在 `queued` 排队，尚未产出 DMG/IPA 资产。iOS 云端产物为 `CODE_SIGNING_ALLOWED=NO` 的**未签名 IPA**，普通 iPhone 需自签名或 Xcode 重签后才能安装。
+
+
+---
+
+## 2026-12-30 · 竞赛套版文档、近传 TCP RST 边界修复与测试样本脱敏
+
+### 1. 第二十届全国大学生软件创新大赛材料制作（华东区域赛 / 赛题 1）
+- 按官方《项目计划书》《项目开发文档》《项目测试文档》《设计及创新性分析报告》《技术研究报告》《AI辅助编程交互记录文档》6 份原始模板复制套版，保持官方封面、页眉与分节页码（前置部分罗马数字、正文阿拉伯数字从 1 起），目录经本机 Microsoft Word COM `TablesOfContents.Add` 生成并 `Update()` 刷新为真实页码。
+- 竞赛符合性核对结论：推荐指定赛题 1「AI 赋能学习生产力——面向移动终端的场景创新」，对应「结合 AI 与学习过程反馈」与「结合 AI 与多设备协同」方向；初赛必交核心文档为《项目计划书》，另需盖章《团队参赛证明表》（附件 4）与全体签字《参赛者声明》（附件 5），初赛截止 2027-01-15 18:00。作品原创性与「未参加过其他国家级公开比赛」条款仍需提交人本人确认。
+- 匿名合规处理：6 份正文经 `python-docx` 离线构建 + Word 刷新后，清洗 `docProps/core.xml`（`dc:creator`、`cp:lastModifiedBy` 统一为队名）、`app.xml` `Company`，移除模板自带批注及 `people.xml`（含批注作者显示名），修复跨 `<w:t>` 拆分的封面文本框 `SWC2027-[TEAMNAME]` 占位；全文与 XML 双重扫描学校简称/全称、真实姓名、学号、专业班级、本机用户路径均为 0 命中。占位队名与编号（`SWC2027-CMZX`）已在非匿名说明中标注需替换为官网注册正式队名。
+- 文献核验：补充 Crossref 核验的重复研究 *Reexamining the “brain drain” effect: A replication of Ward et al. (2017)*（Ana C. Ruiz Pardo, John Paul Minda，*Acta Psychologica* 230, 2022，DOI `10.1016/j.actpsy.2022.103717`），与 Ward 2017 (`10.1086/691462`)、David & Roberts 2017 (`10.1086/690940`)、Murphy & Koop 2005 (`10.1256/qj.04.94`)、Alduchov & Eskridge (`10.2172/548871` / 期刊版 `10.1175/1520-0450(1996)035<0601:IMFAOS>2.0.CO;2`) 一并给出完整标题、作者与 DOI。
+
+### 2. 近场传输提前拒绝时的 TCP RST 真 bug 修复（单测随机复现定位）
+- 全量回归 `testDebugUnitTest` 时偶发 `NearbyTransferTest.checksumMismatchReturns422AndDeletesPartialAndBadTokenRejected` 失败：客户端抛 `SocketException: 你的主机中的软件中止了一个已建立的连接`（`readLineRaw` 读响应行时），位置在 403 错误 token 用例。
+- 根因：`NearbyCore.handleClient` 用 `BufferedInputStream` 读请求头后即进入 `handleUpload` 校验 token，token 错误时直接 `writeResponse(out, 403)` 并 `close()` socket，而 64KB 请求体大部分仍未从 TCP 接收缓冲区读取；Windows/Linux 在接收缓冲区有未读字节时 `close()` 会发送 TCP RST，冲掉尚未被对端读取的 403 响应数据。真实 Wi-Fi 下接收方提前拒绝（token 过期、会话取消、参数错误）同样可能让发送端把「明确的 4xx 业务拒绝」误读成「网络中断」。
+- 修复：新增 `gracefulCloseUnconsumedBody(sock, inp, req)`，在正常返回路径 `client.use` 关闭前先 `sock.shutdownOutput()`（让响应字节后紧跟正常 FIN），再对含请求体的 POST 以 `soTimeout=300ms`、上限 4MB 短暂排空剩余请求体后由 `use{}` 关闭；`HttpParseException` 分支亦先 `shutdownOutput()`。既不改变正常传输吞吐，也避免 4xx 响应被 RST 吞掉。
+- 回归验证：`testDebugUnitTest assembleRelease --offline`（JDK 21.0.13）执行通过，XML 汇总 **389 tests / 0 failures / 0 errors / 0 skipped**。修复后重新构建的 arm64 Release APK 为 34,307,892 B，SHA-256 `e1420b7c241d8e4d4ec981d4b649a465f2f62b67a625e34400d1edb021fb19ef`，签名证书 SHA-256 `bcee788b…f8bd` 未变，APK 内高德 Key 检索 0 命中。
+
+### 3. 仓库测试样本与示例地名脱敏
+- 将旧测试中作为隐私掩码断言样本使用的真实姓名、10 位学号与学校全称替换为等长虚拟样本（`张示例`、`2024999999`、`某某师范学院`），昵称清洗断言同步替换；把演示占位中的具体校区楼栋与本地高校示例串改为通用地标（`市民中心`、`教学楼`、`大学城`）与通用城市区名（`玄武区`）；`V11LogicTest` 大一推荐用例 major 参数改为 `软件工程`（该用例只断言 `stage=大一` 首项为 `matrix`），389 项全量测试复跑确认仍全部通过。
