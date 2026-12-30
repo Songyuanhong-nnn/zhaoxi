@@ -94,7 +94,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * v2.14.7 · 附近互传（学习 LocalSend 官方机制与交互自研，不复制源码）：
+ * 附近互传（自研 ZXLink 局域网协议与交互）：
  * - 双方打开本页自动发现附近设备，无需先开远控或输入配对码；
  * - 「选文件 → 点设备卡片」或「点设备卡片 → 选文件」两种顺序都能发；
  * - 接收弹窗确认（可勾选部分文件、信任设备免确认）、可选 PIN、快捷保存；
@@ -366,7 +366,7 @@ fun NearbySharePane(
                 }
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    "本机 ${core?.ownPrimaryIp() ?: "—"}:${core?.httpPort ?: 0}（默认监听 53317）· 已收发现包 ${core?.discoveryPacketsSeen() ?: 0} 个 · 上次扫描 ${core?.lastScanDurationMs ?: 0}ms",
+                    "本机 ${core?.ownPrimaryIp() ?: "—"}:${core?.httpPort ?: 0}（默认监听 ${NearbyProtocol.DEFAULT_PORT}）· 已收发现包 ${core?.discoveryPacketsSeen() ?: 0} 个 · 上次扫描 ${core?.lastScanDurationMs ?: 0}ms",
                     fontFamily = Sans, fontSize = 10.sp, color = InkSoft, modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
@@ -486,7 +486,7 @@ fun NearbySharePane(
             }
         }
 
-        // ---------------- 传输记录（LocalSend 式进度 + 速度 + 取消） ----------------
+        // ---------------- 传输记录（实时进度 + 速率 + 取消） ----------------
         val dirItemsNow = itemsNow.filter { it.dir == (if (subTab == 0) NearbyCore.Dir.SEND else NearbyCore.Dir.RECEIVE) }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {

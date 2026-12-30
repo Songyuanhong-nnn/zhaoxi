@@ -171,7 +171,7 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
-        <!-- v2.14.7 附近互传（学习 LocalSend 机制自研）：局域网组播发现 + HTTP 收发 + 前台接收确认 -->
+        <!-- v2.14.7 附近互传（自研 ZXLink 局域网协议）：局域网组播发现 + HTTP 收发 + 前台接收确认 -->
         <service
             android:name=".transfer.NearbyShareService"
             android:exported="false"

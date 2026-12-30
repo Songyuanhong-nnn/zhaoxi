@@ -163,7 +163,9 @@ data class FocusProgress(
     /** 已兑换的作坊器物 id。 */
     val owned: Set<String> = emptySet(),
     /** 已领取的每日订单：key = "yyyy-MM-dd|q1"。 */
-    val questClaims: Set<String> = emptySet()
+    val questClaims: Set<String> = emptySet(),
+    /** 心流光谱晶片编码列表（JSON 字符串，最新在前，最多 80 枚，老数据缺省为空）。 */
+    val shards: List<String> = emptyList()
 ) {
     /** 每 100 点经验升一级，等级从 1 开始。 */
     val level: Int get() = exp / 100 + 1

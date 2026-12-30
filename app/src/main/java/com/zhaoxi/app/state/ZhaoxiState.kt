@@ -579,6 +579,22 @@ class ZhaoxiState(private val appContext: Context) {
         commit(data.copy(focus = data.focus.copy(enforced = enforced)))
     }
 
+    /** 收入一枚心流光谱晶片（按 id 去重，最新放最前，最多保留 80 枚）。 */
+    fun addFocusShard(encoded: String) {
+        val id = runCatching { org.json.JSONObject(encoded).optString("id") }.getOrDefault("")
+        if (id.isBlank()) return
+        val filtered = data.focus.shards.filterNot {
+            runCatching { org.json.JSONObject(it).optString("id") == id }.getOrDefault(false)
+        }
+        commit(data.copy(focus = data.focus.copy(shards = (listOf(encoded) + filtered).take(80))))
+    }
+
+    fun removeFocusShard(id: String) {
+        commit(data.copy(focus = data.focus.copy(shards = data.focus.shards.filterNot {
+            runCatching { org.json.JSONObject(it).optString("id") == id }.getOrDefault(false)
+        })))
+    }
+
     // ------------------------------------------------------------ 英语背诵
 
     /** 标记一个词：认识 / 不认识（不认识进错词本）。 */

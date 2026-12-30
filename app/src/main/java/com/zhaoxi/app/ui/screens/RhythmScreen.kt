@@ -145,7 +145,7 @@ fun RhythmScreen(
     val focus = state.data.focus
     val running = FocusEngine.running
     val focusUiPrefs = remember { context.getSharedPreferences("zhaoxi_focus_ui", Context.MODE_PRIVATE) }
-    var focusMode by rememberSaveable { mutableStateOf(focusUiPrefs.getString("mode", "town") ?: "town") }
+    var focusMode by rememberSaveable { mutableStateOf(focusUiPrefs.getString("mode_v2", "resonance") ?: "resonance") }
     val paused = FocusEngine.paused
     val remain = FocusEngine.remainSec
     val enforcedPref = focus.enforced
@@ -327,14 +327,14 @@ fun RhythmScreen(
         showStartConfirm = true
     }
 
-    fun startFocusNow() {
+    fun startFocusNow(anchorText: String = "") {
         if (FocusEngine.running) return
         val mins = duration.coerceIn(1, 180)
         if (enforcedPref) {
             if (!overlayOk) { goOverlaySettings(context, onBanner); return }
             FocusOverlay.attach(context)
         }
-        FocusEngine.start(mins, enforcedPref, FocusEngine.taskTitle.ifBlank { AppLang.t("自由专注", "Free focus") })
+        FocusEngine.start(mins, enforcedPref, FocusEngine.taskTitle.ifBlank { AppLang.t("自由专注", "Free focus") }, anchorText)
         agents.observeStartFocus(System.currentTimeMillis())
         onBanner(
             if (enforcedPref) AppLang.t("专注已开始 · 强制模式离开会被全屏拦回", "Focus started · enforced mode")
@@ -375,9 +375,16 @@ fun RhythmScreen(
         item(key = "head") {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (focusMode == "classic") AppLang.t("专注 · 经典专注", "Focus · Classic") else AppLang.t("专注 · 像素小镇", "Focus · Pixel Town"), fontFamily = Sans, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(
-                        (if (focusMode == "classic") AppLang.t("经典专注", "Classic focus") else AppLang.t("小镇专注", "Town focus")),
+                        if (focusMode == "resonance") AppLang.t("专注 · 心流调律", "Focus · Flow Tuning")
+                        else if (focusMode == "classic") AppLang.t("专注 · 极简计时", "Focus · Simple Timer")
+                        else AppLang.t("专注 · 小镇漫游", "Focus · Town Roam"),
+                        fontFamily = Sans, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    Text(
+                        (if (focusMode == "resonance") AppLang.t("心流调律与共鸣晶片", "Flow tuning & shards")
+                         else if (focusMode == "classic") AppLang.t("圆环计时", "Ring timer")
+                         else AppLang.t("小镇漫游与器物收藏", "Town roam & crafts")),
                         fontFamily = Sans, fontSize = 11.sp, color = InkSoft
                     )
                 }
@@ -415,13 +422,13 @@ fun RhythmScreen(
                 Modifier.fillMaxWidth().clip(sh).background(PaperDeep).padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                listOf("town" to "🏘️ 小镇探索", "classic" to "🌿 经典专注").forEach { (k, label) ->
+                listOf("resonance" to "🌊 心流调律", "town" to "🏘️ 小镇漫游", "classic" to "⏱ 极简计时").forEach { (k, label) ->
                     val on = focusMode == k
                     Box(
                         Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp)).background(if (on) InkSolid else Color.Transparent)
                             .clickable {
                                 focusMode = k
-                                focusUiPrefs.edit().putString("mode", k).apply()
+                                focusUiPrefs.edit().putString("mode_v2", k).apply()
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -480,7 +487,28 @@ fun RhythmScreen(
 
 
 
-        if (focusMode == "classic") {
+        if (focusMode == "resonance") {
+            item(key = "flowResonanceView") {
+                FlowResonanceView(
+                    state = state,
+                    duration = duration,
+                    onDurationChange = { duration = it },
+                    onCustomDuration = { customText = duration.toString(); showCustomDuration = true },
+                    enforced = enforcedPref,
+                    onEnforcedChange = { onFlag ->
+                        state.setFocusEnforced(onFlag)
+                        if (onFlag && !overlayOk) goOverlaySettings(context, onBanner)
+                        else if (onFlag) FocusOverlay.attach(context)
+                    },
+                    onOpenWhitelist = { wlOpen = true },
+                    onOpenNoise = { noiseOpen = true },
+                    onOpenTaskPicker = { showTaskPicker = true },
+                    onStartResonance = { anchorText -> startFocusNow(anchorText) },
+                    onAbandonRequest = { showAbandon = true },
+                    onBanner = onBanner
+                )
+            }
+        } else if (focusMode == "classic") {
             item(key = "classicFocusView") {
                 ClassicFocusView(
                     state = state,

@@ -1,7 +1,7 @@
 {
-  "version": "2.18.0",
+  "version": "2.19.0",
   "released": "2026-12-30",
-  "notes": "手机 Agent 无需提及「朝夕」即可经本机 MCP 自动记日程；附近电量 5 分钟更新、退出即停；小镇放慢频率与暖晨雾平滑入场、交互间距拉开；智能排期支持预览确认与一键撤销。",
+  "notes": "专注系统原创升级为「心流调律 · 共鸣晶谱」（杂念暂存舱、呼吸调谐频带、走神自察回神计数、参数化心流晶片生成与晶架收藏、杂念一键转今日待办，原小镇漫游保留）；附近互传升级为自研 ZXLink 协议，全面清除第三方应用名称与协议标识。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }

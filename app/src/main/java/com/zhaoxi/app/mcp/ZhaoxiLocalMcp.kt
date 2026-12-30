@@ -153,7 +153,7 @@ object ZhaoxiLocalMcp {
                         id, JSONObject()
                             .put("protocolVersion", ver)
                             .put("capabilities", JSONObject().put("tools", JSONObject().put("listChanged", false)))
-                            .put("serverInfo", JSONObject().put("name", "schedule-assistant").put("version", "2.18.0"))
+                            .put("serverInfo", JSONObject().put("name", "schedule-assistant").put("version", "2.19.0"))
                             .put("instructions", INSTRUCTIONS)
                     )
                 }

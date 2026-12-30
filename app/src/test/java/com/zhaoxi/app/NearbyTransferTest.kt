@@ -196,8 +196,8 @@ class NearbyTransferTest {
         try {
             val payload = ByteArray(64 * 1024) { (it % 11).toByte() }
             val info = JSONObject()
-                .put("alias", "伪造来源").put("version", "2.0").put("deviceModel", "PC")
-                .put("deviceType", "desktop").put("fingerprint", "fake_fp_1").put("port", 53317).put("protocol", "http")
+                .put("alias", "伪造来源").put("version", NearbyProtocol.PROTOCOL_VERSION).put("deviceModel", "PC")
+                .put("deviceType", "desktop").put("fingerprint", "fake_fp_1").put("port", NearbyProtocol.DEFAULT_PORT).put("protocol", "http")
             val fid = "fileA"
             val wrongSha = "0".repeat(64)
             val body = JSONObject().put("info", info).put(
@@ -277,7 +277,7 @@ class NearbyTransferTest {
             val dlBytes = URL("http://127.0.0.1:${b.httpPort}${NearbyProtocol.API}/download?sessionId=$sid&fileId=f1").readBytes()
             assertTrue(dlBytes.contentEquals(bytes))
 
-            // LocalSend 规范接口 prepare-download
+            // 自研协议接口 prepare-download 校验
             val (code, jsonStr) = rawPost(b.httpPort, "${NearbyProtocol.API}/prepare-download?sessionId=$sid", ByteArray(0))
             assertEquals(200, code)
             val json = JSONObject(jsonStr)
@@ -299,7 +299,7 @@ class NearbyTransferTest {
 
     @Test
     fun protocolCodecRoundTripAndValidation() {
-        val info = NearbyProtocol.PeerInfo("香蕉", "Pixel", "mobile", "fp123", 53317)
+        val info = NearbyProtocol.PeerInfo("香蕉", "Pixel", "mobile", "fp123", NearbyProtocol.DEFAULT_PORT)
         val back = NearbyProtocol.PeerInfo.fromJson(info.toJson(true))!!
         assertEquals(info.alias, back.alias)
         assertEquals(info.fingerprint, back.fingerprint)

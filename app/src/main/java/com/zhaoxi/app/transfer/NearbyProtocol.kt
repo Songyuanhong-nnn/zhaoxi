@@ -11,21 +11,21 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
 /**
- * 附近互传协议（学习 LocalSend Protocol v2 官方公开规范的自研实现，未复制任何 LocalSend 源码）。
+ * ZXLink 自研近场互传协议（朝夕独立协议参数与独立端口/组播地址，不沿用任何第三方应用协议标识）。
  *
- * 核心思想（与 LocalSend 一致）：
+ * 架构要点：
  * 1. 无中心服务器：每台设备同时是接收端（内置 HTTP 服务）与发送端（HTTP 客户端）；
- * 2. 自动发现：UDP 组播 224.0.0.167:53317 公告 + POST /api/localsend/v2/register 双向握手，支持手动 IP 兜底；
+ * 2. 多通道自动发现：自有组播地址与端口公告 + 子网定向广播 + HTTP register 双向握手，支持手动 IP 兜底；
  * 3. 先元数据握手、用户确认后再传二进制：prepare-upload → 接收端弹窗同意（可部分接收）→ 返回 sessionId 与每文件 token → upload；
- * 4. 取消 / PIN / SHA-256 校验 / 浏览器直接链接下载（反向 Download API）。
+ * 4. 取消联动清理 / 可选 PIN / SHA-256 完整性校验 / 浏览器直接链接下载。
  */
 object NearbyProtocol {
-    const val DEFAULT_PORT = 53317
-    const val MULTICAST_GROUP = "224.0.0.167"
-    const val MULTICAST_PORT = 53317
-    const val API = "/api/localsend/v2"
-    const val PROTOCOL_VERSION = "2.0"
-    const val MAX_FILE_SIZE = 4L * 1024 * 1024 * 1024 // 4 GiB（LocalSend 默认同类大文件场景，不做 2GB 硬砍）
+    const val DEFAULT_PORT = 48731
+    const val MULTICAST_GROUP = "239.255.73.91"
+    const val MULTICAST_PORT = 48731
+    const val API = "/api/zxlink/v1"
+    const val PROTOCOL_VERSION = "1.0"
+    const val MAX_FILE_SIZE = 4L * 1024 * 1024 * 1024 // 4 GiB 单文件上限，支持高清视频与大型安装包
     const val MAX_FILES_PER_SESSION = 200
     const val MAX_HEADER_BYTES = 64 * 1024
 

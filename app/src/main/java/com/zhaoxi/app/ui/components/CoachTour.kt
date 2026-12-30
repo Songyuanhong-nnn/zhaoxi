@@ -82,10 +82,10 @@ fun CoachTour(onDone: () -> Unit) {
             anchorX = 0.5f, anchorY = -1f, radius = 44f
         ),
         CoachStep(
-            title = AppLang.t("专注 · 小镇", "Focus · Town"),
+            title = AppLang.t("专注 · 心流调律", "Focus · Flow Tuning"),
             body = AppLang.t(
-                "底部「专注」：进像素小镇，在木工坊刨床前开工，赚工分换器物，还能逛咖啡馆和食堂。",
-                "Focus opens the pixel town — start at the Carpentry bench to earn coins, and visit the Café or Canteen."
+                "底部「专注」：写下锚点目标，把杂念存进暂存舱再开工；走神拉回来会记为回神，结束后凝结专属晶片。想逛小镇可切到「小镇漫游」。",
+                "Focus tab: set an anchor goal, park stray thoughts, and condense a unique spectrum shard after focusing. Switch to Town Roam to explore."
             ),
             anchorX = 0.70f, anchorY = -1f, radius = 46f
         ),

@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 附近互传核心引擎（纯 JVM：不依赖 Android 框架类，可完整跑单元测试与端到端 Socket 测试）。
- * 机制学习自 LocalSend Protocol v2 官方规范，代码全部自研：
+ * 自研 ZXLink 局域网近场互传协议实现：
  * - 组播发现 + HTTP /register 双向握手 + 子网/手动 IP 兜底；
  * - prepare-upload 元数据确认（PIN / 快捷保存 / 信任设备 / 弹窗手动接收）→ 每文件 token → upload 流式二进制；
  * - 接收与发送实时进度、速率、取消联动通知对端清理半成品；
@@ -273,7 +273,7 @@ class NearbyCore(
         recordPeer(p, fromIp, manual = false)
         discoveryRxCount++
         if (json.optBoolean("announce", false)) {
-            // 首选 HTTP /register 回包；UDP 兜底单播发往对方监听的组播端口 53317（原 fromPort 是临时源端口无人监听）
+            // 首选 HTTP /register 回包；UDP 兜底单播发往对方监听的组播端口 48731（原 fromPort 是临时源端口无人监听）
             ioPool.execute { runCatching { postRegister(fromIp, p.port) } }
             Thread {
                 Thread.sleep(120)
@@ -339,7 +339,7 @@ class NearbyCore(
                 ms.close()
             }
         }
-        // 2) 子网定向广播 + 255.255.255.255 全局广播（走 UDP 53317，对方 MulticastSocket 同样能收到）
+        // 2) 子网定向广播 + 255.255.255.255 全局广播（走 UDP 48731，对方 MulticastSocket 同样能收到）
         val bcasts = LinkedHashSet<String>()
         bcasts.add("255.255.255.255")
         for (ni in ifaces) {
@@ -423,7 +423,7 @@ class NearbyCore(
         val ips = localIpv4s().filter { !it.startsWith("127.") }
         val selfIp = ownPrimaryIp()
         val prefixes = ips.map { it.substringBeforeLast('.') }.distinct().take(2)
-        // 必须扫对方默认监听端口 53317（原误扫本机 httpPort：一旦本机回退到临时端口就去扫别人没监听的端口）
+        // 必须扫对方默认监听端口 48731（原误扫本机 httpPort：一旦本机回退到临时端口就去扫别人没监听的端口）
         val ports = (listOf(NearbyProtocol.DEFAULT_PORT) + if (httpPort != NearbyProtocol.DEFAULT_PORT && httpPort > 0) listOf(httpPort) else emptyList()).distinct()
         val pool = Executors.newFixedThreadPool(40) { r -> Thread(r).apply { isDaemon = true; name = "nearby-subnet-scan" } }
         try {

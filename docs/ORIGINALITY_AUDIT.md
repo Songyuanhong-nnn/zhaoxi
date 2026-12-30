@@ -1,0 +1,52 @@
+# 原创性与「零第三方 Copy」排查整改报告（v2.19.0）
+
+日期：2026-12-30
+范围：Android App（Kotlin / Compose / AndroidManifest / 内置资产）、网页 PWA（`docs/webapp`）、PC 宿主（`pc/zhaoxi_pc.py`）、iOS 工程与更新日志文案。
+排查口径（按用户要求）：软件中不得出现其他任何应用或服务的 copy——包括**机制换皮照搬**、**沿用第三方协议标识/端点**、**界面或文案模仿表述**、**更新日志或界面直接宣称借鉴某 App**。正常功能互操作（如微信/QQ 分享跳转、高德地图定位 SDK、AI 大模型接口对接）属于用户明确要求的功能连接，不算 copy；素材作者的 CC0 署名与原始链接属于授权溯源，亦不属于 copy。
+
+## 一、按「位置 → 问题内容 → 解决方案」逐项整改
+
+### 1. 专注 / 注意力核心循环像 Forest（机制换皮感）
+- **问题位置**：`app/src/main/java/com/zhaoxi/app/ui/screens/RhythmScreen.kt`（专注主线与默认入口）、`data/Workshop.kt`、`focus/FocusOverlay.kt`、`ui/screens/ClassicFocusView.kt`、`ui/components/CoachTour.kt`、`ui/screens/OnboardingScreen.kt` 首启功能介绍 bullet（原文「像素小镇专注换工分」中英文均已同步更新为新专注机制）。
+- **问题内容**：原主线为「设定时长 → 中途切出全屏拦截 / 放弃扣工分 → 完成得工分 → 用工分买作坊器物 → 集齐 4 件小镇升一档解锁新室内场景」，且专注时有角色陪伴与成长叙事。这与 Forest「设定时长 → 离开 App 树枯死惩罚 → 得金币 → 买树种解锁景观」的核心循环高度同构，只是把「树/森林」换成了「作坊器物/解锁工坊」。此外，已经做完手头的事但计时未到时只有「放弃本次」按钮（扣钱记失败），形成负向惩罚体验。
+- **解决方案（已落地为全新原创「心流调律 · 共鸣晶谱」）**：
+  1. 新增纯逻辑内核 `focus/AttentionResonance.kt` 与新主视图 `ui/screens/FlowResonanceView.kt`，设为专注页默认标签（三档并列切换：心流调律 / 小镇漫游 / 极简计时，不重复新增常驻按钮；旧小镇器物与资产 100% 保留）。
+  2. **杂念暂存舱（认知卸载）**：开始前先把脑子里挂着的杂念写进暂存舱（SharedPreferences 本地持久化），专注中随时记录，支持一键转成今日待办任务（`TaskType.TASK` 落 `TaskStore`），从「靠意志硬憋」转为「外置释放工作记忆」。
+  3. **锚点目标 + 三阶段心流频带**：以「本段唯一锚点（一句话目标）」替代单纯的时长目标；主视觉改为流动的多层正弦「共鸣频带」与三阶段状态机（TUNING 调谐入静 0–12% 含 4-2-6 呼吸节律提示 → RESONANCE 深度共鸣 12%–85% → INTEGRATION 收束整合 85%–100%），并提供「隐去倒计时」减少时间焦虑。不种树、不显示树木成长。
+  4. **走神自察回神替代惩罚叙事**：新增「走神了，拉回一下」一键自察按钮与「记个杂念」输入面板，每次主动觉察并拉回记为 `selfReturns`（自察回神），不加扣、不判失败；强制拦截悬浮窗 `FocusOverlay` 同步新增杂念输入框与「存下杂念并回朝夕」按钮，把拦截页从「惩罚墙」改成「疏导口」。
+  5. **「提前收尾」机制**：`FocusEngine.finishEarly()` 支持已专注满 1 分钟后做完事提前收尾，按实际有效分钟正常发工分与经验，不再逼着用户要么硬熬要么扣钱放弃。
+  6. **生成式「心流晶片」替代买树种/买器物**：专注结束后按「有效时长 + 纯度自评（沉浸/平稳/吃力）+ 自察回神次数 + 锚点哈希」确定性计算心流指数（0–100，自察回神最多加成前 4 次防刷分）并生成唯一几何晶柱（4–12 切面、高度比、主色相与 5 段光谱带），收藏进「心流晶架」并持久化到 `FocusProgress.shards`（`TaskStore` 读写，老数据默认空列表完全兼容）。晶片不能购买、不会枯死、形态因人而异。
+  7. 新手引导文案 `CoachTour` 同步改为新机制说明。
+
+### 2. 附近互传协议与界面/更新日志直接沿用 LocalSend 标识与名称
+- **问题位置**：
+  - `transfer/NearbyProtocol.kt`：`DEFAULT_PORT = 53317`、`MULTICAST_GROUP = "224.0.0.167"`、`API = "/api/localsend/v2"`，KDoc 写「学习 LocalSend Protocol v2…（与 LocalSend 一致）」；
+  - `transfer/NearbyCore.kt`：KDoc「机制学习自 LocalSend Protocol v2 官方规范」及注释中的端口与 LocalSend 字样；
+  - `ui/screens/NearbyShareScreen.kt`：KDoc「学习 LocalSend 官方机制与交互自研」、注释「LocalSend 式进度 + 速度 + 取消」、状态栏写死「默认监听 53317」；
+  - `ui/screens/ProfileScreen.kt`：App 内可见的「更新日志」v2.14.7 条目正文直接写「文件互传借鉴 LocalSend 官方公开机制自研重做（不复制源码）」，v2.15.2 条目写死端口 `53317`；
+  - `AndroidManifest.xml` 注释「学习 LocalSend 机制自研」；`NearbyTransferTest.kt` 测试注释。
+- **问题内容**：软件内部（含用户可直接打开的更新日志正文与界面文案）出现第三方应用 LocalSend 的名称与「借鉴/学习/LocalSend 式」表述，且底层端点直接照搬其协议路径 `/api/localsend/v2`、组播 `224.0.0.167` 与默认端口 `53317`。
+- **解决方案（已落地为自研 ZXLink 协议）**：
+  - 协议升级为朝夕自有 **ZXLink v1**：独立默认端口 `48731`、独立本地管理组播地址 `239.255.73.91`（组播端口同为 `48731`）、独立 API 前缀 `/api/zxlink/v1`、`PROTOCOL_VERSION = "1.0"`；所有服务端路由与客户端请求原本就统一引用 `NearbyProtocol.API` / `MULTICAST_*` 常量，改常量后收发全链路自动联动。
+  - 全仓清除 Kotlin、Manifest 与测试中的 `LocalSend` 字样（大小写不敏感 grep 实测 **0 命中**），注释全部改为自研架构描述；界面状态栏默认端口改为动态引用 `${NearbyProtocol.DEFAULT_PORT}`。
+  - 影响面核查：PC 端（`pc/`）、网页端与 iOS 端均无 LocalSend 协议实现（仅 Android 端有此功能），所以改协议参数不会破坏跨 PC/iOS 互传；同版本 Android 设备之间互传自洽（真实 HTTP socket 收发测试 `NearbyTransferTest` 已在新端口与新路径上全部通过）。
+
+### 3. 白噪音音源文案中的第三方音效平台品牌名（Freesound）
+- **问题位置**：`ui/screens/WhiteNoiseDialog.kt`（英文副标题 `Real recordings from Freesound archive`、按钮「音源与授权：Freesound CC0 真实录音」、说明正文 2 处 Freesound）与 `ui/screens/ProfileScreen.kt`（v2.14.7 更新日志「官方音效档案库 Freesound」）。
+- **问题内容**：软件界面文案与更新日志直接以第三方平台品牌名作为宣传卖点表述。
+- **解决方案**：文案统一改为「公共领域 / CC0 真实环境录音」，去除 `Freesound` 品牌词（`WhiteNoiseDialog.kt` 与 `ProfileScreen.kt` 中 `Freesound` 字符串 **0 残留**，单测断言防回归）。
+- **刻意保留的边界**：每条音频详情里的**具体作者署名（如 OwennewO）与原始页面 URL（`noise_sources.json` 中的来源链接）保留不动**——这是 CC0 素材溯源与尊重作者出处的合规信息，不是照搬别的应用或服务，且现有单测 `V2147RealAudioTest` 对此有授权断言。
+
+### 4. 英文环境音副标题含单词 "Forest" 易与 Forest App 混淆
+- **问题位置**：`focus/NoiseDsp.kt` 第 16–17 行：`"Forest stream"`、`"Forest breeze"`。
+- **问题内容**：英文副标题含 `Forest` 单词（虽然本意是英文「森林溪流/森林风声」的自然描写，不是 Forest App，但容易被混淆和 grep 命中）。
+- **解决方案**：改为 `"Mountain stream"` 与 `"Woodland breeze"`，彻底消除歧义。
+
+## 二、全局扫描结论（其它应用/服务名出现处核查）
+- 扫描关键词覆盖：`Forest / 专注森林 / 番茄ToDo / Notion / flomo / Duolingo / 多邻国 / Habitica / Obsidian / 星露谷 / 动森 / Animal Crossing / Genshin / 原神 / 借鉴 / 仿照 / 复刻 / 抄袭 / 照搬 / 平替 / LocalSend / Freesound`。
+- `vocab_seed.json` 中出现的 `forest` 等英文单词属于四六级背单词词库词条（正常词库数据，非应用品牌宣传），不在改动范围。
+- `ProfileScreen` 更新日志与界面里出现的「微信 / QQ」（分享与选文件跳转说明）属于用户明确要求的双向跳转功能对接；「高德」属于定位地图 SDK；「Agnes / 云端 AI」属于本应用自身配置的模型服务接口——均非对其它 App 的照搬 copy，按功能需要保留。
+- 仓库历史开发日志 `CHANGELOG.md` 早期条目记录官网子站曾有 Minecraft 配图缩略图的历史事实（属于项目历史变更记录，不在软件运行时界面与功能中出现）。
+
+## 三、防回归保障
+- 新增 `app/src/test/java/com/zhaoxi/app/FocusResonanceOriginalityTest.kt`（5 个 `@Test`）：断言自研 ZXLink 端口/组播/路径常量、Android 主要源码与 Manifest 0 LocalSend、`WhiteNoiseDialog`/`ProfileScreen` 0 Freesound、`NoiseDsp` 无 Forest stream、专注默认进入 `FlowResonanceView`、悬浮拦截窗接入杂念记录，以及心流阶段/呼吸节律/晶片算法与持久化往返全部通过。

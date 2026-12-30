@@ -204,6 +204,7 @@ object TaskStore {
             put("earned", data.focus.earned)
             put("owned", JSONArray(data.focus.owned.sorted()))
             put("questClaims", JSONArray(data.focus.questClaims.sorted()))
+            put("shards", JSONArray(data.focus.shards.take(80)))
             put("dayMinutes", JSONObject().apply {
                 data.focus.dayMinutes.forEach { (k, v) -> put(k, v) }
             })
@@ -417,7 +418,12 @@ object TaskStore {
             coins = focusObj?.optInt("coins", 0) ?: 0,
             earned = focusObj?.optInt("earned", focusObj?.optInt("coins", 0) ?: 0) ?: 0,
             owned = owned,
-            questClaims = questClaims
+            questClaims = questClaims,
+            shards = run {
+                val arr = focusObj?.optJSONArray("shards")
+                if (arr == null) emptyList()
+                else (0 until arr.length()).mapNotNull { i -> arr.optString(i, "").takeIf { s -> s.isNotBlank() } }.take(80)
+            }
         )
 
         val periodTimes = mutableListOf<String>()

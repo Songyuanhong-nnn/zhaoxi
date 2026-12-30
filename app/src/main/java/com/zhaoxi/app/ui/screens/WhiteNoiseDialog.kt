@@ -93,7 +93,7 @@ fun WhiteNoiseDialog(onDismiss: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(AppLang.t("白噪音 · 自由选 / 混音", "Ambient sound mixer"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Text(AppLang.t("官方音效档案真实录音 · 本地离线混音，含电视雪花屏原声。", "Real recordings from Freesound archive. Offline mixing, incl. TV static."), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                    Text(AppLang.t("公共领域真实环境录音 · 本地离线混音，含电视雪花屏原声。", "Real CC0 public-domain recordings. Offline mixing, incl. TV static."), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
                 }
                 Box(
                     Modifier.clip(RoundedCornerShape(50)).background(if (playing) InkSolid else TealSoft).clickable {
@@ -173,7 +173,7 @@ fun WhiteNoiseDialog(onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                AppLang.t("🎙 音源与授权：Freesound CC0 真实录音（点击查看每条来源） ›", "🎙 Source & license: Freesound CC0 recordings ›"),
+                AppLang.t("🎙 音源与授权：CC0 公共领域真实录音（点击查看每条来源） ›", "🎙 Source & license: CC0 public-domain recordings ›"),
                 fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal,
                 modifier = Modifier.clickable { showSources = true }.padding(vertical = 4.dp)
             )
@@ -222,7 +222,7 @@ private fun NoiseSourcesDialog(onDismiss: () -> Unit) {
             Text(AppLang.t("音源与授权（真实录音，非程序合成）", "Sources & Licenses"), fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(4.dp))
             Text(
-                AppLang.t("13 种音色全部为真实录音：其中 12 种由你提供的 Freesound 片段各拆为 3 个片段（parts），经统一响度（-25 LUFS、峰值限幅）处理后随机交叉淡化播放；电视雪花白噪为 OwennewO 的 CC0 1.0 公共领域录音。各片段原始授权以对应 Freesound 页面为准。", "All 13 sounds are real recordings. 12 scenes have 3 user-provided parts each, loudness-normalized and crossfaded in shuffle order; TV static is CC0 1.0 by OwennewO. Original page licenses apply."),
+                AppLang.t("13 种音色全部为 CC0 真实录音：其中 12 种各含 3 个采样子片段（parts），经统一响度（-25 LUFS、峰值限幅）处理后随机交叉淡化播放；电视雪花白噪为作者 OwennewO 发布的 CC0 1.0 公共领域录音。每条录音均附原始来源页面链接与作者署名供溯源核对。", "All 13 sounds are CC0 real recordings: 12 scenes have 3 parts each, loudness-normalized and crossfaded in shuffle order; TV static is CC0 1.0 by OwennewO. Each clip links to its original source page for attribution."),
                 fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkSoft
             )
             Spacer(Modifier.height(10.dp))

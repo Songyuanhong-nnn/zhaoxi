@@ -117,7 +117,7 @@ fun OnboardingScreen(
                 ) {
                     OnboardBullet("📝", AppLang.t("一句话记日程", "One sentence → schedule"), AppLang.t("作业 / 考试 / 会议 / 截止，自动拆出时间与类型", "Homework / exams / meetings / deadlines parsed with time and type"))
                     OnboardBullet("📚", AppLang.t("课表与考试", "Timetable & exams"), AppLang.t("拍照识别课表与准考证；入口在日历右上角", "OCR timetable & exam tickets from photos; entry at the top of Calendar"))
-                    OnboardBullet("⏱", AppLang.t("专注与习惯", "Focus & habits"), AppLang.t("像素小镇专注换工分，4×4 桌面组件打卡；常用工具都在「我的 → 小工具」", "Focus in Pixel Town for coins, 4×4 widget check-ins; tools live in Me → Tools"))
+                    OnboardBullet("⏱", AppLang.t("专注与习惯", "Focus & habits"), AppLang.t("心流调律凝晶片，杂念舱可转今日待办，另有小镇漫游，4×4 桌面组件打卡；常用工具都在「我的 → 小工具」", "Flow tuning shards with a thought parking lot, plus Town Roam, widgets & tools in Me -> Tools"))
                 }
                 Spacer(Modifier.height(18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

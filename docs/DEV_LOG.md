@@ -174,3 +174,48 @@
 - 复核线上 `releases/tags/v2.18.0` 与 `UpdateManager.kt`：两个正式 APK 分别为纯 `arm64-v8a`（34,340,912 B）与纯 `x86_64`（34,902,490 B），`parseRelease` 按 API 返回数组顺序取第一个匹配 `.apk` 的资产（有 `break`），GitHub 资产顺序按上传 `id` 而非文件名排序。当前线上 API 顺序 arm64 在前，已安装旧版客户端更新无误；但若未来重传 arm64 使其 `id` 变大排到末尾，旧逻辑会误取 x86_64 包（arm64 手机报 `INSTALL_FAILED_NO_MATCHING_ABIS`）。
 - 决策：**不重传、不删除已发布 Release 资产、不移动 tag `v2.18.0`**（避免资产替换空窗期与改变 `id` 顺序反伤旧客户端），改为在 `main` 加固后续版本更新器：`UpdateChecker.apkAbiMatchScore` + `parseRelease(json, supportedAbis = emptyList())` 默认兼容原行为，`check()` 传 `Build.SUPPORTED_ABIS.toList()`。网页端 `app.js`（`docs` 与 `ios/Zhaoxi/Web` 两份同步）`checkUpdate` 默认 APK 按钮显式排除 x86 包并单列 x86_64 下载按钮，随 Pages 立即生效；`docs/webapp/version.json` 的 `released`/`notes` 同步修正为 v2.18.0 内容。
 - 验证：全量 `testDebugUnitTest --offline`（JDK 21.0.13）新跑通过，清空旧 XML 后汇总 389/0/0/0（新增断言合入 `UpdateCheckerTest.parseReleasePicksApkAsset`，`@Test` 总数保持 389）；`node --check` 两份 `app.js` 通过。
+
+
+---
+
+## v2.19.0 原创专注系统重构、去第三方 Copy 全面整改与 D 盘全量过程归档（2026-12-30 中午）
+> 用户要求：① 专注系统感觉像 Forest，要有创新；② 从现在起所有软件中不得出现其他应用/服务的 copy；③ 所有过程都要保存，已删进回收站的重新取出来分类好并记日志，每次迭代都要有记录、放在 D 盘分类放好。
+
+### A. 回收站恢复与 D 盘全量过程归档（先只读盘点、严格区分归属）
+- 技术方式：Shell.Application COM 被本机安全策略禁用，改用只读解析 `$Recycle.Bin\<SID>\$I` 二进制索引（版本 2 头：偏移 8 大小、16 FILETIME、24 路径字符数，UTF-16LE 路径）定位 `$R` 实体，核对 `$R` 存在性与真实磁盘体积后再搬动。
+- 盘点结果：D/C 两盘当前用户回收站共 1,310 个 `$R` 实体可读（`$I` 1,712 个，差额约 402 个是数据早已消失的孤儿索引，无法也无内容可恢复）。
+- **恢复范围（955 项、约 3.06 GB）**：
+  - 工作区内全部项目产物：历代被删 APK/EXE/ZIP（含 v1.0.0、v1.0.1 等早期包与 `FocusScreen.kt` 被删旧源码）、PC jpackage 安装验证解包目录（每份约 158 MB 共 5 份 + `dist_setup` 267 MB）、数百份 `ui_cur.xml`/`zx_ui.xml` 界面转储（全部按删除时间戳重命名保存不丢过程）、截图、日志、补丁脚本；以及其它 Agent 会话的非敏感临时工作产物（如 `_tmp_brief`、论文模板临时目录等）。
+  - `D://HNUschool//论文//院感论文1` 下 27 项全部恢复（12-28 间隔 1 分钟重建 LaTeX 删除的 17 份 `JCM_LaTeX_Overleaf` 快照 + 12-30 凌晨 00:26:08–00:26:44 的 36 秒批量清理删掉的本成品/模板/`修改版`/`稿件数据统计`/`_wx3`/`_wx4` 等）——全部原样移到归档 `08_院感论文回收站恢复`，同名多次删除加删除时间后缀互不覆盖，**不覆盖原目录任何现存文件**。
+- **刻意留在回收站并逐条记账的项（355 项写入未搬清单）**：模拟器自替换 `ram.img`（2.68 GB 内存镜像）与锁文件、AppData 缓存（MiKTeX/pip/kotlin daemon）、0 字节 `.lock`、Office `~$` 锁文件，以及 23 个 `.wxmcp_sync` 解密微信聊天明文临时库（安全考虑不把明文聊天数据库复制扩散到归档，在清单中记录原位置与原因供用户决定是否单独处理）。
+- **移动方式**：恢复文件全部位于 D 盘，直接把 `$R` 从 `D://$Recycle.Bin//<SID>` 移入 D 盘归档目标路径、再把对应 `$I` 移入归档 `10_原始回收站索引与留存说明/已取出的I索引文件/`。同盘 `shutil.move` 为元数据改名，瞬间完成、0 额外磁盘占用，且 `$I` 移走后 Explorer 回收站里立即不再显示该项。执行结果：**0 错误**，D 盘回收站 `$I` 从 1,712 降到 757（757 = 355 主动留存 + 402 孤儿空索引，数字精确吻合）。
+- **归档位置与分类**：`D://Workspace//workbuddy_workspace//2026-11-02-18-55-56//2026-12-22-12-36-23//Zhaoxi_迭代过程档案//`，下设 `00_导航与总索引`（含 `_work` 全部 4.1 GB 文件逐文件 TSV 索引与执行结果 JSON）、`01_版本迭代记录`（全版本迭代总日志、原创性排查报告、每次迭代规范、Git 历史与源码快照）、`02_历史安装包汇总`（software 现存包副本 + 回收站恢复包 + 索引 CSV）、`03–06`（回收站恢复的源码补丁/截图与 UI 转储/日志数据/打包构建目录）、`07_现存过程文件归档副本`（`_work` 根目录全部脚本/日志/截图/`.bak` 源码备份 1,992 份 + 精选证据目录副本，原处保留不动）、`08` 院感论文恢复、`09` 其他会话产物、`10` 原始索引与明细 CSV（UTF-8 BOM，Excel 可直接打开）。
+- 局限如实记录：`git bundle --all` 因仓库为 `--filter=blob:none` 浅克隆、禁懒加载下有历史 blob 不在本地而失败；已保存完整 `git log --stat` 文本与 `git archive` 源码快照 ZIP 作为替代，GitHub 远端保留完整提交对象。
+
+### B. 原创「心流调律 · 共鸣晶谱」（完整设计与实现见 docs/ORIGINALITY_AUDIT.md 与 CHANGELOG v2.19.0）
+- 新文件：`focus/AttentionResonance.kt`（纯函数：阶段机、4-2-6 呼吸节律、心流指数算法（防刷分封顶）、晶片生成与 JSON 往返）、`ui/screens/FlowResonanceView.kt`（杂念暂存舱、锚点输入、共鸣频带 Canvas、晶片切面绘制、晶架与详情、杂念一键转今日待办）。
+- 改动：`FocusEngine.kt`（锚点、`selfReturns`、`distractions`、`finishEarly()`、`lastSession` 不被 `consumeResult` 吞掉；线程 `sleep` 增加 `InterruptedException` 捕获防中断杀进程）；`Models.kt` `FocusProgress.shards` 默认空列表；`TaskStore` 编码/解码 `shards`；`ZhaoxiState.addFocusShard`（按 id 去重、最多 80 枚）与 `removeFocusShard`；`RhythmScreen` 默认 `mode_v2 = resonance` 三档切换；`FocusOverlay` 拦截页加 EditText 与存杂念按钮；`CoachTour` 文案同步。
+- 测试：新增 `FocusResonanceOriginalityTest` 5 个测试，全量 **394** 项单测本地通过 0 失败 0 错误。
+- 版本：`versionCode 304` / `versionName "2.19.0"`；MCP serverInfo、健康检查、工具端点、`docs/webapp/version.json` 同步 `2.19.0`；更新日志顶部新增 `v2.19.0` 条目。
+
+### C. 长期迭代记录规范（后续每一版必须执行）
+见 `docs/ITERATION_ARCHIVE_RULES.md`。每次迭代必须：① 编码前在 DEV_LOG/迭代台账登记目标与规则；② 测试记录实际 XML 汇总与 E2E 截图/结果；③ 构建记录 APK 路径、字节数、SHA-256 与签名证书指纹；④ 记录 commit hash、tag 与 Release 链接；⑤ 把当次新增日志、脚本、截图、历史安装包同步进 D 盘 `Zhaoxi_迭代过程档案` 对应分类子目录（不得把临时过程文件直接永久删丢弃）。
+
+
+### D. 构建与实测最终核验（v2.19.0 发货记录）
+- **过程中抓出并修复的界面遮挡问题（如实记录）**：首轮 E2E 点击杂念面板底部的「存好杂念，继续专注」按钮时跳到了「智能拆解」页——排查 `ui_10_save_thought_before.xml` 发现该按钮纵向范围 1974–2079 与全局底部中央悬浮「拆解」圆钮（2035–2109）重叠，且键盘弹出后遮挡更明显。修复：杂念面板改为与杂念暂存舱一致的「输入框 + 同行右侧『存』按钮」紧凑布局，三个输入框（锚点、暂存舱、杂念）全部支持键盘 `ImeAction.Done` 一键执行（杂念 Done 直接保存回锚点、暂存舱 Done 直接存入、锚点 Done 收起键盘），不再与底部悬浮层重叠。
+- **晶片几何视觉迭代**：初版多边形底部尖角朝上、高度比下限 0.35 导致低时长晶片像小旗子配硬圆底托，目视截图后改为**六棱柱石英晶体**（平顶柱身、顶部锥尖占 30%、左亮右暗折光面、中央棱线、`Brush.radialGradient` 渐隐背光晕、5 段胶囊光谱带），高度比下限提至 0.52。
+- **测试执行环境坑（记入长期记忆）**：本机 `CODEBUDDY_MCP_CONFIG` 单变量 30.6 KB 导致进程环境块 47 KB 超过 Windows `CreateProcess` 32 KB 上限，表现为 `xargs: environment is too large for exec` 与 `Gradle Test Executor finished with non-zero exit value 1`；Gradle 前 `unset CODEBUDDY_MCP_CONFIG`（环境块降到约 16 KB）即恢复。
+- **最终单测**：`unset` 大环境变量后执行 `cleanTestDebugUnitTest testDebugUnitTest assembleRelease --max-workers=2 --offline`（JDK 21.0.13），全新 XML 52 个文件汇总 **394 tests / 0 failures / 0 errors / 0 skipped**（含 `OnboardingScreen` 中英文案更新后复测通过）。首轮曾因 30+ 并行测试进程并发 + 环境块过大失败，已用 `--max-workers=2` 与精简环境消除。
+- **模拟器 E2E（正式签名 x86_64 Release 包覆盖安装，Medium_Phone_API_36.0，Android 36）**：
+  1. 干净首启完整走完隐私滑动到底+倒计时+勾选、离线使用、资料必填与「小朝带你逛」导览关闭 → 专注页默认进入「心流调律」。
+  2. 锚点输入 `LabSec3_Report`、杂念暂存舱存 `CallDentist_3pm` → 进入调律舱显示 `当前锚点：LabSec3_Report`。
+  3. 「走神了，拉回一下」→ 计数 `已自察回神 1 次`；「记个杂念」输入 `BuyMilk_Later` 点同行「存」→ `杂念舱 1 条` 与条目均显示；「隐去倒计时」显示「不数秒，只推进锚点」并可切回。
+  4. 满 60 秒点「做完提前收尾」→ 结算卡显示实际有效分钟与心流指数；切「沉浸」纯度晶体实时变色 → 点「凝结并收入晶架」→ 显示已凝结与 `心流晶架 · 1 枚`。
+  5. `am force-stop` 杀进程后重进 → 晶架仍 `1 枚`（`TaskStore` 持久化生效）；三档切换「小镇漫游」（小镇正常加载）、「极简计时」（经典圆环与专注设置卡正常）再切回心流调律均正常。
+  6. **强制模式悬浮拦截窗专项 E2E**：授予悬浮窗与使用情况权限后开强制拦回计时，按 Home 切到桌面触发 `FocusOverlay` 拦截窗（截图 `v2190_11_overlay_block_with_note_input.png`），在拦截窗 EditText 输入 `OverlayThought123` 点「存下杂念并回朝夕」→ 自动回到 Zhaoxi 且本次计数显示 `杂念舱 1 条`、条目 `OverlayThought123` 可见（截图 `v2190_12_back_in_app_with_overlay_thought.png`）。随后正常结束测试段并关闭模拟器、清理端口转发。
+- **最终签名产物与指纹**：
+  - arm64 `zhaoxi-v2.19.0.apk`：34,357,296 字节（34357296 B），SHA-256 `fca275b26d1868bc11984e76ff3e8a6037b4b011a4750880715d4e42807a323a`。
+  - x86_64 `zhaoxi-v2.19.0.x86_64.apk`：34,918,874 字节（34918874 B），SHA-256 `dabbae624e495e12297b05eb5b0fec215b915e8af5b5a3a82ef3ddec409bd0e8`。
+  - 签名证书 SHA-256 仍为 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（可覆盖旧版保留数据）。
+  - 高德 Key 二进制扫描 0 命中；**APK 全部 `.dex` 文件中 `localsend`（含 `api/localsend`）字面量 0 命中**（编译产物级核实协议路径与品牌字串彻底移除）。

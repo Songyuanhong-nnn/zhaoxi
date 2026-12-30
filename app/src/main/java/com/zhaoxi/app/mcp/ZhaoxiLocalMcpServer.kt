@@ -233,7 +233,7 @@ object ZhaoxiLocalMcpServer {
             return
         }
         if (req.method == "GET" && (pathOnly == "/health" || pathOnly == "/ping")) {
-            writeHttp(out, 200, "application/json; charset=utf-8", "{\"ok\":true,\"service\":\"schedule-mcp\",\"version\":\"2.18.0\"}")
+            writeHttp(out, 200, "application/json; charset=utf-8", "{\"ok\":true,\"service\":\"schedule-mcp\",\"version\":\"2.19.0\"}")
             return
         }
         if (req.method == "POST" && (pathOnly == "/mcp" || pathOnly == "/" || pathOnly == "/messages")) {

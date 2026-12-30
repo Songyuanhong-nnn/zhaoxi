@@ -15,6 +15,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -36,6 +37,7 @@ object FocusOverlay {
     private var root: FrameLayout? = null
     private var remainView: TextView? = null
     private var subView: TextView? = null
+    private var noteInput: EditText? = null
     private var giveUpBtn: TextView? = null
     private var wm: WindowManager? = null
     private var appCtx: Context? = null
@@ -111,7 +113,7 @@ object FocusOverlay {
             textSize = 13.5f
             gravity = Gravity.CENTER
             setLineSpacing(dp(app, 3).toFloat(), 1f)
-            text = "专注进行中 · 请回到朝夕继续\n离开期间不产生工分；放弃会扣工分"
+            text = "脑中冒出的事可以先写在下面再回去\n主动拉回算「自察回神」；放弃会扣工分"
         }
         val btnBack = TextView(app).apply {
             text = "回到朝夕"
@@ -127,6 +129,7 @@ object FocusOverlay {
             isClickable = true
             setPadding(dp(app, 12), dp(app, 14), dp(app, 12), dp(app, 14))
             setOnClickListener {
+                FocusEngine.markSelfReturn()
                 hide()
                 bringBack(app)
             }
@@ -154,6 +157,48 @@ object FocusOverlay {
         val lpBack = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(app, 26) }
+        noteInput = EditText(app).apply {
+            hint = "脑子里冒出的念头（写一句即可，可留空）…"
+            setTextColor(AColor.WHITE)
+            setHintTextColor(AColor.parseColor("#8FB3A8"))
+            textSize = 13f
+            isSingleLine = true
+            setPadding(dp(app, 14), dp(app, 10), dp(app, 14), dp(app, 10))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(app, 14).toFloat()
+                setColor(AColor.parseColor("#17362F"))
+                setStroke(dp(app, 1), AColor.parseColor("#3B665B"))
+            }
+        }
+        val btnNote = TextView(app).apply {
+            text = "存下杂念并回朝夕（记一次回神）"
+            setTextColor(AColor.parseColor("#DDF26B"))
+            textSize = 14f
+            paint.isFakeBoldText = true
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(app, 24).toFloat()
+                setColor(AColor.parseColor("#1E4F43"))
+                setStroke(dp(app, 1), AColor.parseColor("#5CE0B8"))
+            }
+            isClickable = true
+            setPadding(dp(app, 10), dp(app, 12), dp(app, 10), dp(app, 12))
+            setOnClickListener {
+                val t = noteInput?.text?.toString()?.trim().orEmpty()
+                if (t.isNotEmpty()) FocusEngine.recordDistraction(t) else FocusEngine.markSelfReturn()
+                noteInput?.setText("")
+                hide()
+                bringBack(app)
+            }
+        }
+        val lpNote = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(app, 14) }
+        val lpNoteBtn = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(app, 10) }
         val lpGive = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(app, 12); gravity = Gravity.CENTER_HORIZONTAL }
@@ -166,6 +211,8 @@ object FocusOverlay {
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(app, 8); bottomMargin = dp(app, 4) })
         col.addView(btnBack, lpBack)
+        col.addView(noteInput, lpNote)
+        col.addView(btnNote, lpNoteBtn)
         col.addView(giveUpBtn, lpGive)
         layer.addView(col, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER
