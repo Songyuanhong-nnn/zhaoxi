@@ -10,6 +10,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import com.zhaoxi.app.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -36,12 +39,15 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zhaoxi.app.R
 import com.zhaoxi.app.ui.theme.Display
 import com.zhaoxi.app.ui.theme.Lime
 import com.zhaoxi.app.ui.theme.Sans
@@ -52,7 +58,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * 冷启动入场动画（约 1.9 秒）：
+ * 冷启动入场动画（约 1.9 秒，v2.20.2 起中央主图采用新版发光日环封面图）：
  * 深松绿晨光 → 「日环」自右上方顺时针描出 → 中央勾号写入 → 字标、分隔线、标语依次浮现 → 整层淡出进入 App。
  * 日环与勾号的路径、配色与启动图标同源，都是 Compose 原生矢量动画。
  */
@@ -197,17 +203,21 @@ fun BrandSplash(modifier: Modifier = Modifier) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 modifier = Modifier
-                    .size(184.dp)
+                    .size(172.dp)
                     .graphicsLayer {
                         scaleX = markScale.value
                         scaleY = markScale.value
                     },
                 contentAlignment = Alignment.Center
             ) {
-                SolarLoopMark(
-                    ringProgress = ringProgress.value,
-                    checkProgress = checkProgress.value,
-                    glow = glow.value
+                // v2.20.2：改用新版发光日环封面图圆形呈现，显示尺寸较旧 184.dp 收小，避免主视觉顶得过大
+                Image(
+                    painter = painterResource(id = R.drawable.ic_launcher_full),
+                    contentDescription = "朝夕",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(164.dp)
+                        .clip(CircleShape)
                 )
             }
             Spacer(Modifier.height(6.dp))

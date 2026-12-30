@@ -12,6 +12,13 @@
 - **网页 PWA 同步与苹果方案调整（按用户 2026-12-30 13:21 决定）**：`docs/webapp/parser.js`、`app.js` 同步 `itemKind`/`endTime`、进程自动结束巡检、隐藏进程勾选按钮、详情编辑性质/结束时间与拆解类型说明，`app.js` 的 `APP_VERSION` 由滞留的 `2.15.0` 修正为 `2.20.1`，PWA SW 缓存升 `zhaoxi-web-v2.20.1`，`ios/Zhaoxi/Web` 静态文件保持逐字节一致。**苹果原生 IPA 的 GitHub workflow 方案先暂停**：`ios.yml` 移除自动 `push` 触发（只保留手动 `workflow_dispatch` 备用），不再为苹果原生签名消耗 macOS runner；苹果用户继续使用已上线的免签名网页版（Safari 添加到主屏幕，`https://songyuanhong-nnn.github.io/zhaoxi/apple.html`）。
 - **测试与产物**：全量全新 `cleanTestDebugUnitTest` **406 项**（原 400 + 新增 `ProcessAndExamTimeTest` 6 项）0 失败 / 0 错误 / 0 跳过；正式签名包模拟器 E2E 全流程实测通过（详见 `docs/DEV_LOG.md` 与 `docs/PERFORMANCE_TEST_REPORT.md`）。arm64 包 `34,411,916` B（SHA-256 `c609e4343b5e7e8fe54b025cae7d62fdb8385cd6288e0214e1f45cd0442ded61`），x86_64 包 `34,973,494` B（SHA-256 `4cba8a8756bb371fe4caa5cd4609b37f408474d00bd44fc9e02651be95100295`），签名证书指纹不变，可直接覆盖安装。
 
+## [v2.20.2] · 2026-12-30
+
+- **启动封面主视觉改用新版发光日环封面图并收小尺寸**：`BrandSplash` 原 184.dp 矢量日环改为新版发光日环勾号封面图圆形呈现（外框 172.dp、图片 164.dp，视觉环直径收小约 15–18%），保留原有缩放淡入节奏、「朝夕 / ZHAOXI · DAILY RITUAL / 把今天，安顿好。」字标与版本页脚动画。
+- **系统闪屏与桌面图标同步换新**：Android 12+ 系统闪屏 `windowSplashScreenAnimatedIcon` 改为圆形徽章版新封面图 `@drawable/ic_splash_cover`（背景改为与封面同色 `#173B31`，不再使用满幅方图导致系统圆遮罩放大顶边）；`ic_launcher_full` 换为新封面图，`ic_launcher_bg` 换为同色深松绿纵向渐变（四角 RGB `#1E4335`）、`ic_launcher_fg` 换为亮度提取并缩至 84% 的安全区发光环透明前景（圆形遮罩下不裁切、不顶边），全部 5 个密度（mdpi–xxxhdpi）的传统方图标与圆图标 PNG 同步换新。
+- **其余全部不变**：业务功能、页面布局、交互与数据结构未做任何改动；`versionCode 307` / `versionName 2.20.2`；MCP `serverInfo` 与网页 PWA `APP_VERSION` / SW 缓存 / `version.json` 同步升至 2.20.2，苹果 `apple.html` 下载链接同步指向 v2.20.2；苹果原生 IPA workflow 继续保持暂停（仅手动触发）。
+- **测试与产物**：全新 `cleanTestDebugUnitTest` **410 项**（原 406 + 新增 `AppCoverBrandV2202Test` 4 项：PNG 尺寸完整性、启动封面引用与尺寸断言、系统闪屏/自适应图标 XML 装配、版本号与 iOS 仅手动触发/双端 Web 文件一致性）**0 失败 / 0 错误 / 0 跳过**。模拟器正式签名包装机验证：启动封面圆形新图正常渲染、清理启动器缓存后桌面抽屉图标为新深绿底发光环（无旧橙圈缓存干扰）、启动后正常进入主页。arm64 包 `33,546,976` B（SHA-256 `b6f31cecf2bf7f6f9c0337132b2677b30f13e4a5b120c04be9f1e88f6dd2fa8c`），x86_64 包 `34,108,554` B（SHA-256 `483e979c99e700d40d597dd9f0d715b2475779560dcaa54f6ce99ebb6a9878ac`），签名证书指纹 `bcee788b…f8bd` 不变，可直接覆盖安装。
+
 ## [v2.20.0] · 2026-12-30
 
 - **专注与小镇深度融合（去掉抽象术语）**：专注页默认进入「🏡 小镇专注」（与「⏱ 极简计时」两档并列切换，旧「共鸣晶片」独立面板合并进小镇场景）：用「这次想干成什么」一句话目标与「小邮筒杂念信箱」替代术语；小镇广场北侧新增实景「专注晶石台」与「杂念邮筒」建模，专心时台中央晶石随进度长高，专注完成凝成的晶石摆到台面，点开晶石台可翻看每颗来历，邮筒与晶石内杂念一键转今日待办。

@@ -282,3 +282,24 @@
 - arm64：`app-arm64-v8a-release.apk` → 发布名 `zhaoxi-v2.20.1.apk`，`34,411,916` 字节，SHA-256 `c609e4343b5e7e8fe54b025cae7d62fdb8385cd6288e0214e1f45cd0442ded61`。
 - x86_64：`app-x86_64-release.apk` → 发布名 `zhaoxi-v2.20.1.x86_64.apk`，`34,973,494` 字节，SHA-256 `4cba8a8756bb371fe4caa5cd4609b37f408474d00bd44fc9e02651be95100295`。
 - 签名证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与 v2.20.0 完全一致，`adb install -r` 实测覆盖成功数据保留）。
+
+---
+
+## v2.20.2 启动封面与桌面图标换新版发光日环封面图（2026-12-30 下午）
+
+### 1. 需求与取舍
+- 用户给出新封面图（1024×1024 JPG，深松绿底 + 发光橙黄绿日环与暖白勾号）：「把这个作为这个程序的封面吧，我看程序那个封面做的有点大了，用这一版」。
+- 实测旧视觉偏大的来源：旧版把满幅方图 `ic_launcher_full`（1024×1024 占满画布）直接作为 Android 12+ `windowSplashScreenAnimatedIcon`，系统圆形图标容器会把它放大显示；App 内 `BrandSplash` 原 `Box(184.dp)` 主视觉外框也偏大。
+- 处理方式（既忠实原图又收小视觉）：
+  1. App 内启动封面：用 `Image(painterResource(R.drawable.ic_launcher_full), ContentScale.Crop)` 圆形裁切呈现，图片尺寸 `164.dp`（外框 `172.dp`），保留原有 `markScale` 入场动画与下方文字序列动画。测试过亮度抠图做纯透明前景，会在深绿底上留下方形半透明光晕接缝（预览图复核发现后弃用），圆形原图裁切最干净。
+  2. 系统闪屏：新增 `drawable-nodpi/ic_splash_cover.png`（直径为画布 86% 的圆形新封面徽章，透明外圈），`values-v31/themes.xml` 指向它，`windowSplashScreenBackground` 改为封面同色 `#173B31`。
+  3. 桌面自适应图标：`ic_launcher_bg` 为从封面顶/底边采样的纵向深绿渐变（#1F4436 → #081B15，无杂环），`ic_launcher_fg` 为亮度键控提取的发光环+勾号缩至 84% 的透明前景（避开 66% 安全区裁切）；`mipmap-*dpi` 下 10 张 PNG 用新封面原图重生成。
+  4. 文档封面同步：6 份匿名参赛文档封面上的程序图标 `word/media/image2.png`（SHA-256 与旧 `ic_launcher_full` 完全一致）在「序光年初审材料包」副本中替换为新封面 PNG（版面尺寸 `684000 EMU` 不变）。
+
+### 2. 测试与实机排障
+- 新增 `AppCoverBrandV2202Test`（4 个 `@Test`），首跑 1 项失败原因：源码文件为 CRLF 而断言用 LF 多行字符串匹配，改为先 `.replace("\r\n", "\n")` 并断言 `.size(164.dp)` 后通过。全量 `cleanTestDebugUnitTest` 最终 410 项 0 失败 0 错误 0 跳过，`assembleRelease` 成功。
+- 实机排障记录（避免误判图标没换成功）：
+  - 覆盖安装后桌面热座上的「朝夕」图标仍带一圈橙色外圈，拆包用 `aapt dump --values resources` + `xmltree` 验证 APK 内 `ic_launcher_bg`（混淆路径 `res/Ot.png`）四角像素确为 `(30,67,53,255)` 纯深绿、`ic_launcher_fg`（`res/rj.png`）四角透明，自适应图标 XML 引用正确 → 确认是 Pixel Launcher 磁盘图标缓存（按资源 ID 缓存，`force-stop` 不清磁盘库）。
+  - 测试机上 `pm clear com.google.android.apps.nexuslauncher` 清缓存后打开应用抽屉截图，「朝夕」显示为干净的深绿底新发光环，无橙圈（截图 `v2202_drawer_zhaoxi_icon_clean.png`）。
+  - 冷启动 5 次 `TotalTime`：1222 / 1332 / 1316 / 1310 / 1331 ms（均值 1302.2 ms、中位 1316 ms，模拟器 `swiftshader_indirect` 软件渲染；与 v2.20.1 同渲染条件的 1135.8 ms 均值差约 167 ms，主要受模拟器负载/温度波动影响，封面换图本身只替换一张静态 PNG）。
+- 产物指纹：arm64 `33,546,976` B / SHA-256 `b6f31cecf2bf7f6f9c0337132b2677b30f13e4a5b120c04be9f1e88f6dd2fa8c`；x86_64 `34,108,554` B / SHA-256 `483e979c99e700d40d597dd9f0d715b2475779560dcaa54f6ce99ebb6a9878ac`；证书 SHA-256 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd` 未变。
