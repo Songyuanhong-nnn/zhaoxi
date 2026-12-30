@@ -1,4 +1,4 @@
-朝夕 Zhaoxi · iPhone / iPad 原生 Xcode 工程（v2.15.0）使用与打包说明
+朝夕 Zhaoxi · iPhone / iPad 原生 Xcode 工程（v2.20.0）使用与打包说明
 
 一、直接编译（有 Mac）
 1. 安装 Xcode 15 或更高版本（macOS 14+）。
@@ -16,7 +16,7 @@
    本次已专门适配 iPad：768px 起自动切换为左侧边栏布局（不再用手机底部 Dock），舒尔特方格在 iPad 上改为左右双栏大屏自适应，不需要滑到底即可点开始和切模式。
 
 方案 B（云端编译 .ipa）：
-   把本工程推到 GitHub 仓库，Actions 页手动运行 ios.yml 工作流（macos-14 云端编译），下载 Artifacts 里的 Zhaoxi-iOS-v2.15.0-unsigned.ipa。
+   把本工程推到 GitHub 仓库，Actions 页手动运行 ios.yml 工作流（macos-latest 云端编译），产物名为 Zhaoxi-iOS-v2.20.0-unsigned.ipa；推 tag 或手动指定 release_tag 会自动附加到对应 GitHub Release。
    未签名包可用 AltStore / Sideloadly 侧载到 iPhone/iPad；上架 App Store 需 Apple Developer 账号与证书描述文件。
 
 三、本工程的原生实现说明

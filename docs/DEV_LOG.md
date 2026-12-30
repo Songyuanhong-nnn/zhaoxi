@@ -219,3 +219,30 @@
   - x86_64 `zhaoxi-v2.19.0.x86_64.apk`：34,918,874 字节（34918874 B），SHA-256 `dabbae624e495e12297b05eb5b0fec215b915e8af5b5a3a82ef3ddec409bd0e8`。
   - 签名证书 SHA-256 仍为 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（可覆盖旧版保留数据）。
   - 高德 Key 二进制扫描 0 命中；**APK 全部 `.dex` 文件中 `localsend`（含 `api/localsend`）字面量 0 命中**（编译产物级核实协议路径与品牌字串彻底移除）。
+
+
+---
+
+## v2.20.0 小镇融合专注、多类型实景动画、去鸟居圣杯、互动防连点、图层/服主性能与 iOS 方案（2026-12-30 下午）
+
+### 1. 用户诉求与取舍边界
+- 用户觉得 v2.19.0「锚点/晶架」想法好但太高级不知道在干什么 → 要求**与小镇融合**。落地：专注页收敛为「🏡 小镇专注」（默认）与「⏱ 极简计时」两标签，去掉抽象术语，目标改「这次想干成什么」、杂念改「小邮筒」，在小镇广场 `(344,152)` 实建白玉「专注晶石台」与绿色「杂念邮筒」，专心时晶石在台面按 `progress` 长高、已有晶石摆台展示；点晶石台弹出晶石来历与杂念转今日待办卡。保留底层 `AttentionResonance` 分数/晶片算法与 `FocusProgress.shards` 数据结构兼容，不破坏旧数据。
+- 旅行出发按真实交通方式做动画：新增纯逻辑 `town/ImmersiveSceneSpec.kt`（识别 G/D/C/K 车次号与「火车/高铁」词、CA/MU/CZ 等航班号与「飞机/航班/机场」词；默认高铁且弹窗内支持手动切「坐高铁/坐飞机/乘大巴」；另覆盖影院、舞台演出、会议室、医院候诊、餐桌美食、自习室共 9 种 `Kind`）。新建 `ui/screens/ImmersiveSceneView.kt`（纯 DrawScope 读取 Animatable 进度只重绘不重组），播放器用 `AnimatedAppDialog` 独立弹窗展示。
+- 去日本鸟居 + 抛掷圣杯：移除 Android 与 3 份 `online_town.js` 鸟居绘制、所有 `星愿神社`/`神社` 中文字样与 ⛩ emoji；新增中式飞檐牌坊「星愿坊」+ 铜香炉；新增 `town/JiaoCupEngine.kt` 与 `ui/screens/JiaoCupDialog.kt`；网页 `online_town.js` 内置同规则 `openJiaoCup`（含抛物线 Canvas 动画、15s 冷却、每日工分 +9 上限）。
+- iOS 照搬与签名现实：仓库 `ios/Zhaoxi` 本身就是 SwiftUI + WKWebView 壳内置 `ios/Zhaoxi/Web` 网页包，因此让 `docs/webapp` 与 `ios/Zhaoxi/Web` 核心 `app.js`/`sw.js` 保持同源同步（`app.js` 逐字节一致已加单测断言），同步升级了网页套圈（Canvas rAF 手动瞄准）与 `online_town.js`（牌坊、圣杯、火车站 4 类实景动画直达、互动持久冷却）。原生 IPA 无 Apple 付费证书只能出未签名包（需 AltStore/Sideloadly 自签 7 天或 TrollStore），普通用户首选免签名 PWA 网站；新增 `docs/apple.html` 提供两条清晰路径，`docs/install.html` 跳转至此页。
+- 长期规则冲突处理（用户「不改原文除非授权 + 修改标色」与 Word skill 规则）：测试文档原件保留不动，通过 tencent-docx 另存独立子文件夹副本，新增性能测试小节以黄色荧光标出。
+
+### 2. E2E 中真实抓到并已修复的缺陷（如实记录）
+1. **沉浸卡片被画布裁切**：首版把 `ImmersiveSceneCard` 放在 `TownGame` 的 Box 内 `Alignment.Center`，因画布 Box 高度约 580px 小于卡片高度，底部「坐高铁/坐飞机/乘大巴」切换行被挤出画布不可见（E2E 报 `switch transport button not found` 并截图确认）→ 改为 `AnimatedAppDialog` 独立弹窗承载，E2E 复测「高铁→坐飞机」切换断言通过（截图 `v2200_plane_dialog_full.png`）。
+2. **圣杯冷却提示画在弹窗背后的画布上**：`onBanner` 走 `state.say` 是画在 `TownGame` Canvas 像素上的，Dialog 弹窗挡住后用户看不到冷却原因 → 新增弹窗内 `cooldownHint` Text 组件显示「圣杯刚落定，稍等片刻…」，E2E 复测在弹窗 XML 中实测断言通过。
+3. **套圈前后排上下对齐套不中前排**：单测抓出后排 `music_box`（0.50）与前排 `pinwheel`（0.50）同 x，一维落点先判后排 → 改为错位坐标 `0.22/0.51/0.80` 与 `0.36/0.65/0.89` 并保证相邻命中区间零重叠（加单测断言）。E2E 双击「扔圈」实测只扣 1 圈（`剩余 4 / 5`）且命中八音盒 +12 工分。
+4. **牌坊绘制包裹坐标踩坑（已修净）**：牌坊平移块 `withTransform` 首次误匹配到了前面的 `northSpecs` 循环且 `s` 作用域在 `with(env)` 外部解析不到（应为 `env.s`），通过 `io.open(newline=None)` 统一换行 + 双层花括号精确配对还原北排循环 `add(112f)`、限定注释区间只包裹牌坊与香炉、改用 `12f * env.s` 修复，牌坊整体前移 12 世界单位、热点 `shrine` 对齐 `y=124` 并同步三处 `town_map.json/js`。给 `shrine` 与小地图分别对齐坐标和 `minimapCanvas` semantics 标识后，E2E 用小地图精确 bounds 点传送一次命中神社热区。
+
+### 3. 测试与性能核验汇总
+- 单测：全量 `cleanTestDebugUnitTest` **400 项，0 失败 / 0 错误 / 0 跳过**（原 394 + 新增 `TownV2200FeaturesTest` 6 项）。
+- 实机性能（正式签名 x86_64 Release）：冷启动 5 次均值 406.6ms / 中位数 422ms；主页 Janky 0.00%，小镇静置 Janky 0.54%（P95 34ms）；影院场景 PSS 128.1MB；3 个网页客户端并发移动压测下 `/api/avatar` 成功率 100%（0 失败）、平均延迟 **8.1ms**、P95 **20.6ms**、最大 **26.2ms**，小镇压力下 Janky **0.61%**（P95 36ms）、PSS 不增反降（203.2MB → 192.9MB）、**0 崩溃 0 ANR**。详见 `docs/PERFORMANCE_TEST_REPORT.md`。
+- 激活码：云端只读 SQL 查 `ai_codes` 表核实 5 条 `ZX5-…` 全部 `active=true` 且 `used_count=0`（未用，有效期至 2027-12-29），因独立桌面个人微信启动项指向的 `G://xiezuo` 网络盘不可用（实测启动报快捷方式网络位置不可用），按用户长期规则兜底通过**企业微信机器人私发授权人本人「宋沅鸿」单聊**发送成功（rc=0，未发任何群）。
+
+### 4. 版本与发布
+- `versionCode 305` / `versionName "2.20.0"`；MCP serverInfo、健康端点、LanTools 版本串、`docs/webapp/version.json`、SW 缓存 `zhaoxi-web-v2.20.0` 同步。
+- 最终签名 arm64 APK `34,395,532` 字节，SHA-256 `11cad774098ddc48af79a66b64f3ffc768cc6e1e69ec1dd34d4b82727606846c`；x86_64 `34,957,110` 字节，SHA-256 `209d0758beecca2c9418639425d498ec9d81d95e5018180e23d9eb52337db644`。签名证书保持 `bcee788b…f8bd` 不变。

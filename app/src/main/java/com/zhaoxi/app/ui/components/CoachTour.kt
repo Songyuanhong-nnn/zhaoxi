@@ -84,7 +84,7 @@ fun CoachTour(onDone: () -> Unit) {
         CoachStep(
             title = AppLang.t("专注 · 心流调律", "Focus · Flow Tuning"),
             body = AppLang.t(
-                "底部「专注」：写下锚点目标，把杂念存进暂存舱再开工；走神拉回来会记为回神，结束后凝结专属晶片。想逛小镇可切到「小镇漫游」。",
+                "底部「专注」：在小镇实景里写下这次想干成什么，杂念塞进小邮筒；专心时晶台上的晶石慢慢长大，做完凝成专属晶石摆上晶台。",
                 "Focus tab: set an anchor goal, park stray thoughts, and condense a unique spectrum shard after focusing. Switch to Town Roam to explore."
             ),
             anchorX = 0.70f, anchorY = -1f, radius = 46f

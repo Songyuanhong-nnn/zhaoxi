@@ -325,8 +325,8 @@ function mount(rootEl, opts) {
   }
   function refreshHud() {
     if (!$('zxoWallet')) return;
-    $('zxoWallet').textContent = `💰 ${coins()} · 🌱 ${farm.seeds} 种`;
-    $('zxoNet').textContent = connected ? `${mode === 'cloud' ? '云服' : '服主'} ${mode === 'cloud' ? room : 'LAN'} · ${peers.size + 1} 人在线` : (netErr ? '未连上' : '连接中…');
+    const _wEl = $('zxoWallet'), _wTxt = `💰 ${coins()} · 🌱 ${farm.seeds} 种`; if (_wEl && _wEl.textContent !== _wTxt) _wEl.textContent = _wTxt;
+    const _nEl = $('zxoNet'), _nTxt = (connected ? `${mode === 'cloud' ? '云服' : '服主'} ${mode === 'cloud' ? room : 'LAN'} · ${peers.size + 1} 人在线` : (netErr ? '未连上' : '连接中…')); if (_nEl && _nEl.textContent !== _nTxt) _nEl.textContent = _nTxt;
   }
 
   // 顶部快速跳转
@@ -475,7 +475,7 @@ function mount(rootEl, opts) {
       </div>
       <div style="background:#fff;border-radius:16px;padding:12px;margin-top:10px;font-size:12px;line-height:1.65">
         <b>🗺 镇里有什么可玩的？</b>
-        <p>东侧 12 块精细农田（种菜、浇水加速、施肥、收获进背包、谷仓卖菜）、套圈摊、镜湖栈桥钓鱼与游船、果园摘苹果、蜂箱取蜜、鸡舍捡蛋、面包房烘焙、书店猜书、夜市长街、火车站旅行明信片、星愿神社求签；13 位居民持续散步聊天，实时玩家挥手互动。</p>
+        <p>东侧 12 块精细农田（种菜、浇水加速、施肥、收获进背包、谷仓卖菜）、套圈摊、镜湖栈桥钓鱼与游船、果园摘苹果、蜂箱取蜜、鸡舍捡蛋、面包房烘焙、书店猜书、夜市长街、火车站旅行明信片、星愿小庙掷圣杯；13 位居民持续散步聊天，实时玩家挥手互动。</p>
       </div>
       <div class="zxo-row" style="justify-content:flex-end"><button class="zxo-btn dark" id="zxoMok">合上公告栏</button></div>
     `, shade => {
@@ -632,8 +632,198 @@ function mount(rootEl, opts) {
       });
   }
 
+  // v2.20 互动持久冷却与圣杯/实景动画状态
+  let lastAnyInteractMs = 0, lastInteractId = '', lastSameSpotMs = 0;
+  const cooldownSayAt = {};
+  const SPOT_CD_MS = {
+    cat: 20000, fountain: 300000, party_ball: 180000, bench: 120000, windmill: 120000,
+    garden: 600000, veggie: 600000, market_veg: 600000, market_store: 600000, night_market: 600000,
+    bakery_door: 600000, bookstore_door: 900000, seed_shop: 600000, farm_shed: 900000,
+    chest: 86400000, boat: 600000, arena: 480000, orchard_pick: 240000, beehive: 480000, chicken_coop: 300000
+  };
+  function loadSpotCdMap() { try { return JSON.parse(lsGet('zx_spot_cd_v1', '{}')) || {}; } catch (e) { return {}; } }
+  function saveSpotCdMap(m) { lsSet('zx_spot_cd_v1', JSON.stringify(m)); }
+  function lsGet(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }
+
+  function openJiaoCup() {
+    const cvId = 'zxJiaoCv' + Date.now();
+    let busy = false, res = null, raf = 0, t0 = 0;
+    const jKey = 'zx_jiao_state_v1';
+    function jState() { try { return JSON.parse(lsGet(jKey, '{}')) || {}; } catch (e) { return {}; } }
+    function saveJ(s) { lsSet(jKey, JSON.stringify(s)); }
+    showModal(`<h2>🏮 星愿小庙 · 抛掷圣杯</h2><p style="font-size:12px;color:#52615B;margin:4px 0 8px">心里默念一件事：一正一反是「圣杯」，两平面是「笑杯」，两凸面是「阴杯」。</p>
+      <canvas id="${cvId}" width="560" height="300" style="width:100%;height:auto;border-radius:16px;display:block"></canvas>
+      <div id="zxJiaoMsg" style="margin:10px 0;font-size:13px;font-weight:700;color:#0E7C66;line-height:1.55">今天已求 ${(jState().count || 0)} 次 · 每日圣杯福缘工分上限 +9</div>
+      <div class="zxo-row"><button class="zxo-btn dark" id="zxJiaoBtn" style="flex:1;background:#B91C1C;color:#fff">掷圣杯</button><button class="zxo-btn pale" id="zxJiaoClose">离开</button></div>`,
+      () => {
+        const c = $(cvId); if (!c) return;
+        const ctx2 = c.getContext('2d');
+        function drawCup(x, y, r, flatUp, rot) {
+          ctx2.save(); ctx2.translate(x, y); ctx2.rotate(rot || 0);
+          ctx2.fillStyle = 'rgba(0,0,0,.28)'; ctx2.beginPath(); ctx2.ellipse(0, r * 0.58, r * 0.9, r * 0.22, 0, 0, Math.PI * 2); ctx2.fill();
+          if (flatUp) {
+            ctx2.fillStyle = '#B5653A'; ctx2.beginPath(); ctx2.ellipse(0, 0, r, r * 0.52, 0, 0, Math.PI * 2); ctx2.fill();
+            ctx2.fillStyle = '#D68A56'; ctx2.beginPath(); ctx2.ellipse(0, 0, r * 0.78, r * 0.36, 0, 0, Math.PI * 2); ctx2.fill();
+          } else {
+            ctx2.fillStyle = '#A85630'; ctx2.beginPath(); ctx2.moveTo(-r, r * 0.35); ctx2.quadraticCurveTo(0, -r * 0.95, r, r * 0.35); ctx2.quadraticCurveTo(0, r * 0.05, -r, r * 0.35); ctx2.fill();
+          }
+          ctx2.restore();
+        }
+        function render(animP) {
+          const w = c.width, h = c.height;
+          const g = ctx2.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#7B1E26'); g.addColorStop(1, '#5E141C');
+          ctx2.fillStyle = g; ctx2.fillRect(0, 0, w, h);
+          ctx2.strokeStyle = 'rgba(255,216,107,.6)'; ctx2.lineWidth = 3; ctx2.strokeRect(14, 14, w - 28, h - 28);
+          // 香炉与青烟
+          ctx2.fillStyle = '#8D7B5A'; ctx2.beginPath(); ctx2.ellipse(80, 240, 26, 14, 0, 0, Math.PI * 2); ctx2.fill();
+          const nowS = Date.now() / 1000;
+          for (let k = 0; k < 5; k++) { const ph = (nowS * 0.35 + k / 5) % 1; ctx2.fillStyle = 'rgba(255,255,255,' + (0.2 * (1 - ph)) + ')'; ctx2.beginPath(); ctx2.arc(80 + Math.sin(ph * 6 + k) * 8, 218 - ph * 90, 6 + ph * 12, 0, Math.PI * 2); ctx2.fill(); }
+          const faces = res ? [res.a, res.b] : [true, true];
+          for (let i = 0; i < 2; i++) {
+            const bx = w * 0.52 + (i === 0 ? -52 : 52), by = h * 0.62;
+            if (animP < 1) {
+              const arc = Math.sin(animP * Math.PI) * 110, rot = (1 - animP) * 8 * (i ? -1 : 1);
+              drawCup(bx + Math.sin(animP * 12 + i) * 16, by - arc, 34, animP < 0.5 ? (i === 0) : (res ? faces[i] : true), rot);
+            } else {
+              drawCup(bx, by, 34, faces[i], 0);
+            }
+          }
+        }
+        render(1);
+        const btn = $('zxJiaoBtn'), msg = $('zxJiaoMsg');
+        if (btn) btn.onclick = () => {
+          if (busy) return;
+          const st = jState(); const now = Date.now();
+          const left = 15000 - (now - (st.last || 0));
+          if (left > 0) { if (msg) msg.textContent = `圣杯刚落定，再等 ${Math.ceil(left / 1000)} 秒再掷下一回`; return; }
+          st.last = now;
+          const a = Math.random() < 0.5, b = Math.random() < 0.5;
+          const type = a !== b ? 'sheng' : (a ? 'xiao' : 'yin');
+          const bonus = (type === 'sheng' && (st.bonusDate !== todayIso() || (st.bonus || 0) < 9)) ? 3 : 0;
+          if (bonus > 0) { st.bonusDate = todayIso(); st.bonus = (st.bonusDate === todayIso() ? (st.bonus || 0) : 0) + bonus; }
+          st.count = (st.countDate === todayIso() ? (st.count || 0) : 0) + 1; st.countDate = todayIso();
+          saveJ(st);
+          res = { a, b, type }; busy = true; t0 = performance.now();
+          const tick = (ts) => {
+            const p = Math.min(1, (ts - t0) / 1000);
+            render(p);
+            if (p < 1) raf = requestAnimationFrame(tick);
+            else {
+              busy = false;
+              const info = type === 'sheng' ? ['圣杯 · 一阴一阳 诸事顺遂', '方向对路，先把第一步落地去推进！'] : (type === 'xiao' ? ['笑杯 · 双阳面 一笑而过', '信息还不够，把问题拆小一点再试。'] : ['阴杯 · 双阴面 稍安勿躁', '时机未到，先缓一缓再出发。']);
+              if (msg) msg.textContent = info[0] + ' — ' + info[1] + (bonus > 0 ? `（福缘 +${bonus} 工分）` : '');
+              if (bonus > 0) { addCoins(bonus); playWebSfxSafe(); }
+            }
+          };
+          raf = requestAnimationFrame(tick);
+        };
+        const cls = $('zxJiaoClose'); if (cls) cls.onclick = () => { cancelAnimationFrame(raf); closeModal(); };
+      });
+  }
+  function playWebSfxSafe() { try { playSfx && playSfx('coin'); } catch (e) {} }
+
+  // 网页实景沉浸动画播放器（车厢 / 舷窗 / 公路 / 影院），Canvas rAF 满帧播放，结束只回调一次
+  function playImmersiveScene(kind, title) {
+    if (window.__zxJourneyActive) return;
+    window.__zxJourneyActive = true;
+    const cid = 'zxJourneyCv' + Date.now();
+    let raf = 0, done = false;
+    const dur = kind === 'plane' ? 16000 : 14000;
+    showModal(`<h2>${kind === 'train' ? '🚄 高铁车厢 · 窗外飞驰' : kind === 'plane' ? '✈️ 飞机舷窗 · 云海机翼' : kind === 'bus' ? '🚌 旅行大巴 · 公路远山' : '🎬 影院观众席 · 巨幕放映'}</h2>
+      <canvas id="${cid}" width="720" height="400" style="width:100%;height:auto;border-radius:16px;background:#10231F;display:block"></canvas>
+      <div style="font-size:12px;color:#5B6E65;margin:8px 0">${esc(title || '今日行程实景')} · 动画播放中，看完自动回到小镇</div>
+      <div class="zxo-row" style="justify-content:flex-end"><button class="zxo-btn dark" id="zxJourneySkip">直接完成，返回小镇</button></div>`,
+      () => {
+        const c = $(cid); if (!c) { window.__zxJourneyActive = false; return; }
+        const x2 = c.getContext('2d');
+        const t0 = performance.now();
+        function finish(msg) {
+          if (done) return; done = true;
+          window.__zxJourneyActive = false;
+          cancelAnimationFrame(raf);
+          closeModal();
+          if (msg) say(msg);
+        }
+        const sk = $('zxJourneySkip'); if (sk) sk.onclick = () => finish('已结束本次实景体验，回到小镇～');
+        function frame(nowMs) {
+          if (done) return;
+          const p = Math.min(1, (nowMs - t0) / dur);
+          const t = p * dur / 1000, w = c.width, h = c.height;
+          x2.clearRect(0, 0, w, h);
+          if (kind === 'train') {
+            const g = x2.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#EEF2F5'); g.addColorStop(1, '#BAC8D4');
+            x2.fillStyle = g; x2.fillRect(0, 0, w, h);
+            x2.fillStyle = '#6E8191'; x2.fillRect(w * 0.28, h * 0.18, w * 0.64 + 14, h * 0.5 + 14);
+            x2.save(); x2.beginPath(); x2.rect(w * 0.28, h * 0.18, w * 0.64, h * 0.5); x2.clip();
+            x2.fillStyle = '#8ED0F7'; x2.fillRect(w * 0.28, h * 0.18, w * 0.64, h * 0.5);
+            x2.fillStyle = '#7BAE9C'; for (let i = 0; i < 8; i++) { const mx = w * 0.28 + ((i * 180 - p * 2400) % 1100 + 1100) % 1100; x2.beginPath(); x2.moveTo(mx, h * 0.55); x2.lineTo(mx + 70, h * 0.30); x2.lineTo(mx + 140, h * 0.55); x2.fill(); }
+            x2.fillStyle = '#8CCB6E'; x2.fillRect(w * 0.28, h * 0.55, w * 0.64, h * 0.13);
+            for (let i = 0; i < 12; i++) { const tx = w * 0.92 - ((p * 18000 + i * 130) % 1200); x2.fillStyle = i % 3 === 0 ? '#6E7B83' : '#4D9A58'; if (i % 3 === 0) x2.fillRect(tx, h * 0.25, 4, h * 0.33); else { x2.beginPath(); x2.arc(tx, h * 0.53, 18, 0, Math.PI * 2); x2.fill(); } }
+            x2.restore();
+            x2.fillStyle = '#C9D5DF'; x2.fillRect(0, h * 0.68, w, h * 0.32);
+            x2.fillStyle = '#3E6B89'; x2.fillRect(w * 0.08, h * 0.48, w * 0.2, h * 0.4); x2.fillRect(w * 0.76, h * 0.48, w * 0.2, h * 0.4);
+            x2.fillStyle = '#4E8B7E'; x2.beginPath(); x2.arc(w * 0.43, h * 0.84, 44, 0, Math.PI * 2); x2.fill();
+            x2.fillStyle = '#F5CDA6'; x2.beginPath(); x2.arc(w * 0.43, h * 0.62, 22, 0, Math.PI * 2); x2.fill();
+            x2.fillStyle = '#3A2A22'; x2.beginPath(); x2.arc(w * 0.43, h * 0.60, 22, Math.PI, 0); x2.fill();
+          } else if (kind === 'plane') {
+            x2.fillStyle = '#E8E2D6'; x2.fillRect(0, 0, w, h);
+            const ox = w * 0.6, oy = h * 0.44, rx = w * 0.22, ry = h * 0.34;
+            x2.fillStyle = '#B4AEA2'; x2.beginPath(); x2.ellipse(ox, oy, rx + 16, ry + 16, 0, 0, Math.PI * 2); x2.fill();
+            x2.save(); x2.beginPath(); x2.ellipse(ox, oy, rx, ry, 0, 0, Math.PI * 2); x2.clip();
+            const g = x2.createLinearGradient(0, oy - ry, 0, oy + ry); g.addColorStop(0, '#2B5BA8'); g.addColorStop(0.6, '#6FA8E8'); g.addColorStop(1, '#F6C99E');
+            x2.fillStyle = g; x2.fillRect(ox - rx, oy - ry, rx * 2, ry * 2);
+            x2.fillStyle = '#D9DFE8'; x2.beginPath(); x2.moveTo(ox - rx, oy + ry * 0.6); x2.lineTo(ox + rx * 0.35, oy + ry * 0.15); x2.lineTo(ox + rx * 0.45, oy + ry * 0.5); x2.closePath(); x2.fill();
+            for (let i = 0; i < 16; i++) { const cx = ox + rx - ((p * 900 + i * 90) % 1000); const cy = oy + ry * (0.3 + (i % 4) * 0.18); x2.fillStyle = 'rgba(255,255,255,.82)'; x2.beginPath(); x2.arc(cx, cy, 22 + (i % 3) * 8, 0, Math.PI * 2); x2.fill(); }
+            x2.restore();
+            x2.fillStyle = '#2E3E6E'; x2.fillRect(w * 0.08, h * 0.42, w * 0.28, h * 0.5);
+            x2.fillStyle = '#2C2220'; x2.beginPath(); x2.arc(w * 0.22, h * 0.52, 26, 0, Math.PI * 2); x2.fill();
+          } else if (kind === 'bus') {
+            x2.fillStyle = '#9AD2F5'; x2.fillRect(0, 0, w, h * 0.45);
+            x2.fillStyle = '#86BD76'; x2.fillRect(0, h * 0.45, w, h * 0.55);
+            x2.fillStyle = '#4B525A'; x2.beginPath(); x2.moveTo(w * 0.47, h * 0.45); x2.lineTo(w * 0.53, h * 0.45); x2.lineTo(w * 0.92, h); x2.lineTo(w * 0.08, h); x2.fill();
+            x2.fillStyle = '#FFE47A'; for (let i = 0; i < 9; i++) { const u = (p * 24 + i / 9) % 1; const y = h * 0.45 + u * u * h * 0.55; x2.fillRect(w * 0.5 - (2 + u * 6), y, 4 + u * 12, 3 + u * 14); }
+            x2.fillStyle = '#263238'; x2.fillRect(0, 0, w, 20); x2.fillRect(0, h * 0.88, w, h * 0.12);
+          } else {
+            x2.fillStyle = '#140D22'; x2.fillRect(0, 0, w, h);
+            const g = x2.createLinearGradient(w * 0.5, 0, w * 0.5, h * 0.65); g.addColorStop(0, 'rgba(255,244,214,.28)'); g.addColorStop(1, 'rgba(255,244,214,.04)');
+            x2.fillStyle = g; x2.beginPath(); x2.moveTo(w * 0.48, 0); x2.lineTo(w * 0.52, 0); x2.lineTo(w * 0.88, h * 0.64); x2.lineTo(w * 0.12, h * 0.64); x2.closePath(); x2.fill();
+            x2.fillStyle = '#FFF6E5'; x2.fillRect(w * 0.12, h * 0.1, w * 0.76, h * 0.52);
+            if (p < 0.5) { x2.fillStyle = '#2E7D9B'; x2.fillRect(w * 0.12, h * 0.4, w * 0.76, h * 0.22); x2.fillStyle = '#FFB27A'; x2.fillRect(w * 0.12, h * 0.1, w * 0.76, h * 0.3); x2.fillStyle = '#FFF3C4'; x2.beginPath(); x2.arc(w * 0.5, h * 0.38, 32, 0, Math.PI * 2); x2.fill(); }
+            else { x2.fillStyle = '#182448'; x2.fillRect(w * 0.12, h * 0.1, w * 0.76, h * 0.52); x2.fillStyle = '#253354'; for (let b = 0; b < 9; b++) x2.fillRect(w * (0.12 + b * 0.084), h * (0.42 - (b % 3) * 0.06), w * 0.08, h * 0.2); }
+            for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) { x2.fillStyle = '#7A1E32'; x2.fillRect(w * (0.04 + c * 0.165), h * (0.72 + r * 0.09), w * 0.14, h * 0.1); }
+          }
+          // 进度条
+          x2.fillStyle = 'rgba(0,0,0,.45)'; x2.fillRect(0, h - 8, w, 8);
+          x2.fillStyle = '#DDF26B'; x2.fillRect(0, h - 8, w * p, 8);
+          if (p < 1 && !done) raf = requestAnimationFrame(frame);
+          else if (!done) finish('🎉 实景旅程体验完成，已回到小镇！');
+        }
+        raf = requestAnimationFrame(frame);
+      });
+  }
+  window.ZhaoxiJourney = { open: playImmersiveScene, openJiao: openJiaoCup };
+
   function interactSpot(s) {
     const id = s.id;
+// 幂等与冷却门控（v2.20）：全局 650ms 节流 + 同点 1.2s 节流 + 各热区持久业务冷却（localStorage 记忆）
+    const nowG = Date.now();
+    if (nowG - lastAnyInteractMs < 650) return;
+    if (id === lastInteractId && nowG - lastSameSpotMs < 1200) return;
+    const cdMs = SPOT_CD_MS[id] || 0;
+    if (cdMs > 0) {
+      const cdMap = loadSpotCdMap();
+      const left = (cdMap[id] || 0) + cdMs - nowG;
+      if (left > 0) {
+        if (nowG - (cooldownSayAt[id] || 0) > 15000) {
+          cooldownSayAt[id] = nowG;
+          say(`刚去过啦，还要等约 ${Math.ceil(left / 60000)} 分钟再来～`);
+        }
+        return;
+      }
+      cdMap[id] = nowG;
+      saveSpotCdMap(cdMap);
+    }
+    lastAnyInteractMs = nowG; lastInteractId = id; lastSameSpotMs = nowG;    if (id === 'shrine') return openJiaoCup();
     if (id === 'notice') return openBoard();
     if (id.indexOf('plot_') === 0) return openFarm(parseInt(id.slice(5), 10) || 0);
     if (id === 'local:tian' || id === 'farm_board') return openFarm(0);
@@ -691,7 +881,7 @@ function mount(rootEl, opts) {
       chicken_coop: ['🐔 鸡舍', '母鸡刚在草窝里下了温热的鸡蛋，捡起两枚放进小篮子。', () => { addBag('egg', 2); say('🥚 捡到新鲜鸡蛋 +2'); }],
       farm_shed: ['🧰 农具小屋', '锄头、洒水壶、竹篮挂在木墙上。管理员帮你补满了基础种子袋。', () => { farm.seeds = Math.max(farm.seeds, 5); saveFarm(); refreshHud(); }],
       station: ['🚉 朝夕火车站', '阿站递给你一张旅行明信片：远方有海、有梧桐大道、有热气腾腾的火锅。', () => { openStation(); }],
-      shrine: ['⛩ 星愿小神社', '风吹过绘马架沙沙作响。社婆婆递来一支上上签：「专注做好眼前这一件，好事自然发生。」', () => { addCoins(5); spawnConfetti(1175, 112, 40); }],
+      shrine: ['🏮 星愿小庙', '庙前铜炉青烟袅袅升起。社婆婆递来一支上上签：「专注做好眼前这一件，好事自然发生。」', () => { addCoins(5); spawnConfetti(1175, 112, 40); }],
     };
     if (id.indexOf('local:') === 0) {
       const npc = map.localNpcs.find(n => 'local:' + n.id === id); if (npc) return openNpcShop(npc);
@@ -711,7 +901,7 @@ function mount(rootEl, opts) {
     if (npc.role === 'shrine') {
       const signs = ['上上签 · 今天适合攻克最难的那道题', '中吉签 · 慢慢来，反复打磨就发光', '小吉签 · 宜出门晒晒太阳，灵感在路上', '大吉签 · 坚持的事情会在月底给你回音'];
       const s = signs[Math.floor(Date.now() / 60000) % signs.length];
-      return showModal(`<h2>⛩ 社婆婆 · 今日小签</h2><p style="font-size:15px;font-weight:700;color:#14231D;background:#FFF3D6;padding:16px;border-radius:16px">${esc(s)}</p><p>「${esc(npc.greet)}」</p><div class="zxo-row" style="justify-content:flex-end"><button class="zxo-btn dark" id="zxoPoOk">借您吉言</button></div>`, () => { $('zxoPoOk').onclick = () => { addCoins(3); closeModal(); }; });
+      return showModal(`<h2>🏮 社婆婆 · 今日小签</h2><p style="font-size:15px;font-weight:700;color:#14231D;background:#FFF3D6;padding:16px;border-radius:16px">${esc(s)}</p><p>「${esc(npc.greet)}」</p><div class="zxo-row" style="justify-content:flex-end"><button class="zxo-btn dark" id="zxoPoOk">借您吉言</button></div>`, () => { $('zxoPoOk').onclick = () => { const pk = 'po_bless_' + todayIso(); if (!dailyClaim[pk]) { dailyClaim[pk] = true; lsSet('zx_online_daily_v1', dailyClaim); addCoins(3); } closeModal(); }; });
     }
     if (npc.role === 'bakery') {
       return showModal(`<h2>🍞 麦麦的面包房</h2><p>「${esc(npc.greet)}」</p><div class="zxo-row"><button class="zxo-btn dark" id="zxoBuyBread">🍞 买蜂蜜小面包（5 工分）</button><button class="zxo-btn pale" id="zxoGiftMai">送麦麦一朵小花</button><button class="zxo-btn ghost" id="zxoMaiClose">先不买了</button></div>`,
@@ -747,6 +937,25 @@ function mount(rootEl, opts) {
     });
   }
 
+  const _origOpenStationImpl = openStation;
+  openStation = function () {
+    _origOpenStationImpl();
+    try {
+      const modalBox = document.querySelector('.zxo-modal, .modal-card, [class*="modal"]') || modalRoot;
+      const row = document.createElement('div');
+      row.style.cssText = 'margin-top:10px;padding:10px;border-radius:14px;background:#F2F7F4;border:1px solid #D5E6DC';
+      row.innerHTML = `<div style="font-size:12px;font-weight:700;color:#166A58;margin-bottom:6px">🚄 行程实景体验（点一下直接进车厢 / 舷窗 / 影院）</div><div class="zxo-row" style="flex-wrap:wrap;gap:6px">
+        <button class="zxo-btn dark" data-zj="train" style="flex:1;font-size:12px">🚄 高铁车厢</button>
+        <button class="zxo-btn dark" data-zj="plane" style="flex:1;font-size:12px">✈️ 飞机舷窗</button>
+        <button class="zxo-btn dark" data-zj="bus" style="flex:1;font-size:12px">🚌 旅行大巴</button>
+        <button class="zxo-btn dark" data-zj="cinema" style="flex:1;font-size:12px">🎬 影院看片</button></div>`;
+      if (modalBox) {
+        modalBox.appendChild(row);
+        row.querySelectorAll('[data-zj]').forEach(b => b.onclick = () => { const k = b.getAttribute('data-zj'); closeModal(); setTimeout(() => playImmersiveScene(k, '车站实景直达'), 80); });
+      }
+    } catch (e) {}
+  };
+
   function doInteract() { const s = nearestSpot(); if (s) interactSpot(s); else say('再走近一点：靠近居民、门、菜畦或招牌后按「互动」'); }
   $('zxoAct').onclick = doInteract;
   $('zxoBoard').onclick = openBoard;
@@ -773,7 +982,7 @@ function mount(rootEl, opts) {
   async function beat(force) {
     if (!entered || closed || netBusy) return;
     const now = Date.now();
-    if (!force && now - lastBeatAt < (mode === 'cloud' ? 2300 : 1400)) return;
+    if (!force && now - lastBeatAt < (mode === 'cloud' ? 2300 : (me.moving ? 750 : 2100))) return;
     lastBeatAt = now; netBusy = true;
     if (me.actionUntil && now > me.actionUntil) me.action = '';
     try {
@@ -816,7 +1025,7 @@ function mount(rootEl, opts) {
     }
     netBusy = false; refreshHud();
   }
-  function forceBeat() { lastBeatAt = 0; beat(true); }
+  function forceBeat() { const n = Date.now(); if (n - lastBeatAt < 200) return; lastBeatAt = 0; beat(true); }
 
   function applyRemotePlayers(list) {
     const seen = new Set();
@@ -1008,9 +1217,28 @@ function mount(rootEl, opts) {
         T('谷仓', b.x, b.baseY + 12, 7, '#FFF3D6');
       } else house(b.x, b.baseY, b.w, b.h, b.roof, b.wall, b.zh, true);
     });
-    // 星愿神社鸟居
-    R(1142, 82, 66, 6, '#D63A2F'); R(1148, 91, 54, 4, '#D63A2F'); R(1152, 86, 5, 28, '#B52920'); R(1193, 86, 5, 28, '#B52920');
-    T('星愿神社', 1175, 122, 7, '#B52920');
+    // 中式飞檐彩绘牌坊「星愿坊」（朱红柱带青石柱础、蓝绿彩绘额枋、双层起翘黛瓦与金色吻兽）与铜香炉
+    (() => {
+      const colR = '#C0392B', colD = '#922B21', roof = '#364B54', roofHi = '#4E6B76', gold = '#F1C40F';
+      [1146, 1160, 1184, 1198].forEach(px => { R(px - 1, 109.5, 6, 2.5, '#AAA498'); R(px, 82, 4, 28, colR); R(px + 2.6, 82, 1.4, 28, colD); });
+      R(1142, 81, 62, 5, '#2E8B7A'); R(1142, 81, 62, 1.1, gold); R(1142, 85, 62, 1.1, gold);
+      for (let k = 0; k < 8; k++) R(1145 + k * 7.6, 82.5, 3, 2, k % 2 === 0 ? '#1F6E5F' : gold);
+      R(1144, 90, 58, 3, '#287565');
+      R(1152, 86, 6, 4, colD); R(1186, 86, 6, 4, colD);
+      R(1161, 85.5, 26, 7, '#2C1E16'); R(1161, 85.5, 26, 0.9, gold); R(1161, 91.6, 26, 0.9, gold);
+      T('星愿坊', 1174, 91.2, 4.6, '#FFD86B');
+      ctx.fillStyle = roof;
+      ctx.beginPath(); ctx.moveTo(1144, 78); ctx.lineTo(1156, 68); ctx.lineTo(1192, 68); ctx.lineTo(1204, 78); ctx.lineTo(1194, 78); ctx.lineTo(1192, 74); ctx.lineTo(1156, 74); ctx.lineTo(1154, 78); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = roofHi; ctx.fillRect(1156, 69, 36, 4);
+      R(1152, 66, 44, 2.6, roof); R(1150, 64, 4, 4, gold); R(1194, 64, 4, 4, gold);
+      ctx.fillStyle = roof;
+      ctx.beginPath(); ctx.moveTo(1136, 84); ctx.lineTo(1152, 76); ctx.lineTo(1196, 76); ctx.lineTo(1212, 84); ctx.lineTo(1198, 82); ctx.lineTo(1150, 82); ctx.closePath(); ctx.fill();
+      C(1136, 83.5, 1.4, gold); C(1212, 83.5, 1.4, gold);
+      // 铜香炉与青烟
+      O(1174, 118, 7, 2, 'rgba(0,0,0,.2)'); R(1169, 111, 10, 6, '#8D7B5A'); R(1168, 110, 12, 2, '#B8A27A');
+      for (let k = 0; k < 3; k++) { const ph = (t * 0.4 + k / 3) % 1; C(1174 + Math.sin(ph * 5 + k) * 2.2, 105 - ph * 14, 1.2 + ph * 2.2, 'rgba(255,255,255,' + (0.32 * (1 - ph)) + ')'); }
+      T('星愿小庙 · 圣杯', 1174, 124.5, 5.2, '#FFF4C9');
+    })();
 
     // 喷泉（三层对称水弧）
     O(256, 188, 15, 6, '#9A9484'); O(256, 187, 13, 4.6, '#BFE3F2'); R(253.5, 178, 5, 7, '#B8B2A0');

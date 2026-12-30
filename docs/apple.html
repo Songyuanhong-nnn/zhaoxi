@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="朝夕">
+<title>朝夕 Zhaoxi · iPhone / iPad 下载与安装指南</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#F6F3EC;color:#14231D;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6}
+  .wrap{max-width:720px;margin:0 auto;padding:26px 18px 48px}
+  .hero{background:linear-gradient(135deg,#133B33,#22685A);color:#fff;border-radius:24px;padding:26px 22px;box-shadow:0 12px 30px rgba(19,59,51,.18)}
+  .hero h1{margin:0 0 6px;font-size:26px}
+  .hero p{margin:4px 0;color:#CFEBE2;font-size:14px}
+  .card{background:#fff;border:1px solid #E6E1D6;border-radius:22px;padding:20px;margin-top:16px}
+  .tag{display:inline-block;background:#DDF26B;color:#14231D;font-weight:800;font-size:12px;padding:3px 10px;border-radius:50px;margin-bottom:8px}
+  .tag.gray{background:#F1EFEA;color:#5B6E65}
+  h2{margin:2px 0 10px;font-size:19px}
+  .btn{display:block;text-align:center;text-decoration:none;font-weight:800;border-radius:16px;padding:15px 16px;margin:10px 0;font-size:16px}
+  .btn-primary{background:#14231D;color:#DDF26B}
+  .btn-teal{background:#2F8F83;color:#fff}
+  .btn-soft{background:#F4F2EC;color:#14231D;border:1px solid #E2DDD2;font-size:14px;padding:12px}
+  ol,ul{padding-left:20px;margin:8px 0;font-size:14.5px}
+  li{margin:7px 0}
+  .note{font-size:12.5px;color:#6B7A73;margin-top:10px}
+  .kbd{display:inline-block;background:#F1EFEA;border:1px solid #DAD5CA;border-radius:6px;padding:1px 6px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <h1>朝夕 · 苹果 iPhone / iPad 直达</h1>
+    <p>功能、布局、动画与最新 Android 同源同步更新。苹果用户首选<strong>免签名网页版（PWA）</strong>，添加到主屏幕后就是全屏独立 App 体验，不需要开发者证书，也不会闪退过期。</p>
+    <p id="envHint" style="color:#DDF26B;font-weight:700;margin-top:10px"></p>
+  </div>
+
+  <div class="card">
+    <span class="tag">方案一 · 推荐（免签名 / 永久有效 / 今天就能用）</span>
+    <h2>📱 Safari 添加到主屏幕（30 秒装好）</h2>
+    <a class="btn btn-primary" href="https://songyuanhong-nnn.github.io/zhaoxi/webapp/" target="_blank" rel="noopener">① 点这里用 Safari 打开朝夕网页版 →</a>
+    <ol>
+      <li>请用 iPhone / iPad 自带的 <strong>Safari 浏览器</strong>打开上面的链接（微信内置浏览器请点右上角「···」→「在 Safari 打开」）。</li>
+      <li>点 Safari 底部工具栏中间的 <span class="kbd">分享</span> 图标（方框向上箭头）。</li>
+      <li>在弹出的菜单里向下滑，点 <span class="kbd">添加到主屏幕</span>，右上角点「添加」。</li>
+      <li>回到 iPhone 桌面点 <strong>朝夕</strong> 图标即可全屏进入（支持离线缓存与后台返回不丢页面）。</li>
+    </ol>
+    <a class="btn btn-teal" href="https://songyuanhong-nnn.github.io/zhaoxi/webapp/manifest.webmanifest" style="display:none">manifest</a>
+    <p class="note">说明：网页版已同步小镇晶石台与杂念邮筒、抛掷圣杯（配中式彩绘牌坊）、手动瞄准套圈、火车站车厢/飞机舷窗/影院实景动画与工分防连点保护。</p>
+  </div>
+
+  <div class="card">
+    <span class="tag gray">方案二 · 原生壳 IPA 包（下载后需电脑自签安装）</span>
+    <h2>📦 下载原生 Xcode 壳 IPA（云端 GitHub 编译）</h2>
+    <p style="font-size:14px">我们用 GitHub 云端 macOS 机器把 <code>ios/Zhaoxi</code>（SwiftUI 原生壳 + 内置离线 Web 包，内置同一套最新网页功能与动画）编译打包成 <code>.ipa</code> 并放到 GitHub Releases。</p>
+    <a class="btn btn-soft" href="https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest" target="_blank" rel="noopener">前往 GitHub 最新 Release 下载 Zhaoxi-iOS-…-unsigned.ipa</a>
+    <p style="font-size:14px;margin-bottom:4px"><strong>为什么下载 IPA 后不能直接在 iPhone 上点安装？</strong></p>
+    <ul>
+      <li>苹果系统强制要求所有真机 App 必须有有效签名与描述文件（Provisioning Profile）。没有付费 Apple Developer 账号（688 元/年）与证书，无法生成直接点击就能装的正式 IPA。</li>
+      <li><strong>AltStore / Sideloadly / SideStore 自签</strong>：用普通免费 Apple ID 即可给 IPA 签名装进手机，有效期 7 天（到期在电脑或 Wi-Fi 下点一下续签即可）。</li>
+      <li><strong>TrollStore（巨魔商店）</strong>：仅支持部分特定旧系统版本，支持后永久免签安装 IPA。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>🤖 Android 安装包</h2>
+    <a class="btn btn-soft" href="https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest/download/zhaoxi-v2.20.0.apk">下载 Android arm64 手机正式包（v2.20.0）</a>
+    <a class="btn btn-soft" href="https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest">查看全部历史版本与更新日志</a>
+  </div>
+</div>
+<script>
+  (function(){
+    var ua = navigator.userAgent || '';
+    var isIOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+    var standalone = window.navigator.standalone === true;
+    var hint = document.getElementById('envHint');
+    if (standalone) hint.textContent = '✓ 当前已从主屏幕独立运行，无需重复安装';
+    else if (isIOS) hint.textContent = '✓ 检测到苹果设备：请用 Safari 打开本页后按下方「添加到主屏幕」三步操作';
+  })();
+</script>
+</body>
+</html>

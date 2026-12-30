@@ -60,6 +60,8 @@ import com.zhaoxi.app.focus.FocusPurity
 import com.zhaoxi.app.focus.ResonancePhase
 import com.zhaoxi.app.focus.SpectrumShard
 import com.zhaoxi.app.state.ZhaoxiState
+import com.zhaoxi.app.town.ImmersiveSceneSpec
+import com.zhaoxi.app.ui.components.AnimatedAppDialog
 import com.zhaoxi.app.ui.AppLang
 import com.zhaoxi.app.ui.components.PressBox
 import com.zhaoxi.app.ui.components.Text
@@ -75,6 +77,7 @@ import com.zhaoxi.app.ui.theme.InkSoft
 import com.zhaoxi.app.ui.theme.InkSolid
 import com.zhaoxi.app.ui.theme.Lime
 import com.zhaoxi.app.ui.theme.Line
+import com.zhaoxi.app.ui.theme.OnLime
 import com.zhaoxi.app.ui.theme.Paper
 import com.zhaoxi.app.ui.theme.PaperDeep
 import com.zhaoxi.app.ui.theme.Sans
@@ -855,6 +858,461 @@ fun FlowResonanceView(
             Column(horizontalAlignment = Alignment.End) {
                 Text(AppLang.t("工坊币（小镇通用）", "Workshop coins"), fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
                 Text("${state.data.focus.coins}", fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Teal)
+            }
+        }
+    }
+}
+
+
+/**
+ * 人话版「小镇专注」融合面板（配合小镇画布使用，不再使用「锚点/调律舱」等术语）。
+ * 专注成果直接凝成晶石放在小镇晶石台上，杂念先寄进小镇邮筒并可一键转今日待办。
+ */
+@Composable
+fun TownFocusFusionPanel(
+    state: ZhaoxiState,
+    game: TownGameState,
+    duration: Int,
+    onDurationChange: (Int) -> Unit,
+    onCustomDuration: () -> Unit,
+    enforced: Boolean,
+    onEnforcedChange: (Boolean) -> Unit,
+    onOpenWhitelist: () -> Unit,
+    onOpenNoise: () -> Unit,
+    onOpenTaskPicker: () -> Unit,
+    onStartFocus: (goalText: String) -> Unit,
+    onAbandonRequest: () -> Unit,
+    onBanner: (String) -> Unit,
+    showImmersiveCard: Boolean = true
+) {
+    val ctx = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val running = FocusEngine.running
+    val paused = FocusEngine.paused
+    val remain = FocusEngine.remainSec
+    val total = FocusEngine.totalSec.coerceAtLeast(1)
+    val today = LocalDate.now()
+    val shards = remember(state.data.focus.shards) { SpectrumShard.decodeList(state.data.focus.shards) }
+    val immEntries = remember(state.data.tasks, today) { ImmersiveSceneSpec.entriesForToday(state.data.tasks, today) }
+
+    var goalInput by rememberSaveable { mutableStateOf("") }
+    var parked by remember { mutableStateOf(loadParkedNotes(ctx)) }
+    var parkInput by rememberSaveable { mutableStateOf("") }
+    var noteInput by remember { mutableStateOf("") }
+    var noteOpen by remember { mutableStateOf(false) }
+    var hideClock by rememberSaveable { mutableStateOf(false) }
+    var shelfOpen by remember { mutableStateOf(false) }
+
+    val shape = RoundedCornerShape(24.dp)
+
+    fun persistParked(next: List<String>) {
+        parked = next
+        saveParkedNotes(ctx, next)
+    }
+
+    fun parkThought() {
+        val t = parkInput.trim()
+        if (t.isNotEmpty() && parked.size < 30) {
+            persistParked(parked + t)
+            parkInput = ""
+            onBanner(AppLang.t("📮 已塞进邮筒，先安心做手头的事", "Parked in mailbox — focus on your task now"))
+        }
+        keyboard?.hide()
+    }
+
+    fun convertNotes(notes: List<String>) {
+        val clean = notes.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(20)
+        if (clean.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val items = clean.mapIndexed { idx, n ->
+            TaskItem(id = "town_note_${now}_$idx", title = AttentionResonance.sanitizeNoteTitle(n), type = TaskType.TASK, date = today.iso(), time = null, source = "town_note")
+        }
+        state.addTasks(items)
+        onBanner(AppLang.t("已把 ${clean.size} 条杂念变成今天的待办事项", "Turned ${clean.size} notes into today's tasks"))
+    }
+
+    fun startImmersiveFromEntry(e: ImmersiveSceneSpec.ImmersiveEntry) {
+        if (running) {
+            // 专注中也可体验，但避免连点叠开
+        }
+        if (game.immersiveKind != null) return
+        game.startImmersive(e.kind, e.taskTitle, e.time, e.allowTransportSwitch)
+        if (e.kind in listOf(ImmersiveSceneSpec.Kind.TRAIN, ImmersiveSceneSpec.Kind.FLIGHT, ImmersiveSceneSpec.Kind.COACH)) {
+            game.lifeSessionKind = "TRAVEL"
+            game.lifeSessionStartWallMs = System.currentTimeMillis()
+        } else if (e.kind == ImmersiveSceneSpec.Kind.CINEMA) {
+            game.lifeSessionKind = "MOVIE"
+            game.lifeSessionStartWallMs = System.currentTimeMillis()
+        }
+    }
+
+    fun saveSessionThought() {
+        val t = noteInput.trim()
+        if (t.isNotEmpty()) {
+            FocusEngine.recordDistraction(t)
+            noteInput = ""
+            noteOpen = false
+            keyboard?.hide()
+            game.say("📮 杂念已塞进邮筒，回神继续！")
+        } else {
+            keyboard?.hide()
+            noteOpen = false
+        }
+    }
+
+    Column(Modifier.fillMaxWidth().padding(bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+
+        // 今日行程实景快捷入口（今天有旅行/看电影等任务时一键进火车/飞机/影院场景）
+        if (showImmersiveCard && immEntries.isNotEmpty()) {
+            Column(
+                Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line, shape).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(AppLang.t("🎫 今日行程实景（点一下直接进场景）", "Today's real-life scenes (tap to enter)"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text(AppLang.t("旅行会进火车车厢、飞机舷窗或大巴前窗，看电影进影院观众席，其他任务也有专属画面。", "Train cabins, plane windows, buses, cinemas and more — one tap to enter."), fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    immEntries.take(4).forEach { e ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Paper).clickable { startImmersiveFromEntry(e) }.padding(horizontal = 11.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(e.kind.badge, fontSize = 20.sp, modifier = Modifier.padding(end = 8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(e.kind.sceneTitle, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+                                Text(e.taskTitle.take(18) + (e.time?.let { " · $it" } ?: ""), fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 1)
+                            }
+                            Text("去看看 ›", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 结算卡：专注完成后生成晶石放进小镇晶石台
+        val session = FocusEngine.lastSession
+        if (session != null && !session.abandoned) {
+            val sessionId = session.sessionId
+            val alreadySaved = shards.any { it.id == "shard_$sessionId" }
+            var purity by remember(sessionId) { mutableStateOf(FocusPurity.STEADY) }
+            var outcome by remember(sessionId) { mutableStateOf("") }
+            val previewShard = remember(sessionId, purity, outcome) {
+                AttentionResonance.buildShard(session.sessionId, session.endedAtMs, session.minutes, session.plannedMinutes, purity, session.selfReturns, 0, session.anchor, outcome, session.distractions)
+            }
+            Column(
+                Modifier.fillMaxWidth().clip(shape).background(Color(0xFF17332C)).border(1.dp, Teal, shape).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(if (alreadySaved) "✅ 晶石已经摆上小镇晶石台啦" else "🎉 这次专心做完了！给你凝一颗晶石", fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDDF26B))
+                Text("专心了 ${session.minutes} 分钟 · 走神后自己拉回来 ${session.selfReturns} 次 · 记下杂念 ${session.distractions.size} 条", fontFamily = Sans, fontSize = 11.5.sp, color = Color(0xFFC9E8DE))
+                if (previewShard != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        ShardCrystalGlyph(previewShard, modifier = Modifier.size(width = 80.dp, height = 120.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("漂亮度 ${previewShard.score}", fontFamily = Display, fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDDF26B))
+                            Text("每颗晶石颜色和切面都不一样，来自你这次真实的数据", fontFamily = Sans, fontSize = 10.5.sp, color = Color(0xFFB8D6CC), lineHeight = 15.sp)
+                        }
+                    }
+                }
+                if (!alreadySaved) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(FocusPurity.DEEP to "很投入", FocusPurity.STEADY to "比较顺", FocusPurity.STRUGGLE to "有点难").forEach { (p, label) ->
+                            val on = purity == p
+                            PressBox(onClick = { purity = p }, modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) Color(0xFFDDF26B) else Color(0xFF24473E)).padding(vertical = 9.dp)) {
+                                Text(label, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Color(0xFF102520) else Color(0xFFD4ECE5))
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = outcome, onValueChange = { outcome = it.take(80) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        placeholder = { Text("这段干成了什么？一句话（可不填）", fontFamily = Sans, fontSize = 12.sp, color = Color(0xFF7FA398)) },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
+                        textStyle = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Color.White), shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFFDDF26B), unfocusedBorderColor = Color(0xFF3B665B), focusedContainerColor = Color(0xFF102520), unfocusedContainerColor = Color(0xFF102520), cursorColor = Color(0xFFDDF26B))
+                    )
+                    PressBox(
+                        onClick = {
+                            previewShard?.let { sh ->
+                                state.addFocusShard(sh.encode())
+                                game.say("✨ 新晶石已摆上小镇晶石台！")
+                                onBanner("已放进小镇晶石台（地图广场北侧晶台可见）")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFDDF26B))
+                    ) {
+                        Text("放进小镇晶石台", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF102520))
+                    }
+                }
+                if (session.distractions.isNotEmpty()) {
+                    PressBox(onClick = { convertNotes(session.distractions); FocusEngine.clearLastSession() }, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF23473E)).padding(vertical = 10.dp)) {
+                        Text("顺手把记下的 ${session.distractions.size} 条杂念变成今日待办", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDDF26B))
+                    }
+                }
+                PressBox(onClick = { FocusEngine.clearLastSession() }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text("先收起", fontFamily = Sans, fontSize = 11.sp, color = Color(0xFF8FB3A8), modifier = Modifier.padding(8.dp))
+                }
+            }
+        } else if (session != null && session.abandoned && session.distractions.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().clip(shape).background(AmberSoft).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("刚才中断的专注里还留着 ${session.distractions.size} 条杂念", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("要不要把它们留进今日待办，下次再做？", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                }
+                PressBox(onClick = { convertNotes(session.distractions); FocusEngine.clearLastSession() }, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(CardWhite).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Text("转待办", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                }
+            }
+        }
+
+        // 主操作面板
+        Column(Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line, shape).padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (running) "小镇专心进行中" else "小镇专注 · 认真做好一件事", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(
+                        if (running) "小人在镇上专心干活，广场晶台上的晶石也在慢慢成形。"
+                        else "写下这次想干成什么，杂念先塞进邮筒。做完会在小镇晶台留下专属晶石。",
+                        fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkFaint
+                    )
+                }
+                if (shards.isNotEmpty()) {
+                    PressBox(onClick = { shelfOpen = true }, modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text("晶石 ${shards.size}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    }
+                }
+            }
+
+            if (!running) {
+                OutlinedTextField(
+                    value = goalInput, onValueChange = { goalInput = it.take(60) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("这次想干成什么？（一句话就行）", fontFamily = Sans, fontSize = 11.sp, color = Teal) },
+                    placeholder = { Text("比如：写完实验报告第一页", fontFamily = Sans, fontSize = 11.sp, color = InkFaint) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
+                    shape = RoundedCornerShape(14.dp), textStyle = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink, fontWeight = FontWeight.Medium),
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper)
+                )
+                PressBox(onClick = onOpenTaskPicker, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).padding(horizontal = 12.dp, vertical = 9.dp)) {
+                    Text(if (FocusEngine.taskTitle.isBlank()) "或点我从今天的作业/任务里选一件 →" else "已选任务：${FocusEngine.taskTitle}（点我更换）", fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft, maxLines = 1)
+                }
+
+                // 杂念邮筒
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paper).padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("📮 杂念先塞进小邮筒（省得脑子里一直惦记）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = parkInput, onValueChange = { parkInput = it.take(80) }, modifier = Modifier.weight(1f), singleLine = true,
+                            placeholder = { Text("比如：别忘了回消息、想查快递…", fontFamily = Sans, fontSize = 11.sp, color = InkFaint) },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { parkThought() }),
+                            shape = RoundedCornerShape(12.dp), textStyle = TextStyle(fontFamily = Sans, fontSize = 12.sp, color = Ink),
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
+                        )
+                        PressBox(onClick = { parkThought() }, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(InkSolid).padding(horizontal = 13.dp, vertical = 11.dp)) {
+                            Text("塞进邮筒", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Lime)
+                        }
+                    }
+                    if (parked.isNotEmpty()) {
+                        Text("邮筒里已有 ${parked.size} 条：${parked.take(2).joinToString("；")}", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, maxLines = 2)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("一键全转今日待办", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clickable { convertNotes(parked); persistParked(emptyList()) }.padding(vertical = 4.dp))
+                            Text("清空邮筒", fontFamily = Sans, fontSize = 11.sp, color = InkFaint, modifier = Modifier.clickable { persistParked(emptyList()) }.padding(vertical = 4.dp))
+                        }
+                    }
+                }
+
+                // 时长
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(15, 25, 45, 60).forEach { m ->
+                        val on = duration == m
+                        PressBox(onClick = { onDurationChange(m) }, modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) InkSolid else PaperDeep).padding(vertical = 9.dp)) {
+                            Text("${m}分", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft)
+                        }
+                    }
+                    val isC = duration !in listOf(15, 25, 45, 60)
+                    PressBox(onClick = onCustomDuration, modifier = Modifier.weight(1.15f).clip(RoundedCornerShape(50)).background(if (isC) InkSolid else PaperDeep).padding(vertical = 9.dp)) {
+                        Text(if (isC) "${duration}分" else "自定义", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (isC) Lime else InkSoft)
+                    }
+                }
+                PressBox(
+                    onClick = {
+                        val goal = goalInput.trim().ifBlank { FocusEngine.taskTitle.ifBlank { "自由专注" } }
+                        game.jumpTo(344f, 160f) // 走到广场晶石台旁专心位置（可见晶台晶石生长）
+                        onStartFocus(goal)
+                    },
+                    modifier = Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(Brush.horizontalGradient(listOf(Teal, Color(0xFF56B89B))))
+                ) {
+                    Text("开始专心做事 · ${duration} 分钟", fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PressBox(onClick = { onEnforcedChange(!enforced); if (!enforced) FocusOverlay.hide() }, modifier = Modifier.weight(1.3f).clip(RoundedCornerShape(12.dp)).background(Paper).padding(vertical = 8.dp)) {
+                        Text(if (enforced) "强制拦回：已开（点关）" else "强制拦回：关（点开）", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (enforced) Coral else InkSoft)
+                    }
+                    PressBox(onClick = onOpenWhitelist, modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Paper).padding(vertical = 8.dp)) {
+                        Text("白名单", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    }
+                    PressBox(onClick = onOpenNoise, modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Paper).padding(vertical = 8.dp)) {
+                        Text("白噪音", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    }
+                }
+            } else {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF10231F)).padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            when {
+                                paused -> "已暂停，歇口气再继续"
+                                elapsedStageIsTuning(elapsedSecOf(total, remain), total) -> "先深呼吸，慢慢进入状态"
+                                remain / total.toFloat() < 0.15f -> "快完成了，准备漂亮收尾"
+                                else -> "专心干眼前这一件事，其他事先放下"
+                            },
+                            fontFamily = Sans, fontSize = 11.5.sp, color = Color(0xFF7ED9C3)
+                        )
+                        if (hideClock) {
+                            Text("不看时间，只看进度 ${(FocusEngine.progress * 100).toInt()}%", fontFamily = Display, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDDF26B))
+                        } else {
+                            Text(FocusEngine.clock(remain), fontFamily = Display, fontSize = 46.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                        Text("这次要做：${FocusEngine.anchor.ifBlank { FocusEngine.taskTitle }}", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDDF26B), maxLines = 1)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PressBox(onClick = { if (paused) FocusEngine.resume() else FocusEngine.pause() }, modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep)) {
+                        Text(if (paused) "继续专心" else "暂停一下", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    }
+                    PressBox(onClick = { hideClock = !hideClock }, modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep)) {
+                        Text(if (hideClock) "显示倒计时" else "别看倒计时", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PressBox(
+                        onClick = { FocusEngine.markSelfReturn(); onBanner("已拉回来！第 ${FocusEngine.selfReturns} 次自己找回状态（不扣分）") },
+                        modifier = Modifier.weight(1.2f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(TealSoft)
+                    ) {
+                        Text("走神了，拉回来", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    }
+                    PressBox(onClick = { noteOpen = !noteOpen }, modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(TealSoft)) {
+                        Text("记个杂念", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    }
+                }
+                if (noteOpen) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = noteInput, onValueChange = { noteInput = it.take(100) }, modifier = Modifier.weight(1f), singleLine = true,
+                            placeholder = { Text("冒出来的念头写一句…", fontFamily = Sans, fontSize = 11.5.sp, color = InkFaint) },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { saveSessionThought() }),
+                            shape = RoundedCornerShape(12.dp), textStyle = TextStyle(fontFamily = Sans, fontSize = 12.5.sp, color = Ink),
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper)
+                        )
+                        PressBox(onClick = { saveSessionThought() }, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(InkSolid).padding(horizontal = 14.dp, vertical = 11.dp)) {
+                            Text("塞进邮筒", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Lime)
+                        }
+                    }
+                }
+                Text("已自己拉回来 ${FocusEngine.selfReturns} 次 · 邮筒收了 ${FocusEngine.distractions.size} 条（都不扣分）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                PressBox(
+                    onClick = { if (!FocusEngine.finishEarly()) onBanner("专心满 1 分钟就能提前收尾") },
+                    modifier = Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(15.dp)).background(Lime)
+                ) {
+                    Text("事做完了，提前收尾结算", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
+                }
+                Text("放弃这次（不结算工分）", fontFamily = Sans, fontSize = 11.sp, color = Coral, modifier = Modifier.align(Alignment.CenterHorizontally).clickable { onAbandonRequest() }.padding(6.dp))
+            }
+        }
+
+        // 小镇晶石台紧凑一行入口
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(16.dp)).clickable { shelfOpen = true }.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("🏛 小镇晶石台 · 已摆放 ${shards.size} 颗晶石", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+            Text("翻看 ›", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal)
+        }
+    }
+
+    if (shelfOpen) {
+        CrystalShelfDialog(state = state, game = game, onClose = { shelfOpen = false }, onBanner = onBanner)
+    }
+}
+
+private fun elapsedSecOf(total: Int, remain: Int): Int = (total - remain).coerceAtLeast(0)
+private fun elapsedStageIsTuning(elapsed: Int, total: Int): Boolean = AttentionResonance.phaseFor(elapsed, total) == com.zhaoxi.app.focus.ResonancePhase.TUNING
+
+/** 小镇晶石台详情弹窗：晶石来历、杂念转待办、今日实景一键进入。 */
+@Composable
+fun CrystalShelfDialog(
+    state: ZhaoxiState,
+    game: TownGameState,
+    onClose: () -> Unit,
+    onBanner: (String) -> Unit
+) {
+    val ctx = LocalContext.current
+    val shards = remember(state.data.focus.shards) { SpectrumShard.decodeList(state.data.focus.shards) }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var parked by remember { mutableStateOf(loadParkedNotes(ctx)) }
+    val today = LocalDate.now()
+    val immEntries = remember(state.data.tasks, today) { ImmersiveSceneSpec.entriesForToday(state.data.tasks, today) }
+
+    fun toTasks(notes: List<String>) {
+        val clean = notes.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(20)
+        if (clean.isEmpty()) return
+        val now = System.currentTimeMillis()
+        state.addTasks(clean.mapIndexed { idx, n ->
+            TaskItem(id = "shelf_note_${now}_$idx", title = AttentionResonance.sanitizeNoteTitle(n), type = TaskType.TASK, date = today.iso(), time = null, source = "town_note")
+        })
+        onBanner("已把 ${clean.size} 条杂念放进今天的待办")
+    }
+
+    AnimatedAppDialog(onDismissRequest = onClose) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("🏛 小镇晶石台（共 ${shards.size} 颗）", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("每认真专注完一次就会凝成一颗晶石摆在这里，形态和颜色只来自那次真实记录。", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+
+            if (shards.isEmpty()) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Paper).padding(16.dp), contentAlignment = Alignment.Center) {
+                    Text("晶台还是空的——开始一次专心做事，结束后就会长出第一颗晶石。", fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft)
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    shards.take(30).forEach { sh ->
+                        val on = selectedId == sh.id
+                        Column(
+                            Modifier.width(86.dp).clip(RoundedCornerShape(14.dp)).background(if (on) TealSoft else Paper)
+                                .border(if (on) 1.5.dp else 1.dp, if (on) Teal else Line, RoundedCornerShape(14.dp)).clickable { selectedId = if (on) null else sh.id }.padding(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            ShardCrystalGlyph(sh, modifier = Modifier.size(width = 66.dp, height = 84.dp))
+                            Text("${sh.minutes}分钟 · ${sh.score}", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
+                        }
+                    }
+                }
+                val sel = shards.firstOrNull { it.id == selectedId }
+                if (sel != null) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("为了：${sel.anchor}", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        if (sel.outcome.isNotBlank()) Text("干成了：${sel.outcome}", fontFamily = Sans, fontSize = 11.5.sp, color = Teal)
+                        Text("专注 ${sel.minutes} 分钟 · 自己找回状态 ${sel.selfReturns} 次", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                        if (sel.notes.isNotEmpty()) {
+                            Text("顺手记下的杂念：${sel.notes.joinToString("、")}", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                            Text("把这些杂念转成今日待办", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clickable { toTasks(sel.notes) }.padding(vertical = 4.dp))
+                        }
+                    }
+                }
+            }
+
+            if (parked.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AmberSoft).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("📮 小邮筒里还有 ${parked.size} 条杂念没处理", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text(parked.take(3).joinToString("；"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, maxLines = 2)
+                    }
+                    PressBox(onClick = { toTasks(parked); parked = emptyList(); saveParkedNotes(ctx, emptyList()) }, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(CardWhite).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        Text("转待办", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    }
+                }
+            }
+
+            PressBox(onClick = onClose, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(InkSolid).padding(vertical = 11.dp)) {
+                Text("回到小镇", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Lime)
             }
         }
     }

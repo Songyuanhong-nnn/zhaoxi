@@ -159,8 +159,8 @@ class FocusResonanceOriginalityTest {
         assertFalse("Forest stream label", readSrc("java/com/zhaoxi/app/focus/NoiseDsp.kt").contains("Forest stream"))
 
         val rhythm = readSrc("java/com/zhaoxi/app/ui/screens/RhythmScreen.kt")
-        assertTrue(rhythm.contains("FlowResonanceView("))
-        assertTrue(rhythm.contains("mutableStateOf(focusUiPrefs.getString(\"mode_v2\", \"resonance\")"))
+        assertTrue(rhythm.contains("TownFocusFusionPanel("))
+        assertTrue(rhythm.contains("if (it == \"resonance\") \"town\" else it"))
         val ov = readSrc("java/com/zhaoxi/app/focus/FocusOverlay.kt")
         assertTrue(ov.contains("FocusEngine.recordDistraction"))
     }

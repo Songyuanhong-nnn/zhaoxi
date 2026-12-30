@@ -86,7 +86,7 @@ object LanToolsAndBatteryEndpoints {
             route == "/api/tools/info" -> {
                 writeJson(out, JSONObject().apply {
                     put("ok", true); put("beta", true)
-                    put("app", "zhaoxi-android-tools"); put("version", "2.19.0")
+                    put("app", "zhaoxi-android-tools"); put("version", "2.20.0")
                     put("port", WorldService.currentPort())
                     put("device", android.os.Build.MODEL)
                     put("tools", org.json.JSONArray().apply {

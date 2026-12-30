@@ -58,6 +58,52 @@ object TownFestivalModels {
         }
     }
 
+    /** 按各自底座接地深度拆队绘制（修复原主展台/副展台/两侧旗杆共用一个 sortY 导致挡住更靠下人物的穿模）。 */
+    fun drawGroundPropsSorted(env: TownDrawEnv, theme: TownTheme, t: Float, add: (Float, () -> Unit) -> Unit) {
+        val item = FestivalCatalog.item(theme) ?: return
+        val c1 = Color(item.c1); val c2 = Color(item.c2)
+        // 两侧旗帜（底座 fy+2 = 166）
+        add(166f) {
+            env.run {
+                listOf(168f to 164f, 304f to 164f).forEachIndexed { i, (fx, fy) ->
+                    val wave = sin(t * 1.3f + i * 0.8f) * 1.5f
+                    O(fx, fy + 2f, 5f, 2f, Color(0x3318281C))
+                    R(fx - 1f, fy - 36f, 2f, 38f, Color(0xFFC9A24B))
+                    pathTri(fx + 1f, fy - 36f, fx + 18f + wave, fy - 31f, fx + 1f, fy - 25f, if (i == 0) c1 else c2)
+                    C(fx, fy - 36.5f, 2f, Color(0xFFFFD86B))
+                }
+            }
+        }
+        // 副展台（底座 sy2+5 ≈ 171）
+        add(171f) {
+            env.run {
+                val sx2 = 216f; val sy2 = 166f
+                O(sx2, sy2 + 3f, 22f, 5f, Color(0x3318281C))
+                R(sx2 - 18f, sy2 - 4f, 36f, 7f, Color(0xFFB98A55))
+                O(sx2, sy2 - 4f, 18f, 4.2f, Color(0xFFE8C88A))
+                for (k in -1..1) {
+                    val bx = sx2 + k * 11f
+                    O(bx, sy2 - 5f, 5f, 3.2f, c1)
+                    C(bx - 1.5f, sy2 - 8f, 2.4f, c2); C(bx + 1.5f, sy2 - 8.5f, 2.4f, c1)
+                    line(bx - 3f, sy2 - 7f, bx, sy2 - 12f - abs(k), c2, 1f)
+                    line(bx + 3f, sy2 - 7f, bx, sy2 - 12f - abs(k), c2, 1f)
+                }
+                tag("${item.glyph} ${item.zh}", sx2, sy2 + 18f, 6.2f)
+            }
+        }
+        // 主展台（底座 my+4 = 200）
+        add(200f) {
+            env.run {
+                val mx = 412f; val my = 196f
+                O(mx, my + 4f, 31f, 8f, Color(0x3D182A1C))
+                O(mx, my + 2f, 29f, 7.2f, c1.copy(alpha = 0.35f))
+                O(mx, my + 1f, 24f, 5.8f, c2.copy(alpha = 0.45f))
+                drawPropByKind(env, item.prop, mx, my, c1, c2, t)
+                tag("${item.zh} · ${item.tagZh.take(8)}", mx, my + 24f, 6.2f)
+            }
+        }
+    }
+
     private fun drawPropByKind(
         env: TownDrawEnv, prop: FestivalPropKind, x: Float, y: Float, c1: Color, c2: Color, t: Float
     ) = with(env) {

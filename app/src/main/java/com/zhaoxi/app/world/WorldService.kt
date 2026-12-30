@@ -74,6 +74,15 @@ object WorldService {
     private val avatarSeen = ConcurrentHashMap<String, Long>()
     private const val AVATAR_TIMEOUT_MS = 18_000L
 
+    // v2.20 性能缓存：消除网页心跳每次触发系统日历查询、全量 SharedPreferences JSON 解析与重复编译正则
+    private val HEX_COLOR_RE = Regex("^#[0-9A-Fa-f]{6}$")
+    private val SCENE_CODE_RE = Regex("[^A-Z_]")
+    @Volatile private var cachedBirthdaysJson: JSONArray = JSONArray()
+    @Volatile private var cachedBirthdaysAtMs: Long = 0L
+    @Volatile private var cachedHostBrief: Triple<String, Int, Int>? = null
+    @Volatile private var cachedHostBriefAtMs: Long = 0L
+    private val assetTextCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     fun playerKey(ctx: Context): String {
         val p = ctx.applicationContext.getSharedPreferences("zhaoxi_world_player", Context.MODE_PRIVATE)
         var k = p.getString("device_key", "").orEmpty()
@@ -206,7 +215,7 @@ object WorldService {
                 val mime: String
                 if (route == "/town_map.js" || route == "/online_town.js") {
                     val asset = route.removePrefix("/")
-                    body = runCatching { context.assets.open(asset).bufferedReader(Charsets.UTF_8).use { it.readText() } }.getOrDefault("console.error('missing $asset')")
+                    body = assetTextCache[asset] ?: runCatching { context.assets.open(asset).bufferedReader(Charsets.UTF_8).use { it.readText() } }.getOrDefault("console.error('missing $asset')").also { assetTextCache[asset] = it }
                     mime = "application/javascript; charset=utf-8"
                 } else if (route == "/api/avatar") {
                     val now = System.currentTimeMillis()
@@ -215,9 +224,9 @@ object WorldService {
                     val x = (query["x"]?.toFloatOrNull() ?: 236f).coerceIn(10f, 1270f)
                     val y = (query["y"]?.toFloatOrNull() ?: 182f).coerceIn(40f, 810f)
                     val dir = if ((query["dir"]?.toIntOrNull() ?: 1) < 0) -1 else 1
-                    val color = (query["color"] ?: "#2F8F83").takeIf { it.matches(Regex("^#[0-9A-Fa-f]{6}$")) } ?: "#2F8F83"
+                    val color = (query["color"] ?: "#2F8F83").takeIf { HEX_COLOR_RE.matches(it) } ?: "#2F8F83"
                     val source = if (query["source"] == "web") "web" else "app"
-                    val sc = (query["scene"] ?: "TOWN").uppercase().replace(Regex("[^A-Z_]"), "").take(24).ifBlank { "TOWN" }
+                    val sc = (query["scene"] ?: "TOWN").uppercase().replace(SCENE_CODE_RE, "").take(24).ifBlank { "TOWN" }
                     avatars[id] = WorldPeer(
                         name = nm, level = (query["level"]?.toIntOrNull() ?: 1).coerceIn(1, 999),
                         minutes = (query["minutes"]?.toIntOrNull() ?: 0).coerceAtLeast(0),
@@ -292,6 +301,7 @@ object WorldService {
     }
 
     /** 逐字节读 ASCII 行（不经字符集解码缓冲，确保紧随其后的二进制上传字节原样保留在流里）。 */
+    /** 逐字节读 ASCII 行（不经字符集解码缓冲，确保紧随其后的二进制上传字节原样保留在流里）。 */
     private fun readAsciiLine(ins: java.io.InputStream, maxLen: Int = 8192): String? {
         val sb = StringBuilder()
         var readAny = false
@@ -311,17 +321,27 @@ object WorldService {
             URLDecoder.decode(k, "UTF-8") to URLDecoder.decode(v, "UTF-8")
         }
 
+    private fun hostBrief(context: Context, now: Long): Triple<String, Int, Int> {
+        val c = cachedHostBrief
+        if (c != null && now - cachedHostBriefAtMs < 5_000L) return c
+        val d = TaskStore.load(context)
+        val t = Triple(d.name, d.focus.level, d.focus.minutes)
+        cachedHostBrief = t
+        cachedHostBriefAtMs = now
+        return t
+    }
+
     private fun buildRoomJson(context: Context): String {
-        val data = TaskStore.load(context)
         val now = System.currentTimeMillis()
+        val brief = hostBrief(context, now)
         seen.entries.removeIf { now - it.value > PEER_TIMEOUT_MS }
         room.keys.retainAll(seen.keys)
         val arr = JSONArray()
         // 房主本人
         arr.put(JSONObject().apply {
-            put("name", data.name)
-            put("level", data.focus.level)
-            put("minutes", data.focus.minutes)
+            put("name", brief.first)
+            put("level", brief.second)
+            put("minutes", brief.third)
             put("focusing", FocusEngine.running && !FocusEngine.paused)
             put("task", FocusEngine.taskTitle)
             put("source", "app")
@@ -334,9 +354,9 @@ object WorldService {
             })
         }
         return JSONObject().apply {
-            put("name", data.name)
-            put("level", data.focus.level)
-            put("minutes", data.focus.minutes)
+            put("name", brief.first)
+            put("level", brief.second)
+            put("minutes", brief.third)
             put("ts", now)
             put("focusing", FocusEngine.running && !FocusEngine.paused)
             put("paused", FocusEngine.running && FocusEngine.paused)
@@ -369,12 +389,16 @@ object WorldService {
     }
 
     private fun birthdaysJson(context: Context): JSONArray {
+        val now = System.currentTimeMillis()
+        if (now - cachedBirthdaysAtMs < 60_000L) return cachedBirthdaysJson
         val arr = JSONArray()
         runCatching {
-            com.zhaoxi.app.data.DeviceCalendar.birthdaysWithin(context, 3).forEach { b ->
+            com.zhaoxi.app.data.DeviceCalendar.birthdaysWithin(context.applicationContext, 3).forEach { b ->
                 arr.put(JSONObject().put("name", b.name).put("date", b.date))
             }
         }
+        cachedBirthdaysJson = arr
+        cachedBirthdaysAtMs = now
         return arr
     }
 
@@ -419,7 +443,16 @@ object WorldService {
         val now = System.currentTimeMillis()
         avatars[id] = WorldPeer(name, level, minutes, focusing, "", "app", id, x, y, dir, moving, action, color, scene)
         avatarSeen[id] = now
-        return parseAvatarArray(avatarsJson(now), id)
+        // v2.20：直接在内存表过滤本机之外的玩家，去掉无意义的 对象→JSON→解析 往返
+        val staleBefore = now - AVATAR_TIMEOUT_MS
+        val out = ArrayList<WorldPeer>(maxOf(0, avatars.size - 1))
+        for ((k, peer) in avatars) {
+            if (k == id) continue
+            val seenAt = avatarSeen[k] ?: 0L
+            if (seenAt < staleBefore) continue
+            out.add(peer)
+        }
+        return out
     }
 
     // ------------------------------------------------------------ App 客户端

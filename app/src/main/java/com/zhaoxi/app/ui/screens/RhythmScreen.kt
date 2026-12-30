@@ -145,7 +145,7 @@ fun RhythmScreen(
     val focus = state.data.focus
     val running = FocusEngine.running
     val focusUiPrefs = remember { context.getSharedPreferences("zhaoxi_focus_ui", Context.MODE_PRIVATE) }
-    var focusMode by rememberSaveable { mutableStateOf(focusUiPrefs.getString("mode_v2", "resonance") ?: "resonance") }
+    var focusMode by rememberSaveable { mutableStateOf((focusUiPrefs.getString("mode_v2", "town") ?: "town").let { if (it == "resonance") "town" else it }) }
     val paused = FocusEngine.paused
     val remain = FocusEngine.remainSec
     val enforcedPref = focus.enforced
@@ -226,42 +226,51 @@ fun RhythmScreen(
             if (effMode == "off") { peers = emptyList(); delay(1500); continue }
             val focusing = FocusEngine.running && !FocusEngine.paused
             val nm = state.data.name.ifBlank { "同学" }
+            // v2.20 卡顿优化：抓取的坐标与世界 JSON 文本在主线程一次性快照，合并/建 JSON/心跳全部放后台线程执行，
+            // 且返回玩家列表内容未变化时不再赋值 mutableState（避免每秒让整张小镇 Canvas 无谓重组）。
             val sc = game.scene.name
-            val next = when (effMode) {
-                "cloud" -> if (com.zhaoxi.app.sync.CloudAuth.hasSession(context))
-                    com.zhaoxi.app.sync.CloudAuth.townBeat(context, onlineRoom, worldDeviceKey, nm, game.px, game.py, game.facing, game.moving, game.emote, "#2F8F83", focusing)
-                else emptyList()
-                "lan_host" -> {
-                    WorldService.seedLocalWorld(state.world())
-                    val farmPlots = runCatching { com.zhaoxi.app.data.TownFarmStore(context).state.plots }.getOrDefault(emptyList())
-                    val farmArr = org.json.JSONArray()
-                    farmPlots.sortedBy { it.index }.forEach { fp ->
-                        farmArr.put(org.json.JSONObject().apply {
-                            put("i", fp.index); put("c", fp.cropId); put("g", fp.growth.toDouble()); put("w", fp.watered)
-                        })
+            val snapPx = game.px; val snapPy = game.py; val snapFacing = game.facing; val snapMoving = game.moving; val snapEmote = game.emote
+            val worldJsonRaw = state.data.worldJson
+            val ownedSnap = focus.owned.toList()
+            val levelSnap = state.data.focus.level; val minutesSnap = state.data.focus.minutes
+            val next: List<com.zhaoxi.app.world.WorldPeer> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                when (effMode) {
+                    "cloud" -> if (com.zhaoxi.app.sync.CloudAuth.hasSession(context))
+                        com.zhaoxi.app.sync.CloudAuth.townBeat(context, onlineRoom, worldDeviceKey, nm, snapPx, snapPy, snapFacing, snapMoving, snapEmote, "#2F8F83", focusing)
+                    else emptyList()
+                    "lan_host" -> {
+                        val wObj = com.zhaoxi.app.world.WorldState.fromJson(worldJsonRaw) ?: com.zhaoxi.app.world.WorldState.blank()
+                        WorldService.seedLocalWorld(wObj)
+                        val farmPlots = runCatching { com.zhaoxi.app.data.TownFarmStore(context).state.plots }.getOrDefault(emptyList())
+                        val farmArr = org.json.JSONArray()
+                        farmPlots.sortedBy { it.index }.forEach { fp ->
+                            farmArr.put(org.json.JSONObject().apply {
+                                put("i", fp.index); put("c", fp.cropId); put("g", fp.growth.toDouble()); put("w", fp.watered)
+                            })
+                        }
+                        val hs = org.json.JSONObject().apply {
+                            put("scene", sc)
+                            put("sceneZh", game.scene.zh)
+                            put("skin", wObj.town.skin)
+                            put("x", snapPx.toDouble()); put("y", snapPy.toDouble())
+                            put("hostId", worldDeviceKey)
+                            put("owned", org.json.JSONArray(ownedSnap))
+                            put("farm", farmArr)
+                            put("focus", org.json.JSONObject().apply {
+                                put("running", FocusEngine.running); put("paused", FocusEngine.paused)
+                                put("remainSec", FocusEngine.remainSec); put("totalSec", FocusEngine.totalSec)
+                                put("taskTitle", FocusEngine.taskTitle); put("enforced", FocusEngine.enforced)
+                            })
+                        }
+                        WorldService.publishHostScene(hs)
+                        WorldService.localAvatarBeat(context, worldDeviceKey, nm, snapPx, snapPy, snapFacing, snapMoving, snapEmote, "#2F8F83", focusing, levelSnap, minutesSnap, sc)
                     }
-                    val hs = org.json.JSONObject().apply {
-                        put("scene", game.scene.name)
-                        put("sceneZh", game.scene.zh)
-                        put("skin", state.world().town.skin)
-                        put("x", game.px.toDouble()); put("y", game.py.toDouble())
-                        put("hostId", worldDeviceKey)
-                        put("owned", org.json.JSONArray(focus.owned.toList()))
-                        put("farm", farmArr)
-                        put("focus", org.json.JSONObject().apply {
-                            put("running", FocusEngine.running); put("paused", FocusEngine.paused)
-                            put("remainSec", FocusEngine.remainSec); put("totalSec", FocusEngine.totalSec)
-                            put("taskTitle", FocusEngine.taskTitle); put("enforced", FocusEngine.enforced)
-                        })
-                    }
-                    WorldService.publishHostScene(hs)
-                    WorldService.localAvatarBeat(context, worldDeviceKey, nm, game.px, game.py, game.facing, game.moving, game.emote, "#2F8F83", focusing, state.data.focus.level, state.data.focus.minutes, sc)
+                    "lan_join" -> if (onlineLanUrl.isNotBlank()) WorldService.avatarBeat(onlineLanUrl, worldDeviceKey, nm, snapPx, snapPy, snapFacing, snapMoving, snapEmote, "#2F8F83", focusing, levelSnap, minutesSnap, scene = sc).getOrDefault(emptyList()) else emptyList()
+                    else -> emptyList()
                 }
-                "lan_join" -> if (onlineLanUrl.isNotBlank()) WorldService.avatarBeat(onlineLanUrl, worldDeviceKey, nm, game.px, game.py, game.facing, game.moving, game.emote, "#2F8F83", focusing, state.data.focus.level, state.data.focus.minutes, scene = sc).getOrDefault(emptyList()) else emptyList()
-                else -> emptyList()
             }
-            peers = next
-            delay(1400)
+            if (next != peers) peers = next
+            delay(1600)
         }
     }
     var wlOpen by remember { mutableStateOf(false) }
@@ -367,6 +376,7 @@ fun RhythmScreen(
         }
     }
 
+    val focusShardsList = remember(state.data.focus.shards) { com.zhaoxi.app.focus.SpectrumShard.decodeList(state.data.focus.shards) }
     LazyColumn(
         modifier = modifier.fillMaxSize().background(Paper),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 130.dp),
@@ -376,15 +386,13 @@ fun RhythmScreen(
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (focusMode == "resonance") AppLang.t("专注 · 心流调律", "Focus · Flow Tuning")
-                        else if (focusMode == "classic") AppLang.t("专注 · 极简计时", "Focus · Simple Timer")
-                        else AppLang.t("专注 · 小镇漫游", "Focus · Town Roam"),
+                        if (focusMode == "classic") AppLang.t("专注 · 极简计时", "Focus · Simple Timer")
+                        else AppLang.t("专注 · 小镇", "Focus · Town"),
                         fontFamily = Sans, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     Text(
-                        (if (focusMode == "resonance") AppLang.t("心流调律与共鸣晶片", "Flow tuning & shards")
-                         else if (focusMode == "classic") AppLang.t("圆环计时", "Ring timer")
-                         else AppLang.t("小镇漫游与器物收藏", "Town roam & crafts")),
+                        (if (focusMode == "classic") AppLang.t("纯圆环计时", "Simple ring timer")
+                         else AppLang.t("小镇实景专注 · 晶石台 · 杂念邮筒", "Town focus, crystal stand & mailbox")),
                         fontFamily = Sans, fontSize = 11.sp, color = InkSoft
                     )
                 }
@@ -422,7 +430,7 @@ fun RhythmScreen(
                 Modifier.fillMaxWidth().clip(sh).background(PaperDeep).padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                listOf("resonance" to "🌊 心流调律", "town" to "🏘️ 小镇漫游", "classic" to "⏱ 极简计时").forEach { (k, label) ->
+                listOf("town" to "🏡 小镇专注", "classic" to "⏱ 极简计时").forEach { (k, label) ->
                     val on = focusMode == k
                     Box(
                         Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp)).background(if (on) InkSolid else Color.Transparent)
@@ -433,6 +441,38 @@ fun RhythmScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(label, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+
+        item(key = "todayJourneyChips") {
+            val immToday = remember(state.data.tasks) {
+                com.zhaoxi.app.town.ImmersiveSceneSpec.entriesForToday(state.data.tasks, java.time.LocalDate.now())
+            }
+            if (immToday.isNotEmpty() && focusMode != "classic") {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    immToday.take(6).forEach { e ->
+                        PressBox(
+                            onClick = {
+                                if (game.immersiveKind == null) {
+                                    game.startImmersive(e.kind, e.taskTitle, e.time, e.allowTransportSwitch)
+                                    if (e.kind in listOf(com.zhaoxi.app.town.ImmersiveSceneSpec.Kind.TRAIN, com.zhaoxi.app.town.ImmersiveSceneSpec.Kind.FLIGHT, com.zhaoxi.app.town.ImmersiveSceneSpec.Kind.COACH)) {
+                                        game.lifeSessionKind = "TRAVEL"
+                                        game.lifeSessionStartWallMs = System.currentTimeMillis()
+                                    } else if (e.kind == com.zhaoxi.app.town.ImmersiveSceneSpec.Kind.CINEMA) {
+                                        game.lifeSessionKind = "MOVIE"
+                                        game.lifeSessionStartWallMs = System.currentTimeMillis()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).border(1.dp, Teal.copy(alpha = 0.35f), RoundedCornerShape(50)).padding(horizontal = 13.dp, vertical = 8.dp)
+                        ) {
+                            Text("${e.kind.badge} ${e.kind.sceneTitle.take(5)}·${e.taskTitle.take(5)}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -487,28 +527,7 @@ fun RhythmScreen(
 
 
 
-        if (focusMode == "resonance") {
-            item(key = "flowResonanceView") {
-                FlowResonanceView(
-                    state = state,
-                    duration = duration,
-                    onDurationChange = { duration = it },
-                    onCustomDuration = { customText = duration.toString(); showCustomDuration = true },
-                    enforced = enforcedPref,
-                    onEnforcedChange = { onFlag ->
-                        state.setFocusEnforced(onFlag)
-                        if (onFlag && !overlayOk) goOverlaySettings(context, onBanner)
-                        else if (onFlag) FocusOverlay.attach(context)
-                    },
-                    onOpenWhitelist = { wlOpen = true },
-                    onOpenNoise = { noiseOpen = true },
-                    onOpenTaskPicker = { showTaskPicker = true },
-                    onStartResonance = { anchorText -> startFocusNow(anchorText) },
-                    onAbandonRequest = { showAbandon = true },
-                    onBanner = onBanner
-                )
-            }
-        } else if (focusMode == "classic") {
+        if (focusMode == "classic") {
             item(key = "classicFocusView") {
                 ClassicFocusView(
                     state = state,
@@ -567,7 +586,9 @@ fun RhythmScreen(
                         onOpenTrip = { tripInlineOpen = true },
                         onOpenOnline = { onlineHubOpen = true },
                         onlineLabel = when (onlineMode) { "cloud" -> "☁ $onlineRoom"; "lan_host" -> "🏠 服主"; "lan_join" -> "📡 已连服"; else -> "🌍 同服" },
-                        tasks = state.data.tasks
+                        tasks = state.data.tasks,
+                        focusShards = focusShardsList,
+                        zhaoxiState = state
                     )
                 } else {
                     Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(22.dp)).background(Color(0xFF1B2A24)))
@@ -609,223 +630,29 @@ fun RhythmScreen(
             }
         }
 
-        item(key = "timer") {
-            val shape = RoundedCornerShape(28.dp)
-            Column(
-                Modifier.fillMaxWidth().clip(shape).background(CardWhite)
-                    .border(1.dp, Line.copy(alpha = 0.8f), shape).padding(16.dp)
-            ) {
-                if (!running) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(AppLang.t("专注计时", "Focus timer"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkSoft, modifier = Modifier.weight(1f))
-                        listOf(25, 45, 60, 120).forEach { m ->
-                            val on = duration == m
-                            PressBox(
-                                onClick = { duration = m },
-                                modifier = Modifier.padding(start = 4.dp).clip(RoundedCornerShape(50))
-                                    .background(if (on) InkSolid else PaperDeep).padding(horizontal = 8.dp, vertical = 6.dp)
-                            ) {
-                                Text(AppLang.t("$m", "$m"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft)
-                            }
-                        }
-                        val isCustom = duration !in listOf(25, 45, 60, 120)
-                        PressBox(
-                            onClick = { customText = duration.toString(); showCustomDuration = true },
-                            modifier = Modifier.padding(start = 4.dp).clip(RoundedCornerShape(50))
-                                .background(if (isCustom) InkSolid else PaperDeep).padding(horizontal = 8.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                if (isCustom) AppLang.t("${duration}分", "${duration}m") else AppLang.t("自定义", "Custom"),
-                                fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (isCustom) Lime else InkSoft
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    PressBox(
-                        onClick = { showTaskPicker = true },
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paper)
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Flag, null, tint = Teal, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                FocusEngine.taskTitle.ifBlank {
-                                    if (candidates.isEmpty()) AppLang.t("自由专注（待办里没有要完成的作业/任务）", "Free focus (no homework/task to pick)")
-                                    else AppLang.t("抽一件要完成的作业/任务，或自选", "Pick a homework/task to finish")
-                                },
-                                fontFamily = Sans, fontSize = 12.5.sp,
-                                color = if (FocusEngine.taskTitle.isBlank()) InkSoft else Ink,
-                                modifier = Modifier.weight(1f), maxLines = 1
-                            )
-                            Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ModeChip(
-                            AppLang.t("普通模式", "Normal"),
-                            AppLang.t("到点结算，随时可离开", "Settles at the end; leave anytime"),
-                            !enforcedPref, Modifier.weight(1f)
-                        ) { state.setFocusEnforced(false); onBanner(AppLang.t("已切换到普通模式", "Switched to Normal mode")) }
-                        ModeChip(
-                            AppLang.t("强制模式", "Enforced"),
-                            AppLang.t("离开会全屏拦回 · 工分 ×1.2", "Leaving triggers a full-screen lock · coins ×1.2"),
-                            enforcedPref, Modifier.weight(1f),
-                            deepColor = Color(0xFF241B45), activeText = Color(0xFFC9BCFF)
-                        ) {
-                            state.setFocusEnforced(true)
-                            if (!overlayOk) goOverlaySettings(context, onBanner)
-                            else if (FocusOverlay.attach(context)) onBanner(AppLang.t("强制模式已开启 · 离开 App 会被全屏拦回", "Enforced mode on — leaving the app shows a full-screen lock"))
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            if (overlayOk) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
-                            null, tint = if (overlayOk) Teal else Coral, modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (overlayOk) AppLang.t("悬浮窗已就绪：强制专注时离开会被全屏拦住（白名单除外）", "Overlay ready: leaving during enforced focus is blocked (whitelist excepted)")
-                            else AppLang.t("还缺「显示在其他应用上层」权限，点这里或「强制模式」去授权", "Missing overlay permission — tap here or Enforced to grant it"),
-                            fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp,
-                            color = if (overlayOk) InkSoft else Coral, modifier = Modifier.weight(1f)
-                        )
-                        if (!overlayOk) {
-                            PressBox(
-                                onClick = { goOverlaySettings(context, onBanner) },
-                                modifier = Modifier.clip(RoundedCornerShape(50)).background(CoralSoft).padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) { Text(AppLang.t("去授权", "Grant"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Coral) }
-                        } else if (enforcedPref) {
-                            PressBox(
-                                onClick = {
-                                    val ok = FocusOverlay.showBlock(context)
-                                    onBanner(if (ok) AppLang.t("全屏拦截窗已预览 2.2 秒；真正离开 App 时会持续拦截", "Full-screen lock previewed for 2.2 s; it persists when you leave the app") else AppLang.t("悬浮失败：${FocusOverlay.lastError ?: "未知原因"}", "Overlay failed: ${FocusOverlay.lastError ?: "unknown"}"))
-                                    scopePreviewHide()
-                                },
-                                modifier = Modifier.clip(RoundedCornerShape(50)).background(VioletSoft).padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) { Text(AppLang.t("预览", "Preview"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Violet) }
-                        }
-                    }
-                    if (enforcedPref) {
-                        Spacer(Modifier.height(9.dp))
-                        val wl = state.data.focusWhitelist
-                        PressBox(
-                            onClick = { wlOpen = true },
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Paper).padding(horizontal = 11.dp, vertical = 9.dp)
-                        ) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Search, null, tint = Violet, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(7.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        AppLang.t("专注白名单 · ${wl.size} 个应用", "Focus whitelist · ${wl.size} apps"),
-                                        fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink
-                                    )
-                                    Text(
-                                        if (usageOk) AppLang.t("可搜索应用名，点选允许在强制专注时使用", "Search by name and pick apps allowed during enforced focus")
-                                        else AppLang.t("需开启「使用情况访问」白名单才生效", "Needs Usage Access to take effect"),
-                                        fontFamily = Sans, fontSize = 9.5.sp, color = if (usageOk) InkSoft else Amber
-                                    )
-                                }
-                                Text(AppLang.t("管理", "Manage"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Violet)
-                                Icon(Icons.Rounded.ChevronRight, null, tint = Violet, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    val preview = remember(duration, enforcedPref) { Workshop.rewardCoins(duration, enforcedPref) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(AppLang.t("本次完成可得", "Earn on completion"), fontFamily = Sans, fontSize = 11.sp, color = InkSoft, modifier = Modifier.weight(1f))
-                        Text(AppLang.t("$preview 工分", "$preview coins"), fontFamily = Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Teal)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    val insideWorkshop = game.scene == TownScene.WORKSHOP
-                    PressBox(
-                        onClick = { mainStartAction() },
-                        modifier = Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(20.dp))
-                            .background(Brush.verticalGradient(listOf(Color(0xFF22332D), InkSolid)))
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                            Icon(Icons.Rounded.PlayArrow, null, tint = Lime, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                AppLang.t("开始专注 · ${duration} 分钟", "Start focus · $duration min"),
-                                fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(7.dp))
-                    Text(
-                        AppLang.t("专注计时进行中时，小镇互动会暂时收起，帮你安心专注。", "Town activities pause while focusing."),
-                        fontFamily = Sans, fontSize = 9.8.sp, lineHeight = 14.5.sp, color = InkFaint
-                    )
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (enforcedPref) AppLang.t("强制专注中", "Enforced focus") else AppLang.t("专注中", "Focusing"),
-                            fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                            color = if (enforcedPref) Coral else Teal
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(FocusEngine.taskTitle, fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft, modifier = Modifier.weight(1f), maxLines = 1)
-                        Box(Modifier.clip(RoundedCornerShape(50)).background(if (paused) PaperDeep else LimeSoft).padding(horizontal = 9.dp, vertical = 4.dp)) {
-                            Text(
-                                if (paused) AppLang.t("已暂停", "Paused") else AppLang.t("计时中", "Running"),
-                                fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (paused) InkSoft else Teal
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text(FocusEngine.clock(remain), fontFamily = Display, fontSize = 58.sp, lineHeight = 60.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Spacer(Modifier.height(8.dp))
-                    Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
-                        Box(Modifier.fillMaxWidth(FocusEngine.progress.coerceIn(0f, 1f)).height(10.dp).clip(RoundedCornerShape(50)).background(Brush.horizontalGradient(listOf(Coral, Lime))))
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        AppLang.t(
-                            "已专注 ${(FocusEngine.totalSec - remain) / 60} 分钟 / ${FocusEngine.totalSec / 60} 分钟 · 完成可得 ${Workshop.rewardCoins(FocusEngine.totalSec / 60, FocusEngine.enforced)} 工分",
-                            "Focused ${(FocusEngine.totalSec - remain) / 60} / ${FocusEngine.totalSec / 60} min · earn ${Workshop.rewardCoins(FocusEngine.totalSec / 60, FocusEngine.enforced)} coins on completion"
-                        ),
-                        fontFamily = Sans, fontSize = 11.sp, color = InkSoft
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        AppLang.t("计时期间小家伙可以在小镇和室内自由逛、摸猫、看窑火；回刨床按「互动」可查看进度。", "During focus the little one can wander the town and rooms, pet the cat or watch the kiln; Act at the bench to check progress."),
-                        fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkFaint
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PressBox(
-                            onClick = { if (paused) FocusEngine.resume() else FocusEngine.pause() },
-                            modifier = Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(18.dp)).background(if (paused) InkSolid else PaperDeep)
-                        ) {
-                            Text(
-                                if (paused) AppLang.t("继续专注", "Resume") else AppLang.t("暂停一下", "Pause"),
-                                fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (paused) Lime else Ink
-                            )
-                        }
-                        PressBox(
-                            onClick = { showAbandon = true },
-                            modifier = Modifier.width(116.dp).height(50.dp).clip(RoundedCornerShape(18.dp)).background(CoralSoft)
-                        ) { Text(AppLang.t("放弃本次", "Give up"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Coral) }
-                    }
-                    if (FocusEngine.enforced) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            AppLang.t("强制模式：切到别的 App 会全屏拦回并提示剩余时间；放弃或中断不计工分。", "Enforced: switching to another app triggers a full-screen lock with the remaining time; giving up earns no coins."),
-                            fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkFaint
-                        )
-                    }
-                }
-            }
+        item(key = "townFocusFusion") {
+            TownFocusFusionPanel(
+                state = state,
+                game = game,
+                duration = duration,
+                onDurationChange = { duration = it },
+                onCustomDuration = { customText = duration.toString(); showCustomDuration = true },
+                enforced = enforcedPref,
+                onEnforcedChange = { onFlag ->
+                    state.setFocusEnforced(onFlag)
+                    if (onFlag && !overlayOk) goOverlaySettings(context, onBanner)
+                    else if (onFlag) FocusOverlay.attach(context)
+                },
+                onOpenWhitelist = { wlOpen = true },
+                onOpenNoise = { noiseOpen = true },
+                onOpenTaskPicker = { showTaskPicker = true },
+                onStartFocus = { goalText -> startFocusNow(goalText) },
+                onAbandonRequest = { showAbandon = true },
+                onBanner = onBanner,
+                showImmersiveCard = false
+            )
         }
 
-        // ------------------------------------------------ 手册与生活合并成一张折叠卡，不再两个大卡片占位置
         item(key = "handbookMerged") {
             if (!running) {
 
@@ -938,7 +765,9 @@ fun RhythmScreen(
                         onOpenTrip = { tripInlineOpen = true },
                         onOpenOnline = { onlineHubOpen = true },
                         onlineLabel = when (onlineMode) { "cloud" -> "☁ $onlineRoom"; "lan_host" -> "🏠 服主"; "lan_join" -> "📡 已连服"; else -> "🌍 同服" },
-                        tasks = state.data.tasks
+                        tasks = state.data.tasks,
+                        focusShards = focusShardsList,
+                        zhaoxiState = state
                     )
                 }
             }

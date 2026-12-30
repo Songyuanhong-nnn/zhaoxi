@@ -7,6 +7,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material3.Slider
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import com.zhaoxi.app.town.RingTossEngine
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -242,76 +249,254 @@ fun FarmMainDialog(
 
 private fun Modifier.graphicsLayerScale(s: Float): Modifier = this.graphicsLayer { scaleX = s; scaleY = s }
 
-/** 套圈小游戏：移动瞄准 + 抛物线飞圈 + 3 圈计分。 */
+/** 套圈小游戏 v2.20：手动跟手瞄准 + 落点预览 + 抛物线精确命中 + 奖品收藏 + 每日工分封顶 + 零重组帧绘制。 */
 @Composable
 fun RingTossDialog(addCoins: (Int) -> Unit, onClose: () -> Unit) {
-    var left by remember { mutableIntStateOf(3) }
-    var total by remember { mutableIntStateOf(0) }
-    var cursor by remember { mutableFloatStateOf(50f) }
-    var flying by remember { mutableStateOf<Pair<Float, Boolean>?>(null) }
-    var msg by remember { mutableStateOf("圆环在左右摆动，瞄准下面的木桩点「扔圈」！") }
-    val scope = rememberCoroutineScope()
-    val flyP = remember { Animatable(1f) }
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("zhaoxi_ring_toss", android.content.Context.MODE_PRIVATE) }
+    val todayIso = java.time.LocalDate.now().toString()
+    fun dailyCoins(): Int = if (prefs.getString("date", "") == todayIso) prefs.getInt("coins", 0) else 0
 
-    LaunchedEffect(Unit) {
-        while (true) { delay(30); if (flying == null) cursor = 50f + sin(System.currentTimeMillis() / 420.0).toFloat() * 34f }
+    var session by remember { mutableStateOf(RingTossEngine.ThrowSession()) }
+    var aimX by remember { mutableFloatStateOf(0.5f) }
+    var msg by remember { mutableStateOf("左右拖动圆环或滑杆瞄准奖品，套中什么就抱走什么！") }
+    var landedRing by remember { mutableStateOf<Pair<Float, Boolean>?>(null) } // xFrac to hit
+    var wonLog by remember { mutableStateOf(listOf<String>()) }
+    val flyP = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+
+    fun throwRing() {
+        val (started, ok) = session.beginThrow()
+        if (!ok) return
+        val targetX = RingTossEngine.clampAim(aimX)
+        session = started
+        landedRing = null
+        scope.launch {
+            flyP.snapTo(0f)
+            flyP.animateTo(1f, tween(durationMillis = RingTossEngine.FLIGHT_DURATION_MS.toInt()))
+            val cur = session // session.flying 防并发，此处即刚起飞会话
+            val (settled, res) = cur.settleLanding(targetX, dailyCoins())
+            session = settled
+            val hitPrize = res.prize
+            landedRing = targetX to (hitPrize != null)
+            if (hitPrize != null) {
+                if (res.coinsGiven > 0) {
+                    addCoins(res.coinsGiven)
+                    val nextDaily = (dailyCoins() + res.coinsGiven).coerceAtMost(RingTossEngine.DAILY_COIN_CAP)
+                    prefs.edit().putString("date", todayIso).putInt("coins", nextDaily).apply()
+                }
+                wonLog = listOf("${hitPrize.emoji}${hitPrize.name}") + wonLog
+                msg = "🎯 漂亮！套中「${hitPrize.name}」已收入奖品栏" +
+                    (if (res.coinsGiven > 0) "，工分 +${res.coinsGiven}" else "（今日套圈工分已达 ${RingTossEngine.DAILY_COIN_CAP} 上限，纪念照拿）") + "！"
+            } else {
+                msg = "圈落在空地上了，看落点圈微调一下位置再扔～"
+            }
+        }
     }
 
-    AnimatedAppDialog(onDismissRequest = onClose) {
+    AnimatedAppDialog(onDismissRequest = { if (!session.flying) onClose() }) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(26.dp)).padding(16.dp)) {
-            Text("⭕ 广场套圈摊", fontFamily = Display, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
-            Text("近桩套中 +4 工分，远桩套中 +8 工分 · 剩余 $left 圈 · 本局已赢 $total 分", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
-            Spacer(Modifier.height(10.dp))
-            Canvas(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(20.dp))) {
-                drawRect(Brush.verticalGradient(listOf(Color(0xFFBFE6EE), Color(0xFFE9EFD5))))
-                drawRect(Color(0xFFB9D596), topLeft = Offset(0f, size.height * .72f), size = Size(size.width, size.height * .28f))
-                val groundY = size.height * .72f
-                fun peg(pct: Float, h: Float) {
-                    val x = size.width * pct / 100f
-                    drawRoundRect(Color(0xFF9C6B3C), Offset(x - 6.dp.toPx(), groundY - h.dp.toPx()), Size(12.dp.toPx(), h.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()))
-                    drawCircle(Color(0xFFFFE27A), 6.dp.toPx(), Offset(x, groundY - h.dp.toPx()))
+            Text("⭕ 广场套圈摊 · 手准就能中", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text(
+                "剩余 ${session.throwsLeft} / ${RingTossEngine.THROWS_PER_ROUND} 圈 · 本局收获 ${session.wonIds.size} 件 · 今日套圈工分 ${dailyCoins()}/${RingTossEngine.DAILY_COIN_CAP}",
+                fontFamily = Sans, fontSize = 11.sp, color = InkSoft
+            )
+            Spacer(Modifier.height(8.dp))
+
+            val wonSet = session.wonIds
+            val flyingNow = session.flying
+            val lastRing = landedRing
+            val aimNow = aimX
+            Canvas(
+                Modifier.fillMaxWidth().height(236.dp).clip(RoundedCornerShape(20.dp))
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, _ ->
+                            val frac = (change.position.x / size.width).coerceIn(0f, 1f)
+                            aimX = RingTossEngine.clampAim(frac)
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        detectTapGestures { off ->
+                            aimX = RingTossEngine.clampAim(off.x / size.width)
+                        }
+                    }
+            ) {
+                val w = size.width; val h = size.height
+                val u: Float = size.width / 330f
+                // 天空与地面草坪
+                drawRect(Brush.verticalGradient(listOf(Color(0xFFBFE8F5), Color(0xFFEFF7E8))))
+                drawRect(Color(0xFFA9D18E), topLeft = Offset(0f, h * 0.44f), size = Size(w, h * 0.56f))
+                // 摊位木框与条纹遮阳棚
+                val leftPole = w * 0.06f; val rightPole = w * 0.94f
+                drawRect(Color(0xFF8A5A34), Offset(leftPole - 4 * u, h * 0.06f), Size(7 * u, h * 0.82f))
+                drawRect(Color(0xFF8A5A34), Offset(rightPole - 3 * u, h * 0.06f), Size(7 * u, h * 0.82f))
+                drawRect(Color(0xFF9C6B3C), Offset(leftPole - 8 * u, h * 0.44f), Size(rightPole - leftPole + 16 * u, 4 * u))
+                // 遮阳棚红白条 + 波浪边
+                val stripes = 12
+                val awnW = (rightPole - leftPole + 24 * u) / stripes
+                for (k in 0 until stripes) {
+                    drawRect(
+                        if (k % 2 == 0) Color(0xFFE34D4D) else Color(0xFFFFF6E8),
+                        Offset(leftPole - 12 * u + k * awnW, h * 0.03f),
+                        Size(awnW + 0.5f, h * 0.13f)
+                    )
+                    drawCircle(if (k % 2 == 0) Color(0xFFE34D4D) else Color(0xFFFFF6E8), awnW / 2f, Offset(leftPole - 12 * u + k * awnW + awnW / 2f, h * 0.16f))
                 }
-                peg(27f, 48f); peg(67f, 64f)
-                val fState = flying
-                if (fState != null) {
+                // 奖品台两层木架
+                drawRect(Color(0xFF7C4F2B), Offset(w * 0.08f, h * 0.52f), Size(w * 0.84f, 6 * u))
+                drawRect(Color(0xFF7C4F2B), Offset(w * 0.08f, h * 0.74f), Size(w * 0.84f, 6 * u))
+
+                // 奖品绘制（已套走的摆到右侧抱走小篮，原位留半透明底座）
+                for (pr in RingTossEngine.prizes) {
+                    val px = pr.xFrac * w
+                    val py = RingTossEngine.prizeGroundYFrac(pr) * h
+                    val already = pr.id in wonSet
+                    drawPrizeOnShelf(px, py, pr, if (already) 0.26f else 1f, pr.id == "pinwheel")
+                }
+
+                // 落点预览与地面准星圈（瞄准时显示）
+                val previewY = h * 0.78f
+                val startX = w * 0.5f; val startY = h * 0.93f
+                if (!flyingNow) {
+                    val steps = 10
+                    for (s in 0..steps) {
+                        val pt = RingTossEngine.arcPoint(s.toFloat() / steps, startX, startY, aimNow * w, previewY, h * 0.22f)
+                        if (s % 2 == 0) drawCircle(Color(0x99E8563F), 1.8f * u, Offset(pt.first, pt.second))
+                    }
+                    drawOval(Color(0x66E8563F), Offset(aimNow * w - 15 * u, previewY - 5 * u), Size(30 * u, 10 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(1.6f * u))
+                    // 手上拿着的待发圈
+                    drawOval(Color(0xFFE8563F), Offset(startX - 14 * u, startY - 4 * u), Size(28 * u, 8 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(3 * u))
+                }
+
+                // 刚落地的圈（命中套在桩顶，未命中躺草地）
+                if (!flyingNow && lastRing != null) {
+                    if (lastRing.second) {
+                        // 找到最近的奖品脖子高度挂住
+                        val nearP = RingTossEngine.prizes.minByOrNull { kotlin.math.abs(it.xFrac - lastRing.first) }
+                        if (nearP != null) {
+                            val gy = RingTossEngine.prizeGroundYFrac(nearP) * h
+                            drawOval(Color(0xFFFF5722), Offset(nearP.xFrac * w - 14 * u, gy - 13 * u), Size(28 * u, 9 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(3.2f * u))
+                            drawOval(Color(0xAAFFFFFF), Offset(nearP.xFrac * w - 10 * u, gy - 11 * u), Size(20 * u, 5 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(1.1f * u))
+                        }
+                    } else {
+                        drawOval(Color(0xFFE8563F), Offset(lastRing.first * w - 14 * u, h * 0.83f), Size(28 * u, 8 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(3 * u))
+                    }
+                }
+
+                // 飞行中的圈：精确沿 arcPoint 飞向着陆点（不再乱飞）
+                if (flyingNow) {
                     val p = flyP.value
-                    val startX = size.width * fState.first / 100f
-                    val endX = size.width * (if (fState.second) 27f else 50f) / 100f
-                    // 未命中时按离哪个桩更近画到落点
-                    val targetPeg = if (kotlin.math.abs(fState.first - 27f) < 18f) 27f else 67f
-                    val ex = size.width * targetPeg / 100f
-                    val x = startX + (ex - startX) * p
-                    val y = (34.dp.toPx()) + (groundY - 46.dp.toPx() - 34.dp.toPx()) * p - sin(p * Math.PI.toFloat()) * 55.dp.toPx()
-                    drawOval(Color(0xFFE8563F), Offset(x - 15.dp.toPx(), y - 6.dp.toPx()), Size(30.dp.toPx(), 12.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
-                    drawOval(Color.White.copy(alpha = 0.6f), Offset(x - 12.dp.toPx(), y - 4.dp.toPx()), Size(24.dp.toPx(), 8.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-                } else {
-                    val x = size.width * cursor / 100f
-                    drawOval(Color(0xFFE8563F), Offset(x - 15.dp.toPx(), 28.dp.toPx()), Size(30.dp.toPx(), 12.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+                    val landingY = h * 0.78f
+                    val pt = RingTossEngine.arcPoint(p, startX, startY, aimNow * w, landingY, h * 0.24f)
+                    val rx = (14 + (1f - p) * 3f) * u
+                    val ry = (5.5f + (1f - p) * 1.5f) * u
+                    drawOval(Color(0xFFE8563F), Offset(pt.first - rx, pt.second - ry), Size(rx * 2, ry * 2), style = androidx.compose.ui.graphics.drawscope.Stroke(3.2f * u))
+                    drawOval(Color(0x99FFFFFF), Offset(pt.first - rx * 0.78f, pt.second - ry * 0.78f), Size(rx * 1.56f, ry * 1.56f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.1f * u))
                 }
+            }
+
+            // 瞄准滑杆（粗调拖画面、微调滑杆）
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("瞄准", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.padding(end = 8.dp))
+                Slider(
+                    value = aimX,
+                    onValueChange = { if (!session.flying) aimX = RingTossEngine.clampAim(it) },
+                    valueRange = 0.08f..0.92f,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Text(msg, fontFamily = Sans, fontSize = 12.sp, lineHeight = 17.sp, color = Teal, fontWeight = FontWeight.Bold)
+            if (wonLog.isNotEmpty()) {
+                Text("奖品栏：${wonLog.take(5).joinToString(" · ")}", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, maxLines = 1)
             }
             Spacer(Modifier.height(8.dp))
-            Text(msg, fontFamily = Sans, fontSize = 12.sp, color = Teal, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PressBox(onClick = {
-                    if (flying != null) return@PressBox
-                    if (left <= 0) { left = 3; total = 0 }
-                    val at = cursor
-                    val hitNear = kotlin.math.abs(at - 27f) < 7.5f
-                    val hitFar = kotlin.math.abs(at - 67f) < 6.2f
-                    flying = at to (hitNear || hitFar)
-                    scope.launch {
-                        flyP.snapTo(0f); flyP.animateTo(1f, tween(520))
-                        flying = null
-                        if (left <= 0) return@launch
-                        left--
-                        if (hitFar) { total += 8; addCoins(8); msg = "🎯 漂亮！远桩一套就中，工分 +8！" } else if (hitNear) { total += 4; addCoins(4); msg = "🎯 套中近桩！工分 +4！" } else msg = "呼——圈擦着桩边滚到草地上了，再试一次！"
-                    }
-                }, modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (left > 0) Lime else PaperDeep).padding(vertical = 11.dp)) {
-                    Text(if (left > 0) "扔圈！" else "再来三圈", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (left > 0) OnLime else Ink)
+                val label = when {
+                    session.flying -> "圈飞行中…"
+                    session.throwsLeft <= 0 -> "再来一轮（5 圈）"
+                    else -> "扔圈！（剩 ${session.throwsLeft}）"
                 }
-                PressBox(onClick = onClose, modifier = Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).padding(horizontal = 16.dp, vertical = 11.dp)) { Text("离开", fontFamily = Sans, fontSize = 12.sp, color = InkSoft) }
+                PressBox(
+                    onClick = {
+                        if (session.canRestart()) {
+                            session = session.restart()
+                            landedRing = null
+                            msg = "新一轮开始，瞄准后点「扔圈」！"
+                        } else throwRing()
+                    },
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (session.flying) PaperDeep else Lime).padding(vertical = 11.dp)
+                ) {
+                    Text(label, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (session.flying) InkSoft else OnLime)
+                }
+                PressBox(onClick = onClose, modifier = Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).padding(horizontal = 16.dp, vertical = 11.dp)) {
+                    Text("离开", fontFamily = Sans, fontSize = 12.sp, color = InkSoft)
+                }
             }
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPrizeOnShelf(
+    px: Float, py: Float, pr: RingTossEngine.Prize, alpha: Float, isPinwheel: Boolean
+) {
+    val u: Float = size.width / 330f
+    val col = Color(pr.colorHex).copy(alpha = alpha)
+    // 底座影子
+    drawOval(Color(0x33000000).copy(alpha = alpha), Offset(px - 11 * u, py - 3 * u), Size(22 * u, 6 * u))
+    when (pr.id) {
+        "crystal_ball" -> {
+            drawRect(Color(0xFF8D6E63).copy(alpha = alpha), Offset(px - 8 * u, py - 5 * u), Size(16 * u, 5 * u))
+            drawCircle(col, 11 * u, Offset(px, py - 15 * u))
+            drawCircle(Color(0xBBFFFFFF).copy(alpha = alpha), 3.5f * u, Offset(px - 4 * u, py - 19 * u))
+        }
+        "music_box" -> {
+            drawRoundRect(col, Offset(px - 11 * u, py - 16 * u), Size(22 * u, 16 * u), androidx.compose.ui.geometry.CornerRadius(3 * u, 3 * u))
+            drawRect(Color(0xFFFFD54F).copy(alpha = alpha), Offset(px - 11 * u, py - 13 * u), Size(22 * u, 2.5f * u))
+            drawRect(Color(0xFFFFD54F).copy(alpha = alpha), Offset(px + 11 * u, py - 10 * u), Size(5 * u, 2 * u))
+        }
+        "koi_plush" -> {
+            drawOval(col, Offset(px - 9 * u, py - 23 * u), Size(18 * u, 21 * u))
+            drawOval(Color(0xEEFFFFFF).copy(alpha = alpha), Offset(px - 5 * u, py - 18 * u), Size(10 * u, 12 * u))
+            drawContext.canvas.nativeCanvas.let { c ->
+                val paint = android.graphics.Paint().apply { color = col.toArgb(); isAntiAlias = true }
+                val pth = android.graphics.Path().apply {
+                    moveTo(px - 6 * u, py - 4 * u); lineTo(px, py - 11 * u); lineTo(px + 6 * u, py - 4 * u); close()
+                }
+                c.drawPath(pth, paint)
+            }
+        }
+        "plant" -> {
+            drawRect(Color(0xFFD9774B).copy(alpha = alpha), Offset(px - 7 * u, py - 11 * u), Size(14 * u, 11 * u))
+            drawCircle(Color(0xFF43A047).copy(alpha = alpha), 7.5f * u, Offset(px, py - 16 * u))
+            drawCircle(Color(0xFF66BB6A).copy(alpha = alpha), 6 * u, Offset(px - 5 * u, py - 13 * u))
+            drawCircle(Color(0xFF66BB6A).copy(alpha = alpha), 6 * u, Offset(px + 5 * u, py - 13 * u))
+        }
+        "pinwheel" -> {
+            drawRect(Color(0xFFBCAAA4).copy(alpha = alpha), Offset(px - 1 * u, py - 22 * u), Size(2 * u, 22 * u))
+            val cy = py - 21 * u
+            val cols = listOf(0xFFFF5252, 0xFFFFD740, 0xFF40C4FF, 0xFF69F0AE)
+            for (k in 0..3) {
+                val a = k * (Math.PI.toFloat() / 2f) + 0.5f
+                drawCircle(Color(cols[k]).copy(alpha = alpha), 5 * u, Offset(px + kotlin.math.cos(a) * 6 * u, cy + kotlin.math.sin(a) * 6 * u))
+            }
+            drawCircle(Color(0xFFFFFFFF).copy(alpha = alpha), 2.2f * u, Offset(px, cy))
+        }
+        else -> { // cat_cup
+            drawRoundRect(col, Offset(px - 8 * u, py - 14 * u), Size(16 * u, 14 * u), androidx.compose.ui.geometry.CornerRadius(4 * u, 4 * u))
+            drawContext.canvas.nativeCanvas.let { c ->
+                val paint = android.graphics.Paint().apply { color = col.toArgb(); isAntiAlias = true }
+                for (dir in listOf(-1f, 1f)) {
+                    val pth = android.graphics.Path().apply {
+                        moveTo(px + dir * 3 * u, py - 14 * u)
+                        lineTo(px + dir * 7 * u, py - 19 * u)
+                        lineTo(px + dir * 8 * u, py - 14 * u)
+                        close()
+                    }
+                    c.drawPath(pth, paint)
+                }
+            }
+            drawCircle(Color(0xFF3B2A22).copy(alpha = alpha), 1.2f * u, Offset(px - 3.5f * u, py - 8 * u))
+            drawCircle(Color(0xFF3B2A22).copy(alpha = alpha), 1.2f * u, Offset(px + 3.5f * u, py - 8 * u))
         }
     }
 }

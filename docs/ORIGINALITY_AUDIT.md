@@ -50,3 +50,10 @@
 
 ## 三、防回归保障
 - 新增 `app/src/test/java/com/zhaoxi/app/FocusResonanceOriginalityTest.kt`（5 个 `@Test`）：断言自研 ZXLink 端口/组播/路径常量、Android 主要源码与 Manifest 0 LocalSend、`WhiteNoiseDialog`/`ProfileScreen` 0 Freesound、`NoiseDsp` 无 Forest stream、专注默认进入 `FlowResonanceView`、悬浮拦截窗接入杂念记录，以及心流阶段/呼吸节律/晶片算法与持久化往返全部通过。
+
+
+## 四、v2.20.0 追加排查（用户特别指出日本鸟居问题）
+
+- **问题位置**：Android `TownGame.kt` 右上角 `神社鸟居` 绘制块（红色直梁 `#D63A2F` 两根平行横梁的日本鸟居造型）、3 份 `online_town.js` 的「星愿神社鸟居」绘制与 `'星愿神社'` 标签、`town_map.json/js` 与 `TownMapSpec.kt` 的 `'星愿小神社'` 热点名称、`online_town.js` 中「⛩」emoji 与「绘马架」日式表述。
+- **问题内容**：在中式节庆与民俗风情的小镇里混入了日本神社鸟居建筑形制及配套日式文案，用户明确指出不妥。
+- **解决方案**：全部删除鸟居绘制与日本神社文字/emoji，改建**中国传统彩绘飞檐牌坊「星愿坊」**（青石柱础、朱红四柱、蓝绿旋子彩绘额枋、金框匾额、四角起翘黛瓦、金色吻兽，形制上无鸟居的笠木/贯木直梁特征）及牌坊前三足铜香炉；在该中式小庙处新增中国民俗**抛掷圣杯（掷筊）**玩法（Android 与网页双端），单测断言 `TownGame.kt` 与三份 `online_town.js` 中 `鸟居` 与 `神社` 字样 0 残留。
