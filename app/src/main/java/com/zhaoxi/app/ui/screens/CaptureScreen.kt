@@ -226,7 +226,7 @@ fun CaptureScreen(
                 results.addAll(list)
                 phase = 2
                 activeGate = 3
-                agnesStatus = "云端 AI 已拆出 ${list.size} 项（今日免费剩 ${q.parseFreeLeft}/${q.parseLimit}，加油余额 ${q.parseExtraLeft}）"
+                agnesStatus = if (q.usedOwnApi) "已用你配置的自有 AI（${q.ownApiModel}）拆出 ${list.size} 项 · 未消耗云端免费次数" else "云端 AI 已拆出 ${list.size} 项（今日免费剩 ${q.parseFreeLeft}/${q.parseLimit}，加油余额 ${q.parseExtraLeft}）"
                 aiMsg = "AI 已按名词标题与上下文拆好 ${list.size} 项，上传前可逐条核对日期与时刻"
             }.onFailure { e ->
                 val qe = e as? com.zhaoxi.app.ai.AiQuotaException
@@ -234,7 +234,7 @@ fun CaptureScreen(
                 val m = e.message ?: "云端 AI 暂时不可用"
                 agnesStatus = m
                 aiMsg = m
-                if (qe?.code == "quota_exhausted" || qe?.code == "login_required") quotaCenterOpen = true
+                if ((qe?.code == "quota_exhausted" || qe?.code == "login_required") && qe.quota?.usedOwnApi != true) quotaCenterOpen = true
             }
             cloudAiBusy = false
         }
@@ -575,8 +575,10 @@ fun CaptureScreen(
                                     val idx = results.indexOfFirst { it.id == item.id }
                                     if (idx >= 0) {
                                         val old = results[idx]
-                                        val toProc = !old.isProcessItem
-                                        results[idx] = old.copy(itemKind = if (toProc) "process" else "task", isDeadline = if (toProc) false else old.isDeadline)
+                                        if (!old.isProcessItem || !com.zhaoxi.app.data.ProcessSchedule.isForcedProcess(old.type, old.title + " " + old.note)) {
+                                            val toProc = !old.isProcessItem
+                                            results[idx] = old.copy(itemKind = if (toProc) "process" else "task", isDeadline = if (toProc) false else old.isDeadline)
+                                        }
                                     }
                                 }
                             )

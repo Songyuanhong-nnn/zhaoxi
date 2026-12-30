@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -154,26 +155,62 @@ fun greeting(hour: Int): String = when {
 }
 
 private val ZhaoxiColors: androidx.compose.material3.ColorScheme
-    get() = lightColorScheme(
-    primary = InkSolid,
-    onPrimary = Color.White,
-    primaryContainer = Lime,
-    onPrimaryContainer = OnLime,
-    secondary = Coral,
-    onSecondary = Color.White,
-    secondaryContainer = CoralSoft,
-    onSecondaryContainer = Ink,
-    tertiary = Teal,
-    background = Paper,
-    onBackground = Ink,
-    surface = CardWhite,
-    onSurface = Ink,
-    surfaceVariant = PaperDeep,
-    onSurfaceVariant = InkSoft,
-    outline = Line,
-    outlineVariant = LineSoft,
-    error = CoralDeep
-)
+    get() = if (AppTheme.dark) darkColorScheme(
+        primary = Teal,
+        onPrimary = OnLime,
+        primaryContainer = TealSoft,
+        onPrimaryContainer = Ink,
+        secondary = Coral,
+        onSecondary = Color.White,
+        secondaryContainer = CoralSoft,
+        onSecondaryContainer = Ink,
+        tertiary = Teal,
+        onTertiary = OnLime,
+        background = Paper,
+        onBackground = Ink,
+        surface = CardWhite,
+        onSurface = Ink,
+        surfaceVariant = PaperDeep,
+        onSurfaceVariant = InkSoft,
+        surfaceContainerLowest = Paper,
+        surfaceContainerLow = PaperDeep,
+        surfaceContainer = CardWhite,
+        surfaceContainerHigh = PaperDeep,
+        surfaceContainerHighest = PaperDeep,
+        surfaceTint = Teal,
+        surfaceBright = PaperDeep,
+        surfaceDim = Paper,
+        outline = Line,
+        outlineVariant = LineSoft,
+        error = Coral,
+        onError = Color.White,
+        scrim = Color(0xFF000000)
+    ) else lightColorScheme(
+        primary = InkSolid,
+        onPrimary = Color.White,
+        primaryContainer = Lime,
+        onPrimaryContainer = OnLime,
+        secondary = Coral,
+        onSecondary = Color.White,
+        secondaryContainer = CoralSoft,
+        onSecondaryContainer = Ink,
+        tertiary = Teal,
+        background = Paper,
+        onBackground = Ink,
+        surface = CardWhite,
+        onSurface = Ink,
+        surfaceVariant = PaperDeep,
+        onSurfaceVariant = InkSoft,
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = Paper,
+        surfaceContainer = Paper,
+        surfaceContainerHigh = PaperDeep,
+        surfaceContainerHighest = PaperDeep,
+        surfaceTint = InkSolid,
+        outline = Line,
+        outlineVariant = LineSoft,
+        error = CoralDeep
+    )
 
 private val ZhaoxiShapes = Shapes(
     extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),

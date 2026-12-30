@@ -33,7 +33,9 @@ object AiQuotaClient {
         val ocrFreeLeft: Int = 4,
         val ocrExtraLeft: Int = 0,
         val loggedIn: Boolean = true,
-        val providerReady: Boolean = false
+        val providerReady: Boolean = false,
+        val usedOwnApi: Boolean = false,
+        val ownApiModel: String = ""
     ) {
         val parseTotalLeft: Int get() = parseFreeLeft + parseExtraLeft
         val ocrTotalLeft: Int get() = ocrFreeLeft + ocrExtraLeft
@@ -87,13 +89,50 @@ object AiQuotaClient {
         label.contains("考") -> TaskType.EXAM
         label.contains("会") && !label.contains("约会") -> TaskType.MEETING
         label.contains("约会") || label.contains("社交") -> TaskType.DATE
-        label.contains("旅") || label.contains("旅行") || label.contains("出行") -> TaskType.TRIP
+        label.contains("旅") || label.contains("出差") || label.contains("出行") -> TaskType.TRIP
+        label.contains("通勤") || label.contains("接送") || label.contains("乘车") -> TaskType.COMMUTE
         label.contains("餐") || label.contains("饭") -> TaskType.MEAL
         label.contains("电影") || label.contains("观影") -> TaskType.MOVIE
         label.contains("看病") || label.contains("医疗") || label.contains("医院") || label.contains("复诊") -> TaskType.MEDICAL
         label.contains("健身") || label.contains("运动") -> TaskType.FITNESS
         label.contains("购物") || label.contains("采购") -> TaskType.SHOPPING
         else -> TaskType.TASK
+    }
+
+    /** 用户配置的自有 AI：优先「AI 助手」OpenAI 兼容配置，其次用户填写的 Agnes Key。 */
+    fun ownApiConfig(ctx: Context): AiConfig? {
+        val c = AiConfigStore.load(ctx)
+        if (c.configured && c.apiKey.trim().length >= 6 && AiClient.isAllowedBaseUrl(c.baseUrl)) {
+            return c.copy(baseUrl = c.baseUrl.trim().trimEnd('/'), apiKey = c.apiKey.trim(), model = c.model.trim())
+        }
+        val ag = AgnesPolisher.config(ctx)
+        if (ag.key.isNotBlank()) {
+            val b = ag.baseUrl.trim().trimEnd('/')
+            if (b.isNotBlank() && AiClient.isAllowedBaseUrl(b)) return AiConfig(baseUrl = b, apiKey = ag.key, model = ag.model)
+        }
+        return null
+    }
+
+    fun hasOwnApi(ctx: Context): Boolean = ownApiConfig(ctx) != null
+
+    private suspend fun ownQuota(ctx: Context, model: String): AiQuota {
+        val base = if (CloudAuth.hasSession(ctx)) runCatching { status(ctx) }.getOrNull() else null
+        val b2 = base ?: AiQuota(loggedIn = CloudAuth.hasSession(ctx), providerReady = false)
+        return b2.copy(usedOwnApi = true, ownApiModel = model)
+    }
+
+    private fun extractJsonArray(raw: String): String {
+        val t = raw.replace("```json", "").replace("```", "")
+        val a = t.indexOf('['); val b = t.lastIndexOf(']')
+        return if (a >= 0 && b > a) t.substring(a, b + 1) else t
+    }
+
+    private suspend fun ownChatOrFail(cfg: AiConfig, sys: String, user: String, maxTokens: Int = 1800): Result<String> {
+        val r = AiClient.completeText(cfg, sys, user, maxTokens)
+        return r.fold(
+            onSuccess = { Result.success(it) },
+            onFailure = { e -> Result.failure(AiQuotaException("own_api_error", "自有 AI（${cfg.model}）调用失败：${e.message?.take(90) ?: "网络异常"}（未消耗云端免费次数）")) }
+        )
     }
 
     /** 把服务端已清洗的 AI 拆解数组映射为 TaskItem（纯函数，可单测；日期不合法用 todayIso 兜底）。 */
@@ -106,14 +145,27 @@ object AiQuotaClient {
             if (title.isBlank()) continue
             val d = o.optString("date", "").trim()
             val date = if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(d)) d else todayIso
-            val tm = o.optString("time", "").trim().let { t -> if (Regex("^\\d{2}:\\d{2}$").matches(t)) t else null }
+            val tm = com.zhaoxi.app.data.ProcessSchedule.normalizeHm(o.optString("time", ""))
+            val en = com.zhaoxi.app.data.ProcessSchedule.normalizeHm(o.optString("endTime", ""))
+            val tp = mapType(o.optString("type", "任务"))
+            val noteRaw = o.optString("note", "").trim()
+            val forced = com.zhaoxi.app.data.ProcessSchedule.isForcedProcess(tp, title + " " + noteRaw)
+            val kd = when {
+                forced -> com.zhaoxi.app.data.ProcessSchedule.KIND_PROCESS
+                en != null -> com.zhaoxi.app.data.ProcessSchedule.KIND_PROCESS
+                else -> com.zhaoxi.app.data.ProcessSchedule.classifyKind(tp, tm, en, en != null, false, title + " " + noteRaw)
+            }
             out.add(
                 TaskItem(
                     id = TaskStore.newId("ai"),
                     title = title,
-                    type = mapType(o.optString("type", "任务")),
+                    type = tp,
                     date = date,
                     time = tm,
+                    endTime = en,
+                    itemKind = kd,
+                    isDeadline = if (kd == com.zhaoxi.app.data.ProcessSchedule.KIND_PROCESS) false else o.optBoolean("isDeadline", false),
+                    note = noteRaw,
                     place = o.optString("place", "").trim().take(60),
                     confidence = 95,
                     source = "agnes_ai",
@@ -254,6 +306,21 @@ object AiQuotaClient {
     }
 
     suspend fun aiParse(ctx: Context, text: String, todayIso: String, localDraft: List<TaskItem>): Result<Pair<List<TaskItem>, AiQuota>> {
+        val own = ownApiConfig(ctx)
+        if (own != null) {
+            val draftHint = localDraft.take(20).joinToString("\n") { "${it.title} | ${it.date} ${it.time ?: ""}–${it.endTime ?: ""} | ${it.type.label}" }
+            val sys = "你是日程智能拆解引擎。只输出 JSON 数组，不要 Markdown 代码块与解释。每项字段：title(简短名词标题)、type(任务|作业|会议|考试|旅游|聚餐|通勤接送)、date(YYYY-MM-DD)、time(HH:mm 或空串)、endTime(HH:mm 或空串，时段安排必填)、place(地点可空)、itemKind(process|task)。规则：" + com.zhaoxi.app.data.ProcessSchedule.KIND_GUIDE_SHORT
+            val user = "今天是 $todayIso。请把用户口述拆解为日程事项（参考本地草稿但可纠正错误）：\n原文：${text.take(3800)}\n本地草稿：\n$draftHint"
+            val r = ownChatOrFail(own, sys, user, 1800)
+            return r.fold(
+                onSuccess = { raw ->
+                    val items = mapAiItemsJson(extractJsonArray(raw), todayIso, text)
+                    val q = ownQuota(ctx, own.model)
+                    if (items.isEmpty()) Result.failure(AiQuotaException("own_api_empty", "自有 AI 未拆出可用事项（未消耗云端免费次数），本地结果已保留", q)) else Result.success(items to q)
+                },
+                onFailure = { Result.failure(it) }
+            )
+        }
         val draftArr = JSONArray().apply {
             localDraft.take(20).forEach { t ->
                 put(JSONObject().apply {
@@ -299,6 +366,21 @@ object AiQuotaClient {
 
     /** 邮件/通知线索 AI 智能拆解：与「智能拆解」共用每日免费额度池与拆解加油包（失败服务端自动退款）。 */
     suspend fun aiClueParse(ctx: Context, title: String, body: String, todayIso: String): Result<Pair<List<TaskItem>, AiQuota>> {
+        val own = ownApiConfig(ctx)
+        if (own != null) {
+            val sys = "你是行程线索拆解引擎。只输出 JSON 数组，不要解释。每项字段：title(具体简短标题)、type(会议|考试|旅游|通勤接送|任务)、date(YYYY-MM-DD)、time(HH:mm 或空串)、endTime(HH:mm 或空串)、place(地点)。规则：车票、航班、出差、旅游、会议、入住时段、考试等占时间的行程 itemKind 一律 process（到点自动结束）；纯待办用 task。日期结合今天推算，正文里没有的不要编造。"
+            val user = "今天是 $todayIso。\n消息标题：${title.take(200)}\n消息正文：\n${body.take(6000)}"
+            val r = ownChatOrFail(own, sys, user, 1500)
+            return r.fold(
+                onSuccess = { raw ->
+                    val items = mapAiItemsJson(extractJsonArray(raw), todayIso, body)
+                        .map { com.zhaoxi.app.data.ProcessSchedule.normalizeItem(it.copy(source = "clue_ai", note = body.replace(Regex("\\s+"), " ").take(120))) }
+                    val q = ownQuota(ctx, own.model)
+                    if (items.isEmpty()) Result.failure(AiQuotaException("own_api_empty", "自有 AI 未拆出明确事项（未消耗云端免费次数），已保留本地结果", q)) else Result.success(items to q)
+                },
+                onFailure = { Result.failure(it) }
+            )
+        }
         val payload = JSONObject().apply {
             put("title", title.take(200)); put("body", body.take(6000)); put("today", todayIso)
         }
@@ -342,7 +424,24 @@ object AiQuotaClient {
      * scene: exam / meeting / course。exam 返回 text 为 JSON 字符串（可直接交给 parseExamText）。
      */
     suspend fun verifyOcr(ctx: Context, rawText: String, confidence: Float, scene: String, force: Boolean = false): Result<Pair<String, AiQuota>> {
+        val own = ownApiConfig(ctx)
         val safeText = OcrConfidence.sanitizeForAi(rawText)
+        if (own != null) {
+            val sys = if (scene == "exam") {
+                """你是准考证/考试通知校对助手。只输出 JSON 数组（不要代码块）：[{"subject":"科目","date":"YYYY-MM-DD","startTime":"HH:mm","endTime":"HH:mm","place":"考场地点","seatNo":"座位号"}]。只提取明确信息，不要编造，不要泄露姓名学号。"""
+            } else {
+                "你是会议纪要文字校对助手。只输出去除 OCR 错别字与乱码后的干净正文纯文本，不要解释，不要加 Markdown 标题符号，保留其中的时间、地点、会议号与主题。"
+            }
+            val r = ownChatOrFail(own, sys, safeText.take(6000), 1800)
+            return r.fold(
+                onSuccess = { raw ->
+                    val clean = if (scene == "exam") extractJsonArray(raw) else raw.replace("```text", "").replace("```", "").trim()
+                    val q = ownQuota(ctx, own.model)
+                    if (clean.isBlank()) Result.failure(AiQuotaException("own_api_empty", "自有 AI 复核返回为空（未消耗云端免费次数）", q)) else Result.success(clean to q)
+                },
+                onFailure = { Result.failure(it) }
+            )
+        }
         val payload = JSONObject().apply {
             put("rawText", safeText); put("confidence", confidence.toDouble()); put("scene", scene); put("force", force)
         }
@@ -379,7 +478,21 @@ object AiQuotaClient {
      * 支持 PDF/文件文本、超长图 OCR 文本、拗口口语课表文字，返回结构化课程列表。
      */
     suspend fun aiParseCourses(ctx: Context, rawText: String): Result<Pair<List<com.zhaoxi.app.data.Course>, AiQuota>> {
+        val own = ownApiConfig(ctx)
         val safeText = KbOcr.desensitize(rawText).take(6800)
+        if (own != null) {
+            if (safeText.trim().length < 2) return Result.failure(AiQuotaException("bad_input", "没有可交给 AI 整理的课表文字"))
+            val sys = """你是大学课表整理引擎。只输出 JSON 数组，不要代码块与解释：[{"name":"课程名","weekday":1,"startPeriod":1,"endPeriod":2,"place":"教室","teacher":"教师","weeks":"1-16"}]。weekday 为 1(周一)到 7(周日)整数；起止节次为整数；不确定的节次不要瞎编。"""
+            val r = ownChatOrFail(own, sys, safeText, 2400)
+            return r.fold(
+                onSuccess = { raw ->
+                    val courses = KbOcr.parseCourses(extractJsonArray(raw))
+                    val q = ownQuota(ctx, own.model)
+                    if (courses.isEmpty()) Result.failure(AiQuotaException("own_api_empty", "自有 AI 未能整理出明确课程（未消耗云端免费次数）", q)) else Result.success(courses to q)
+                },
+                onFailure = { Result.failure(it) }
+            )
+        }
         if (safeText.trim().length < 2) return Result.failure(AiQuotaException("bad_input", "没有可交给 AI 整理的课表文字"))
         val payload = JSONObject().apply { put("rawText", safeText) }
         val (resp, q) = try {

@@ -757,20 +757,25 @@ fun TaskEditContent(
         Spacer(Modifier.height(12.dp))
         Text("事项性质（决定要不要手动勾选）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
         Spacer(Modifier.height(7.dp))
+        val lockedProcess = !task.isDeadline && com.zhaoxi.app.data.ProcessSchedule.isForcedProcess(type, title + " " + noteText)
+        androidx.compose.runtime.LaunchedEffect(lockedProcess) { if (lockedProcess && kindChoice != "process") { kindChoice = "process"; kindTouched = true } }
+        val effKind = if (lockedProcess) "process" else kindChoice
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("task" to "任务 · 做完手动确认", "process" to "进程 · 到点自动结束").forEach { (k, label) ->
-                val sel = kindChoice == k
+                val sel = effKind == k
+                val enabled = !(k == "task" && lockedProcess)
                 Box(
                     Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (sel) com.zhaoxi.app.ui.theme.TealSoft else CardWhite)
                         .border(1.dp, if (sel) com.zhaoxi.app.ui.theme.Teal else Line, RoundedCornerShape(14.dp))
-                        .clickable { kindChoice = k; kindTouched = true }.padding(vertical = 10.dp, horizontal = 6.dp),
+                        .alpha(if (enabled) 1f else 0.45f)
+                        .clickable(enabled = enabled) { kindChoice = k; kindTouched = true }.padding(vertical = 10.dp, horizontal = 6.dp),
                     contentAlignment = Alignment.Center
                 ) { Text(label, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (sel) com.zhaoxi.app.ui.theme.Teal else InkSoft) }
             }
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            if (kindChoice == "process") "进程写清「从几点到几点」，不显示勾选完成，到结束时间自动结束并撤掉提醒。" else "任务不会因为到点就自动完成，做完后由你手动勾选确认。",
+            if (lockedProcess) "行程类（旅游/出差/会议/考试/通勤等）固定为时间段进程：不可改为手动勾选，到结束时间自动结束。" else if (effKind == "process") "进程写清「从几点到几点」，不显示勾选完成，到结束时间自动结束并撤掉提醒。" else "只有任务、作业、工作类事项可手动勾选完成，不会因为到点就自动结束。",
             fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft
         )
         Spacer(Modifier.height(14.dp))
@@ -948,7 +953,7 @@ fun TaskEditContent(
                                         date = parsedDate.toString(),
                                         time = normalizedTime,
                                         isDeadline = if (normalizedTime == null || isProc) false else task.isDeadline,
-                                        itemKind = kindChoice,
+                                        itemKind = if (com.zhaoxi.app.data.ProcessSchedule.isForcedProcess(type, title + " " + noteText)) com.zhaoxi.app.data.ProcessSchedule.KIND_PROCESS else kindChoice,
                                         endTime = if (isProc) parsedEnd?.let { "%02d:%02d".format(it.hour, it.minute) } else null,
                                         objectName = objectText.trim().ifBlank { null },
                                         note = noteText.trim(),

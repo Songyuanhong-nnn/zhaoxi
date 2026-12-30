@@ -8,20 +8,18 @@ import kotlin.random.Random
 
 data class NoisePreset(val id: String, val zh: String, val en: String, val glyph: String, val descZh: String)
 
-/** 音色元数据：播放端全部使用真实录音片段（white 为 CC0 电视雪花白噪，其余为用户自备导入素材，详见 assets/noise_sources.json），不再程序合成。 */
+/** 音色元数据：播放端全部使用真实录音片段（环境音已做暖色低通柔化处理，详见 assets/noise_sources.json），不含电视雪花与风扇白噪。 */
 val NOISE_PRESETS: List<NoisePreset> = listOf(
-    NoisePreset("rain", "细雨绵绵", "Gentle rain", "🌧", "3 段真实细雨录音随机交叉淡化，雨声均匀绵密"),
-    NoisePreset("storm", "雷雨远响", "Distant storm", "⛈", "3 段真实雨夜远雷录音，峰值限幅压制惊雷不刺耳"),
-    NoisePreset("ocean", "海浪呼吸", "Ocean waves", "🌊", "3 段立体声真实海浪潮声随机轮换，潮起潮落自然"),
-    NoisePreset("stream", "山涧溪流", "Mountain stream", "🏞", "3 段真实山泉与林间小溪录音随机交叉淡化"),
-    NoisePreset("wind", "林间风声", "Woodland breeze", "🍃", "3 段真实森林环境录音，微风拂叶鸟鸣悠远"),
-    NoisePreset("fire", "壁炉篝火", "Fireplace", "🔥", "3 段真实木柴篝火录音随机切换，温暖噼啪声"),
-    NoisePreset("cafe", "咖啡馆氛围", "Quiet café", "☕", "3 段真实咖啡馆与安静室内环境录音，柔和人声底噪"),
-    NoisePreset("train", "车站候车", "Railway station", "🚉", "3 段真实火车站台环境录音随机交叉淡化"),
-    NoisePreset("night", "夏夜虫鸣", "Summer night", "🌙", "3 段真实蟋蟀与田野夜晚虫鸣录音随机切换"),
-    NoisePreset("white", "电视雪花白噪", "TV static white", "📺", "真实电视无信号雪花屏白噪原声，全频均匀循环"),
-    NoisePreset("pink", "风扇白噪", "Fan white noise", "🌀", "3 段真实风扇运转录音随机交叉淡化，近似柔和粉噪"),
-    NoisePreset("brown", "自习室底噪", "Study roomtone", "📖", "3 段真实房间底噪录音，低干扰室内环境背景音"),
+    NoisePreset("rain", "细雨绵绵", "Gentle rain", "🌧", "低沉柔和的雨幕底声，滤去刺耳雨点高频，像贴着窗边听"),
+    NoisePreset("storm", "雷雨远响", "Distant storm", "⛈", "压低雷暴尖锐雨丝后的浑厚低频雷声与软雨，沉稳不惊心"),
+    NoisePreset("ocean", "海浪呼吸", "Ocean waves", "🌊", "滤掉浪花泡沫嘶声的深厚潮涌，低沉绵长贴耳不吵"),
+    NoisePreset("stream", "山涧溪流", "Mountain stream", "🏞", "去尖细水响后的低沉溪水涌动，温润包裹不喧闹"),
+    NoisePreset("wind", "林间风声", "Woodland breeze", "🍃", "滤去高尖树叶摩擦的低频暖风，浑厚柔和环绕身边"),
+    NoisePreset("fire", "壁炉篝火", "Fireplace", "🔥", "压低爆裂火花的暖炉低吟，柔和木柴微响不炸耳"),
+    NoisePreset("cafe", "咖啡馆氛围", "Quiet café", "☕", "压暗杯碟与人声尖部的低沉室内暖底噪，近场安稳"),
+    NoisePreset("train", "车站候车", "Railway station", "🚉", "滤去广播与轨道尖啸的低沉站台低频底声，醇厚舒缓"),
+    NoisePreset("night", "夏夜虫鸣", "Summer night", "🌙", "柔化虫鸣高频刺点的温暖夏夜底声，安静不吵"),
+    NoisePreset("brown", "自习室底噪", "Study roomtone", "📖", "3 段真实房间底噪录音，天然低沉的室内包裹感背景音"),
     NoisePreset("asmr", "解压敲击", "Tapping ASMR", "🫧", "3 段真实轻敲与解压触发音随机拼接过渡，温柔解压")
 )
 
@@ -181,8 +179,6 @@ class NoiseDsp(private val rate: Int = 22050, private val seed: Long = System.na
                     }
                     sin(2 * PI * 4350.0 * phase) * env * 0.18 + p * 0.06
                 }
-                "white" -> w * 0.22
-                "pink" -> p * 1.15
                 "brown" -> br * 1.1
                 else -> p
             }

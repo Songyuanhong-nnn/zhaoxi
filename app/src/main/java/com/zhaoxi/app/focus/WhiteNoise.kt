@@ -11,7 +11,7 @@ import kotlin.random.Random
 
 /**
  * 多片段真实录音白噪音混音引擎（本地内置离线 OGG）：
- * - 除「电视雪花白噪」为 CC0 单曲无缝循环外，其余音色均由 3 段用户自备真实片段组成（来源见 assets/noise_sources.json）；
+ * - 11 种内置音色均由 3 段真实录音片段组成（环境音经暖色低通柔化，来源见 assets/noise_sources.json）；
  * - 每个音色采用双播放器交叉淡化：当前片段播放到约 24.5s 时，从洗牌袋随机取下一段（跨袋不连续重复），
  *   用等功率曲线（sqrt 淡入 / 淡出）在 3 秒内平滑过渡，避免硬切爆音与旋律感断层；
  * - 所有片段经 ffmpeg 统一响度（-25 LUFS、真峰 -3.5 dBTP、3.5:1 压缩限幅）处理，多音色叠加时按 1/sqrt(n) 自动缩放总音量；
@@ -28,15 +28,14 @@ object WhiteNoise {
         "cafe" to listOf(R.raw.noise_cafe_1, R.raw.noise_cafe_2, R.raw.noise_cafe_3),
         "train" to listOf(R.raw.noise_train_1, R.raw.noise_train_2, R.raw.noise_train_3),
         "night" to listOf(R.raw.noise_night_1, R.raw.noise_night_2, R.raw.noise_night_3),
-        "white" to listOf(R.raw.noise_white),
-        "pink" to listOf(R.raw.noise_pink_1, R.raw.noise_pink_2, R.raw.noise_pink_3),
         "brown" to listOf(R.raw.noise_brown_1, R.raw.noise_brown_2, R.raw.noise_brown_3),
         "asmr" to listOf(R.raw.noise_asmr_1, R.raw.noise_asmr_2, R.raw.noise_asmr_3)
     )
 
     /** 部分音色主观偏亮/偏密，在统一响度基础上做小幅听感微调（不超过 1.0）。 */
     private val SCENE_TRIM: Map<String, Float> = mapOf(
-        "asmr" to 0.85f, "cafe" to 0.92f, "storm" to 0.95f, "white" to 0.85f
+        "rain" to 0.88f, "storm" to 0.86f, "ocean" to 0.90f, "stream" to 0.86f, "wind" to 0.85f,
+        "fire" to 0.90f, "cafe" to 0.82f, "train" to 0.88f, "night" to 0.84f, "asmr" to 0.78f
     )
 
     private const val CROSSFADE_MS = 3000L

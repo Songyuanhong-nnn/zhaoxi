@@ -1,13 +1,8 @@
 {
   "version": "2.14.8",
   "license": "Per-item: white is CC0 1.0; other scenes are user-provided Freesound imports under their original page licenses.",
-  "loudness": {
-    "targetLufs": -25,
-    "truePeakDb": -3.5,
-    "compressor": "threshold=-20dB ratio=3.5",
-    "crossfadeMs": 2600
-  },
-  "notes": "12 multi-part scenes (3 parts each) use random shuffle-bag non-repeating parts with equal-power 3s crossfade. TV static remains CC0 seamless loop.",
+  "loudness": "-26.5 LUFS (ambient presets warm low-pass filtered for soft near-field listening), true peak -4.0 dBTP; TV static and fan removed in v2.21.0",
+  "notes": "v2.21.0: removed TV static (white) and fan (pink) presets; first 8 ambient presets warm low-pass filtered to remove harsh high-frequency hiss and create a softer, closer soundstage.",
   "items": [
     {
       "id": "rain",
@@ -27,37 +22,41 @@
         {
           "part": 1,
           "resName": "noise_rain_1",
-          "outputSha256": "8f9514c7ef0b2c7cfbc2ead7e14993310af3fb386f919d07a434e0b25e14d652",
+          "outputSha256": "d92a9b60f7d62837e9772e37551b0e66b2536ea9910adf679c3de26aa0d4b1cb",
           "sourcePage": "https://freesound.org/sounds/437321/",
           "author": "dragon",
           "title": "dragon-studio-gentle-rain-07-437321.mp3",
           "startOffsetSec": 9.3,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 1200
         },
         {
           "part": 2,
           "resName": "noise_rain_2",
-          "outputSha256": "e9f0da35be35edfc517042aa25402635c83b0d55e9eef6f86e8945295020a10d",
+          "outputSha256": "56ef1234ff3995253a7a53d95ded410a25d3b6e3d453020b74c690dd6c63dba4",
           "sourcePage": "https://freesound.org/sounds/109591/",
           "author": "liecio",
           "title": "liecio-light-rain-109591.mp3",
           "startOffsetSec": 11.45,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 1200
         },
         {
           "part": 3,
           "resName": "noise_rain_3",
-          "outputSha256": "c896ff1fa17cb8c5d6d3f748cfd50fffa6ddbfd5ac76d7c8e86f4de5f9f4ec04",
+          "outputSha256": "238b88e5c3ad0d540c099a12147d5974d862138faa45fe7ad68b2ea54b09e8e1",
           "sourcePage": "https://freesound.org/sounds/188158/",
           "author": "boons_freak",
           "title": "boons_freak-rain-sound-188158.mp3",
           "startOffsetSec": 9.47,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 1200
         }
-      ]
+      ],
+      "warmFilter": "low-pass 1200 Hz (warm near-field mix)"
     },
     {
       "id": "storm",
@@ -76,37 +75,41 @@
         {
           "part": 1,
           "resName": "noise_storm_1",
-          "outputSha256": "2f093aff595b4e3d0eb97f3e27fee9bc07c43b8625f3de0b8a87dfb7476a075f",
+          "outputSha256": "9d449c05ffd80b8908f918a7a4c078fc7cb8ee967098a03ab5e1525b5ec961d3",
           "sourcePage": "https://freesound.org/sounds/321446/",
           "author": "mindmist",
           "title": "mindmist-night-rain-with-distant-thunder-321446.mp3",
           "startOffsetSec": 65.41,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 850
         },
         {
           "part": 2,
           "resName": "noise_storm_2",
-          "outputSha256": "1bd1c728b58d7d4b89d47d51bf3b5ce93e7bdb79fc63ebe15fd6a32d554d0b49",
+          "outputSha256": "290c351abea0d9485b2e6a19d7e232192ab130231be167c1266902218b7c6d81",
           "sourcePage": "https://freesound.org/sounds/321446/",
           "author": "mindmist",
           "title": "mindmist-night-rain-with-distant-thunder-321446.mp3",
           "startOffsetSec": 501.44,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 850
         },
         {
           "part": 3,
           "resName": "noise_storm_3",
-          "outputSha256": "5ce29056407b3097526181744295392d42b3ae7156a1533f1ffff59773604fa9",
+          "outputSha256": "6896d9e9f6c533af305320b9ad53bd935ca79834b9cc44f2241fc158cddc04a4",
           "sourcePage": "https://freesound.org/sounds/444802/",
           "author": "dragon",
           "title": "dragon-studio-relaxing-rain-444802.mp3",
           "startOffsetSec": 110.56,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 850
         }
-      ]
+      ],
+      "warmFilter": "low-pass 850 Hz (warm near-field mix)"
     },
     {
       "id": "ocean",
@@ -126,37 +129,41 @@
         {
           "part": 1,
           "resName": "noise_ocean_1",
-          "outputSha256": "eb8b84f20f8a09faa169f08d868bca126deeb1c009fdd26db49c32c5f4e143f1",
+          "outputSha256": "b6eae7dafb2c2764a45dfa40cf66dda7467578ab0362182a4e4f5d162b6e25ee",
           "sourcePage": "https://freesound.org/sounds/499665/",
           "author": "dragon",
           "title": "dragon-studio-gentle-ocean-shore-waves-499665.mp3",
           "startOffsetSec": 5.02,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 1100
         },
         {
           "part": 2,
           "resName": "noise_ocean_2",
-          "outputSha256": "9d4650bb79e7f7b8eb471f538e52b617b99fffaf5fc5b13844111e81f2061cef",
+          "outputSha256": "bc103c5394a9dded7a8826e2125a3810e4eaacc74539cac797d2f5f96f882fc5",
           "sourcePage": "https://freesound.org/sounds/499666/",
           "author": "dragon",
           "title": "dragon-studio-gentle-ocean-waves-499666.mp3",
           "startOffsetSec": 9.64,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 1100
         },
         {
           "part": 3,
           "resName": "noise_ocean_3",
-          "outputSha256": "eb3ede93f59b5f65e3cd948fb6b2e5ab4e14e8fc57fefaa9b971fda8e0acc9ba",
+          "outputSha256": "a60507e12375a163a72f2ca126b8f94fa8ea63e3b42f5decb4ca8aae3cfadc4b",
           "sourcePage": "https://freesound.org/sounds/372489/",
           "author": "dragon",
           "title": "dragon-studio-soothing-ocean-waves-372489.mp3",
           "startOffsetSec": 15.61,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 1100
         }
-      ]
+      ],
+      "warmFilter": "low-pass 1100 Hz (warm near-field mix)"
     },
     {
       "id": "stream",
@@ -175,37 +182,41 @@
         {
           "part": 1,
           "resName": "noise_stream_1",
-          "outputSha256": "50ea40d41a1bf7040c03c8bde8b375ff194dab478ab7d3c493a68f5ea36846c0",
+          "outputSha256": "b897e797f9b260f594f5faf199001c888fead55a76ff131330d052934f8f0392",
           "sourcePage": "https://freesound.org/sounds/201930/",
           "author": "nickype",
           "title": "nickype-the-sound-of-a-mountain-stream-_nature-sound-201930.mp3",
           "startOffsetSec": 2.14,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 1000
         },
         {
           "part": 2,
           "resName": "noise_stream_2",
-          "outputSha256": "88d66265d584aa234a7bbec38199288a12b990d759a7b817d48d249705124f56",
+          "outputSha256": "68a381769b596315f5e95e781ac032e93d7bc6ff5aa451e0a3faba36bdb6abfd",
           "sourcePage": "https://freesound.org/sounds/28519/",
           "author": "freesound_community",
           "title": "freesound_community-small-forest-brook-02-28519.mp3",
           "startOffsetSec": 2.41,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 1000
         },
         {
           "part": 3,
           "resName": "noise_stream_3",
-          "outputSha256": "9f77c1497f738870c24fc58713e94e3c1ee987896b678152e8a9b0b9ec4c57f8",
+          "outputSha256": "6237ad9942fe7eb27d2290316d19b347dd8a7e9d9b2321d13853cc44241d72d8",
           "sourcePage": "https://freesound.org/sounds/28519/",
           "author": "freesound_community",
           "title": "freesound_community-small-forest-brook-02-28519.mp3",
           "startOffsetSec": 18.46,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 1000
         }
-      ]
+      ],
+      "warmFilter": "low-pass 1000 Hz (warm near-field mix)"
     },
     {
       "id": "wind",
@@ -224,37 +235,41 @@
         {
           "part": 1,
           "resName": "noise_wind_1",
-          "outputSha256": "11f6409f2f3c55e51b196b7449dc63e6088e4706d71f7470b635e04740ae4727",
+          "outputSha256": "2da40b808e618572775656101a7ebe1e67082824cf4d208d13d6ab538798f2d5",
           "sourcePage": "https://freesound.org/sounds/296528/",
           "author": "audiopapkin",
           "title": "audiopapkin-forest-ambience-296528.mp3",
           "startOffsetSec": 13.87,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 750
         },
         {
           "part": 2,
           "resName": "noise_wind_2",
-          "outputSha256": "ae66a3a737dd3560bc460ab1732d140275ff2ed8f34d4a39c72ba476472ad899",
+          "outputSha256": "9b39c88b5de770427a83603ad45559c043647e9f33540fe324237597694b5c03",
           "sourcePage": "https://freesound.org/sounds/296528/",
           "author": "audiopapkin",
           "title": "audiopapkin-forest-ambience-296528.mp3",
           "startOffsetSec": 106.36,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 750
         },
         {
           "part": 3,
           "resName": "noise_wind_3",
-          "outputSha256": "72bc494b38fed7d97e29df2b2928b18ebce67012182c1a31e6bd8fb0712a734a",
+          "outputSha256": "9173e5cff6fb92dcfc22c4430d2f1f1c342648876b04318e7fd1986856542ca5",
           "sourcePage": "https://freesound.org/sounds/576537/",
           "author": "soundreality",
           "title": "soundreality-forest-sound-576537.mp3",
           "startOffsetSec": 20.55,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 750
         }
-      ]
+      ],
+      "warmFilter": "low-pass 750 Hz (warm near-field mix)"
     },
     {
       "id": "fire",
@@ -274,37 +289,41 @@
         {
           "part": 1,
           "resName": "noise_fire_1",
-          "outputSha256": "d9a8c24325cad8eb7e2830cc7f3647d6e29d3faac7f77e1f8266a73b12835877",
+          "outputSha256": "91cba64539bd7445d7a81e6f42cc61a41f60e89c58818ef65e33bfdfb23475e9",
           "sourcePage": "https://freesound.org/sounds/427410/",
           "author": "dragon",
           "title": "dragon-studio-fire-crackling-sounds-427410.mp3",
           "startOffsetSec": 0.0,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 950
         },
         {
           "part": 2,
           "resName": "noise_fire_2",
-          "outputSha256": "3cf8b6c7e0a1e144edac1f9fa70048c013ff0c8f41cbeb7b3b19ddeb593de971",
+          "outputSha256": "5bea84f5a2eaee397a0c077da5e122dfc7b9ba4bd7c7301a12778ee35c0fef4f",
           "sourcePage": "https://freesound.org/sounds/375866/",
           "author": "virtualzero",
           "title": "virtualzero-campfire-burning-wood-ambience-hd-375866.mp3",
           "startOffsetSec": 0.0,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 950
         },
         {
           "part": 3,
           "resName": "noise_fire_3",
-          "outputSha256": "00fb253f3b402552c300703f8e71da1c47bcbfc265f268e27d5efac6dfa3d55b",
+          "outputSha256": "d03d95b1239b5fe0e85d24f788aa5ae0f033e2862cad6aca10a0e58f7d6b6e4f",
           "sourcePage": "https://freesound.org/sounds/467490/",
           "author": "dragon",
           "title": "dragon-studio-campfire-by-the-sea-467490.mp3",
           "startOffsetSec": 5.0,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 950
         }
-      ]
+      ],
+      "warmFilter": "low-pass 950 Hz (warm near-field mix)"
     },
     {
       "id": "cafe",
@@ -324,37 +343,41 @@
         {
           "part": 1,
           "resName": "noise_cafe_1",
-          "outputSha256": "a442b01a89235bcfc9734e5845b83de969569a74e08fc51322f718c63f4e3500",
+          "outputSha256": "3f19adb64da9f2e3e4b4fae409410acb5d1ce551042174b547d1efefd0abf2bf",
           "sourcePage": "https://freesound.org/sounds/9263/",
           "author": "km007",
           "title": "km007-cafe-ambience-9263.mp3",
           "startOffsetSec": 0.0,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 900
         },
         {
           "part": 2,
           "resName": "noise_cafe_2",
-          "outputSha256": "e0ad8eb480354b06aae0bf2ac46e074f00b424c0b97438a4e3dcb927b71b166f",
+          "outputSha256": "d454da46b93fdc0b1430be28dd07c67560749ac1f8335de4a65363d3f9a22ab5",
           "sourcePage": "https://freesound.org/sounds/654730/",
           "author": "andriih",
           "title": "andriih-jazz-cafe-restaurant-654730.mp3",
           "startOffsetSec": 0.0,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 900
         },
         {
           "part": 3,
           "resName": "noise_cafe_3",
-          "outputSha256": "653bc9fcb013f2f363d2263a02be065ffa6966585d3eea242d4698faa9d707f5",
+          "outputSha256": "1e9de299568d48035f2c76c981e83337cfd2efdc39849c37c12e60bff4d903c5",
           "sourcePage": "https://freesound.org/sounds/60000/",
           "author": "freesound_community",
           "title": "freesound_community-library-ambiance-60000.mp3",
           "startOffsetSec": 131.59,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 900
         }
-      ]
+      ],
+      "warmFilter": "low-pass 900 Hz (warm near-field mix)"
     },
     {
       "id": "train",
@@ -372,37 +395,41 @@
         {
           "part": 1,
           "resName": "noise_train_1",
-          "outputSha256": "87e7d6c2992357dd9194bf411308f6c27b6554d73a7d3da8828b00f4e0cf074b",
+          "outputSha256": "77d1ebad3344ecff953d682788a37005454dc7198d7445ab0c327363e80108a6",
           "sourcePage": "https://freesound.org/sounds/50292/",
           "author": "freesound_community",
           "title": "freesound_community-train-station-50292.mp3",
           "startOffsetSec": 9.25,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 1050
         },
         {
           "part": 2,
           "resName": "noise_train_2",
-          "outputSha256": "47e24e1e6ad3b6bc3f079fbca35aad662c30170368da69624dc60d238e1d51b7",
+          "outputSha256": "c8b6e8225ace7e08ad280e5ede6bad006fcad5be0f73c7343896062db8f7ccc5",
           "sourcePage": "https://freesound.org/sounds/50292/",
           "author": "freesound_community",
           "title": "freesound_community-train-station-50292.mp3",
           "startOffsetSec": 70.89,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 1050
         },
         {
           "part": 3,
           "resName": "noise_train_3",
-          "outputSha256": "7af00feb9d59153c4424432d165ec718c0e7d529ed140dcf4bdf67b045d6c0dc",
+          "outputSha256": "af7223345c1f207483776bc92e9d3dffef1749c5003bb78baa3f7dd71a571cc9",
           "sourcePage": "https://freesound.org/sounds/50292/",
           "author": "freesound_community",
           "title": "freesound_community-train-station-50292.mp3",
           "startOffsetSec": 132.53,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 1050
         }
-      ]
+      ],
+      "warmFilter": "low-pass 1050 Hz (warm near-field mix)"
     },
     {
       "id": "night",
@@ -422,85 +449,41 @@
         {
           "part": 1,
           "resName": "noise_night_1",
-          "outputSha256": "6e6cd6337cb4bd03006652e4d9d10b5a2c0a7538f5382ecb07655f9387c2c19c",
+          "outputSha256": "eb793c6d0a2b783ed8925b5fa05d67409414d32e6ca15da55caf71421ad6ca85",
           "sourcePage": "https://freesound.org/sounds/24013/",
           "author": "freesound_community",
           "title": "freesound_community-city-night-crickets-24013.mp3",
           "startOffsetSec": 13.84,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 2800
         },
         {
           "part": 2,
           "resName": "noise_night_2",
-          "outputSha256": "c68aefbef983588b41f57c8b857e99673c5373b5a5a90963226140d4978c320b",
+          "outputSha256": "b8421ee275a23d06776f3d03234006621f2c390ff9ec49e0a8f598a3c70f8e0b",
           "sourcePage": "https://freesound.org/sounds/374652/",
           "author": "schorsch1964",
           "title": "schorsch1964-night-atmosphere-with-crickets-374652.mp3",
           "startOffsetSec": 13.89,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 2800
         },
         {
           "part": 3,
           "resName": "noise_night_3",
-          "outputSha256": "4d88e85395095cba6e5e049b3716d26af388c6250bace2aa655d1bcf4b7d4f2c",
+          "outputSha256": "129f0707065505bb16ea2a17c257040e679ecab0b6e2421553ba1eba5d0dee0a",
           "sourcePage": "https://freesound.org/sounds/17064/",
           "author": "freesound_community",
           "title": "freesound_community-night-ambience-17064.mp3",
           "startOffsetSec": 22.81,
           "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
+          "license": "See source page (user-provided import)",
+          "lowPassHz": 2800
         }
-      ]
-    },
-    {
-      "id": "pink",
-      "title": "u_sqbdol9i82-fan-noise-to-fall-asleep-573497.mp3 (+2 parts)",
-      "author": "u_sqbdol9i82",
-      "sourcePage": "https://freesound.org/sounds/573497/",
-      "sourcePages": [
-        "https://freesound.org/sounds/573497/"
       ],
-      "license": "User-provided Freesound import (per original page)",
-      "licenseUrl": "https://freesound.org/sounds/573497/",
-      "licenseNote": "Imported from user's local folder D:/暂时/white; loudness normalized to -25 LUFS, TP -3.5 dBTP; license as stated on each original Freesound page (not claimed CC0).",
-      "partsCount": 3,
-      "parts": [
-        {
-          "part": 1,
-          "resName": "noise_pink_1",
-          "outputSha256": "c978c58ad5cdcd0722233a8d1d490fad4913d11f877c2f48d92ff478bf778ec5",
-          "sourcePage": "https://freesound.org/sounds/573497/",
-          "author": "u_sqbdol9i82",
-          "title": "u_sqbdol9i82-fan-noise-to-fall-asleep-573497.mp3",
-          "startOffsetSec": 28.84,
-          "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
-        },
-        {
-          "part": 2,
-          "resName": "noise_pink_2",
-          "outputSha256": "df0b4f120d8d9c95531156399e5913c24cb5770692f47d7ceeb54f085b5aaa57",
-          "sourcePage": "https://freesound.org/sounds/573497/",
-          "author": "u_sqbdol9i82",
-          "title": "u_sqbdol9i82-fan-noise-to-fall-asleep-573497.mp3",
-          "startOffsetSec": 221.11,
-          "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
-        },
-        {
-          "part": 3,
-          "resName": "noise_pink_3",
-          "outputSha256": "ce11a91b1ce8ded89d53e738878bfae1070accf6529f30b11932bde092455621",
-          "sourcePage": "https://freesound.org/sounds/573497/",
-          "author": "u_sqbdol9i82",
-          "title": "u_sqbdol9i82-fan-noise-to-fall-asleep-573497.mp3",
-          "startOffsetSec": 413.38,
-          "segmentSec": 28.0,
-          "license": "See source page (user-provided import)"
-        }
-      ]
+      "warmFilter": "low-pass 2800 Hz (warm near-field mix)"
     },
     {
       "id": "brown",
@@ -597,29 +580,6 @@
           "startOffsetSec": 1.86,
           "segmentSec": 28.0,
           "license": "See source page (user-provided import)"
-        }
-      ]
-    },
-    {
-      "id": "white",
-      "title": "TV static white noise",
-      "author": "OwennewO",
-      "sourcePage": "https://freesound.org/sounds/524109/",
-      "license": "CC0 1.0",
-      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "licenseNote": "CC0 1.0 public domain recording by OwennewO (Freesound #524109).",
-      "partsCount": 1,
-      "resName": "noise_white",
-      "outputSha256": "e1b3ba72905e33298b19dd87d1ece9b7cfa0feacbfed1228609529ebeb8b0f25",
-      "spectralFlatness": 0.9586,
-      "parts": [
-        {
-          "part": 1,
-          "resName": "noise_white",
-          "outputSha256": "e1b3ba72905e33298b19dd87d1ece9b7cfa0feacbfed1228609529ebeb8b0f25",
-          "sourcePage": "https://freesound.org/sounds/524109/",
-          "author": "OwennewO",
-          "license": "CC0 1.0"
         }
       ]
     }

@@ -101,6 +101,7 @@ class Person(val def: AgentDef, val index: Int) {
     internal var navStallMs: Float = 0f
     internal var navLastRepathAt: Long = 0L
     var nextWanderAt: Long = 0L
+    internal var headingToDorm: Boolean = false
 
     val isAsleep: Boolean get() = actZh.contains("睡")
 }
@@ -328,7 +329,7 @@ val AGENT_DEFS: List<AgentDef> = listOf(
             b(17, 30, "pond", "洗手，看一会儿鱼", "washing up and watching the fish"),
             b(19, 0, "canteen", "吃晚饭", "having dinner"),
             b(20, 0, "plaza", "看大家聊天", "watching people chat on the plaza"),
-            b(22, 0, "dorm", "睡着了", "fast asleep")
+            b(22, 5, "dorm", "回宿舍睡觉", "back to dorm to sleep")
         ),
         listOf(
             obs("今天拉坯的时候，泥总想歪到一边去。", "The clay kept leaning to one side on the wheel today.", listOf("craft"), 4),
@@ -347,7 +348,7 @@ val AGENT_DEFS: List<AgentDef> = listOf(
             b(12, 40, "weaving", "整理经线", "tending the warp threads"),
             b(18, 0, "plaza", "散步", "taking a walk"),
             b(19, 30, "cafe", "坐在窗边看人来人往", "watching people pass from the café window"),
-            b(21, 30, "dorm", "睡着了", "fast asleep")
+            b(21, 45, "dorm", "回宿舍睡觉", "back to dorm for sleep")
         ),
         listOf(
             obs("新染的茜红很衬秋天的颜色。", "The newly dyed madder red suits the autumn light.", listOf("craft"), 4),
@@ -367,7 +368,7 @@ val AGENT_DEFS: List<AgentDef> = listOf(
             b(17, 0, "library", "翻旧图纸", "digging through old blueprints"),
             b(18, 30, "canteen", "吃晚饭", "having dinner"),
             b(19, 30, "plaza", "和人下棋聊天", "playing chess and chatting on the plaza"),
-            b(22, 0, "dorm", "睡觉", "turning in for the night")
+            b(22, 20, "dorm", "关铺回宿舍睡觉", "closing shop, heading to dorm")
         ),
         listOf(
             obs("图书馆的旧图纸里有一张水车图，很有意思。", "There is a lovely waterwheel drawing among the old blueprints at the library.", listOf("books", "craft"), 5),
@@ -379,15 +380,15 @@ val AGENT_DEFS: List<AgentDef> = listOf(
         "xing", "星野", "Xing", "星象台观测员", "observatory keeper",
         0xFF3D5DBF, 0xFF1E1A17, 0xFF2C3E55, 0xFFF0C39B, false,
         listOf(
-            b(0, 0, "star", "守夜观星，记录星图", "keeping the night watch on the stars"),
+            b(0, 0, "dorm", "在宿舍睡觉", "asleep in the dorm"),
             b(0, 40, "dorm", "补觉，天亮才睡", "catching up on sleep until late morning"),
             b(9, 30, "cafe", "早午餐，配一杯咖啡", "having brunch with a coffee"),
             b(10, 30, "library", "查星历，做观测记录", "checking ephemerides at the library"),
             b(12, 30, "canteen", "吃午饭", "having lunch"),
             b(13, 20, "library", "整理观测数据", "sorting observation data"),
             b(17, 0, "star", "调试望远镜，等天黑", "tuning the telescope for dusk"),
-            b(21, 0, "plaza", "下来透透气", "coming down for fresh air"),
-            b(22, 0, "star", "观测夜空", "observing the night sky")
+            b(21, 30, "plaza", "下来透口气，准备收星图", "coming down for fresh air before bedtime"),
+            b(22, 30, "dorm", "收星图回宿舍睡觉", "back to dorm to sleep")
         ),
         listOf(
             obs("昨晚云散得晚，只记下了木星的纹路。", "The clouds cleared late last night — I only logged Jupiter's bands.", listOf("stars"), 5),
@@ -426,7 +427,7 @@ val AGENT_DEFS: List<AgentDef> = listOf(
             b(16, 0, "canteen", "切菜备晚饭", "chopping vegetables for dinner"),
             b(18, 0, "canteen", "开饭，打菜", "serving dinner"),
             b(19, 30, "plaza", "饭后溜达", "a walk after dinner"),
-            b(21, 30, "dorm", "收工睡觉", "done for the day, off to sleep")
+            b(21, 15, "dorm", "收工回宿舍睡觉", "done for the day, heading to dorm")
         ),
         listOf(
             obs("今天的汤炖得够火候。", "Today's soup simmered just right.", listOf("food"), 4),
@@ -445,7 +446,7 @@ val AGENT_DEFS: List<AgentDef> = listOf(
             b(15, 0, "library", "翻一翻杂志", "browsing magazines at the library"),
             b(17, 0, "cafe", "准备傍晚的生意", "prepping for the evening rush"),
             b(21, 30, "plaza", "收摊后透透气", "unwinding on the plaza after closing"),
-            b(22, 30, "dorm", "回家睡觉", "heading home to sleep")
+            b(22, 40, "dorm", "打烊回宿舍睡觉", "heading to dorm after closing")
         ),
         listOf(
             obs("阿织总点拿铁，老匠喝茶。", "Zhi always orders a latte; Jiang takes tea.", listOf("food", "cafe"), 4),
@@ -732,6 +733,7 @@ class TownAgents(
             val a = anchorOf(blk.loc, p.index)
             p.x = a.first; p.y = a.second
             p.arrived = true; p.walking = false
+            p.headingToDorm = false
             p.path.clear()
             p.wanderX = null; p.wanderY = null; p.nextWanderAt = 0L
         }
@@ -788,6 +790,7 @@ class TownAgents(
                     val movedF = kotlin.math.hypot(p.x - oxF, p.y - oyF)
                     p.walking = movedF > 0.05f; p.arrived = !p.walking
                     p.locId = "plaza"
+                    p.headingToDorm = false
                     p.actZh = "陪你散步"; p.actEn = "walking with you"
                     p.blockFrom = -2
                     val fh = p.queue.firstOrNull()
@@ -801,12 +804,20 @@ class TownAgents(
             val blk = blockAt(p.def, minute)
             if (blk.fromMin != p.blockFrom) {
                 p.blockFrom = blk.fromMin
-                p.locId = blk.loc
-                p.actZh = blk.actZh
-                p.actEn = blk.actEn
                 p.arrived = false
                 p.path.clear()
                 p.path.addAll(routeTo(p, blk.loc))
+                if (blk.loc == "dorm" && p.locId != "dorm") {
+                    // 太晚回寝不瞬移消失：先沿 A* 走回宿舍，走到宿舍后再隐藏入睡
+                    p.headingToDorm = true
+                    p.actZh = "回宿舍的路上"
+                    p.actEn = "heading back to dorm"
+                } else {
+                    p.headingToDorm = false
+                    p.locId = blk.loc
+                    p.actZh = blk.actZh
+                    p.actEn = blk.actEn
+                }
             }
             // 沿 A* 平滑路径行走：每段已校验可行走；若意外受阻立即重算 A*，不斜顶墙脚；只有真实位移才播走路动作
             val startX = p.x; val startY = p.y
@@ -852,9 +863,20 @@ class TownAgents(
                 }
             }
             p.arrived = p.path.isEmpty()
+            if (p.headingToDorm) {
+                val homePt = anchorOf("dorm", p.index)
+                val distHome = kotlin.math.hypot(p.x - homePt.first, p.y - homePt.second)
+                if (p.arrived || distHome < 26f) {
+                    p.headingToDorm = false
+                    p.locId = "dorm"
+                    p.actZh = blk.actZh
+                    p.actEn = blk.actEn
+                    p.path.clear()
+                }
+            }
             p.walking = !p.arrived && kotlin.math.hypot(p.x - startX, p.y - startY) > 0.05f
             // v2.13：日程地点内的「微散步」——每隔 5–11 秒在周边走几步，动作与朝向持续变化
-            if (p.path.isEmpty() && p.followUntil <= nowMs) tickAmbientWander(p, nowMs, dt, indoor)
+            if (p.path.isEmpty() && p.followUntil <= nowMs && !p.headingToDorm) tickAmbientWander(p, nowMs, dt, indoor)
             // 投放排队的发言
             val head = p.queue.firstOrNull()
             if (head != null && nowMs >= head.at) {

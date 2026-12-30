@@ -116,6 +116,9 @@ fun ImmersiveSceneCard(
             }
         }
 
+        val phaseNow = com.zhaoxi.app.town.ImmersiveSceneSpec.dayPhaseOf(java.time.LocalTime.now().let { it.hour * 60 + it.minute })
+        Text("窗外已按现实时间（${phaseNow.label}）匹配：晚上就是星空夜色与城市灯火，白天是晴空山野。", fontFamily = Sans, fontSize = 10.sp, color = Color(0xFF9EC4B8))
+
         if (allowTransportSwitch && onSwitchTransport != null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(Kind.TRAIN to "🚄 坐高铁", Kind.FLIGHT to "✈️ 坐飞机", Kind.COACH to "🚌 乘大巴").forEach { (k, label) ->
@@ -144,14 +147,13 @@ fun ImmersiveSceneCard(
     }
 }
 
-/** 纯 DrawScope 场景绘制：根据 kind、进度 p(0..1) 与时间 tSec 渲染。 */
-internal fun DrawScope.drawImmersiveSceneFrame(kind: Kind, p: Float, tSec: Float) {
-    val w = size.width
-    val h = size.height
+/** 纯 DrawScope 场景绘制：根据 kind、进度 p(0..1)、时间 tSec 与现实分钟相位渲染（夜晚/清晨/白天/黄昏匹配现实）。 */
+internal fun DrawScope.drawImmersiveSceneFrame(kind: Kind, p: Float, tSec: Float, minuteOfDay: Int = java.time.LocalTime.now().let { it.hour * 60 + it.minute }) {
+    val phase = com.zhaoxi.app.town.ImmersiveSceneSpec.dayPhaseOf(minuteOfDay)
     when (kind) {
-        Kind.TRAIN -> drawTrainCabin(p, tSec)
-        Kind.FLIGHT -> drawFlightWindow(p, tSec)
-        Kind.COACH -> drawCoachRoad(p, tSec)
+        Kind.TRAIN -> drawTrainCabin(p, tSec, phase)
+        Kind.FLIGHT -> drawFlightWindow(p, tSec, phase)
+        Kind.COACH -> drawCoachRoad(p, tSec, phase)
         Kind.CINEMA -> drawCinemaHall(p, tSec)
         Kind.STAGE -> drawConcertStage(p, tSec)
         Kind.MEETING -> drawMeetingRoom(p, tSec)
@@ -177,27 +179,57 @@ private fun DrawScope.drawPassengerHead(cx: Float, cy: Float, r: Float, hair: Co
     drawArc(hair, 180f, 180f, true, Offset(cx - r * 0.86f, cy - r * 0.86f + r * 0.18f), Size(r * 1.72f, r * 1.72f))
 }
 
-// ------------------------------------------------ 1. 高铁车厢
-private fun DrawScope.drawTrainCabin(p: Float, tSec: Float) {
+// ------------------------------------------------ 1. 高铁车厢（窗外与现实昼夜同步）
+private fun DrawScope.drawTrainCabin(p: Float, tSec: Float, phase: com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase) {
+    val night = phase == com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.NIGHT
     val w = size.width; val h = size.height
-    drawRect(Brush.verticalGradient(listOf(Color(0xFFEEF2F5), Color(0xFFD5DEE6), Color(0xFFBAC8D4))))
-    // 顶灯带与行李架
-    rr(Color(0xFFFFFDF5), 0f, h * 0.04f, w, h * 0.035f, 6f)
-    rr(Color(0xFFB8C5D1), 0f, h * 0.13f, w, h * 0.022f, 4f)
-    // 行李架上的包
+    val wallGrad = when (phase) {
+        com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.NIGHT -> listOf(Color(0xFF37485A), Color(0xFF283544), Color(0xFF1F2A36))
+        com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.DUSK -> listOf(Color(0xFFEFE6DC), Color(0xFFD9C9B8), Color(0xFFBFAE9E))
+        else -> listOf(Color(0xFFEEF2F5), Color(0xFFD5DEE6), Color(0xFFBAC8D4))
+    }
+    drawRect(Brush.verticalGradient(wallGrad))
+    // 夜间车厢顶灯调暗为暖黄氛围灯，白天为明亮白灯带
+    rr(if (night) Color(0xFFFFD58A) else Color(0xFFFFFDF5), 0f, h * 0.04f, w, h * 0.03f, 6f)
+    if (night) drawRect(Color(0x22FFB74D), Offset(0f, 0f), Size(w, h * 0.35f))
+    rr(if (night) Color(0xFF586C7E) else Color(0xFFB8C5D1), 0f, h * 0.13f, w, h * 0.022f, 4f)
     for (k in 0..5) {
         val bx = w * 0.05f + k * w * 0.17f
         rr(listOf(Color(0xFF3D6E63), Color(0xFF8C5A3C), Color(0xFF425C8C))[k % 3], bx, h * 0.075f, w * 0.1f, h * 0.055f, 6f)
     }
-    // 车窗区域（右侧大车窗）
     val wx = w * 0.30f; val wy = h * 0.19f; val ww = w * 0.62f; val wh = h * 0.50f
     rr(Color(0xFF6E8191), wx - 8.dp.toPx(), wy - 8.dp.toPx(), ww + 16.dp.toPx(), wh + 16.dp.toPx(), 22.dp.toPx())
-    // 窗内裁剪
     val nc = drawContext.canvas.nativeCanvas
     nc.save()
     nc.clipRect(wx, wy, wx + ww, wy + wh)
-    drawRect(Brush.verticalGradient(listOf(Color(0xFF8ED0F7), Color(0xFFD6F0FF))), Offset(wx, wy), Size(ww, wh))
-    // 远山（慢速视差）
+    val skyColors = when (phase) {
+        com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.NIGHT -> listOf(Color(0xFF08142B), Color(0xFF152B4E), Color(0xFF2B4166))
+        com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.DAWN -> listOf(Color(0xFF7CB7E8), Color(0xFFFFD7A8), Color(0xFFFFE8C8))
+        com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.DUSK -> listOf(Color(0xFF4E5D94), Color(0xFFE88D67), Color(0xFFFFC482))
+        com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.DAY -> listOf(Color(0xFF8ED0F7), Color(0xFFD6F0FF), Color(0xFFE6F7FF))
+    }
+    drawRect(Brush.verticalGradient(skyColors), Offset(wx, wy), Size(ww, wh))
+
+    // 天体：夜晚月亮与星星、清晨/黄昏斜阳
+    if (night) {
+        for (k in 0..22) {
+            val sx = wx + ((k * 73 % 97) / 97f) * ww
+            val sy = wy + ((k * 41 % 53) / 53f) * wh * 0.42f
+            drawCircle(Color.White.copy(alpha = 0.45f + (k % 3) * 0.2f), (1.1f + k % 2).dp.toPx() * 0.6f, Offset(sx, sy))
+        }
+        drawCircle(Color(0xFFFFF3C4), 13.dp.toPx(), Offset(wx + ww * 0.78f, wy + wh * 0.22f))
+        drawCircle(skyColors[0], 11.dp.toPx(), Offset(wx + ww * 0.82f, wy + wh * 0.19f))
+    } else if (phase != com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.DAY) {
+        drawCircle(if (phase == com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.DUSK) Color(0xFFFFB74D) else Color(0xFFFFF8E1), 14.dp.toPx(), Offset(wx + ww * 0.76f, wy + wh * 0.44f))
+    }
+
+    // 远山（夜晚深蓝剪影 / 晨昏暖紫 / 白天青绿）
+    val hillCol = when (phase) {
+        com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.NIGHT -> Color(0xFF14263E)
+        com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.DAWN -> Color(0xFF8BA6B5)
+        com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.DUSK -> Color(0xFF6E5A78)
+        com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.DAY -> Color(0xFF7BAE9C)
+    }
     for (i in 0..7) {
         val mx = wx - (p * ww * 3.2f + i * ww * 0.34f) % (ww * 1.4f) + ww * 0.1f
         val mh = wh * (0.25f + (i % 3) * 0.07f)
@@ -207,40 +239,45 @@ private fun DrawScope.drawTrainCabin(p: Float, tSec: Float) {
             lineTo(mx + ww * 0.2f, wy + wh * 0.78f)
             close()
         }
-        drawPath(path, Color(0xFF7BAE9C))
+        drawPath(path, hillCol)
     }
-    // 近处田野绿带
-    drawRect(Color(0xFF8CCB6E), Offset(wx, wy + wh * 0.74f), Size(ww, wh * 0.26f))
-    // 飞驰的树与电线杆（高速视差）
+    // 近处田野与夜间沿线村灯
+    drawRect(
+        when (phase) {
+            com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.NIGHT -> Color(0xFF11232B)
+            com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.DUSK -> Color(0xFF7A7650)
+            else -> Color(0xFF8CCB6E)
+        },
+        Offset(wx, wy + wh * 0.74f), Size(ww, wh * 0.26f)
+    )
     for (i in 0..14) {
         val tx = wx + ww - ((p * ww * 26f + i * 72.dp.toPx()) % (ww + 120.dp.toPx()))
         val isPole = i % 3 == 0
         if (isPole) {
-            drawRect(Color(0xFF6E7B83), Offset(tx, wy + wh * 0.36f), Size(3.dp.toPx(), wh * 0.48f))
-            drawRect(Color(0xFF6E7B83), Offset(tx - 12.dp.toPx(), wy + wh * 0.38f), Size(27.dp.toPx(), 2.5.dp.toPx()))
+            drawRect(if (night) Color(0xFF243447) else Color(0xFF6E7B83), Offset(tx, wy + wh * 0.36f), Size(3.dp.toPx(), wh * 0.48f))
+            drawRect(if (night) Color(0xFF243447) else Color(0xFF6E7B83), Offset(tx - 12.dp.toPx(), wy + wh * 0.38f), Size(27.dp.toPx(), 2.5.dp.toPx()))
         } else {
-            drawCircle(Color(0xFF4D9A58), 11.dp.toPx(), Offset(tx, wy + wh * 0.70f))
-            drawCircle(Color(0xFF66B56E), 8.dp.toPx(), Offset(tx + 8.dp.toPx(), wy + wh * 0.67f))
+            if (night) {
+                // 夜里飞驰而过的暖黄灯火与树影
+                drawCircle(Color(0xFF1D3B3B), 11.dp.toPx(), Offset(tx, wy + wh * 0.70f))
+                drawCircle(Color(0xFFFFD166), 2.2.dp.toPx(), Offset(tx + 12.dp.toPx(), wy + wh * 0.78f))
+            } else {
+                drawCircle(Color(0xFF4D9A58), 11.dp.toPx(), Offset(tx, wy + wh * 0.70f))
+                drawCircle(Color(0xFF66B56E), 8.dp.toPx(), Offset(tx + 8.dp.toPx(), wy + wh * 0.67f))
+            }
         }
     }
-    // 远处隧道间歇掠过光带
     nc.restore()
-    // 接触网电线斜线动感
     drawLine(Color(0x668090A0), Offset(wx, wy + wh * 0.36f), Offset(wx + ww, wy + wh * 0.38f), 1.5.dp.toPx())
 
-    // 车厢壁下方与座椅
-    drawRect(Color(0xFFC9D5DF), Offset(0f, wy + wh), Size(w, h - (wy + wh)))
-    drawSeatBack(w * 0.16f, h * 0.48f, w * 0.24f, h * 0.44f, Color(0xFF3E6B89), Color(0xFF2E536B))
-    drawSeatBack(w * 0.84f, h * 0.50f, w * 0.24f, h * 0.44f, Color(0xFF3E6B89), Color(0xFF2E536B))
-    // 小桌板 + 保温杯 + 书
+    drawRect(if (night) Color(0xFF2C3A48) else Color(0xFFC9D5DF), Offset(0f, wy + wh), Size(w, h - (wy + wh)))
+    drawSeatBack(w * 0.16f, h * 0.48f, w * 0.24f, h * 0.44f, if (night) Color(0xFF2B4D68) else Color(0xFF3E6B89), if (night) Color(0xFF1F3B52) else Color(0xFF2E536B))
+    drawSeatBack(w * 0.84f, h * 0.50f, w * 0.24f, h * 0.44f, if (night) Color(0xFF2B4D68) else Color(0xFF3E6B89), if (night) Color(0xFF1F3B52) else Color(0xFF2E536B))
     rr(Color(0xFFE9D8BE), w * 0.52f, h * 0.71f, w * 0.22f, h * 0.03f, 4f)
     rr(Color(0xFFF5F0E8), w * 0.55f, h * 0.645f, w * 0.04f, h * 0.065f, 4f)
-    // 书本
     rr(Color(0xFFFFF8E8), w * 0.60f, h * 0.68f, w * 0.10f, h * 0.03f, 2f)
-    // 主角靠窗坐姿（头与肩膀）
     drawCircle(Color(0xFF4E8B7E), w * 0.085f, Offset(w * 0.43f, h * 0.84f))
     drawPassengerHead(w * 0.43f, h * 0.62f, 18.dp.toPx())
-    // 顶部 LED 滚动电子屏
     rr(Color(0xFF1C262B), w * 0.32f, h * 0.10f, w * 0.34f, h * 0.055f, 4f)
     val msg = "欢迎乘坐朝夕号 · 旅途愉快 · "
     val shift = ((tSec * 3.2f) % msg.length).toInt()
@@ -251,25 +288,42 @@ private fun DrawScope.drawTrainCabin(p: Float, tSec: Float) {
     }
 }
 
-// ------------------------------------------------ 2. 飞机舷窗
-private fun DrawScope.drawFlightWindow(p: Float, tSec: Float) {
+// ------------------------------------------------ 2. 飞机舷窗（天空与云海按现实昼夜变化）
+private fun DrawScope.drawFlightWindow(p: Float, tSec: Float, phase: com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase) {
+    val night = phase == com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.NIGHT
     val w = size.width; val h = size.height
-    // 机舱内壁米白弧面
-    drawRect(Brush.verticalGradient(listOf(Color(0xFFF3F0EA), Color(0xFFDCD7CE), Color(0xFFBFB9AE))))
-    // 舷窗外框
+    drawRect(Brush.verticalGradient(if (night) listOf(Color(0xFF3A4656), Color(0xFF2B3644), Color(0xFF1E2733)) else listOf(Color(0xFFF3F0EA), Color(0xFFDCD7CE), Color(0xFFBFB9AE))))
     val ox = w * 0.58f; val oy = h * 0.43f; val ow = w * 0.42f; val oh = h * 0.66f
     drawOval(Color(0xFFA9A398), Offset(ox - ow / 2 - 12.dp.toPx(), oy - oh / 2 - 12.dp.toPx()), Size(ow + 24.dp.toPx(), oh + 24.dp.toPx()))
-    drawOval(Color(0xFFEDE9E2), Offset(ox - ow / 2 - 5.dp.toPx(), oy - oh / 2 - 5.dp.toPx()), Size(ow + 10.dp.toPx(), oh + 10.dp.toPx()))
-    // 天空与云海（裁剪到椭圆内）
+    drawOval(if (night) Color(0xFF495664) else Color(0xFFEDE9E2), Offset(ox - ow / 2 - 5.dp.toPx(), oy - oh / 2 - 5.dp.toPx()), Size(ow + 10.dp.toPx(), oh + 10.dp.toPx()))
     val nc = drawContext.canvas.nativeCanvas
     nc.save()
     val clipPath = android.graphics.Path().apply { addOval(ox - ow / 2, oy - oh / 2, ox + ow / 2, oy + oh / 2, android.graphics.Path.Direction.CW) }
     nc.clipPath(clipPath)
-    drawRect(
-        Brush.verticalGradient(listOf(Color(0xFF2B5BA8), Color(0xFF6FA8E8), Color(0xFFF6C99E).lerp(Color(0xFFFFB37A), p))),
-        Offset(ox - ow, oy - oh), Size(ow * 2, oh * 2)
-    )
-    // 机翼（从下方伸向远方，翼尖小翼）
+    val sky = when (phase) {
+        com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.NIGHT -> listOf(Color(0xFF050B1C), Color(0xFF0E1D3D), Color(0xFF1E315A))
+        com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.DAWN -> listOf(Color(0xFF2B4C8C), Color(0xFF8FB9E8), Color(0xFFFFD6A5))
+        com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.DUSK -> listOf(Color(0xFF1F2D5C), Color(0xFF8B5E9E), Color(0xFFFF9A62))
+        com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.DAY -> listOf(Color(0xFF2B5BA8), Color(0xFF6FA8E8), Color(0xFFF6C99E).lerp(Color(0xFFFFB37A), p))
+    }
+    drawRect(Brush.verticalGradient(sky), Offset(ox - ow, oy - oh), Size(ow * 2, oh * 2))
+
+    if (night) {
+        // 星空与月亮 + 下方城市灯海
+        for (k in 0..28) {
+            val sx = ox - ow * 0.45f + ((k * 59 % 101) / 101f) * ow * 0.9f
+            val sy = oy - oh * 0.42f + ((k * 37 % 89) / 89f) * oh * 0.45f
+            drawCircle(Color.White.copy(alpha = 0.5f + (k % 3) * 0.16f), 1.2.dp.toPx(), Offset(sx, sy))
+        }
+        drawCircle(Color(0xFFFFF6D6), 11.dp.toPx(), Offset(ox + ow * 0.18f, oy - oh * 0.24f))
+        for (k in 0..20) {
+            val lx = ox - ow * 0.45f + ((k * 47 % 97) / 97f) * ow * 0.9f
+            val ly = oy + oh * (0.30f + (k % 4) * 0.04f)
+            drawCircle(Color(0xFFFFD166).copy(alpha = 0.75f), 1.4.dp.toPx(), Offset(lx, ly))
+        }
+    }
+
+    // 机翼（夜间呈暗银蓝剪影，带红绿航行灯闪烁）
     val wingTipY = oy + oh * 0.16f + sin(tSec * 1.8f) * 1.5.dp.toPx()
     val wing = Path().apply {
         moveTo(ox - ow * 0.6f, oy + oh * 0.55f)
@@ -278,30 +332,37 @@ private fun DrawScope.drawFlightWindow(p: Float, tSec: Float) {
         lineTo(ox + ow * 0.39f, oy + oh * 0.46f)
         close()
     }
-    drawPath(wing, Color(0xFFD9DFE8))
-    drawLine(Color(0x99FFFFFF), Offset(ox - ow * 0.5f, oy + oh * 0.53f), Offset(ox + ow * 0.28f, wingTipY), 2.dp.toPx())
-    // 云海（多层椭圆云朵向后漂移）
+    drawPath(wing, if (night) Color(0xFF8D9BB0) else Color(0xFFD9DFE8))
+    drawLine(if (night) Color(0x55FFFFFF) else Color(0x99FFFFFF), Offset(ox - ow * 0.5f, oy + oh * 0.53f), Offset(ox + ow * 0.28f, wingTipY), 2.dp.toPx())
+    if (night && (tSec % 1.1f) < 0.6f) {
+        drawCircle(Color(0xFFFF3B30).copy(alpha = 0.3f), 9.dp.toPx(), Offset(ox + ow * 0.32f, wingTipY - 4.dp.toPx()))
+        drawCircle(Color(0xFFFF3B30), 4.dp.toPx(), Offset(ox + ow * 0.32f, wingTipY - 4.dp.toPx()))
+    }
+
+    // 云海（夜间暗蓝云层 / 晨昏金粉云）
     for (i in 0..15) {
         val layer = i % 2
         val cx = ox + ow - ((p * ow * (if (layer == 0) 2.2f else 3.4f) + i * ow * 0.37f) % (ow * 2.2f)) + ow * 0.1f
         val cy = oy + oh * (0.42f + (i % 5) * 0.09f) + sin(i * 2.1f) * 8.dp.toPx()
         val rad = (16.dp.toPx()) * (1f + layer * 0.55f) * (1f + (i % 3) * 0.2f)
-        drawCircle(Color(0xEEFFFFFF).copy(alpha = if (layer == 0) 0.55f else 0.86f), rad, Offset(cx, cy))
-        drawCircle(Color(0xEEFFFFFF).copy(alpha = if (layer == 0) 0.5f else 0.82f), rad * 0.75f, Offset(cx + rad * 0.8f, cy + rad * 0.2f))
+        val baseCol = when (phase) {
+            com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.NIGHT -> Color(0xFF2C3F63)
+            com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.DUSK -> Color(0xFFFFD3B0)
+            else -> Color(0xEEFFFFFF)
+        }
+        drawCircle(baseCol.copy(alpha = if (layer == 0) 0.5f else 0.84f), rad, Offset(cx, cy))
+        drawCircle(baseCol.copy(alpha = if (layer == 0) 0.45f else 0.78f), rad * 0.75f, Offset(cx + rad * 0.8f, cy + rad * 0.2f))
     }
     nc.restore()
-    // 窗户玻璃高光弧
     drawArc(Color(0x33FFFFFF), 120f, 70f, false, Offset(ox - ow / 2 + 8.dp.toPx(), oy - oh / 2 + 8.dp.toPx()), Size(ow - 16.dp.toPx(), oh - 16.dp.toPx()), style = Stroke(3.dp.toPx()))
 
-    // 阅读灯与安全带指示灯
     rr(Color(0xFF3A4048), w * 0.20f, h * 0.07f, w * 0.20f, h * 0.055f, 5f)
     drawCircle(Color(0xFFFFD86B), 4.dp.toPx(), Offset(w * 0.24f, h * 0.097f))
     drawCircle(Color(0xFFFF6B4A), 3.dp.toPx(), Offset(w * 0.29f, h * 0.097f))
-    // 座椅与乘客（左侧）
-    drawSeatBack(w * 0.22f, h * 0.40f, w * 0.34f, h * 0.54f, Color(0xFF2E3E6E), Color(0xFF233152))
+    if (night) drawCircle(Color(0x22FFD86B), 22.dp.toPx(), Offset(w * 0.24f, h * 0.11f))
+    drawSeatBack(w * 0.22f, h * 0.40f, w * 0.34f, h * 0.54f, if (night) Color(0xFF1E2C52) else Color(0xFF2E3E6E), Color(0xFF233152))
     drawCircle(Color(0xFF4B6FA8), w * 0.12f, Offset(w * 0.25f, h * 0.86f))
     drawPassengerHead(w * 0.25f, h * 0.55f, 20.dp.toPx(), hair = Color(0xFF2C2220))
-    // 小桌板放水杯
     rr(Color(0xFFE9E3D8), w * 0.40f, h * 0.75f, w * 0.10f, h * 0.026f, 3f)
     rr(Color(0xFFFFFFFF), w * 0.42f, h * 0.695f, w * 0.026f, h * 0.055f, 3f)
 }
@@ -312,9 +373,9 @@ private fun Color.lerp(other: Color, f: Float): Color {
 }
 
 // ------------------------------------------------ 3. 大巴公路
-private fun DrawScope.drawCoachRoad(p: Float, tSec: Float) {
+private fun DrawScope.drawCoachRoad(p: Float, tSec: Float, phase: com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase = com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.DAY) {
     val w = size.width; val h = size.height
-    drawRect(Brush.verticalGradient(listOf(Color(0xFF9AD2F5), Color(0xFFE8F6FF))))
+    drawRect(Brush.verticalGradient(if (phase == com.zhaoxi.app.town.ImmersiveSceneSpec.SceneDayPhase.NIGHT) listOf(Color(0xFF0B1830), Color(0xFF243A5E)) else listOf(Color(0xFF9AD2F5), Color(0xFFE8F6FF))))
     val horizonY = h * 0.46f
     // 远山起伏
     val hill = Path().apply {

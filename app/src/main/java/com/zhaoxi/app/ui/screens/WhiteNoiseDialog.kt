@@ -93,7 +93,7 @@ fun WhiteNoiseDialog(onDismiss: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(AppLang.t("白噪音 · 自由选 / 混音", "Ambient sound mixer"), fontFamily = Sans, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Text(AppLang.t("公共领域真实环境录音 · 本地离线混音，含电视雪花屏原声。", "Real CC0 public-domain recordings. Offline mixing, incl. TV static."), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                    Text(AppLang.t("11 种低沉柔和环境录音 · 本地离线混音，去尖柔化不吵耳。", "11 warm low-passed ambient recordings. Offline mixing."), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
                 }
                 Box(
                     Modifier.clip(RoundedCornerShape(50)).background(if (playing) InkSolid else TealSoft).clickable {
@@ -104,7 +104,7 @@ fun WhiteNoiseDialog(onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("雨夜暖炉" to setOf("rain", "fire"), "海边松林" to setOf("ocean", "wind"), "专注屏蔽" to setOf("brown", "rain"), "咖啡馆加班" to setOf("cafe", "pink")).forEach { (label, ids) ->
+                listOf("雨夜暖炉" to setOf("rain", "fire"), "海边松林" to setOf("ocean", "wind"), "专注屏蔽" to setOf("brown", "rain"), "咖啡馆加班" to setOf("cafe", "brown")).forEach { (label, ids) ->
                     Box(Modifier.clip(RoundedCornerShape(50)).background(if (selected == ids) Lime else PaperDeep).clickable { apply(ids, autoPlay = true) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
                         Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (selected == ids) OnLime else Ink)
                     }
@@ -173,7 +173,7 @@ fun WhiteNoiseDialog(onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                AppLang.t("🎙 音源与授权：CC0 公共领域真实录音（点击查看每条来源） ›", "🎙 Source & license: CC0 public-domain recordings ›"),
+                AppLang.t("🎙 音源与授权：真实环境录音（点击查看每条来源） ›", "🎙 Sources & licenses ›"),
                 fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal,
                 modifier = Modifier.clickable { showSources = true }.padding(vertical = 4.dp)
             )
@@ -222,7 +222,7 @@ private fun NoiseSourcesDialog(onDismiss: () -> Unit) {
             Text(AppLang.t("音源与授权（真实录音，非程序合成）", "Sources & Licenses"), fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(4.dp))
             Text(
-                AppLang.t("13 种音色全部为 CC0 真实录音：其中 12 种各含 3 个采样子片段（parts），经统一响度（-25 LUFS、峰值限幅）处理后随机交叉淡化播放；电视雪花白噪为作者 OwennewO 发布的 CC0 1.0 公共领域录音。每条录音均附原始来源页面链接与作者署名供溯源核对。", "All 13 sounds are CC0 real recordings: 12 scenes have 3 parts each, loudness-normalized and crossfaded in shuffle order; TV static is CC0 1.0 by OwennewO. Each clip links to its original source page for attribution."),
+                AppLang.t("11 种音色各含 3 段真实录音（parts），统一响度并对前几种环境音做暖色低通柔化处理（压掉刺耳高频，保留低沉近场包裹感），随机交叉淡化播放。每条录音均附原始来源页面链接与作者署名供溯源核对。", "All 11 sounds have 3 real recording parts each, loudness-normalized and warm low-pass filtered for soft near-field listening, crossfaded in shuffle order."),
                 fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkSoft
             )
             Spacer(Modifier.height(10.dp))
@@ -236,7 +236,7 @@ private fun NoiseSourcesDialog(onDismiss: () -> Unit) {
                     ) {
                         Text(if (it.parts.size > 1) "$zhName · ${it.parts.size} 段随机轮换" else "$zhName · 单曲无缝循环", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
                         Spacer(Modifier.height(2.dp))
-                        Text("作者：${it.author} · ${if (it.id == "white") "CC0 1.0" else "原页面授权"}", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
+                        Text("作者：${it.author} · 原页面授权", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
                         if (it.parts.size > 1) {
                             Row(Modifier.horizontalScroll(rememberScrollState())) {
                                 it.parts.forEach { pr ->

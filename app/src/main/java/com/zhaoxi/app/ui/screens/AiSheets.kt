@@ -454,7 +454,7 @@ fun AiAssistantSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("AI 助手", fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
                     Text(
-                        if (config.configured) "已连接 · ${config.model}" else "尚未配置 AI Agent",
+                        if (config.configured) "已连接自有 API · ${config.model}（优先用自有额度，不扣云端免费次数）" else "尚未配置 AI Agent（配置后优先用你自己的额度）",
                         fontFamily = Sans, fontSize = 11.sp, color = if (config.configured) Teal else InkSoft
                     )
                 }

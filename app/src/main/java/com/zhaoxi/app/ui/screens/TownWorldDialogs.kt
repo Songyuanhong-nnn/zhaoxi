@@ -14,6 +14,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import com.zhaoxi.app.town.RingTossEngine
+import com.zhaoxi.app.town.StationStopLogic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -96,6 +97,7 @@ import kotlin.math.sin
  * - plot: 12 块独立菜畦总览 + 单块种植 / 浇水加速 / 施肥 / 收获
  * - sell: 背包农产品出售 + 种子补给
  */
+/** 农场与谷仓统一面板（v2.21.0 重做）：菜畦护理（湿度/除草/品质）、谷仓仓库一键清仓、每日收购订单与农资。 */
 @Composable
 fun FarmMainDialog(
     initialPlot: Int,
@@ -108,61 +110,148 @@ fun FarmMainDialog(
     onBanner: (String) -> Unit,
     onClose: () -> Unit
 ) {
-    var mode by remember(initialMode) { mutableStateOf(initialMode) }
+    var mode by remember(initialMode) {
+        mutableStateOf(when (initialMode) { "sell" -> "sell"; "orders" -> "orders"; else -> "plot" })
+    }
     var selected by remember(initialPlot) { mutableIntStateOf(initialPlot.coerceIn(0, 11)) }
     var ver by remember { mutableIntStateOf(0) }
-    var msg by remember { mutableStateOf("菜畦按真实时间慢慢长；浇水后约 2.5 分钟成熟，浇水那一刻就会立刻长高。") }
+    var msg by remember { mutableStateOf("湿度保持在 20% 以上作物就全速生长；浇水 +1 护理、除草 +2 护理，护理分决定收获星级补贴。") }
     val ctx = LocalContext.current
     val pop = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
-    fun bumpScale() { scope.launch { pop.snapTo(0.55f); pop.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 520f)) } }
+    fun bump() { scope.launch { pop.snapTo(0.75f); pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 520f)) } }
 
     LaunchedEffect(Unit) { while (true) { delay(1000); farmStore.tick(); ver++ } }
 
+    fun doHarvestOne(idx: Int): Int {
+        val h = farmStore.harvestDetail(idx) ?: return 0
+        agents.addItem(h.itemId, h.count)
+        if (h.bonusCoins > 0) addCoins(h.bonusCoins)
+        val nm = com.zhaoxi.app.town.itemOf(h.itemId)
+        return 1
+    }
+
     AnimatedAppDialog(onDismissRequest = onClose) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Paper).border(1.dp, Line, RoundedCornerShape(28.dp)).padding(16.dp)
+            Modifier.fillMaxWidth().heightIn(max = 680.dp).clip(RoundedCornerShape(26.dp)).background(Paper)
+                .border(1.dp, Line, RoundedCornerShape(26.dp)).verticalScroll(rememberScrollState()).padding(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (mode == "sell") AppLang.t("谷仓与农资铺", "Barn & seed shop") else AppLang.t("朝夕大农场 · 12 号生态田", "Zhaoxi Big Farm · 12 plots"), fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Text(AppLang.t("🌱 种子 ${farmStore.state.seeds} 粒 · 💰 农收可做菜也能卖", "${farmStore.state.seeds} seeds · crops cook or sell"), fontFamily = Sans, fontSize = 10.5.sp, color = Teal)
+                    Text(
+                        when (mode) { "sell" -> "谷仓 · 农产品收购仓库"; "orders" -> "谷仓 · 每日订单与农资铺"; else -> "朝夕大农场 · 12 块生态田" },
+                        fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink
+                    )
+                    Text("🌱 种子 ${farmStore.state.seeds} 粒 · 规则固定透明，不靠随机碰运气", fontFamily = Sans, fontSize = 10.5.sp, color = Teal)
                 }
-                Text(if (mode == "sell") "回菜畦" else "去卖菜", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (mode == "sell") PaperDeep else Lime).clickable { mode = if (mode == "sell") "plot" else "sell" }.padding(horizontal = 10.dp, vertical = 6.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PaperDeep).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("plot" to "🌾 菜畦护理", "sell" to "🏚 谷仓卖菜", "orders" to "📋 订单农资").forEach { (k, label) ->
+                    val on = mode == k
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (on) InkSolid else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable { mode = k; ver++ }.padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) { Text(label, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink) }
+                }
             }
             Spacer(Modifier.height(10.dp))
 
             if (mode == "sell") {
                 val sellItems = FARM_CROPS.map { it.itemId to it.price } + listOf("apple" to 4, "honey" to 12) + com.zhaoxi.app.town.FishingGame.SPECIES.map { it.itemId to it.price }
-                Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    sellItems.forEach { (id, price) ->
-                        val it = com.zhaoxi.app.town.itemOf(id)
-                        val have = agents.bagCount(id)
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("${it.glyph} ${it.zh}", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-                            Text("背包 ×$have · 单价 $price", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
-                            Spacer(Modifier.width(8.dp))
-                            Box(Modifier.clip(RoundedCornerShape(50)).background(if (have > 0) Lime else PaperDeep).clickable(enabled = have > 0) {
-                                agents.addItem(id, -1); addCoins(price); ver++; onChanged(); msg = "卖出了 1 份${it.zh}，工分 +$price"; onBanner("农收售出 · +$price 工分")
-                            }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                                Text("卖 1", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (have > 0) OnLime else InkFaint)
+                val totalAll = sellItems.sumOf { (id, pr) -> agents.bagCount(id) * pr }
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (totalAll > 0) Lime else PaperDeep)
+                        .clickable(enabled = totalAll > 0) {
+                            var gained = 0
+                            sellItems.forEach { (id, pr) ->
+                                val have = agents.bagCount(id)
+                                if (have > 0) { agents.addItem(id, -have); gained += have * pr }
                             }
+                            addCoins(gained); ver++; onChanged()
+                            msg = "💰 已一键卖出仓库全部农产品与鱼获，合计工分 +$gained！"
+                            onBanner("谷仓清仓 · 工分 +$gained")
+                            runCatching { com.zhaoxi.app.audio.Sfx.play(ctx, "coin") }
+                        }.padding(vertical = 11.dp, horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(if (totalAll > 0) "一键卖出全部库存（共得 +$totalAll 工分）" else "背包里还没有可卖的农产品/鱼获", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (totalAll > 0) OnLime else InkSoft)
+                }
+                Spacer(Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    sellItems.forEach { (id, price) ->
+                        val item = com.zhaoxi.app.town.itemOf(id)
+                        val have = agents.bagCount(id)
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(12.dp)).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${item.glyph} ${item.zh}", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                            Text("有 $have · 单价 $price", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                            Spacer(Modifier.width(6.dp))
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(if (have > 0) TealSoft else PaperDeep).clickable(enabled = have > 0) {
+                                agents.addItem(id, -1); addCoins(price); ver++; onChanged(); msg = "卖出 1 份${item.zh}，工分 +$price"
+                            }.padding(horizontal = 9.dp, vertical = 6.dp)) { Text("卖1", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (have > 0) Teal else InkFaint) }
+                            Spacer(Modifier.width(4.dp))
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(if (have > 0) LimeSoft else PaperDeep).clickable(enabled = have > 0) {
+                                agents.addItem(id, -have); addCoins(price * have); ver++; onChanged(); msg = "卖出全部${item.zh} ×$have，工分 +${price * have}"
+                            }.padding(horizontal = 9.dp, vertical = 6.dp)) { Text("全卖", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (have > 0) Ink else InkFaint) }
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(TealSoft).clickable {
-                            if (farmStore.buySeeds(3, 3) { c -> spendCoins(c) }) { ver++; msg = "买到 3 粒种子，已放进种子袋" } else msg = "种子不够工分：3 粒种子需要 3 工分"
-                        }.padding(12.dp), contentAlignment = Alignment.Center) { Text("🌱 买 3 粒种子 · 3 工分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink) }
-                        Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(PaperDeep).clickable {
-                            if (farmStore.buySeeds(10, 8) { c -> spendCoins(c) }) { ver++; msg = "买到 10 粒种子" } else msg = "10 粒种子需要 8 工分"
-                        }.padding(12.dp), contentAlignment = Alignment.Center) { Text("大包 10 粒 · 8 工分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                }
+            } else if (mode == "orders") {
+                val todayStr = java.time.LocalDate.now().toString()
+                val orders = TownFarmLogic.dailyOrders(todayStr)
+                val claimed = farmStore.claimedOrders(todayStr)
+                Text("📋 今日谷仓收购订单（每天零点按日期更新 3 张，交够数量即领「货值 + 补贴」，比普通散卖更划算）", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
+                Spacer(Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    orders.forEach { o ->
+                        val done = o.index in claimed
+                        val have = agents.bagCount(o.crop.itemId)
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CardWhite).border(1.dp, if (done) Teal else Line, RoundedCornerShape(14.dp)).padding(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${o.crop.glyph} ${o.crop.zh} 订单", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                                Box(Modifier.clip(RoundedCornerShape(50)).background(if (done) PaperDeep else TealSoft).clickable(enabled = !done && have >= o.targetCount) {
+                                    agents.addItem(o.crop.itemId, -o.targetCount)
+                                    addCoins(o.totalReward)
+                                    farmStore.markOrderClaimed(todayStr, o.index)
+                                    ver++; onChanged()
+                                    msg = "✅ 交付 ${o.crop.zh} ×${o.targetCount}：货值 ${o.baseValue} + 补贴 ${o.bonusCoins} = 工分 +${o.totalReward}！"
+                                    onBanner("谷仓订单完成 · 工分 +${o.totalReward}")
+                                    runCatching { com.zhaoxi.app.audio.Sfx.play(ctx, "coin") }
+                                }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                    Text(if (done) "已交付" else "交付 +${o.totalReward}", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (done) InkFaint else Teal)
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "需求 ${o.targetCount} 份（背包现有 $have） · 货值 ${o.baseValue} + 订单补贴 ${o.bonusCoins}" + (if (!done && have < o.targetCount) " · 还差 ${o.targetCount - have} 份" else ""),
+                                fontFamily = Sans, fontSize = 10.5.sp, color = if (!done && have < o.targetCount) Amber else InkSoft
+                            )
+                        }
                     }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("🌱 农资种子补给", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Spacer(Modifier.height(5.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(TealSoft).clickable {
+                        if (farmStore.buySeeds(3, 3) { c -> spendCoins(c) }) { ver++; msg = "买到 3 粒通用种子（6 种作物任选下种）" } else msg = "工分不够：3 粒种子需 3 工分"
+                    }.padding(10.dp), contentAlignment = Alignment.Center) { Text("🌱 3 粒种子 · 3 工分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(PaperDeep).clickable {
+                        if (farmStore.buySeeds(10, 8) { c -> spendCoins(c) }) { ver++; msg = "买到大包 10 粒种子" } else msg = "工分不够：10 粒种子需 8 工分"
+                    }.padding(10.dp), contentAlignment = Alignment.Center) { Text("大包 10 粒 · 8 工分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PaperDeep).padding(10.dp)) {
+                    Text("农场成长规则表（固定算法，无隐藏随机）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    Text(
+                        "1. 浇水一次补满湿度 100%，8 秒冷却；有效湿润约 5 分钟，湿度 ≥20% 全速成长（约 2.8 分钟成熟），不足 20% 慢速成长。\n2. 种下约 35 秒后出现杂草，清除后约 45 秒再生；除草不卡生长，还给 +2 护理分与少量助长。\n3. 护理分 = 浇水次数×1 + 除草次数×2 + 施肥次数×1；≥4 分为 2 星、≥8 分为 3 星。\n4. 每块地产量固定为 3 或 4（同地同作物永远不变）；收获自动留种 +2，星级补贴当场发工分。",
+                        fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkSoft
+                    )
                 }
             } else {
                 val now = System.currentTimeMillis()
                 val plots = remember(ver, now / 1000L) { farmStore.state.plots.map { TownFarmLogic.settle(it, now) } }
-                // 12 块地块矩阵
                 for (row in 0 until 3) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         for (col in 0 until 4) {
@@ -170,12 +259,13 @@ fun FarmMainDialog(
                             val p = plots[idx]; val st = TownFarmLogic.stageOf(p, now); val on = idx == selected
                             Box(
                                 Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) LimeSoft else CardWhite)
-                                    .border(1.2.dp, if (on) Teal else Line, RoundedCornerShape(12.dp)).clickable { selected = idx }
-                                    .padding(vertical = 7.dp), contentAlignment = Alignment.Center
+                                    .border(1.2.dp, if (on) Teal else if (p.weeds) Amber else Line, RoundedCornerShape(12.dp)).clickable { selected = idx }
+                                    .padding(vertical = 6.dp), contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(if (st < 0) "🟫" else farmCropOf(p.cropId).glyph, fontFamily = Sans, fontSize = 18.sp)
+                                    Text(if (st < 0) "🟫" else farmCropOf(p.cropId).glyph + (if (p.weeds) "🌿" else ""), fontFamily = Sans, fontSize = 15.sp, maxLines = 1)
                                     Text("#${idx + 1} " + if (st < 0) "空" else if (st == 4) "可收" else "阶$st", fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (st == 4) Teal else InkSoft)
+                                    if (st >= 0) Text("💧${p.moisture.toInt()}%", fontFamily = Sans, fontSize = 8.5.sp, color = if (p.moisture >= 20f) Teal else Amber)
                                 }
                             }
                         }
@@ -183,28 +273,32 @@ fun FarmMainDialog(
                 }
                 Spacer(Modifier.height(8.dp))
                 val p = plots[selected]; val st = TownFarmLogic.stageOf(p, now); val crop = p.cropId.takeIf { it.isNotBlank() }?.let { farmCropOf(it) }
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(20.dp)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(crop?.glyph ?: "🟫", fontFamily = Sans, fontSize = 48.sp, modifier = Modifier.graphicsLayerScale(pop.value))
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(crop?.glyph ?: "🟫", fontFamily = Sans, fontSize = 40.sp, modifier = Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value })
                     Spacer(Modifier.height(4.dp))
-                    val label = when (st) {
-                        -1 -> "第 ${selected + 1} 号空菜畦 · 松好土等你下种"
-                        0 -> "${crop?.zh} · 阶段 0：种子刚入土（浇一次水立刻破土）"
-                        1 -> "${crop?.zh} · 阶段 1：嫩芽破土"
-                        2 -> "${crop?.zh} · 阶段 2：幼苗舒展长叶"
-                        3 -> "${crop?.zh} · 阶段 3：开花坐果，快熟了"
-                        else -> "${crop?.zh} · 阶段 4：熟透啦，可以收获！"
-                    }
-                    Text(label, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(
+                        if (st < 0) "第 ${selected + 1} 号空菜畦 · 松好土等你下种"
+                        else "${crop?.zh} · 阶段 $st/4（护理 ${p.careScore} 分 · 预计 ${TownFarmLogic.qualityStars(p.careScore)} 星）",
+                        fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink
+                    )
                     Spacer(Modifier.height(6.dp))
+                    Text("湿度 ${p.moisture.toInt()}%" + if (p.moisture < 20f && st >= 0) "（偏干，浇一瓢恢复全速）" else "（湿润充足）", fontFamily = Sans, fontSize = 10.sp, color = if (p.moisture >= 20f) Teal else Amber, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(3.dp))
                     Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
-                        Box(Modifier.fillMaxWidth(if (st < 0) 0f else (p.growth / 4f).coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(Teal))
+                        Box(Modifier.fillMaxWidth((p.moisture / 100f).coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(Teal))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("成长进度 ${(p.growth / 4f * 100).toInt()}%" + (if (p.weeds) " · 🌿 长草了，除草 +2 护理分！" else ""), fontFamily = Sans, fontSize = 10.sp, color = InkSoft, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(3.dp))
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
+                        Box(Modifier.fillMaxWidth((p.growth / 4f).coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(androidx.compose.ui.graphics.Color(0xFF57B85E)))
                     }
                     Spacer(Modifier.height(8.dp))
                     if (st < 0) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FARM_CROPS.forEach { c ->
                                 Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (farmStore.state.seeds > 0) TealSoft else PaperDeep).clickable {
-                                    if (farmStore.plant(selected, c.id)) { ver++; bumpScale(); onChanged(); msg = "种下了${c.zh}，点「浇水」看它马上发芽！" } else msg = "种子不够啦：每收一批返还 2 粒，或去谷仓补种"
+                                    if (farmStore.plant(selected, c.id)) { ver++; bump(); onChanged(); msg = "种下了${c.zh}，点「浇水」让它破土出芽！" } else msg = "种子不够啦：收获每批留种 2 粒，或去「订单农资」买种子"
                                 }.padding(horizontal = 10.dp, vertical = 8.dp)) {
                                     Text("${c.glyph} ${c.zh}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
                                 }
@@ -212,44 +306,69 @@ fun FarmMainDialog(
                         }
                     } else {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(Teal).clickable {
+                                if (farmStore.water(selected)) { ver++; bump(); onChanged(); runCatching { com.zhaoxi.app.audio.Sfx.play(ctx, "ok") }; msg = "💧 浇水成功：湿度补满 100%，护理分 +1！" }
+                                else msg = "这块地刚浇过（8 秒冷却），土还湿着不用急着浇"
+                            }.padding(horizontal = 12.dp, vertical = 8.dp)) { Text("💧 浇水", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color.White) }
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(if (p.weeds) AmberSoft else PaperDeep).clickable(enabled = p.weeds) {
+                                if (farmStore.clearWeed(selected)) { ver++; bump(); onChanged(); msg = "🌿 除草干净！护理分 +2，成长略加快" }
+                            }.padding(horizontal = 12.dp, vertical = 8.dp)) { Text(if (p.weeds) "🌿 除草 +2分" else "无杂草", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (p.weeds) Ink else InkFaint) }
                             if (st < 4) {
-                                Box(Modifier.clip(RoundedCornerShape(50)).background(Teal).clickable {
-                                    if (farmStore.water(selected)) { ver++; bumpScale(); onChanged(); com.zhaoxi.app.audio.Sfx.play(ctx, "ok"); msg = "💧 浇水成功，水分浸润土壤，作物肉眼可见地长了一截！" }
-                                    else msg = "这块地刚浇过，土还湿着（每 8 秒可再浇一瓢）"
-                                }.padding(horizontal = 12.dp, vertical = 8.dp)) { Text("💧 浇水加速", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White) }
                                 Box(Modifier.clip(RoundedCornerShape(50)).background(AmberSoft).clickable {
-                                    if (spendCoins(2)) { farmStore.fertilize(selected); ver++; bumpScale(); onChanged(); msg = "✨ 有机肥生效，成长度大幅提升！" } else msg = "施肥需要 2 工分"
-                                }.padding(horizontal = 12.dp, vertical = 8.dp)) { Text("✨ 施肥 · 2工分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                                    if (spendCoins(2)) { farmStore.fertilize(selected); ver++; bump(); onChanged(); msg = "✨ 有机肥生效：成长 +1.5、护理 +1（花 2 工分）" } else msg = "施肥需要 2 工分"
+                                }.padding(horizontal = 12.dp, vertical = 8.dp)) { Text("✨ 施肥 2分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink) }
                             }
                             if (st == 4) {
                                 Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable {
-                                    val got = farmStore.harvest(selected)
-                                    if (got != null) {
-                                        agents.addItem(got.first, got.second); ver++; bumpScale(); onChanged()
-                                        com.zhaoxi.app.audio.Sfx.play(ctx, "coin")
-                                        val nm = com.zhaoxi.app.town.itemOf(got.first)
-                                        msg = "${nm.glyph} 收获 ${nm.zh} ×${got.second} 已放进背包（留种 +2）！去灶台做菜或谷仓卖钱都可以"
-                                        onBanner("农场丰收 · ${nm.zh} +${got.second}")
+                                    val h = farmStore.harvestDetail(selected)
+                                    if (h != null) {
+                                        agents.addItem(h.itemId, h.count)
+                                        if (h.bonusCoins > 0) addCoins(h.bonusCoins)
+                                        ver++; bump(); onChanged()
+                                        runCatching { com.zhaoxi.app.audio.Sfx.play(ctx, "coin") }
+                                        val nm = com.zhaoxi.app.town.itemOf(h.itemId)
+                                        msg = "🧺 收获 ${nm.zh} ×${h.count}（${h.stars} 星品质）进背包，留种 +2" + (if (h.bonusCoins > 0) "，精品补贴工分 +${h.bonusCoins}" else "")
+                                        onBanner("农场丰收 · ${nm.zh} +${h.count}")
                                     }
-                                }.padding(horizontal = 14.dp, vertical = 8.dp)) { Text("🧺 收获进背包", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = OnLime) }
+                                }.padding(horizontal = 12.dp, vertical = 8.dp)) { Text("🧺 收获", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = OnLime) }
                             }
                             Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { farmStore.clear(selected); ver++; msg = "已铲空这块地，可换种别的作物" }.padding(horizontal = 10.dp, vertical = 8.dp)) { Text("铲掉", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft) }
                         }
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(TealSoft).clickable {
+                        val n = farmStore.waterAll(); ver++; onChanged()
+                        msg = if (n > 0) "💧 已给 $n 块地统一浇透水，湿度全部补满！" else "所有在种地块土还湿着或空地未种，无需重复浇水"
+                    }.padding(vertical = 9.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) { Text("💧 全场浇水", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(AmberSoft).clickable {
+                        val n = farmStore.clearAllWeeds(); ver++; onChanged()
+                        msg = if (n > 0) "🌿 一次清除 $n 块地的杂草，护理分大丰收！" else "地里现在没有杂草，很干净"
+                    }.padding(vertical = 9.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) { Text("🌿 全场除草", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Lime).clickable {
+                        var itemsGot = 0; var bonusGot = 0
+                        for (i in 0 until 12) {
+                            val h = farmStore.harvestDetail(i)
+                            if (h != null) { agents.addItem(h.itemId, h.count); itemsGot += h.count; bonusGot += h.bonusCoins }
+                        }
+                        if (bonusGot > 0) addCoins(bonusGot)
+                        ver++; onChanged()
+                        msg = if (itemsGot > 0) "🧺 一键收下全部成熟菜：共 $itemsGot 份进背包" + (if (bonusGot > 0) "，星级补贴 +$bonusGot 工分" else "") else "还没有熟透的作物，看看成长条或浇水加速"
+                    }.padding(vertical = 9.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) { Text("🧺 全收熟菜", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = OnLime) }
+                }
             }
-            if (msg.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(msg, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = Teal) }
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(InkSolid).clickable(onClick = onClose).padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
-                Text("回到农场里", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
+
+            if (msg.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(msg, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = Teal) }
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(InkSolid).clickable(onClick = onClose).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                Text("回到小镇农场", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
             }
         }
     }
 }
 
-private fun Modifier.graphicsLayerScale(s: Float): Modifier = this.graphicsLayer { scaleX = s; scaleY = s }
-
-/** 套圈小游戏 v2.20：手动跟手瞄准 + 落点预览 + 抛物线精确命中 + 奖品收藏 + 每日工分封顶 + 零重组帧绘制。 */
+/** 套圈小游戏 v2.21.0：点画面任意奖品直接朝它扔 + 滑杆微调 + 大按钮，外框可滚动保证横屏/小屏按钮永不被挤出屏幕。 */
 @Composable
 fun RingTossDialog(addCoins: (Int) -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
@@ -258,27 +377,36 @@ fun RingTossDialog(addCoins: (Int) -> Unit, onClose: () -> Unit) {
     fun dailyCoins(): Int = if (prefs.getString("date", "") == todayIso) prefs.getInt("coins", 0) else 0
 
     var session by remember { mutableStateOf(RingTossEngine.ThrowSession()) }
-    var aimX by remember { mutableFloatStateOf(0.5f) }
-    var msg by remember { mutableStateOf("左右拖动圆环或滑杆瞄准奖品，套中什么就抱走什么！") }
-    var landedRing by remember { mutableStateOf<Pair<Float, Boolean>?>(null) } // xFrac to hit
+    var aimX by remember { mutableFloatStateOf(0.51f) }
+    var msg by remember { mutableStateOf("点一下画面里想要的奖品就直接扔过去；也可滑杆瞄准后点「扔圈」。") }
+    var landedRing by remember { mutableStateOf<Pair<Float, String?>?>(null) }
     var wonLog by remember { mutableStateOf(listOf<String>()) }
     val flyP = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
 
-    fun throwRing() {
+    fun throwRingAt(target: Float) {
+        val cleanTarget = RingTossEngine.clampAim(target)
+        aimX = cleanTarget
         val (started, ok) = session.beginThrow()
-        if (!ok) return
-        val targetX = RingTossEngine.clampAim(aimX)
+        if (!ok) {
+            if (!session.flying && session.throwsLeft <= 0) {
+                session = session.restart()
+                throwRingAt(target)
+            }
+            return
+        }
         session = started
         landedRing = null
+        val hitCandidate = RingTossEngine.judgeLanding(cleanTarget, session.wonIds)
+        val landYFrac = hitCandidate?.let { RingTossEngine.prizeGroundYFrac(it) } ?: RingTossEngine.prizeGroundYFrac(RingTossEngine.prizes[3])
         scope.launch {
             flyP.snapTo(0f)
             flyP.animateTo(1f, tween(durationMillis = RingTossEngine.FLIGHT_DURATION_MS.toInt()))
-            val cur = session // session.flying 防并发，此处即刚起飞会话
-            val (settled, res) = cur.settleLanding(targetX, dailyCoins())
+            val (settled, res) = session.settleLanding(cleanTarget, dailyCoins())
             session = settled
             val hitPrize = res.prize
-            landedRing = targetX to (hitPrize != null)
+            landedRing = cleanTarget to hitPrize?.id
+            runCatching { com.zhaoxi.app.audio.Sfx.play(ctx, if (hitPrize != null) "coin" else "ok") }
             if (hitPrize != null) {
                 if (res.coinsGiven > 0) {
                     addCoins(res.coinsGiven)
@@ -286,155 +414,136 @@ fun RingTossDialog(addCoins: (Int) -> Unit, onClose: () -> Unit) {
                     prefs.edit().putString("date", todayIso).putInt("coins", nextDaily).apply()
                 }
                 wonLog = listOf("${hitPrize.emoji}${hitPrize.name}") + wonLog
-                msg = "🎯 漂亮！套中「${hitPrize.name}」已收入奖品栏" +
-                    (if (res.coinsGiven > 0) "，工分 +${res.coinsGiven}" else "（今日套圈工分已达 ${RingTossEngine.DAILY_COIN_CAP} 上限，纪念照拿）") + "！"
+                msg = "🎯 套中「${hitPrize.name}」抱走啦！" + (if (res.coinsGiven > 0) " 工分 +${res.coinsGiven}" else "（今日套圈工分已满 ${RingTossEngine.DAILY_COIN_CAP}，奖品照拿）")
             } else {
-                msg = "圈落在空地上了，看落点圈微调一下位置再扔～"
+                msg = "圈落在两桩之间的空地上了：对准奖品身上的位置再点一下试试！"
             }
         }
     }
 
-    AnimatedAppDialog(onDismissRequest = { if (!session.flying) onClose() }) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(26.dp)).padding(16.dp)) {
-            Text("⭕ 广场套圈摊 · 手准就能中", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
+    AnimatedAppDialog(onDismissRequest = { if (!session.flying) onClose() }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxWidth(0.94f).heightIn(max = 660.dp).clip(RoundedCornerShape(24.dp)).background(CardWhite)
+                .border(1.dp, Line, RoundedCornerShape(24.dp)).verticalScroll(rememberScrollState()).padding(14.dp)
+        ) {
+            Text("⭕ 广场套圈摊 · 手准就能中", fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
             Text(
-                "剩余 ${session.throwsLeft} / ${RingTossEngine.THROWS_PER_ROUND} 圈 · 本局收获 ${session.wonIds.size} 件 · 今日套圈工分 ${dailyCoins()}/${RingTossEngine.DAILY_COIN_CAP}",
+                "剩 ${session.throwsLeft} / ${RingTossEngine.THROWS_PER_ROUND} 圈 · 本局已抱走 ${session.wonIds.size} 件 · 今日套圈工分 ${dailyCoins()}/${RingTossEngine.DAILY_COIN_CAP}",
                 fontFamily = Sans, fontSize = 11.sp, color = InkSoft
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
 
             val wonSet = session.wonIds
             val flyingNow = session.flying
             val lastRing = landedRing
             val aimNow = aimX
+            val pNow = flyP.value
             Canvas(
-                Modifier.fillMaxWidth().height(236.dp).clip(RoundedCornerShape(20.dp))
+                Modifier.fillMaxWidth().height(186.dp).clip(RoundedCornerShape(18.dp))
                     .pointerInput(Unit) {
-                        detectDragGestures { change, _ ->
-                            val frac = (change.position.x / size.width).coerceIn(0f, 1f)
-                            aimX = RingTossEngine.clampAim(frac)
+                        detectTapGestures { off ->
+                            if (!session.flying) throwRingAt(off.x / size.width)
                         }
                     }
                     .pointerInput(Unit) {
-                        detectTapGestures { off ->
-                            aimX = RingTossEngine.clampAim(off.x / size.width)
+                        detectDragGestures { change, _ ->
+                            if (!session.flying) aimX = RingTossEngine.clampAim(change.position.x / size.width)
                         }
                     }
             ) {
                 val w = size.width; val h = size.height
                 val u: Float = size.width / 330f
-                // 天空与地面草坪
                 drawRect(Brush.verticalGradient(listOf(Color(0xFFBFE8F5), Color(0xFFEFF7E8))))
                 drawRect(Color(0xFFA9D18E), topLeft = Offset(0f, h * 0.44f), size = Size(w, h * 0.56f))
-                // 摊位木框与条纹遮阳棚
                 val leftPole = w * 0.06f; val rightPole = w * 0.94f
                 drawRect(Color(0xFF8A5A34), Offset(leftPole - 4 * u, h * 0.06f), Size(7 * u, h * 0.82f))
-                drawRect(Color(0xFF8A5A34), Offset(rightPole - 3 * u, h * 0.06f), Size(7 * u, h * 0.82f))
                 drawRect(Color(0xFF9C6B3C), Offset(leftPole - 8 * u, h * 0.44f), Size(rightPole - leftPole + 16 * u, 4 * u))
-                // 遮阳棚红白条 + 波浪边
                 val stripes = 12
                 val awnW = (rightPole - leftPole + 24 * u) / stripes
                 for (k in 0 until stripes) {
-                    drawRect(
-                        if (k % 2 == 0) Color(0xFFE34D4D) else Color(0xFFFFF6E8),
-                        Offset(leftPole - 12 * u + k * awnW, h * 0.03f),
-                        Size(awnW + 0.5f, h * 0.13f)
-                    )
-                    drawCircle(if (k % 2 == 0) Color(0xFFE34D4D) else Color(0xFFFFF6E8), awnW / 2f, Offset(leftPole - 12 * u + k * awnW + awnW / 2f, h * 0.16f))
+                    drawRect(if (k % 2 == 0) Color(0xFFE34D4D) else Color(0xFFFFF6E8), Offset(leftPole - 12 * u + k * awnW, h * 0.03f), Size(awnW + 0.5f, h * 0.12f))
+                    drawCircle(if (k % 2 == 0) Color(0xFFE34D4D) else Color(0xFFFFF6E8), awnW / 2f, Offset(leftPole - 12 * u + k * awnW + awnW / 2f, h * 0.15f))
                 }
-                // 奖品台两层木架
-                drawRect(Color(0xFF7C4F2B), Offset(w * 0.08f, h * 0.52f), Size(w * 0.84f, 6 * u))
-                drawRect(Color(0xFF7C4F2B), Offset(w * 0.08f, h * 0.74f), Size(w * 0.84f, 6 * u))
+                drawRect(Color(0xFF7C4F2B), Offset(w * 0.08f, h * 0.52f), Size(w * 0.84f, 5 * u))
+                drawRect(Color(0xFF7C4F2B), Offset(w * 0.08f, h * 0.74f), Size(w * 0.84f, 5 * u))
 
-                // 奖品绘制（已套走的摆到右侧抱走小篮，原位留半透明底座）
                 for (pr in RingTossEngine.prizes) {
                     val px = pr.xFrac * w
                     val py = RingTossEngine.prizeGroundYFrac(pr) * h
-                    val already = pr.id in wonSet
-                    drawPrizeOnShelf(px, py, pr, if (already) 0.26f else 1f, pr.id == "pinwheel")
+                    drawPrizeOnShelf(px, py, pr, if (pr.id in wonSet) 0.26f else 1f, pr.id == "pinwheel")
+                    // 在奖品下方画一个小瞄准点，告诉玩家点哪、往哪扔
+                    drawCircle(Color(0x99FFFFFF), 2.4f * u, Offset(px, py - 18f * u))
                 }
 
-                // 落点预览与地面准星圈（瞄准时显示）
-                val previewY = h * 0.78f
-                val startX = w * 0.5f; val startY = h * 0.93f
+                val startX = w * 0.5f; val startY = h * 0.95f
                 if (!flyingNow) {
-                    val steps = 10
-                    for (s in 0..steps) {
-                        val pt = RingTossEngine.arcPoint(s.toFloat() / steps, startX, startY, aimNow * w, previewY, h * 0.22f)
-                        if (s % 2 == 0) drawCircle(Color(0x99E8563F), 1.8f * u, Offset(pt.first, pt.second))
+                    val landY = (RingTossEngine.prizes.filter { it.id !in wonSet }.minByOrNull { kotlin.math.abs(it.xFrac - aimNow) }?.let { RingTossEngine.prizeGroundYFrac(it) } ?: 0.74f) * h
+                    for (s in 0..10 step 2) {
+                        val pt = RingTossEngine.arcPoint(s.toFloat() / 10, startX, startY, aimNow * w, landY, h * 0.24f)
+                        drawCircle(Color(0x99E8563F), 1.8f * u, Offset(pt.first, pt.second))
                     }
-                    drawOval(Color(0x66E8563F), Offset(aimNow * w - 15 * u, previewY - 5 * u), Size(30 * u, 10 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(1.6f * u))
-                    // 手上拿着的待发圈
-                    drawOval(Color(0xFFE8563F), Offset(startX - 14 * u, startY - 4 * u), Size(28 * u, 8 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(3 * u))
+                    drawOval(Color(0x66E8563F), Offset(aimNow * w - 15 * u, landY - 4 * u), Size(30 * u, 10 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(1.6f * u))
+                    drawOval(Color(0xFFE8563F), Offset(startX - 14 * u, startY - 5 * u), Size(28 * u, 8 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(3 * u))
                 }
 
-                // 刚落地的圈（命中套在桩顶，未命中躺草地）
+                // 已落地的圈套在对应奖品脖子上
                 if (!flyingNow && lastRing != null) {
-                    if (lastRing.second) {
-                        // 找到最近的奖品脖子高度挂住
-                        val nearP = RingTossEngine.prizes.minByOrNull { kotlin.math.abs(it.xFrac - lastRing.first) }
-                        if (nearP != null) {
-                            val gy = RingTossEngine.prizeGroundYFrac(nearP) * h
-                            drawOval(Color(0xFFFF5722), Offset(nearP.xFrac * w - 14 * u, gy - 13 * u), Size(28 * u, 9 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(3.2f * u))
-                            drawOval(Color(0xAAFFFFFF), Offset(nearP.xFrac * w - 10 * u, gy - 11 * u), Size(20 * u, 5 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(1.1f * u))
+                    val hitId = lastRing.second
+                    if (hitId != null) {
+                        val pr = RingTossEngine.prizes.firstOrNull { it.id == hitId }
+                        if (pr != null) {
+                            val gx = pr.xFrac * w; val gy = RingTossEngine.prizeGroundYFrac(pr) * h
+                            drawOval(Color(0xFFFF5722), Offset(gx - 14 * u, gy - 18 * u), Size(28 * u, 10 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(3.4f * u))
+                            drawOval(Color(0xAAFFFFFF), Offset(gx - 10 * u, gy - 16 * u), Size(20 * u, 5 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f * u))
                         }
                     } else {
-                        drawOval(Color(0xFFE8563F), Offset(lastRing.first * w - 14 * u, h * 0.83f), Size(28 * u, 8 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(3 * u))
+                        drawOval(Color(0xFFE8563F), Offset(lastRing.first * w - 14 * u, h * 0.86f), Size(28 * u, 8 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(3 * u))
                     }
                 }
 
-                // 飞行中的圈：精确沿 arcPoint 飞向着陆点（不再乱飞）
                 if (flyingNow) {
-                    val p = flyP.value
-                    val landingY = h * 0.78f
-                    val pt = RingTossEngine.arcPoint(p, startX, startY, aimNow * w, landingY, h * 0.24f)
-                    val rx = (14 + (1f - p) * 3f) * u
-                    val ry = (5.5f + (1f - p) * 1.5f) * u
+                    val landY = (RingTossEngine.prizes.filter { it.id !in wonSet }.minByOrNull { kotlin.math.abs(it.xFrac - aimNow) }?.let { RingTossEngine.prizeGroundYFrac(it) } ?: 0.74f) * h
+                    val pt = RingTossEngine.arcPoint(pNow, startX, startY, aimNow * w, landY, h * 0.26f)
+                    val rx = (14 + (1f - pNow) * 3f) * u
+                    val ry = (5.5f + (1f - pNow) * 1.5f) * u
                     drawOval(Color(0xFFE8563F), Offset(pt.first - rx, pt.second - ry), Size(rx * 2, ry * 2), style = androidx.compose.ui.graphics.drawscope.Stroke(3.2f * u))
                     drawOval(Color(0x99FFFFFF), Offset(pt.first - rx * 0.78f, pt.second - ry * 0.78f), Size(rx * 1.56f, ry * 1.56f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.1f * u))
                 }
             }
 
-            // 瞄准滑杆（粗调拖画面、微调滑杆）
+            Spacer(Modifier.height(4.dp))
+            Text("👆 直接点画面里的奖品就能扔出去；拖动画面或下方滑杆可微调落点。", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("瞄准", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.padding(end = 8.dp))
-                Slider(
-                    value = aimX,
-                    onValueChange = { if (!session.flying) aimX = RingTossEngine.clampAim(it) },
-                    valueRange = 0.08f..0.92f,
-                    modifier = Modifier.weight(1f)
-                )
+                Text("微调", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.padding(end = 6.dp))
+                Slider(value = aimX, onValueChange = { if (!session.flying) aimX = RingTossEngine.clampAim(it) }, valueRange = 0.08f..0.92f, modifier = Modifier.weight(1f))
             }
-            Text(msg, fontFamily = Sans, fontSize = 12.sp, lineHeight = 17.sp, color = Teal, fontWeight = FontWeight.Bold)
-            if (wonLog.isNotEmpty()) {
-                Text("奖品栏：${wonLog.take(5).joinToString(" · ")}", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, maxLines = 1)
-            }
+            Text(msg, fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 16.sp, color = Teal, fontWeight = FontWeight.Bold)
+            if (wonLog.isNotEmpty()) Text("已抱走：" + wonLog.take(6).joinToString(" · "), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val label = when {
                     session.flying -> "圈飞行中…"
-                    session.throwsLeft <= 0 -> "再来一轮（5 圈）"
-                    else -> "扔圈！（剩 ${session.throwsLeft}）"
+                    session.throwsLeft <= 0 -> "再来一轮（补满 5 圈）"
+                    else -> "扔圈！（剩 ${session.throwsLeft} 圈）"
                 }
                 PressBox(
                     onClick = {
                         if (session.canRestart()) {
-                            session = session.restart()
-                            landedRing = null
-                            msg = "新一轮开始，瞄准后点「扔圈」！"
-                        } else throwRing()
+                            session = session.restart(); landedRing = null; msg = "新一轮 5 圈已摆好，点奖品直接开扔！"
+                        } else throwRingAt(aimX)
                     },
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (session.flying) PaperDeep else Lime).padding(vertical = 11.dp)
-                ) {
-                    Text(label, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (session.flying) InkSoft else OnLime)
-                }
-                PressBox(onClick = onClose, modifier = Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).padding(horizontal = 16.dp, vertical = 11.dp)) {
-                    Text("离开", fontFamily = Sans, fontSize = 12.sp, color = InkSoft)
+                    enabled = !session.flying,
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (session.flying) PaperDeep else Lime).padding(vertical = 13.dp)
+                ) { Text(label, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (session.flying) InkSoft else OnLime) }
+                PressBox(onClick = onClose, modifier = Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).padding(horizontal = 16.dp, vertical = 13.dp)) {
+                    Text("离开", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkSoft)
                 }
             }
         }
     }
 }
+
+private fun Modifier.graphicsLayerScale(s: Float): Modifier = this.graphicsLayer { scaleX = s; scaleY = s }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPrizeOnShelf(
     px: Float, py: Float, pr: RingTossEngine.Prize, alpha: Float, isPinwheel: Boolean
@@ -501,73 +610,177 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPrizeOnShelf(
     }
 }
 
-/** 火车站：像素慢车进站动画 + 5 城旅行明信片收集 + 内嵌真实行程规划入口。 */
+/** 火车站 v2.21.0：今日真实车次时刻牌（关联行程进程） + 「准点进站停车」小游戏（替代原先花钱买明信片的倒赚收集）。 */
 @Composable
-fun StationTravelDialog(spendCoins: (Int) -> Boolean, addCoins: (Int) -> Unit, onOpenTrip: () -> Unit, onClose: () -> Unit) {
+fun StationTravelDialog(
+    spendCoins: (Int) -> Boolean,
+    addCoins: (Int) -> Unit,
+    onOpenTrip: () -> Unit,
+    onClose: () -> Unit,
+    tasks: List<com.zhaoxi.app.data.TaskItem> = emptyList(),
+    onOpenImmersive: (com.zhaoxi.app.town.ImmersiveSceneSpec.Kind, String, String?) -> Unit = { _, _, _ -> }
+) {
     val ctx = LocalContext.current
-    val prefs = remember { ctx.getSharedPreferences("zhaoxi_postcards", android.content.Context.MODE_PRIVATE) }
-    var owned by remember { mutableStateOf(prefs.getStringSet("cards", emptySet()).orEmpty()) }
-    var travel by remember { mutableStateOf<Triple<String, String, String>?>(null) }
-    val trainX = remember { Animatable(-1f) }
-    val scope = rememberCoroutineScope()
-    val places = listOf(
-        Triple("青岛 · 海风与栈桥", "🌊", "海风带着咸味，浪花一层层扑向红色栈桥。"),
-        Triple("南京 · 梧桐大道", "🍂", "阳光穿过梧桐叶缝，在青石路上洒下碎金。"),
-        Triple("苏州 · 平江路水巷", "🛶", "摇橹船吱呀穿过小桥，河边茶馆飘出评弹声。"),
-        Triple("成都 · 巷子老火锅", "🌶️", "牛油红汤咕嘟翻滚，毛肚七上八下刚刚好。"),
-        Triple("北京 · 初雪红墙", "❄️", "雪花落在琉璃瓦上，整座城都慢了下来。")
-    )
+    val prefs = remember { ctx.getSharedPreferences("zhaoxi_station_game", android.content.Context.MODE_PRIVATE) }
+    val todayIso = java.time.LocalDate.now().toString()
+    fun dailyCoins(): Int = prefs.getInt("coins_$todayIso", 0)
 
-    AnimatedAppDialog(onDismissRequest = onClose) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(26.dp)).padding(16.dp)) {
-            Text("🚉 朝夕火车站", fontFamily = Display, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
-            Text("慢车明信片收集 ${owned.size}/5 · 已收集的旅行会为你带回灵感", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
-            Spacer(Modifier.height(10.dp))
-            Canvas(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(18.dp))) {
-                val sky = if (travel != null) listOf(Color(0xFFFFD3A8), Color(0xFFFFF0D2)) else listOf(Color(0xFFBFE6F2), Color(0xFFEAF4EC))
-                drawRect(Brush.verticalGradient(sky))
-                drawRect(Color(0xFF8FCB7A), topLeft = Offset(0f, size.height * .66f), size = Size(size.width, size.height * .34f))
-                drawRect(Color(0xFF5B6B73), topLeft = Offset(0f, size.height * .8f), size = Size(size.width, 3.dp.toPx()))
-                val tx = if (travel != null) trainX.value * size.width else size.width * .12f + (size.width * .76f) * ((System.currentTimeMillis() % 6000L) / 6000f)
-                val baseY = size.height * .79f
-                drawRoundRect(Color(0xFF2F8F83), Offset(tx, baseY - 42.dp.toPx()), Size(112.dp.toPx(), 32.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
-                drawRoundRect(Color(0xFF22685D), Offset(tx + 8.dp.toPx(), baseY - 50.dp.toPx()), Size(38.dp.toPx(), 10.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
-                for (k in 0..3) drawRect(Color(0xFFDDF4FA), Offset(tx + (10 + k * 25).dp.toPx(), baseY - 36.dp.toPx()), Size(17.dp.toPx(), 14.dp.toPx()))
-                drawCircle(Color(0xFF14231D), 6.dp.toPx(), Offset(tx + 22.dp.toPx(), baseY - 5.dp.toPx()))
-                drawCircle(Color(0xFF14231D), 6.dp.toPx(), Offset(tx + 92.dp.toPx(), baseY - 5.dp.toPx()))
+    var ver by remember { mutableIntStateOf(0) }
+    var moving by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf("点「发车进站」后，车头一开进绿色框就按「刹车停站」。越靠近中心站牌星越多！") }
+    var lastStars by remember { mutableIntStateOf(-1) }
+    var lastHeadX by remember { mutableStateOf<Float?>(null) }
+
+    // 高频帧坐标只在 Canvas 绘制里读取，避免 60fps 重组整弹窗
+    val headState = remember { androidx.compose.runtime.mutableFloatStateOf(-0.25f) }
+
+    LaunchedEffect(moving) {
+        if (!moving) return@LaunchedEffect
+        var lastNanos = System.nanoTime()
+        while (moving) {
+            delay(16)
+            val now = System.nanoTime()
+            val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+            lastNanos = now
+            headState.floatValue += dt * 0.24f // 约 4.5 秒穿过站台，反应时间充足
+            if (headState.floatValue > 1.06f) {
+                moving = false
+                val r = StationStopLogic.evaluateStop(1.0f, dailyCoins())
+                lastStars = r.stars; lastHeadX = r.headFrac
+                msg = "🚂 ${r.title}：${r.detail}"
             }
-            Spacer(Modifier.height(8.dp))
-            travel?.let { t ->
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(AmberSoft).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(t.second, fontFamily = Sans, fontSize = 30.sp)
-                    Text(t.first, fontFamily = Display, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Text(t.third, fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
-                    Text("✉ 明信片已收入收藏册 · 灵感工分 +10", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal)
-                }
-            } ?: run {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    places.forEach { (name, emoji, desc) ->
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Paper).clickable {
-                            if (travel != null) return@clickable
-                            if (!spendCoins(8)) { travel = Triple("车票需要 8 工分", "🎫", "先去专注、卖菜或完成委托攒点工分吧。"); scope.launch { delay(1800); travel = null }; return@clickable }
-                            travel = Triple(name, emoji, desc)
-                            scope.launch {
-                                trainX.snapTo(-0.3f); trainX.animateTo(0.55f, tween(1600))
-                                if (name !in owned) { owned = owned + name; prefs.edit().putStringSet("cards", owned).apply() }
-                                addCoins(10)
-                                trainX.animateTo(1.3f, tween(1200))
-                                travel = null
+        }
+    }
+
+    fun brakeNow() {
+        if (!moving) return
+        moving = false
+        val r = StationStopLogic.evaluateStop(headState.floatValue, dailyCoins())
+        lastStars = r.stars; lastHeadX = r.headFrac
+        if (r.coinsGiven > 0) addCoins(r.coinsGiven)
+        prefs.edit().putInt("coins_$todayIso", (dailyCoins() + r.coinsGiven).coerceAtMost(StationStopLogic.DAILY_COIN_CAP)).apply()
+        ver++
+        runCatching { com.zhaoxi.app.audio.Sfx.play(ctx, if (r.stars >= 2) "coin" else "ok") }
+        msg = "🚂 ${r.title}：" + if (r.stars > 0) "偏差 ${"%.1f".format(r.deviationMeters)} 米 · 得 ${r.stars} 星 · 工分 +${r.coinsGiven}" else r.detail
+    }
+
+    val nowHm = java.time.LocalTime.now()
+    val todayTrips = tasks.filter {
+        it.date == todayIso && !it.source.startsWith("travel_prep:") &&
+            (it.type == com.zhaoxi.app.data.TaskType.TRIP || it.type == com.zhaoxi.app.data.TaskType.COMMUTE ||
+             com.zhaoxi.app.town.ImmersiveSceneSpec.isTrainHint("${it.title} ${it.place} ${it.note}") ||
+             com.zhaoxi.app.town.ImmersiveSceneSpec.isFlightHint("${it.title} ${it.place} ${it.note}"))
+    }.sortedBy { it.time ?: "99:99" }.take(4)
+
+    AnimatedAppDialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxWidth(0.94f).heightIn(max = 680.dp).clip(RoundedCornerShape(26.dp)).background(CardWhite)
+                .border(1.dp, Line, RoundedCornerShape(26.dp)).verticalScroll(rememberScrollState()).padding(16.dp)
+        ) {
+            Text("🚉 朝夕火车站 · 准点站台", fontFamily = Display, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("列车时刻与现实昼夜同步；下头小游戏不用买票、不靠抽卡集卡，练你的预判手感。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
+            Spacer(Modifier.height(10.dp))
+
+            if (todayTrips.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(TealSoft).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("📋 你今天的行程 / 车次", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    todayTrips.forEach { t ->
+                        val en = com.zhaoxi.app.data.ProcessSchedule.endDateTime(t)?.toLocalTime()
+                        val st = t.localTime()
+                        val phaseText = when {
+                            st != null && nowHm.isBefore(st) -> "候车中（${t.time} 开始）"
+                            st != null && en != null && nowHm.isBefore(en) -> "行程进行中（到 $en 自动结束）"
+                            t.done -> "已结束"
+                            else -> "今日时段已过"
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(t.title, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+                                Text("从 ${t.time ?: "待定"} 到 ${com.zhaoxi.app.data.ProcessSchedule.endShortLabel(t) ?: "待定"} · $phaseText", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
                             }
-                        }.padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(emoji, fontFamily = Sans, fontSize = 20.sp)
-                            Spacer(Modifier.width(8.dp))
-                            Column(Modifier.weight(1f)) { Text(name, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink); Text(desc, fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint, maxLines = 1) }
-                            Text(if (name in owned) "已打卡" else "8 工分", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (name in owned) Teal else InkSoft)
+                            Box(
+                                Modifier.clip(RoundedCornerShape(50)).background(CardWhite).clickable {
+                                    val k = com.zhaoxi.app.town.ImmersiveSceneSpec.kindForTask(t)
+                                    onClose()
+                                    onOpenImmersive(k, t.title, t.time)
+                                }.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) { Text("看实时窗外", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal) }
                         }
                     }
                 }
+                Spacer(Modifier.height(10.dp))
             }
-            Spacer(Modifier.height(10.dp))
+
+            Text("🎯 站台小游戏 · 准点进站停车", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("规则：车头前那道竖线就是判定点。让它停进绿色框中心，偏差 ≤0.8 米 3 星 +10、≤2.4 米 2 星 +6、≤4.8 米 1 星 +3；每日最多 +${StationStopLogic.DAILY_COIN_CAP}（今日已得 ${run { ver; dailyCoins() }}）。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
+            Spacer(Modifier.height(8.dp))
+
+            val isNight = nowHm.hour >= 19 || nowHm.hour < 6
+            val headNow = headState.floatValue
+            Canvas(
+                Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(16.dp)).pointerInput(Unit) {
+                    detectTapGestures { if (moving) brakeNow() }
+                }
+            ) {
+                val w = size.width; val h = size.height
+                // 背景按现实昼夜配色
+                drawRect(Brush.verticalGradient(if (isNight) listOf(Color(0xFF132238), Color(0xFF2A3B5C)) else listOf(Color(0xFF9AD2F5), Color(0xFFE8F6FF))))
+                // 站台地面与雨棚柱
+                drawRect(Color(0xFFCFD8DC), Offset(0f, h * 0.72f), Size(w, h * 0.28f))
+                drawRect(Color(0xFF78909C), Offset(0f, h * 0.72f), Size(w, 4.dp.toPx()))
+
+                val targetX = w * StationStopLogic.TARGET_CENTER
+                // 绿框（1 星半径 4.8m / 120m = 0.04 宽比例），内嵌 2 星区与 3 星中线
+                val zoneHalf = w * 0.04f
+                drawRect(Color(0x884CAF50), Offset(targetX - zoneHalf, h * 0.08f), Size(zoneHalf * 2, h * 0.66f))
+                drawRect(Color(0xAA81C784), Offset(targetX - zoneHalf * 0.5f, h * 0.08f), Size(zoneHalf, h * 0.66f))
+                drawLine(Color(0xFFFFEB3B), Offset(targetX, h * 0.08f), Offset(targetX, h * 0.74f), 2.5.dp.toPx())
+                drawContext.canvas.nativeCanvas.drawText(
+                    "准点框", targetX, h * 0.06f + 10.dp.toPx(),
+                    android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1B5E20.toInt(); textSize = 10.dp.toPx(); textAlign = android.graphics.Paint.Align.CENTER; isFakeBoldText = true }
+                )
+
+                // 火车：车头右端在 headNow * w，三段车身向左排
+                val hx = headNow * w
+                val carW = 38.dp.toPx(); val carH = 34.dp.toPx(); val baseY = h * 0.70f
+                // 3 节车厢在车头左侧
+                for (c in 2 downTo 0) {
+                    val left = hx - (c + 1) * carW - c * 3.dp.toPx()
+                    val bodyCol = if (c == 0) Color(0xFF1E88A8) else Color(0xFF2F8F83)
+                    drawRoundRect(bodyCol, Offset(left, baseY - carH), Size(carW, carH), androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()))
+                    for (win in 0..2) {
+                        drawRect(if (isNight) Color(0xFFFFE082) else Color(0xFFDDF4FA), Offset(left + (5 + win * 11).dp.toPx(), baseY - carH + 7.dp.toPx()), Size(8.dp.toPx(), 9.dp.toPx()))
+                    }
+                    drawCircle(Color(0xFF263238), 4.5.dp.toPx(), Offset(left + 9.dp.toPx(), baseY))
+                    drawCircle(Color(0xFF263238), 4.5.dp.toPx(), Offset(left + carW - 9.dp.toPx(), baseY))
+                }
+                // 车头判定点红竖线
+                drawLine(Color(0xFFFF5252), Offset(hx, baseY - carH - 6.dp.toPx()), Offset(hx, baseY + 6.dp.toPx()), 2.5.dp.toPx())
+
+                // 站牌与值班员
+                drawRect(Color(0xFF5D4037), Offset(w - 40.dp.toPx(), h * 0.42f), Size(2.5.dp.toPx(), h * 0.30f))
+                drawRoundRect(Color(0xFF1E88A8), Offset(w - 54.dp.toPx(), h * 0.34f), Size(30.dp.toPx(), 16.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Text(msg, fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = if (lastStars >= 2) Teal else Ink)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(if (moving) PaperDeep else InkSolid)
+                        .clickable(enabled = !moving) {
+                            headState.floatValue = -0.22f; lastStars = -1; lastHeadX = null; msg = "列车进站中……车头红竖线开进绿框就按刹车！"
+                            moving = true
+                        }.padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text(if (moving) "列车进站中…" else "🚂 发车进站", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (moving) InkSoft else Lime) }
+                Box(
+                    Modifier.weight(1.2f).heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(if (moving) Lime else PaperDeep)
+                        .clickable(enabled = moving) { brakeNow() }.padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text("🛑 刹车停站！", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (moving) OnLime else InkSoft) }
+            }
+            Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(TealSoft).clickable { onClose(); onOpenTrip() }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
                     Text("🧭 排一段真实出行", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)

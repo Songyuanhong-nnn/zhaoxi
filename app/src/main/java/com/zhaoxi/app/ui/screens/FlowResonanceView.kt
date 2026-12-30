@@ -1070,7 +1070,7 @@ fun TownFocusFusionPanel(
                     Text(if (running) "小镇专心进行中" else "小镇专注 · 认真做好一件事", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
                     Text(
                         if (running) "小人在镇上专心干活，广场晶台上的晶石也在慢慢成形。"
-                        else "写下这次想干成什么，杂念先塞进邮筒。做完会在小镇晶台留下专属晶石。",
+                        else "写下这次想干成什么，专心做完会在小镇晶台留下专属晶石。",
                         fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkFaint
                     )
                 }
@@ -1092,30 +1092,6 @@ fun TownFocusFusionPanel(
                 )
                 PressBox(onClick = onOpenTaskPicker, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).padding(horizontal = 12.dp, vertical = 9.dp)) {
                     Text(if (FocusEngine.taskTitle.isBlank()) "或点我从今天的作业/任务里选一件 →" else "已选任务：${FocusEngine.taskTitle}（点我更换）", fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft, maxLines = 1)
-                }
-
-                // 杂念邮筒
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paper).padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("📮 杂念先塞进小邮筒（省得脑子里一直惦记）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = parkInput, onValueChange = { parkInput = it.take(80) }, modifier = Modifier.weight(1f), singleLine = true,
-                            placeholder = { Text("比如：别忘了回消息、想查快递…", fontFamily = Sans, fontSize = 11.sp, color = InkFaint) },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { parkThought() }),
-                            shape = RoundedCornerShape(12.dp), textStyle = TextStyle(fontFamily = Sans, fontSize = 12.sp, color = Ink),
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
-                        )
-                        PressBox(onClick = { parkThought() }, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(InkSolid).padding(horizontal = 13.dp, vertical = 11.dp)) {
-                            Text("塞进邮筒", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Lime)
-                        }
-                    }
-                    if (parked.isNotEmpty()) {
-                        Text("邮筒里已有 ${parked.size} 条：${parked.take(2).joinToString("；")}", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, maxLines = 2)
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("一键全转今日待办", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clickable { convertNotes(parked); persistParked(emptyList()) }.padding(vertical = 4.dp))
-                            Text("清空邮筒", fontFamily = Sans, fontSize = 11.sp, color = InkFaint, modifier = Modifier.clickable { persistParked(emptyList()) }.padding(vertical = 4.dp))
-                        }
-                    }
                 }
 
                 // 时长
@@ -1180,38 +1156,11 @@ fun TownFocusFusionPanel(
                         Text(if (hideClock) "显示倒计时" else "别看倒计时", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PressBox(
-                        onClick = { FocusEngine.markSelfReturn(); onBanner("已拉回来！第 ${FocusEngine.selfReturns} 次自己找回状态（不扣分）") },
-                        modifier = Modifier.weight(1.2f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(TealSoft)
-                    ) {
-                        Text("走神了，拉回来", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Teal)
-                    }
-                    PressBox(onClick = { noteOpen = !noteOpen }, modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(TealSoft)) {
-                        Text("记个杂念", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Teal)
-                    }
-                }
-                if (noteOpen) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = noteInput, onValueChange = { noteInput = it.take(100) }, modifier = Modifier.weight(1f), singleLine = true,
-                            placeholder = { Text("冒出来的念头写一句…", fontFamily = Sans, fontSize = 11.5.sp, color = InkFaint) },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { saveSessionThought() }),
-                            shape = RoundedCornerShape(12.dp), textStyle = TextStyle(fontFamily = Sans, fontSize = 12.5.sp, color = Ink),
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper)
-                        )
-                        PressBox(onClick = { saveSessionThought() }, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(InkSolid).padding(horizontal = 14.dp, vertical = 11.dp)) {
-                            Text("塞进邮筒", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Lime)
-                        }
-                    }
-                }
-                Text("已自己拉回来 ${FocusEngine.selfReturns} 次 · 邮筒收了 ${FocusEngine.distractions.size} 条（都不扣分）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
                 PressBox(
-                    onClick = { if (!FocusEngine.finishEarly()) onBanner("专心满 1 分钟就能提前收尾") },
-                    modifier = Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(15.dp)).background(Lime)
-                ) {
-                    Text("事做完了，提前收尾结算", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
-                }
+                    onClick = { FocusEngine.markSelfReturn(); onBanner("已拉回来！第 ${FocusEngine.selfReturns} 次自己找回状态（不扣分）") },
+                    modifier = Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(TealSoft)
+                ) { Text("走神了，拉回来", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                Text("已自己拉回来 ${FocusEngine.selfReturns} 次（自察回神不扣分）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
                 Text("放弃这次（不结算工分）", fontFamily = Sans, fontSize = 11.sp, color = Coral, modifier = Modifier.align(Alignment.CenterHorizontally).clickable { onAbandonRequest() }.padding(6.dp))
             }
         }
@@ -1302,7 +1251,7 @@ fun CrystalShelfDialog(
             if (parked.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AmberSoft).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("📮 小邮筒里还有 ${parked.size} 条杂念没处理", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            Text("每一枚晶石都是一段认真做事的证明", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
                         Text(parked.take(3).joinToString("；"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, maxLines = 2)
                     }
                     PressBox(onClick = { toTasks(parked); parked = emptyList(); saveParkedNotes(ctx, emptyList()) }, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(CardWhite).padding(horizontal = 10.dp, vertical = 8.dp)) {

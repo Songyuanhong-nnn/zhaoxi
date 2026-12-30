@@ -124,6 +124,19 @@ object ImmersiveSceneSpec {
         return out.take(7)
     }
 
+    /** 现实时间相位（用于高铁车厢 / 飞机舷窗 / 大巴窗外匹配现实昼夜）。 */
+    enum class SceneDayPhase(val label: String) { DAWN("清晨"), DAY("白天"), DUSK("黄昏傍晚"), NIGHT("夜晚") }
+
+    fun dayPhaseOf(minuteOfDay: Int): SceneDayPhase {
+        val m = ((minuteOfDay % 1440) + 1440) % 1440
+        return when {
+            m in 300..419 -> SceneDayPhase.DAWN
+            m in 420..1019 -> SceneDayPhase.DAY
+            m in 1020..1139 -> SceneDayPhase.DUSK
+            else -> SceneDayPhase.NIGHT
+        }
+    }
+
     /** 手动切换交通方式。 */
     fun switchTransport(kind: Kind, target: Kind): Kind =
         if (target in listOf(Kind.TRAIN, Kind.FLIGHT, Kind.COACH)) target else kind

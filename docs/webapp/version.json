@@ -1,7 +1,7 @@
 {
-  "version": "2.20.2",
+  "version": "2.21.0",
   "released": "2026-12-30",
-  "notes": "程序启动封面与桌面图标改用新版发光日环封面图，主视觉尺寸收小；功能与布局其余不变。",
+  "notes": "行程类统一按时间段进程自动结束；白噪音去雪花风扇并柔化；小镇氛围物件联动行程、圣杯三掷解签、准点停车与农场订单重做、公告栏改新闻；新增职场工作作息表；修设置反馈、遮字与深色模式；自有 AI API 优先用用户额度不扣免费次数。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/apple.html"
 }

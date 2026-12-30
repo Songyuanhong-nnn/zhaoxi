@@ -97,10 +97,32 @@ object DeviceInfo {
         return cfg.smallestScreenWidthDp >= 600
     }
 
+    fun customMinWidthDp(ctx: Context): Int = prefs(ctx).getInt("custom_min_width_dp", 600).coerceIn(400, 1600)
+    fun setCustomMinWidthDp(ctx: Context, dp: Int) {
+        prefs(ctx).edit().putInt("custom_min_width_dp", dp.coerceIn(400, 1600)).apply()
+    }
+
+    /** 自定义工具宫格列数：0 表示按档位自动，1..6 表示用户指定。 */
+    fun customToolCols(ctx: Context): Int = prefs(ctx).getInt("custom_tool_cols", 0).coerceIn(0, 6)
+    fun setCustomToolCols(ctx: Context, cols: Int) {
+        prefs(ctx).edit().putInt("custom_tool_cols", cols.coerceIn(0, 6)).apply()
+    }
+
     fun isWideLayout(ctx: Context): Boolean = when (layoutMode(ctx)) {
         MODE_COMPACT -> false
         MODE_WIDE -> true
-        else -> isTabletSize(ctx)
+        else -> ctx.resources.configuration.screenWidthDp >= customMinWidthDp(ctx)
+    }
+
+    /** 「我的」小工具宫格列数：手机紧凑 4 列、平板双栏 2 列大卡、自适应默认 3 列，用户填了列数优先用用户值。 */
+    fun toolColumns(ctx: Context): Int {
+        val custom = customToolCols(ctx)
+        if (custom in 1..6) return custom
+        return when (layoutMode(ctx)) {
+            MODE_COMPACT -> 4
+            MODE_WIDE -> 2
+            else -> if (isWideLayout(ctx)) 2 else 3
+        }
     }
 
     fun screenSummary(ctx: Context): String {

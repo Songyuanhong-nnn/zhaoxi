@@ -242,7 +242,7 @@ fun ProfileScreen(
     var toolLeaveOpen by remember { mutableStateOf(false) }
     var toolMeetOpen by remember { mutableStateOf(false) }
     var toolPlaceOpen by remember { mutableStateOf(false) }
-    var showBatteryMesh by remember { mutableStateOf(false) }
+    var showDeviceLayout by remember { mutableStateOf(false) }
     var showToolsHub by remember { mutableStateOf(false) }
     var showHomeLayoutSettings by remember { mutableStateOf(false) }
     var bannerTick by remember { mutableStateOf(0) }
@@ -327,14 +327,6 @@ fun ProfileScreen(
                     Text("我的", fontFamily = Sans, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Ink)
                     Spacer(Modifier.height(2.dp))
                     Text(AppLang.t("小工具、徽章与设置，都在这里", "Tools, badges and settings — all here"), fontFamily = Sans, fontSize = 12.sp, color = InkSoft)
-                }
-                // 右上角电池小图标：查看附近设备电量与网状拓扑（仿 BatteryLink）
-                Box(
-                    modifier = Modifier.size(40.dp).clip(CircleShape).background(PaperDeep)
-                        .clickable { showBatteryMesh = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.BatteryChargingFull, contentDescription = "附近设备电量拓扑", tint = Teal, modifier = Modifier.size(21.dp))
                 }
             }
         }
@@ -630,7 +622,8 @@ fun ProfileScreen(
                     Spacer(Modifier.height(12.dp))
                     listOf(Pair("生活与记录", groupA), Pair("小件与协作", groupB), Pair("课表与桌面", groupC)).forEach { (title, cells) ->
                         Text(title, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkSoft, modifier = Modifier.padding(top = 6.dp, bottom = 7.dp))
-                        cells.chunked(3).forEach { row ->
+                        val toolCols = run { layoutModeTick; com.zhaoxi.app.device.DeviceInfo.toolColumns(context) }
+                        cells.chunked(toolCols).forEach { row ->
                             Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 row.forEach { t ->
                                     ToolGridCell(
@@ -640,7 +633,7 @@ fun ProfileScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
-                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                repeat(toolCols - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                     }
@@ -719,16 +712,28 @@ fun ProfileScreen(
                         subtitle = AppLang.t("自由增减小工具卡片、调整主页模块顺序（天气/周历/签到/任务/小工具…）", "Add tool cards and reorder home modules"),
                         onClick = { showHomeLayoutSettings = true }
                     )
+                    val celeOn = run { bannerTick; com.zhaoxi.app.state.TaskCelebration.enabled(context) }
                     SettingRow(
                         icon = Icons.Rounded.EmojiEvents,
                         iconTint = Amber,
                         iconBg = AmberSoft,
                         title = AppLang.t("任务完成彩带反馈", "Task completion confetti"),
-                        subtitle = if (com.zhaoxi.app.state.TaskCelebration.enabled(context)) "已完成任务时播放彩带与轻提示音（音效受上方开关控制）" else "已关闭完成彩带",
+                        subtitle = if (celeOn) "已开启：手动完成任务时放彩带与轻提示音（进程自动结束不触发）" else "已关闭：勾选完成任务时不再放彩带与提示音",
                         onClick = {
                             val next = !com.zhaoxi.app.state.TaskCelebration.enabled(context)
                             com.zhaoxi.app.state.TaskCelebration.setEnabled(context, next)
-                            bannerTick++ 
+                            bannerTick++
+                            if (next) {
+                                com.zhaoxi.app.state.TaskCelebration.fire("预览任务完成")
+                                onBanner("已开启任务完成反馈：已为你试放一次彩带与提示音")
+                            } else {
+                                onBanner("已关闭任务完成彩带与提示音，再点一下即可开启")
+                            }
+                        },
+                        trailing = {
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(if (celeOn) InkSolid else PaperDeep).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                Text(if (celeOn) "已开启" else "已关闭", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (celeOn) Lime else InkSoft)
+                            }
                         }
                     )
                     SettingRow(
@@ -753,16 +758,14 @@ fun ProfileScreen(
                         iconBg = AmberSoft,
                         title = AppLang.t("设备识别与屏幕布局模式", "Device & layout mode"),
                         subtitle = run {
-                            val cur = remember(layoutModeTick) { com.zhaoxi.app.device.DeviceInfo.layoutMode(context) }
-                            val label = when (cur) { "wide" -> "平板大屏双栏"; "compact" -> "手机紧凑"; else -> "自动按屏幕宽度识别" }
-                            "系统：${com.zhaoxi.app.device.DeviceInfo.osInfo()} · 当前：$label（点击切换）"
-                        },
-                        onClick = {
+                            layoutModeTick
                             val cur = com.zhaoxi.app.device.DeviceInfo.layoutMode(context)
-                            val next = when (cur) { "auto" -> "wide"; "wide" -> "compact"; else -> "auto" }
-                            com.zhaoxi.app.device.DeviceInfo.setLayoutMode(context, next)
-                            layoutModeTick++
-                        }
+                            val label = when (cur) { "wide" -> "平板大屏双栏"; "compact" -> "手机紧凑"; else -> "自适应（断点 ${com.zhaoxi.app.device.DeviceInfo.customMinWidthDp(context)}dp）" }
+                            val cols = com.zhaoxi.app.device.DeviceInfo.toolColumns(context)
+                            "当前：$label · 宫格 $cols 列（点我可自选档位或手填参数）"
+                        },
+                        onClick = { showDeviceLayout = true },
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
                     )
                     SettingRow(
                         icon = Icons.Rounded.Info,
@@ -1184,6 +1187,7 @@ fun ProfileScreen(
     }
     if (showWhatsNew) {
         val notes = listOf(
+            "v2.21.0" to "①行程类（旅游/旅行、出差、会议、考试、通勤等）固定按时间段进程处理，不再显示自选勾选，到点自动结束；只有任务、作业、工作类事项可手动完成。②白噪音删掉电视雪花与风扇白噪，前几种环境音做低沉近场柔化。③小镇移除彩花球、节庆活动、秘境悬浮按钮与东操场、右上角附近电量拓展（底层节庆/秘境内容保留）；删去小镇专注下的「高铁车厢旅行」按钮行，改为按当天行程在小镇里摆餐桌、露营帐篷、行装路牌等氛围物件；套圈支持点奖品直接扔且横屏按钮不再被挤出屏；圣杯重做三掷成签并配解签人清婆婆在旁；火车站改准点停车小游戏；谷仓与大农场改湿度/除草/星级与每日订单制；公告栏改为干净的小镇新闻；NPC 晚间按 21:00–22:40 错峰走回宿舍睡觉；车厢与舷窗窗外按现实昼夜变化。④课表与考试新增「作息」标签，支持职场班表模板、跨夜班与排班文字解析。⑤修复任务完成彩带开关无反馈、设备布局模式点击无效（现可弹窗自选并手填断点宽度与列数）、短信/通知行程线索文字遮挡及深色模式字底不匹配。⑥已配置自有 AI API 或 Agnes Key 时优先使用你自己的 API 额度，不再消耗云端免费次数。",
             "v2.20.2" to "①启动封面主视觉改用新版发光日环封面图圆形呈现，尺寸由旧版 184.dp 收小至 164.dp（外框 172.dp），保留入场描边节奏淡入与「朝夕 / 把今天，安顿好。」字标动画；②Android 12+ 系统闪屏图标换为新版圆形徽章封面图（背景与封面同色 #173B31，不再顶满放大），桌面自适应图标与全密度方图标同步换新版。功能、布局与交互其余全部不变。",
             "v2.20.1" to "①任务与进程分开：「任务」做完手动勾选确认（保留二次确认），「进程」（会议、考试时段、写明几点到几点的安排）不再显示标记完成/取消完成与确认弹窗，到结束时刻自动结束并自动撤掉闹钟与通知；前台每 10 秒核对，后台由精确闹钟触发。②智能拆解结果卡标明「任务 / 进程」，可点标签一键纠正；编辑页可选手动任务或自动结束进程并填结束时间。③准考证时间明确标「从 HH:mm 到 HH:mm」（预览、列表、日历与主页同步），缺结束时间明确提示补全。④在准考证页与智能拆解页互相说明「准考证 / 任务 / 进程」三类用途并提供一键互跳；网页 PWA 同步同样规则。",
             "v2.20.0" to "①小镇与专注深度融合：专注页默认回到小镇实景，用「这次想干成什么」一句话目标和「小邮筒杂念信箱」代替抽象术语；广场北侧新增「专注晶石台」——专心时晶石在台上慢慢长高，认真专注完凝成的晶石直接摆上台面，点开可看每颗来历，邮筒和晶石里的杂念都能一键转今日待办。②实景沉浸动画：今天有旅行任务时自动识别进入高铁车厢、飞机舷窗云海或大巴公路（弹窗内可一键切换交通方式），有电影任务进入影院观众席巨幕放映，另有舞台演出、会议室、医院候诊、餐桌美食、自习室专属画面；在地图出发站/影院或专注页「今日行程实景」点一下就能进，播完自动结算。③去鸟居加抛掷圣杯：原鸟居全部换成中式彩绘飞檐牌坊「星愿坊」与铜香炉，新增抛掷圣杯（一阴一阳圣杯、双阳笑杯、双阴阴杯，每日福缘有上限），网页同服版同步更新中式牌坊与圣杯。④互动防连点与刷分修复：实景播放期间地图互动自动锁定不重复触发，冷却中不再反复播特效，修复音乐长椅和网页端宝箱、书店、求签等无冷却刷工分问题。⑤建模图层穿模修正：室内家具与人物统一按脚底深度排序（人走到桌后不再浮在桌面上），节日展台拆分成各自底座深度。⑥套圈重做与帧率优化：改手动拖拽/滑杆跟手瞄准带落点预览、抛物线精确落点、前后排错位奖品防套不中前排、每日工分封顶，动画只在画布绘制阶段更新不反复重组界面。⑦同服网页端操作手机卡顿优化：服主缓存日历与摘要数据、把合并与建包放后台线程，网页静止心跳自动放慢并避免重复刷新界面文字。",
@@ -1435,7 +1439,7 @@ fun ProfileScreen(
         onBanner("已添加 ${items.size} 项到日程（今日/日历已按时间排好）")
     })
     if (toolPlaceOpen) ClueImportDialog(state = state, onClose = { toolPlaceOpen = false })
-    if (showBatteryMesh) BatteryMeshDialog(onClose = { showBatteryMesh = false }, onBanner = onBanner)
+    if (showDeviceLayout) DeviceLayoutDialog(onSaved = { msg -> showDeviceLayout = false; layoutModeTick++; onBanner(msg) }, onClose = { showDeviceLayout = false })
     if (showToolsHub) ToolsHubDialog(initialTab = 0, onClose = { showToolsHub = false }, onBanner = onBanner)
     if (showHomeLayoutSettings) HomeLayoutSettingsDialog(onClose = { showHomeLayoutSettings = false })
     if (toolBillOpen) {

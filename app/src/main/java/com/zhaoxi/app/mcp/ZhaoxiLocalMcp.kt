@@ -417,7 +417,8 @@ object ZhaoxiLocalMcp {
             if (title.isNotBlank()) {
                 val tp = typeArg ?: firstParsed?.type ?: TaskType.TASK
                 val et = endTimeArg ?: firstParsed?.endTime
-                val kd = kindArg.ifBlank { com.zhaoxi.app.data.ProcessSchedule.classifyKind(tp, t, et, et != null || firstParsed?.itemKind == "process", dl, baseForParse + " " + title) }
+                val rawKd = kindArg.ifBlank { com.zhaoxi.app.data.ProcessSchedule.classifyKind(tp, t, et, et != null || firstParsed?.itemKind == "process", dl, baseForParse + " " + title) }
+                val kd = if (com.zhaoxi.app.data.ProcessSchedule.isForcedProcess(tp, title + " " + baseForParse)) com.zhaoxi.app.data.ProcessSchedule.KIND_PROCESS else rawKd
                 items.add(
                     TaskItem(
                         id = newMcpId(), title = title, type = tp,
@@ -436,7 +437,8 @@ object ZhaoxiLocalMcp {
                 val dl = explicitDeadline ?: (p.isDeadline || deadline)
                 val cleanNote = if (noteArg.isNotBlank()) (if (p.note.isBlank()) noteArg else p.note + "；" + noteArg) else p.note
                 val et = endTimeArg ?: p.endTime
-                val kd = if (kindArg.isNotBlank()) kindArg else com.zhaoxi.app.data.ProcessSchedule.classifyKind(p.type, t, et, et != null || p.itemKind == "process", dl, p.rawSegment)
+                val rawKd = if (kindArg.isNotBlank()) kindArg else com.zhaoxi.app.data.ProcessSchedule.classifyKind(p.type, t, et, et != null || p.itemKind == "process", dl, p.rawSegment)
+                val kd = if (com.zhaoxi.app.data.ProcessSchedule.isForcedProcess(p.type, p.title + " " + p.rawSegment)) com.zhaoxi.app.data.ProcessSchedule.KIND_PROCESS else rawKd
                 items.add(
                     p.copy(
                         title = title.take(60), date = d.format(DateTimeFormatter.ISO_LOCAL_DATE), time = t,

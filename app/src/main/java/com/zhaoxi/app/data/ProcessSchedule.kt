@@ -15,7 +15,20 @@ object ProcessSchedule {
     const val KIND_PROCESS = "process"
 
     private val NOTE_RANGE_RE = Regex("""时段\s*(\d{1,2}:\d{2})\s*[–—\-~～]\s*(\d{1,2}:\d{2})""")
-    private val PROCESS_KEYWORD_RE = Regex("会议|组会|开会|上课|课程|考试|讲座|培训|演出|看电影|电影|值班|排练|门诊|答辩|面试|通勤|乘车|车程")
+    private val PROCESS_KEYWORD_RE = Regex("会议|组会|开会|上课|课程|考试|讲座|培训|演出|看电影|电影|值班|排练|门诊|答辩|面试|通勤|乘车|车程|出差|差旅|旅行|旅游|登机|候机|候车|换乘|中转")
+
+    /** 固定属于「一段时间进程」的事项类型：考试、会议、旅游/旅行、通勤接送。即便存成了 task 也不允许手动勾选。 */
+    val FORCED_PROCESS_TYPES = setOf(TaskType.EXAM, TaskType.MEETING, TaskType.TRIP, TaskType.COMMUTE)
+
+    /** 强行程关键词：出差、旅游、会议、车次航班等行程类安排，即使没有写具体几点也属于时间段进程。 */
+    private val HARD_ITINERARY_RE = Regex(
+        "出差|差旅|旅行|旅游|出游|航班|机票|车票|高铁|动车|登机|中转|换乘|候车|候机|" +
+        "组会|开会|例会|上课|讲座|培训|演出|看电影|影院|排练|门诊|答辩|面试|" +
+        "上班|下班|早班|中班|晚班|夜班|排班|乘车|车程"
+    )
+
+    fun isForcedProcess(type: TaskType, text: String = ""): Boolean =
+        type in FORCED_PROCESS_TYPES || HARD_ITINERARY_RE.containsMatchIn(text)
 
     fun normalizeHm(raw: String?): String? {
         val s = raw?.trim()?.takeIf { it.isNotBlank() } ?: return null
@@ -47,25 +60,48 @@ object ProcessSchedule {
         isDeadline: Boolean,
         text: String
     ): String {
-        if (isDeadline || normalizeHm(startTime) == null) return KIND_TASK
-        if (type == TaskType.MEETING || type == TaskType.EXAM) return KIND_PROCESS
+        if (isDeadline) return KIND_TASK
+        if (isForcedProcess(type, text)) return KIND_PROCESS
+        if (normalizeHm(startTime) == null) return KIND_TASK
         if (normalizeHm(endTime) != null || hasRangeOrDuration) return KIND_PROCESS
         if (PROCESS_KEYWORD_RE.containsMatchIn(text)) return KIND_PROCESS
         return KIND_TASK
     }
 
     fun isProcess(t: TaskItem): Boolean {
+        // 1) 明确截止日期任务永远是可手动完成的待办（如课程论文、会议材料提交）
+        if (t.isDeadline) return false
+        // 2) 会议、考试、旅游、通勤类型本身是时间段进程
+        if (t.type in FORCED_PROCESS_TYPES) return true
+        // 3) 标题含出差/旅行/通勤/排班等强行程词的非截止事项按时间段进程处理（兼容旧数据）
+        if (HARD_ITINERARY_RE.containsMatchIn(t.title)) return true
+        // 4) 显式进程或手动指定任务的其余事项
         if (t.itemKind == KIND_PROCESS) return true
         if (t.itemKind == KIND_TASK) return false
-        // 兼容旧版本保存的数据（没有 itemKind 字段）：有开始时间的会议/考试或已写明时段区间的视为进程
-        if (t.isDeadline || t.time == null) return false
-        if (t.type == TaskType.MEETING || t.type == TaskType.EXAM) return true
+        // 5) 兼容旧数据（itemKind 为空）：写明时段区间或含时段关键词且有开始时间
+        if (t.time == null) return false
         if (normalizeHm(t.endTime) != null) return true
-        return noteEndTime(t.note) != null
+        return noteEndTime(t.note) != null || PROCESS_KEYWORD_RE.containsMatchIn(t.title)
+    }
+
+    /** 统一写入/编辑时兜底归一化 itemKind，保证行程类在存储层也不会退化为可手动勾选任务。 */
+    fun normalizeItem(t: TaskItem): TaskItem {
+        if (t.isDeadline) {
+            return if (t.itemKind != KIND_TASK) t.copy(itemKind = KIND_TASK) else t
+        }
+        val proc = isProcess(t)
+        val k = if (proc) KIND_PROCESS else t.itemKind.ifBlank { KIND_TASK }
+        val dl = if (k == KIND_PROCESS) false else t.isDeadline
+        return if (t.itemKind != k || t.isDeadline != dl) t.copy(itemKind = k, isDeadline = dl) else t
     }
 
     /** 进程或显式填写了结束时间的事项返回真实结束时刻（支持跨午夜顺延到次日）。 */
     fun endDateTime(t: TaskItem): LocalDateTime? {
+        if (isProcess(t) && normalizeHm(t.time) == null) {
+            val d = runCatching { java.time.LocalDate.parse(t.date) }.getOrNull() ?: return null
+            val enAllDay = normalizeHm(t.endTime) ?: noteEndTime(t.note)
+            return if (enAllDay != null) LocalDateTime.of(d, LocalTime.parse(enAllDay)) else LocalDateTime.of(d, LocalTime.of(23, 59))
+        }
         val start = ScheduleOrdering.startDateTime(t) ?: return null
         val enStr = normalizeHm(t.endTime) ?: noteEndTime(t.note)
         if (enStr != null) {
@@ -105,9 +141,9 @@ object ProcessSchedule {
 
     /** 面向用户的短规则说明，三处入口共用同一口径。 */
     const val KIND_GUIDE_SHORT =
-        "任务：做完要手动勾选确认（如交作业、交材料），到点不自动完成。\n" +
-        "进程：从几点到几点的一段时间（如组会、上课、考试时段），不用勾选，到结束时间自动结束并取消后续提醒。\n" +
-        "准考证考试：拍照识别考场座位与「从几点到几点」，存进课表考试并按进程到点结束。"
+        "只有任务、作业、工作类事项（如交作业、做报表、买材料）可以手动勾选完成，到点不自动结束。\n" +
+        "旅游/旅行、出差、会议、考试、通勤等行程类事项都属于一段时间进程：不显示勾选与二次确认，从几点到几点清楚展示，到结束时间自动结束并取消后续提醒（全天行程当天 23:59 自动结束）。\n" +
+        "准考证考试：拍照识别考场座位与「从几点到几点」，存进课表考试并按进程到点结束；上班族工作时间表也可在工作作息里一键按进程写入。"
 }
 
 /** 准考证考试时间的统一显示格式：明确写出「从几点到几点」。 */

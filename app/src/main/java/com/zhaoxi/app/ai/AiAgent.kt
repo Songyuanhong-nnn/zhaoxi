@@ -236,7 +236,7 @@ object AiDecompose {
 请你把它拆成若干条独立的待办，每条只输出必要字段。规则：
 1. 只输出 JSON 数组，不要解释，不要 Markdown 代码块。
 2. 每条格式：{"title":"简短标题","type":"会议|考试|作业|任务","itemKind":"process|task","date":"YYYY-MM-DD","time":"HH:mm 或空","endTime":"HH:mm 或空","object":"对象或空","note":"补充说明或空"}
-2.1 itemKind 规则：process=占据一段时间、到点自然结束的进程（会议、上课、考试时段、明确写出几点到几点的安排）；task=做完要勾选确认的任务（交作业、买东西、办手续）。
+2.1 itemKind 规则：process=占据一段时间、到点自然结束的进程（旅游/旅行、出差、会议、考试、通勤、上班班次、明确写出几点到几点的行程），行程类一律 process 不用勾选；task=只有任务、作业、工作类需要做完手动勾选确认的事项（交作业、做报表、买东西、办手续）。
 3. 标题去掉时间词、语气词、连接词，只留事情本身（如「把物理作业写完」→「做完物理作业」或「物理作业」）。
 4. 纯陈述（如「后天放假」「明天没课」）不是待办，输出到 note 字段里给相邻条目，或者忽略。
 5. 「为时两个小时」「持续 90 分钟」这类时长写成 endTime。
@@ -315,10 +315,12 @@ object AiDecompose {
             val t = o.optString("time", "").trim().takeIf { it.matches(Regex("\\d{1,2}:\\d{2}")) }
             val e = com.zhaoxi.app.data.ProcessSchedule.normalizeHm(o.optString("endTime", ""))
             val kindRaw = o.optString("itemKind", "").trim().lowercase()
-            val kd = when (kindRaw) {
-                "process" -> com.zhaoxi.app.data.ProcessSchedule.KIND_PROCESS
-                "task" -> com.zhaoxi.app.data.ProcessSchedule.KIND_TASK
-                else -> com.zhaoxi.app.data.ProcessSchedule.classifyKind(type, t, e, e != null, o.optBoolean("isDeadline", false), title + " " + o.optString("note", ""))
+            val note0 = o.optString("note", "")
+            val kd = when {
+                com.zhaoxi.app.data.ProcessSchedule.isForcedProcess(type, title + " " + note0) -> com.zhaoxi.app.data.ProcessSchedule.KIND_PROCESS
+                kindRaw == "process" -> com.zhaoxi.app.data.ProcessSchedule.KIND_PROCESS
+                kindRaw == "task" -> com.zhaoxi.app.data.ProcessSchedule.KIND_TASK
+                else -> com.zhaoxi.app.data.ProcessSchedule.classifyKind(type, t, e, e != null, o.optBoolean("isDeadline", false), title + " " + note0)
             }
             var note = o.optString("note", "").trim()
             if (t != null && e != null) {

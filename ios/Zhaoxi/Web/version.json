@@ -1,7 +1,7 @@
 {
-  "version": "2.14.6",
-  "released": "2026-12-28",
-  "notes": "修复已登录仍提示需先登录云端 AI、小镇 NPC 卡脚（A* 寻路）与今日安排完成二次确认；含 22 个中外节日与看漂提竿品质钓鱼。",
+  "version": "2.21.0",
+  "released": "2026-12-30",
+  "notes": "行程类统一按时间段进程自动结束；白噪音去雪花风扇并柔化；小镇氛围物件联动行程、圣杯三掷解签、准点停车与农场订单重做、公告栏改新闻；新增职场工作作息表；修设置反馈、遮字与深色模式；自有 AI API 优先用用户额度不扣免费次数。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
-  "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
+  "ios": "https://songyuanhong-nnn.github.io/zhaoxi/apple.html"
 }

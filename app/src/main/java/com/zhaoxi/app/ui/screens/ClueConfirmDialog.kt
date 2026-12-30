@@ -122,8 +122,9 @@ fun ClueConfirmDialog(
 
     suspend fun runAiBreakdown(currentBody: String, titleOverride: String? = null) {
         if (aiBusy) return
-        if (!CloudAuth.hasSession(ctx)) {
-            statusText = "本地免费拆解已生成（登录朝夕账号后可点上方按钮用 AI 智能拆解，每日免费 2 次）"
+        val ownReady = AiQuotaClient.hasOwnApi(ctx)
+        if (!CloudAuth.hasSession(ctx) && !ownReady) {
+            statusText = "本地免费拆解已生成（登录朝夕账号或配置自有 AI API 后可用 AI 智能拆解）"
             return
         }
         aiBusy = true
@@ -136,7 +137,7 @@ fun ClueConfirmDialog(
             items = list.map { it.copy(id = com.zhaoxi.app.data.TaskStore.newId("c")) }
             checkedIds = items.map { it.id }.toSet()
             aiUsed = true
-            statusText = "已用 AI 智能拆解生成 ${list.size} 条安排（今日免费剩余 ${quota.parseFreeLeft} 次，加油余额 ${quota.parseExtraLeft}）"
+            statusText = if (quota.usedOwnApi) "已用你配置的自有 AI（${quota.ownApiModel}）生成 ${list.size} 条安排 · 本次消耗你自己的 API 额度，未用免费次数" else "已用 AI 智能拆解生成 ${list.size} 条安排（今日免费剩余 ${quota.parseFreeLeft} 次，加油余额 ${quota.parseExtraLeft}）"
         }.onFailure { e ->
             // 失败不清空已有结果，透明提示原因
             statusText = (e.message ?: "AI 暂不可用") + " · 当前展示本地免费拆解"
@@ -171,7 +172,7 @@ fun ClueConfirmDialog(
         }
 
         // 已登录时自动跑一次云端 AI 智能拆解（失败自动回退已有本地结果，绝不打断）
-        if (CloudAuth.hasSession(ctx)) {
+        if (CloudAuth.hasSession(ctx) || AiQuotaClient.hasOwnApi(ctx)) {
             runAiBreakdown(enrichedBody, if (isMail) mailTitle else rawClue.take(100))
         } else {
             statusText = bodyOrigin + " · 未登录云端时本地拆解始终免费"
@@ -260,7 +261,7 @@ fun ClueConfirmDialog(
                                 }
                             }
                             Text(
-                                "${t.date ?: todayIso} ${t.time ?: "时间待定"}" + (if (t.place.isNotBlank()) " · ${t.place}" else "") + (if (dup) " · 日程已有同名" else ""),
+                                "${t.date.ifBlank { todayIso }} ${t.time ?: "时间待定"}" + (if (t.place.isNotBlank()) " · ${t.place}" else "") + (if (dup) " · 日程已有同名" else ""),
                                 fontFamily = Sans, fontSize = 11.sp,
                                 color = if (t.time == null && !dup) Amber else InkSoft
                             )
@@ -272,16 +273,18 @@ fun ClueConfirmDialog(
                 Text(statusText, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = if (aiUsed) Teal else InkSoft)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(
-                        Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(10.dp))
+                        Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(10.dp))
                             .background(if (aiBusy) PaperDeep else InkSolid)
-                            .clickable(enabled = !aiBusy) { scope.launch { runAiBreakdown(bodyUsed) } },
+                            .clickable(enabled = !aiBusy) { scope.launch { runAiBreakdown(bodyUsed) } }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(if (aiBusy) "AI 拆解中…" else "✨ AI 智能拆解（每日免费 2 次）", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (aiBusy) InkSoft else Lime)
+                        val ownNow = remember { AiQuotaClient.hasOwnApi(ctx) }
+                        Text(if (aiBusy) "AI 拆解中…" else if (ownNow) "✨ AI 拆解（自有 API 不扣次数）" else "✨ AI 智能拆解（每日免费 2 次）", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.Bold, color = if (aiBusy) InkSoft else Lime)
                     }
                     if (isMail) {
                         Box(
-                            Modifier.height(34.dp).clip(RoundedCornerShape(10.dp)).background(PaperDeep)
+                            Modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(10.dp)).background(PaperDeep)
                                 .clickable { onOpenImapSettings() }.padding(horizontal = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -305,7 +308,7 @@ fun ClueConfirmDialog(
                         .clickable(enabled = selectedCount > 0) {
                             val chosen = items.filter { it.id in checkedIds }.map { t ->
                                 t.copy(
-                                    date = t.date ?: todayIso,
+                                    date = t.date.ifBlank { todayIso },
                                     source = if (aiUsed || t.source == "clue_ai") "clue_ai" else "clue_local",
                                     id = com.zhaoxi.app.data.TaskStore.newId("c")
                                 )

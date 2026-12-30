@@ -138,7 +138,7 @@ fun CourseScreen(
     val data = state.data
     val today = remember { LocalDate.now() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var tab by remember { mutableIntStateOf(if (initialTab == 1) 1 else 0) } // 0 课表 1 考试
+    var tab by remember { mutableIntStateOf(initialTab.coerceIn(0, 2)) } // 0 课表 1 考试 2 工作作息
     var editingCourse by remember { mutableStateOf<Course?>(null) }
     var editingExam by remember { mutableStateOf<ExamTicket?>(null) }
     var editingFromPreviewIndex by remember { mutableIntStateOf(-1) }
@@ -291,13 +291,14 @@ fun CourseScreen(
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 err = t.message ?: "网络异常（未扣次数）"
             } finally {
-                runCatching { ocrAiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(context) }
+                if (lastQ?.usedOwnApi != true) runCatching { ocrAiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(context) }
                 aiCourseBusy = false
                 lowConfBusy = false
             }
             if (all.isNotEmpty()) {
                 val freeLeft = ocrAiQuota?.ocrFreeLeft ?: lastQ?.ocrFreeLeft ?: 0
-                showCourseResults(all, "AI 整理出 ${all.size} 门课程（与准考证复核共用每月免费 4 次，当前免费剩 $freeLeft 次）。" + (if (err != null) "部分段落未完成：$err" else "请核对后导入。"))
+                val quotaLine = if (lastQ?.usedOwnApi == true) "本次使用你配置的自有 AI（${lastQ.ownApiModel}）整理，未消耗云端免费次数。" else "AI 整理出课程与准考证复核共用每月免费 4 次，当前免费剩 $freeLeft 次。"
+                showCourseResults(all, "AI 整理出 ${all.size} 门课程（$quotaLine）" + (if (err != null) "部分段落未完成：$err" else "请核对后导入。"))
                 textDialogKind = null
             } else {
                 val m = err ?: "AI 没能整理出明确课程（次数已自动退回）"
@@ -308,9 +309,9 @@ fun CourseScreen(
     }
 
     fun requestAiCourseStruct(rawText: String) {
-        if (!com.zhaoxi.app.sync.CloudAuth.hasSession(context)) {
+        if (!com.zhaoxi.app.sync.CloudAuth.hasSession(context) && !com.zhaoxi.app.ai.AiQuotaClient.hasOwnApi(context)) {
             onOpenCloudLogin()
-            onBanner("使用课表 AI 整理需先登录朝夕账号（每月免费 4 次与准考证复核共用，本地识别免费不限次）")
+            onBanner("使用云端课表 AI 整理需先登录朝夕账号（已配自有 AI API 时无需登录、直接用自有额度），本地识别免费不限次")
             return
         }
         val clean = rawText.trim()
@@ -321,9 +322,9 @@ fun CourseScreen(
 
     fun runAiExamExplicit(rawText: String) {
         if (lowConfBusy || rawText.isBlank()) return
-        if (!com.zhaoxi.app.sync.CloudAuth.hasSession(context)) {
+        if (!com.zhaoxi.app.sync.CloudAuth.hasSession(context) && !com.zhaoxi.app.ai.AiQuotaClient.hasOwnApi(context)) {
             onOpenCloudLogin()
-            onBanner("AI 整理需先登录朝夕账号（每月免费 4 次 OCR 额度与课表整理共用）")
+            onBanner("云端 AI 整理需先登录朝夕账号（已配自有 AI API 时无需登录、直接用自有额度）")
             return
         }
         lowConfBusy = true
@@ -334,7 +335,7 @@ fun CourseScreen(
                     ocrAiQuota = q
                     val list = KbOcr.parseExamJsonArray(verifiedText)
                     if (list.isNotEmpty()) {
-                        showExamResults(list, "AI 已整理出 ${list.size} 场考试（本月免费剩 ${q.ocrFreeLeft}/${q.ocrLimit} 次），请核对后一键写入日历")
+                        showExamResults(list, if (q.usedOwnApi) "AI 已整理出 ${list.size} 场考试（已用自有 AI ${q.ownApiModel} · 未扣免费次数），请核对后一键写入日历" else "AI 已整理出 ${list.size} 场考试（本月免费剩 ${q.ocrFreeLeft}/${q.ocrLimit} 次），请核对后一键写入日历")
                     } else {
                         lowConfMsg = "AI 没能确认完整科目与时间（次数已自动退回），请手动核对补充"
                         onBanner(lowConfMsg)
@@ -492,7 +493,7 @@ fun CourseScreen(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("课表与考试", fontFamily = Sans, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(if (tab == 2) "工作作息时间表" else "课表与考试", fontFamily = Sans, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(
                         "第 ${currentWeek(data.termStart, today)} 教学周 · ${data.courses.size} 门课 · ${data.exams.size} 场考试",
                         fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft
@@ -501,6 +502,7 @@ fun CourseScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     tabPill("课表", tab == 0) { tab = 0 }
                     tabPill("考试", tab == 1) { tab = 1 }
+                    tabPill("作息", tab == 2) { tab = 2 }
                 }
             }
         }
@@ -518,6 +520,9 @@ fun CourseScreen(
             }
         }
 
+        if (tab == 2) {
+            item(key = "workScheduleTab") { WorkScheduleTab(state = state, onBanner = onBanner) }
+        }
         if (tab == 0) {
             item(key = "courseActions1") {
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -593,7 +598,7 @@ fun CourseScreen(
                     }
                 }
             }
-        } else {
+        } else if (tab == 1) {
             item(key = "examActions1") {
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     ActionCard(
@@ -748,7 +753,7 @@ fun CourseScreen(
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (examPreviewMsg.isNotBlank()) Text(examPreviewMsg, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(TealSoft).padding(9.dp)) {
-                        Text("准考证考试按「从几点到几点」作为进程写入日历：到结束时间自动结束，不做勾选确认。除了准考证，普通待办用「任务」、整段会议/时段安排用「进程」，都在智能拆解里录入。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.5.sp, color = Ink)
+                        Text("准考证考试按「从几点到几点」作为进程写入日历：到点自动结束，不做勾选。旅游/出差/会议/考试等行程类也一样；只有任务、作业、工作类可手动勾选。上班族还可在「作息」标签导入工作时间表。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.5.sp, color = Ink)
                         Spacer(Modifier.height(5.dp))
                         Text("去智能拆解任务 / 进程 ›", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal,
                             modifier = Modifier.clickable { examPreviewOpen = false; onOpenCapture() }.padding(vertical = 2.dp))

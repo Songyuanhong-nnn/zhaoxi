@@ -143,7 +143,7 @@ class ZhaoxiState(private val appContext: Context) {
         removeIds.forEach { McpSync.rememberDeleted(appContext, it, now) }
         val rm = removeIds.toSet()
         val kept = data.tasks.filterNot { it.id in rm }
-        val incoming = items.filter { it.id !in rm }.distinctBy { it.id }.map { it.copy(updatedAt = now) }
+        val incoming = items.filter { it.id !in rm }.distinctBy { it.id }.map { com.zhaoxi.app.data.ProcessSchedule.normalizeItem(it).copy(updatedAt = now) }
         commit(data.copy(tasks = kept + incoming))
         finishExpiredProcesses()
     }
@@ -165,7 +165,8 @@ class ZhaoxiState(private val appContext: Context) {
     }
 
     fun updateTask(task: TaskItem) {
-        commit(data.copy(tasks = data.tasks.map { if (it.id == task.id) task.copy(updatedAt = System.currentTimeMillis()) else it }))
+        val safeTask = com.zhaoxi.app.data.ProcessSchedule.normalizeItem(task)
+        commit(data.copy(tasks = data.tasks.map { if (it.id == task.id) safeTask.copy(updatedAt = System.currentTimeMillis()) else it }))
     }
 
     /** v2.12：批量替换任务（请假调休平移用）。 */

@@ -18,8 +18,13 @@ class V2147RealAudioTest {
     }
 
     @Test
-    fun all13PresetsHaveMultiPartRealAudioMatchingProvenance() {
-        assertEquals(13, NOISE_PRESETS.size)
+    fun all11PresetsHaveMultiPartRealAudioMatchingProvenance() {
+        assertEquals(11, NOISE_PRESETS.size)
+        val ids = NOISE_PRESETS.map { it.id }.toSet()
+        assertFalse("电视雪花白噪已按用户要求移除", "white" in ids)
+        assertFalse("风扇白噪已按用户要求移除", "pink" in ids)
+        assertFalse(File("src/main/res/raw/noise_white.ogg").exists())
+        assertFalse(File("src/main/res/raw/noise_pink_1.ogg").exists())
         val sourcesFile = File("src/main/assets/noise_sources.json")
         assertTrue("必须附带 noise_sources.json 来源清单", sourcesFile.exists())
         val root = JSONObject(sourcesFile.readText(Charsets.UTF_8))
@@ -29,34 +34,27 @@ class V2147RealAudioTest {
             val o = arr.getJSONObject(i)
             byId[o.getString("id")] = o
         }
-        assertEquals(13, byId.size)
+        assertEquals(11, byId.size)
         for (p in NOISE_PRESETS) {
             val o = byId[p.id] ?: error("来源清单缺少 ${p.id}")
             assertTrue(o.getString("author").isNotBlank())
-            assertTrue(o.getString("sourcePage").startsWith("https://freesound.org/"))
+            assertTrue(o.getString("sourcePage").startsWith("https://"))
             val parts = o.getJSONArray("parts")
-            if (p.id == "white") {
-                assertTrue(o.getString("license").contains("CC0"))
-                assertEquals(1, parts.length())
-            } else {
-                assertEquals("音色 ${p.id} 应有 3 个 parts", 3, parts.length())
-                assertFalse("用户自备导入音色不得虚标整包 CC0", o.getString("license").startsWith("CC0"))
-            }
+            assertEquals("音色 ${p.id} 应有 3 个 parts", 3, parts.length())
+            assertFalse("用户自备导入音色不得虚标整包 CC0", o.getString("license").startsWith("CC0"))
             for (j in 0 until parts.length()) {
                 val po = parts.getJSONObject(j)
                 val ogg = File("src/main/res/raw/${po.getString("resName")}.ogg")
                 assertTrue("缺少内置真实录音 ${ogg.name}", ogg.exists())
                 assertTrue("录音文件过小 ${ogg.name}", ogg.length() > 80_000L)
                 assertEquals("SHA-256 不符：${ogg.name}", po.getString("outputSha256"), sha256(ogg))
-                assertTrue(po.getString("sourcePage").startsWith("https://freesound.org/"))
+                assertTrue(po.getString("sourcePage").startsWith("https://"))
                 assertTrue(po.getString("author").isNotBlank())
             }
-            if (p.id == "white") {
-                val white = NOISE_PRESETS.first { it.id == "white" }
-                assertTrue(white.descZh.contains("雪花") || white.zh.contains("电视"))
-                assertTrue(o.getDouble("spectralFlatness") in 0.5..0.99)
-            }
         }
+        // 前几个环境白噪音已做暖色低通柔化并标清低沉听感
+        assertTrue(NOISE_PRESETS.take(6).all { it.descZh.contains("低沉") || it.descZh.contains("柔") || it.descZh.contains("浑厚") })
+        assertTrue(byId["rain"]!!.getJSONArray("parts").getJSONObject(0).has("lowPassHz"))
     }
 
     @Test

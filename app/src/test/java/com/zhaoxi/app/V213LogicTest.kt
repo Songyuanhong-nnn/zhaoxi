@@ -174,7 +174,7 @@ class V213LogicTest {
     // ---------------- 白噪音 DSP ----------------
 
     @Test fun whiteNoiseAll12PresetsAndMixingStayInRange() {
-        assertEquals(13, NOISE_PRESETS.size)
+        assertEquals(11, NOISE_PRESETS.size)
         assertEquals(0.0, NoiseDsp(22050, 7L).nextSample(emptySet(), 0.5f), 0.0001)
         for (p in NOISE_PRESETS) {
             val dsp = NoiseDsp(22050, p.id.hashCode().toLong())

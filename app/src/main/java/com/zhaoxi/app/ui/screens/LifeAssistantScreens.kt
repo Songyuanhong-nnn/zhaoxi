@@ -271,8 +271,8 @@ fun MeetingOcrSheet(state: ZhaoxiState? = null, onClose: () -> Unit, commitOverr
 
     suspend fun runMeetingAiVerify(srcText: String, confScore: Float) {
         if (aiBusy || srcText.isBlank()) return
-        if (!com.zhaoxi.app.sync.CloudAuth.hasSession(ctx)) {
-            aiMsg = "AI 复核需登录朝夕账号（按账号统计每月免费 4 次），本地识别结果仍可免费直接用"
+        if (!com.zhaoxi.app.sync.CloudAuth.hasSession(ctx) && !com.zhaoxi.app.ai.AiQuotaClient.hasOwnApi(ctx)) {
+            aiMsg = "云端 AI 复核需登录朝夕账号（已配自有 AI API 时无需登录、直接用自有额度），本地识别结果仍可免费直接用"
             showQuotaCenter = true
             return
         }
@@ -289,7 +289,7 @@ fun MeetingOcrSheet(state: ZhaoxiState? = null, onClose: () -> Unit, commitOverr
                 verified, dAfter?.meetingNo?.isNotBlank() == true, dAfter?.time != null,
                 dAfter?.link?.isNotBlank() == true, !dAfter?.title.isNullOrBlank()
             )
-            aiMsg = "✨ AI 已复核校对（本月免费剩 ${q.ocrFreeLeft}/${q.ocrLimit} 次），请核对下方结果后保存"
+            aiMsg = if (q.usedOwnApi) "✨ 已用你配置的自有 AI（${q.ownApiModel}）复核校对 · 未消耗云端免费次数，请核对后保存" else "✨ AI 已复核校对（本月免费剩 ${q.ocrFreeLeft}/${q.ocrLimit} 次），请核对下方结果后保存"
         }.onFailure { e ->
             aiBusy = false
             val qe = e as? com.zhaoxi.app.ai.AiQuotaException

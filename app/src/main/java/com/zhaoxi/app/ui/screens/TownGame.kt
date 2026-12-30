@@ -363,6 +363,8 @@ class TownGameState {
 
     var lifeScenes: List<com.zhaoxi.app.town.TownLifeScene> = emptyList()
 
+    var dayProps: List<com.zhaoxi.app.town.TownDayAmbienceProp> = emptyList()
+
     var lifeSessionKind: String = ""
 
     var lifeSessionTitle: String = ""
@@ -999,9 +1001,15 @@ fun TownGame(
 
     state.lifeScenes = lifeScenes
 
+    val dayProps = remember(tasks, todayIsoStr) {
+        runCatching { com.zhaoxi.app.town.TownDayAmbience.detectToday(tasks, java.time.LocalDate.parse(todayIsoStr)) }.getOrDefault(emptyList())
+    }
+    state.dayProps = dayProps
+    val dayPropHotspots = if (state.scene == TownScene.TOWN) dayProps.map { com.zhaoxi.app.ui.screens.TownDayAmbienceView.hotspotOf(it) } else emptyList()
+
     val lifeHotspots = if (state.scene == TownScene.TOWN) lifeScenes.map { it.hotspot } else emptyList()
 
-    val spots = remember(pulse, state.scene, tier, running, owned, sameScenePeers, activeBdays, activeTheme, lifeHotspots) { com.zhaoxi.app.town.TownHotspotSpacing.relax(spotsOf(state.scene, tier, owned, running, agents, sameScenePeers, activeBdays) + festivalSpots + lifeHotspots, indoor = state.scene != TownScene.TOWN) }
+    val spots = remember(pulse, state.scene, tier, running, owned, sameScenePeers, activeBdays, activeTheme, lifeHotspots, dayPropHotspots) { com.zhaoxi.app.town.TownHotspotSpacing.relax((spotsOf(state.scene, tier, owned, running, agents, sameScenePeers, activeBdays) + festivalSpots + lifeHotspots + dayPropHotspots).filter { it.id != "party_ball" && it.id != "arena" }, indoor = state.scene != TownScene.TOWN) }
 
     androidx.compose.runtime.SideEffect { state.relaxedSpots = spots }
 
@@ -1351,6 +1359,8 @@ fun TownGame(
 
     var stationOpen by remember { mutableStateOf(false) }
 
+    var selectedDayProp by remember { mutableStateOf<com.zhaoxi.app.town.TownDayAmbienceProp?>(null) }
+
     var localNpcOpen by remember { mutableStateOf<LocalNpcSpec?>(null) }
 
     var birthdayCheer by remember { mutableStateOf<com.zhaoxi.app.data.BirthdayPerson?>(null) }
@@ -1545,38 +1555,7 @@ fun TownGame(
 
 
 
-    if (noticeOpen) NoticeBoardDialog(
-
-        agents = agents,
-
-        birthdays = birthdayAll,
-
-        calGranted = com.zhaoxi.app.data.DeviceCalendar.hasPermission(wetCtx),
-
-        onRequestCalendar = { calLauncher.launch(android.Manifest.permission.READ_CALENDAR) },
-
-        onPreviewBirthday = { b ->
-
-            birthdayPreview = b
-
-            noticeOpen = false
-
-            state.jumpTo(198f, 224f)
-
-            state.say("🎈 已把广场切换成 ${b.name} 的生日会预览！戴生日帽的专属 NPC、蛋糕和气球拱门都在眼前（再点公告栏可恢复今日）")
-
-        },
-
-        onClearPreview = { birthdayPreview = null; noticeOpen = false },
-
-        previewActive = birthdayPreview != null,
-
-        onChat = onChat,
-
-        onDismiss = { noticeOpen = false }
-
-    )
-
+    if (noticeOpen) NoticeBoardDialog(onDismiss = { noticeOpen = false })
     farmDialogMode?.let { fm ->
 
         FarmMainDialog(
@@ -1600,12 +1579,20 @@ fun TownGame(
     if (crystalAltarOpen && zhaoxiState != null) CrystalShelfDialog(state = zhaoxiState, game = state, onClose = { crystalAltarOpen = false }, onBanner = { state.say(it) })
 
     if (stationOpen) StationTravelDialog(
-
         spendCoins = spendCoins, addCoins = { addCoins(it); onAffinityChanged() },
-
-        onOpenTrip = { onOpenTrip() }, onClose = { stationOpen = false }
-
+        onOpenTrip = { onOpenTrip() }, onClose = { stationOpen = false },
+        tasks = tasks,
+        onOpenImmersive = { k, t, tm -> state.startImmersive(k, t, tm, k == com.zhaoxi.app.town.ImmersiveSceneSpec.Kind.TRAIN || k == com.zhaoxi.app.town.ImmersiveSceneSpec.Kind.FLIGHT || k == com.zhaoxi.app.town.ImmersiveSceneSpec.Kind.COACH) }
     )
+
+    selectedDayProp?.let { prop ->
+        DayPropDialog(
+            prop = prop,
+            onOpenImmersive = { k, t, tm -> state.startImmersive(k, t, tm, k == com.zhaoxi.app.town.ImmersiveSceneSpec.Kind.TRAIN || k == com.zhaoxi.app.town.ImmersiveSceneSpec.Kind.FLIGHT || k == com.zhaoxi.app.town.ImmersiveSceneSpec.Kind.COACH) },
+            onOpenTrip = { onOpenTrip() },
+            onClose = { selectedDayProp = null }
+        )
+    }
 
     localNpcOpen?.let { npc ->
 
@@ -1678,6 +1665,10 @@ fun TownGame(
 
 
     fun interact(h: Hotspot) {
+        if (h.id.startsWith("day_prop_")) {
+            selectedDayProp = dayProps.firstOrNull { it.key == h.id }
+            return@interact
+        }
 
         val nowMs = System.currentTimeMillis()
 
@@ -1976,16 +1967,6 @@ fun TownGame(
                 AppLang.t("菜畦的萝卜冒出了半截，你拔了一根，带一身泥土香。", "A radish pokes out of the soil — you pull one, earthy and fresh.")
 
             ).random())
-
-            }
-
-            "arena" -> {
-
-                if (gatherAt(h, "track", 8 * 60_000L, null, 0, "🏃 你绕着东操场红色跑道跑了两圈，风从耳边掠过，出了身畅快的汗（运动活力 +4 工分）！", 4)) {
-
-                    state.trackAngle = 0f; state.trackRunUntil = System.currentTimeMillis() + 4200L
-
-                }
 
             }
 
@@ -2396,144 +2377,19 @@ fun TownGame(
 
 
 
-        // 左上第二排小工具条：彩花球 / 圣诞帽 / 节庆面板 / 秘境导览（室内隐藏以免遮挡房间标题；小屏合并为一排少占高度）
-
-        if (state.scene == TownScene.TOWN) Row(
-
+        // 按用户要求移除「彩花球 / 节庆活动 / 秘境」三个悬浮按钮（底层节庆装饰与秘境区域内容保留，自动随日期与地图生效）
+        if (state.scene == TownScene.TOWN && activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS) Row(
             Modifier.align(Alignment.TopStart).padding(start = if (landscape) 14.dp else 8.dp, top = if (landscape) 42.dp else 35.dp),
-
             horizontalArrangement = Arrangement.spacedBy(5.dp)
-
         ) {
-
-            val chipBg = Color(0xE60B1F20)
-
             Row(
-
-                Modifier.clip(RoundedCornerShape(50)).background(chipBg).clickable { doPartyCheer() }.padding(horizontal = 8.dp, vertical = 4.dp),
-
+                Modifier.clip(RoundedCornerShape(50)).background(Lime)
+                    .clickable { state.santaHat = !state.santaHat }.padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
-
-            ) { Text("🎊 彩花球", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFF6D6)) }
-
-            if (activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS) {
-
-                Row(
-
-                    Modifier.clip(RoundedCornerShape(50)).background(Lime)
-
-                        .clickable { state.santaHat = !state.santaHat }.padding(horizontal = 8.dp, vertical = 4.dp),
-
-                    verticalAlignment = Alignment.CenterVertically
-
-                ) {
-
-                    Text(
-
-                        if (state.santaHat) "🎄 已戴圣诞帽" else "🎄 戴圣诞帽",
-
-                        fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = OnLime
-
-                    )
-
-                }
-
-            }
-
-            Row(
-
-                Modifier.clip(RoundedCornerShape(50)).background(chipBg).clickable { festivalOpen = true }.padding(horizontal = 8.dp, vertical = 4.dp),
-
-                verticalAlignment = Alignment.CenterVertically
-
             ) {
-
-                Text(
-
-                    if (activeTheme != com.zhaoxi.app.data.TownTheme.NONE) "🎉 " + com.zhaoxi.app.data.TownParty.labelShort(activeTheme) else "🎉 节庆活动",
-
-                    fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Lime
-
-                )
-
+                Text(if (state.santaHat) "🎄 已戴圣诞帽" else "🎄 戴圣诞帽", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
             }
-
-            run {
-
-                val unlockedCount = com.zhaoxi.app.town.TownRegions.ALL.count { com.zhaoxi.app.town.TownRegions.canEnter(it, tier) }
-
-                Row(
-
-                    Modifier.clip(RoundedCornerShape(50)).background(Color(0xE62B1F45)).clickable { regionFocusId = null; regionPanelOpen = true }.padding(horizontal = 7.dp, vertical = 3.dp),
-
-                    verticalAlignment = Alignment.CenterVertically
-
-                ) {
-
-                    Text("🏰 秘境 $unlockedCount/4", fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFD86B))
-
-                }
-
-            }
-
         }
-
-
-
-        if (state.scene == TownScene.TOWN && lifeScenes.isNotEmpty()) {
-
-            Row(
-
-                Modifier.align(Alignment.TopStart).padding(start = if (landscape) 14.dp else 8.dp, top = if (landscape) 66.dp else 62.dp),
-
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-
-            ) {
-
-                lifeScenes.forEach { sc ->
-
-                    val isMovie = sc.kind == com.zhaoxi.app.town.LifeSceneKind.MOVIE
-
-                    Row(
-
-                        Modifier.clip(RoundedCornerShape(50))
-
-                            .background(if (isMovie) Color(0xE6342150) else Color(0xE6134E5C))
-
-                            .clickable {
-
-                                val ap = TownWorldGeometry.approachPoint(sc.hotspot)
-
-                                state.walkTo(ap.x, ap.y, sc.hotspot.id)
-
-                                state.say(if (isMovie) "🎬 正前往镜湖北岸露天电影院：${sc.title}" else "🧳 正前往东侧大道旅行站台：${sc.title}")
-
-                            }
-
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-
-                        verticalAlignment = Alignment.CenterVertically
-
-                    ) {
-
-                        Text(
-
-                            (if (isMovie) "🎬 今日电影：" else "🧳 今日旅行：") + sc.title.take(8),
-
-                            fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFF6D6), maxLines = 1
-
-                        )
-
-                    }
-
-                }
-
-            }
-
-        }
-
-
-
         // 室内常驻「返回小镇」按钮：防止用户误入室内后不知道如何退出
 
         if (state.scene != TownScene.TOWN) {
@@ -2754,7 +2610,7 @@ fun TownGame(
 
                         val h = nearestSpot(spots, state.px, state.py)
 
-                        if (h != null) interact(h) else state.say(AppLang.t("再走近一点：居民、门、公告栏都能互动", "Step a little closer — residents, doors and the notice board all respond"))
+                        if (h != null) interact(h) else state.say(AppLang.t("再走近一点：居民、门、新闻栏都能互动", "Step a little closer — residents, doors and the notice board all respond"))
 
                     },
 
@@ -3188,7 +3044,7 @@ class TownDrawEnv(
 
                     wideView -> dist <= 330f
 
-                    c.text in listOf("公告栏", "风车丘") -> dist <= 255f
+                    c.text in listOf("新闻栏", "风车丘") -> dist <= 255f
 
                     else -> dist <= 185f // 普通小物件走近才亮标签，不再满屏黑标签
 
@@ -3792,16 +3648,13 @@ private fun DrawScope.drawOutdoorTownScene(
 
 
 
-        // 东操场跑道
-
-        O(636f, 170f, 64f, 36f, Color(0xFFC86A4A)); O(636f, 170f, 56f, 31f, Color(0xFFE0937B))
-
-        O(636f, 170f, 48f, 26f, Color(0xFF4F9C62)); O(636f, 170f, 32f, 15f, Color(0xFF55A668))
-
-        tag("东操场 · 跑步锻炼", 636f, 216f)
-
-
-
+        // 原东操场已移除，改为普通林荫草坪（不再有任何操场跑道、标签或跑步热区）
+        run {
+            O(636f, 170f, 58f, 30f, Color(0xFF88C274))
+            O(636f, 170f, 44f, 22f, Color(0xFF7EB869))
+            C(610f, 160f, 9f, Color(0xFF4F9C62)); C(614f, 155f, 6.5f, Color(0xFF67B473))
+            C(660f, 178f, 8f, Color(0xFF4F9C62)); C(656f, 173f, 6f, Color(0xFF67B473))
+        }
         // 车站环线铁轨（车辆放排序层）
 
         run {
@@ -3936,7 +3789,7 @@ private fun DrawScope.drawOutdoorTownScene(
 
         if (nearId != null && !nearId.startsWith("agent:")) {
 
-            (com.zhaoxi.app.town.TownHotspotSpacing.relax(townSpots(), indoor = false) + listOf(TownFestivalModels.altarHotspot) + camState?.lifeScenes?.map { it.hotspot }.orEmpty()).firstOrNull { it.id == nearId }?.let { h ->
+            (com.zhaoxi.app.town.TownHotspotSpacing.relax(townSpots(), indoor = false) + listOf(TownFestivalModels.altarHotspot) + (camState?.lifeScenes?.map { it.hotspot }.orEmpty() + camState?.dayProps?.map { com.zhaoxi.app.ui.screens.TownDayAmbienceView.hotspotOf(it) }.orEmpty())).firstOrNull { it.id == nearId }?.let { h ->
 
                 val pulse = 0.5f + 0.5f * sin(t * 1.6f)
 
@@ -4206,7 +4059,7 @@ private fun DrawScope.drawOutdoorTownScene(
 
             R(117f, 148f, 36f, 4.4f, Color(0xFF5B3A22))
 
-            tag("公告栏", 135f, 146f, 6.2f)
+            tag("新闻栏", 135f, 146f, 6.2f)
 
         }
 
@@ -4433,26 +4286,6 @@ private fun DrawScope.drawOutdoorTownScene(
             drawOval(Color(0xFF67E8F9), Offset(sx(568f), sy(198f)), Size(8f * s, 4f * s), style = Stroke(1.4f * s))
 
             tag("套圈摊", 566f, 170f, 6f)
-
-        }
-
-    }
-
-
-
-    // 彩花球篮（广场东南角）
-
-    add(212f) {
-
-        with(env) {
-
-            R(306f, 201f, 12f, 11f, Color(0xFFC98B4B)); R(305f, 199f, 14f, 3f, Color(0xFF8A5A34))
-
-            line(309f, 199f, 306f, 191f, Color(0xFFFFE27A), 1.4f); line(315f, 199f, 318f, 191f, Color(0xFF4CC9F0), 1.4f)
-
-            C(308f, 197f, 3.6f, Color(0xFFFF5D73)); C(314f, 196f, 3.6f, Color(0xFF4CC9F0)); C(312f, 199f, 3.4f, Color(0xFFFFC93C))
-
-            tag("彩花球", 312f, 189f, 5.8f)
 
         }
 
@@ -5196,6 +5029,22 @@ private fun DrawScope.drawOutdoorTownScene(
 
     add(352f) { drawExtraFestivalWaterProps(env, theme, t) }
 
+    // 圣杯供台与站在旁边的解签人「清婆婆」（点击她与圣杯都在 shrine 热区内，打开三掷成签）
+    add(125f) {
+        with(env) {
+            val tx = 1187f; val ty = 123.5f
+            O(tx, ty + 1f, 6.5f, 1.6f, Color(0x44000000))
+            R(tx - 6f, ty - 4.5f, 12f, 4.5f, Color(0xFF8D1F28))
+            R(tx - 6.5f, ty - 5.5f, 13f, 1.6f, Color(0xFFD68A56))
+            // 两片小木筊杯摆在红绒供台上
+            O(tx - 2.6f, ty - 6.2f, 1.8f, 1.1f, Color(0xFFE5A96B))
+            O(tx + 2.8f, ty - 6f, 1.8f, 1.1f, Color(0xFFB5653A))
+            // 清婆婆站在圣杯右边，面向玩家/圣杯
+            chibi(1196.5f, 124.2f, -1, false, t, 7.3f, Color(0xFF8D5B3D), Color(0xFF5D4037), Color(0xFFF5CDA6), Color(0xFFE0E0E0))
+            T("解签婆婆", 1196.5f, 130.5f, 3.4f, Color(0xFFFFE082), bold = true)
+        }
+    }
+
     TownFestivalModels.drawGroundPropsSorted(env, theme, t) { sortY, block -> add(sortY, block) }
 
 
@@ -5282,37 +5131,6 @@ private fun DrawScope.drawOutdoorTownScene(
 
 
 
-                // 旁边「杂念信箱」邮筒（晶台右侧 x=373 接地 y≈154）
-
-                val mx = 373f
-
-                O(mx, baseY + 1f, 6f, 2f, Color(0x33000000))
-
-                R(mx - 1.2f, baseY - 9f, 2.4f, 10f, Color(0xFF6B4A2E))
-
-                R(mx - 5.5f, baseY - 17f, 11f, 8.5f, Color(0xFF2F8F83))
-
-                R(mx - 3.5f, baseY - 15.5f, 7f, 1.2f, Color(0xFFDDF4FA))
-
-                R(mx + 4.5f, baseY - 19f, 3.5f, 5f, Color(0xFFE05A47))
-
-                val dCount = FocusEngine.distractions.size
-
-                if (dCount > 0) {
-
-                    // 有杂念时信封轻轻飘在邮筒口
-
-                    val bob = sin(t * 2.2f) * 1.2f
-
-                    R(mx - 3f, baseY - 23f + bob, 5.5f, 3.6f, Color(0xFFFFF6DC))
-
-                    line(mx - 3f, baseY - 23f + bob, mx - 0.2f, baseY - 21f + bob, Color(0xFFC98B4B), 0.6f)
-
-                    line(mx + 2.5f, baseY - 23f + bob, mx - 0.2f, baseY - 21f + bob, Color(0xFFC98B4B), 0.6f)
-
-                }
-
-                T("杂念邮筒", mx, baseY + 8.5f, 4.8f, Color(0xFFC8F7E8), bold = true)
 
             }
 
@@ -5395,6 +5213,8 @@ private fun DrawScope.drawOutdoorTownScene(
     )
 
 
+
+    com.zhaoxi.app.ui.screens.TownDayAmbienceView.drawSorted(env, camState?.dayProps.orEmpty(), t) { sortY, block -> add(sortY, block) }
 
     // 执行排序绘制
 
@@ -7072,218 +6892,98 @@ private data class SceneCfg(val a: Color, val b: Color, val c: Color, val d: Str
 
 
 
-/** v2.3：公告栏 —— 弹出「像公告栏一样」的木板面板，居民动态可点进去聊天，新鲜事可看。 */
 
 @Composable
 
 private fun NoticeBoardDialog(
-
-    agents: TownAgents,
-
-    birthdays: List<com.zhaoxi.app.data.BirthdayPerson>,
-
-    calGranted: Boolean,
-
-    onRequestCalendar: () -> Unit,
-
-    onPreviewBirthday: (com.zhaoxi.app.data.BirthdayPerson) -> Unit,
-
-    onClearPreview: () -> Unit,
-
-    previewActive: Boolean,
-
-    onChat: (String) -> Unit,
-
     onDismiss: () -> Unit
-
 ) {
-
-    val out = agents.people.filter { it.locId != "dorm" }
-
-    val fresh = agents.people.mapNotNull { p -> p.memories.maxByOrNull { it.ts }?.let { p to it } }.sortedByDescending { it.second.ts }.take(3)
-
-    val today = java.time.LocalDate.now()
-
-    val todayF = com.zhaoxi.app.data.TownFestival.infoFor(today)
-
-    val upF = remember(today) { com.zhaoxi.app.data.TownFestival.upcoming(today, 8) }
-
-    AnimatedAppDialog(onDismissRequest = onDismiss) {
-
-        Column(
-
-            Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()).clip(RoundedCornerShape(22.dp)).background(Color(0xFF8B5E3C)).padding(12.dp),
-
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-
-        ) {
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-
-                Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFE8C89A)))
-
-                Spacer(Modifier.width(8.dp))
-
-                Text(AppLang.t("朝夕镇 · 公告栏", "Zhaoxi Town · Notice board"), fontFamily = Display, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFF4DC))
-
-            }
-
-
-
-            // 节日：写清准确日期、倒计时与玩法，不只写一个「圣诞」字牌
-
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CardWhite).padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-
-                Text("🎉 节日时刻表（装饰按真实日期挂/撤）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
-
-                if (todayF != null) {
-
-                    Text("今天进行中：${todayF.zh} · ${todayF.dateText}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
-
-                    Text(todayF.activityZh, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
-
-                } else {
-
-                    Text("今天不是节日装饰日，镇里挂日常彩旗；春节、元宵、清明、端午、七夕、中秋、重阳、腊八、冬至等中国节日与世界大节会在真实节期自动换装。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
-
-                }
-
-                Spacer(Modifier.height(3.dp))
-
-                upF.forEach { u ->
-
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-
-                        Column(Modifier.weight(1f)) {
-
-                            Text("${u.info.zh} · ${u.info.dateText}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
-
-                            Text(u.info.activityZh, fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint, maxLines = 1)
-
-                        }
-
-                        Text(if (u.ongoing) "进行中" else "还有 ${u.daysLeft} 天", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (u.ongoing) Coral else Teal)
-
-                    }
-
-                }
-
-            }
-
-
-
-            // 生日同步与生日会预览（即使生日还没到，也能当场验证专属 NPC / 蛋糕 / 气球）
-
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFFFF7E4)).padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-
-                    Text("🎂 手机日历生日与生日会", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(if (calGranted) TealSoft else Amber).clickable(onClick = onRequestCalendar).padding(horizontal = 9.dp, vertical = 5.dp)) {
-
-                        Text(if (calGranted) "重新读取" else "授权读取生日", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-
-                    }
-
-                }
-
-                Text(
-
-                    if (!calGranted) "尚未获得手机「日历」读取权限——允许后才能读到联系人生日/系统生日日程。"
-
-                    else if (birthdays.isEmpty()) "已读取日历权限，但未来 60 天没查到生日。提示：系统「生日」日历要处于同步状态，标题如「妈妈生日」或在联系人生日日历里。"
-
-                    else "已识别未来 60 天 ${birthdays.size} 个生日。点「广场庆生」马上在小镇看见戴生日帽、写名字的专属 NPC！",
-
-                    fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkSoft
-
-                )
-
-                if (previewActive) {
-
-                    Text("当前正在预览生日会（非今日默认状态） · 点击恢复日常", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Coral, modifier = Modifier.clickable(onClick = onClearPreview).padding(vertical = 3.dp))
-
-                }
-
-                birthdays.take(5).forEach { b ->
-
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(CardWhite).padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-
-                        Text("🎂 ${b.name}", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
-
-                        Spacer(Modifier.width(6.dp))
-
-                        Text(b.date + (if (b.date == today.toString()) "（今天）" else ""), fontFamily = Sans, fontSize = 10.sp, color = if (b.date == today.toString()) Coral else InkSoft, modifier = Modifier.weight(1f))
-
-                        Text("广场庆生", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable { onPreviewBirthday(b) }.padding(horizontal = 9.dp, vertical = 5.dp))
-
-                    }
-
-                }
-
-            }
-
-
-
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CardWhite).padding(10.dp)) {
-
-                Text(AppLang.t("镇上的人（点一下聊天）", "People out & about"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal)
-
-                Spacer(Modifier.height(2.dp))
-
-                if (out.isEmpty()) Text(AppLang.t("大家都回屋休息了。", "Everyone is resting indoors."), fontFamily = Sans, fontSize = 11.sp, color = InkFaint)
-
-                out.take(8).forEach { p ->
-
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onDismiss(); onChat(p.def.id) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(Color(p.def.shirt)))
-
-                        Spacer(Modifier.width(8.dp))
-
-                        Column(Modifier.weight(1f)) {
-
-                            Text(AppLang.t(p.def.zh, p.def.en) + if (p.walking) " · 正在走动" else "", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-
-                            Text(p.actZh.take(18), fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
-
-                        }
-
-                    }
-
-                }
-
-            }
-
-            if (fresh.isNotEmpty()) {
-
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CardWhite).padding(10.dp)) {
-
-                    Text("镇上的新鲜事", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal)
-
-                    fresh.forEach { (p, m) -> Text("${p.def.zh}：${m.zh}", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft, modifier = Modifier.padding(top = 4.dp), maxLines = 2) }
-
-                }
-
-            }
-
-            PressBox(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(50)).background(Lime).padding(horizontal = 20.dp, vertical = 9.dp)) {
-
-                Text(AppLang.t("合上公告栏", "Close the board"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OnLime)
-
-            }
-
-        }
-
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val profile = remember(ctx) { com.zhaoxi.app.data.TaskStore.load(ctx).profile }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var items by remember { mutableStateOf(com.zhaoxi.app.data.DailyFeedService.cached(ctx)) }
+    var loading by remember { mutableStateOf(false) }
+    var sourceLine by remember { mutableStateOf("本地要闻流 · 下拉缓存或联网更新") }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var expandedIdx by remember { mutableStateOf<Int?>(null) }
+    val todayLabel = java.time.LocalDate.now().toString()
+
+    LaunchedEffect(refreshTick) {
+        loading = true
+        val (list, src) = runCatching { com.zhaoxi.app.data.DailyFeedService.load(ctx, profile, "news", refreshTick > 0) }
+            .getOrElse { Pair(com.zhaoxi.app.data.DailyFeedService.cached(ctx), "离线缓存") }
+        if (list.isNotEmpty()) items = list
+        sourceLine = src + " · " + if (loading && items.isEmpty()) "加载中" else ""
+        loading = false
     }
 
+    AnimatedAppDialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxWidth(0.94f).heightIn(max = 680.dp).clip(RoundedCornerShape(22.dp))
+                .background(com.zhaoxi.app.ui.theme.Paper).border(1.dp, com.zhaoxi.app.ui.theme.Line, RoundedCornerShape(22.dp)).padding(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("📰 小镇新闻", fontFamily = Display, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("第 ${java.time.LocalDate.now().dayOfMonth} 期 · $todayLabel · 只放干净新闻，不塞杂七杂八", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                }
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(if (loading) PaperDeep else TealSoft)
+                        .clickable(enabled = !loading) { refreshTick++ }.padding(horizontal = 11.dp, vertical = 7.dp)
+                ) { Text(if (loading) "更新中…" else "刷新新闻", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal) }
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(TealSoft).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                Text("今日头条 · $sourceLine", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal, maxLines = 1)
+            }
+            Spacer(Modifier.height(8.dp))
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 470.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (items.isEmpty()) {
+                    Text("新闻还在路上……点右上角「刷新新闻」试试；离线时也会自动展示内置生活知识卡。", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = InkSoft)
+                }
+                items.forEachIndexed { idx, it ->
+                    val expanded = expandedIdx == idx
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CardWhite)
+                            .border(1.dp, if (expanded) Teal else com.zhaoxi.app.ui.theme.Line, RoundedCornerShape(14.dp))
+                            .clickable { expandedIdx = if (expanded) null else idx }.padding(11.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).padding(horizontal = 7.dp, vertical = 2.dp)) {
+                                Text(it.tagLabel.ifBlank { "要闻" }, fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Teal)
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(it.source, fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        Text(it.title, fontFamily = Sans, fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        if (it.summary.isNotBlank() && (expanded || it.summary.length < 60)) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(it.summary, fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = InkSoft)
+                        } else if (it.summary.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(it.summary.take(58) + "…（点我展开看详情）", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                        }
+                        if (expanded && it.url.isNotBlank() && (it.url.startsWith("https://") || it.url.startsWith("http://"))) {
+                            Spacer(Modifier.height(6.dp))
+                            Text("浏览器打开原文 ↗", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clickable {
+                                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(it.url))) }
+                            })
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(InkSolid).clickable(onClick = onDismiss).padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) { Text("合上报纸", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime) }
+        }
+    }
 }
-
-
-
-
-
 /** 静态地表预渲染缓存（按皮肤 TownPal 缓存单张 1280x820 位图，消除每帧上千次静态矩形绘制）。 */
 
 private object TownGroundCache {

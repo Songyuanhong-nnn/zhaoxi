@@ -412,11 +412,18 @@ let idSeq=0;
 function newId(prefix){ idSeq++; return `${prefix||'t'}-${Date.now().toString(36)}-${idSeq}-${Math.random().toString(36).slice(2,6)}`; }
 
 function normHm(s){const m=/^(\d{1,2}):(\d{2})/.exec(String(s||'').trim());if(!m)return null;const h=+m[1],mm=+m[2];if(h<0||h>23||mm<0||mm>59)return null;return `${pad(h)}:${pad(mm)}`;}
+const FORCED_KIND_TYPES=['meeting','exam','trip','commute'];
+const HARD_ITINERARY_RE=/出差|差旅|旅行|旅游|出游|航班|机票|车票|高铁|动车|登机|中转|换乘|候车|候机|组会|开会|例会|上课|讲座|培训|演出|看电影|影院|排练|门诊|答辩|面试|上班|下班|早班|中班|晚班|夜班|排班|乘车|车程/;
+function isForcedProcessKind(type,text){
+  return FORCED_KIND_TYPES.includes(type)||HARD_ITINERARY_RE.test(text||'');
+}
 function classifyItemKind(type,startTime,endTime,hasRangeOrDuration,isDeadline,text){
-  if(isDeadline||!normHm(startTime))return 'task';
-  if(type==='meeting'||type==='exam')return 'process';
+  const st=normHm(startTime);
+  if(isDeadline)return 'task';
+  if(isForcedProcessKind(type,text))return 'process';
+  if(!st)return 'task';
   if(normHm(endTime)||hasRangeOrDuration)return 'process';
-  if(/会议|组会|开会|上课|课程|考试|讲座|培训|演出|看电影|电影|值班|排练|门诊|答辩|面试|通勤/.test(text||''))return 'process';
+  if(/会议|组会|开会|上课|课程|考试|讲座|培训|演出|看电影|电影|值班|排练|门诊|答辩|面试|通勤|出差|旅行|旅游/.test(text||''))return 'process';
   return 'task';
 }
 function buildTask(segment,date,datePhrase,inherited,today,rawFull){

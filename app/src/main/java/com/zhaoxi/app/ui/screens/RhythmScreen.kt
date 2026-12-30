@@ -392,7 +392,7 @@ fun RhythmScreen(
                     )
                     Text(
                         (if (focusMode == "classic") AppLang.t("纯圆环计时", "Simple ring timer")
-                         else AppLang.t("小镇实景专注 · 晶石台 · 杂念邮筒", "Town focus, crystal stand & mailbox")),
+                         else AppLang.t("小镇实景专注 · 晶石台 · 今日行程氛围", "Town focus, crystal stand & daily itinerary props")),
                         fontFamily = Sans, fontSize = 11.sp, color = InkSoft
                     )
                 }
@@ -441,38 +441,6 @@ fun RhythmScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(label, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }
-
-        item(key = "todayJourneyChips") {
-            val immToday = remember(state.data.tasks) {
-                com.zhaoxi.app.town.ImmersiveSceneSpec.entriesForToday(state.data.tasks, java.time.LocalDate.now())
-            }
-            if (immToday.isNotEmpty() && focusMode != "classic") {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    immToday.take(6).forEach { e ->
-                        PressBox(
-                            onClick = {
-                                if (game.immersiveKind == null) {
-                                    game.startImmersive(e.kind, e.taskTitle, e.time, e.allowTransportSwitch)
-                                    if (e.kind in listOf(com.zhaoxi.app.town.ImmersiveSceneSpec.Kind.TRAIN, com.zhaoxi.app.town.ImmersiveSceneSpec.Kind.FLIGHT, com.zhaoxi.app.town.ImmersiveSceneSpec.Kind.COACH)) {
-                                        game.lifeSessionKind = "TRAVEL"
-                                        game.lifeSessionStartWallMs = System.currentTimeMillis()
-                                    } else if (e.kind == com.zhaoxi.app.town.ImmersiveSceneSpec.Kind.CINEMA) {
-                                        game.lifeSessionKind = "MOVIE"
-                                        game.lifeSessionStartWallMs = System.currentTimeMillis()
-                                    }
-                                }
-                            },
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).border(1.dp, Teal.copy(alpha = 0.35f), RoundedCornerShape(50)).padding(horizontal = 13.dp, vertical = 8.dp)
-                        ) {
-                            Text("${e.kind.badge} ${e.kind.sceneTitle.take(5)}·${e.taskTitle.take(5)}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, maxLines = 1)
-                        }
                     }
                 }
             }
