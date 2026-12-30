@@ -2,6 +2,16 @@
 
 本项目遵循语义化版本；所有日期为本地日期（UTC+8）。
 
+## [v2.20.1] · 2026-12-30
+
+- **「任务」与「进程」正式分流（`itemKind` + `endTime`）**：`TaskItem` 新增 `itemKind`（`task`/`process`，空串按旧数据兼容判定）与 `endTime`（HH:mm，支持跨午夜顺延到次日，旧数据从备注「时段 HH:mm–HH:mm」兼容读取），`TaskStore` 与 `McpSync` 同步字段双向持久化。拆分后的**任务**（如交作业、交材料、截止时间事项）保留「标记完成 / 取消完成」与二次确认弹窗，到点绝不自动算完成；拆分后的**进程**（会议、考试时段、明确起止时间的安排）在主页焦点卡、日历/历史卡片、详情页、通知栏动作与桌面小组件中一律**不再显示勾选或确认完成入口**，到结束时间自动结束（置为结束态、不弹任务彩带，显示「已结束」）。
+- **双通道到点自动结束并取消提醒**：① App 前台每 10 秒巡检一次（`ZhaoxiState.finishExpiredProcesses`）；② `ReminderScheduler.rescheduleAll` 为每个未结束进程按真实结束时刻注册 `ACTION_PROCESS_END` 精确闹钟（`setExactAndAllowWhileIdle`），`ReminderReceiver` 冷启动进程即可清扫所有已到期进程（`ProcessRuntime.endExpiredNow`）并落盘、取消未发提醒闹钟、清除已发通知与刷新全部桌面组件；进程开始提醒通知不再附带「标记完成」按钮。底层 `ZhaoxiState.toggleTask` 与桌面小组件点击处理器均拒绝手动翻转进程状态；MCP `complete_task` 对进程返回说明不手动完成。Android 待机策略对精确闹钟允许最大约 100 秒弹性窗口（`maxWhenElapsed`），实测在杀掉后台进程且不打开 App 情况下系统准点排程（`origWhen` 精确等于结束时刻）并在待机窗口内自行拉起接收器完成结束与撤闹钟。
+- **智能拆解归类、可纠正与双入口说明**：`SmartParser`、`TimeFrameNlp`、`AiAgent`（提示词增加 `itemKind`/`endTime` 与规则）及本机 MCP `add_schedule`（新增 `endTime`/`itemKind` 入参）统一归类；解析器时间区间支持全角冒号 `：`、en-dash `–`、en-dash 分隔与跨午夜 `22:00–02:00` 终点保留（原代码 `eh > 23` 会丢弃跨夜终点）。拆解结果卡把重复的类型标签改为可点击的「进程 · 到点自动结束 / 任务 · 做完勾选」标签，一键互换纠正；`ResultCard` 时间列显示 `HH:mm–HH:mm` 区间与「从 X 到 Y · 到点自动结束」说明，进程卡不再重复显示「时段」备注。底部按钮改为「添加到日程（任务+进程）」。
+- **编辑页与主页焦点槽同步**：共享编辑器 `TaskEditContent` 新增「任务 · 做完手动确认 / 进程 · 到点自动结束」性质切换、结束时间输入（附 30分/1小时/2小时快捷时长）与「从 X 到 Y」实时预览；选进程自动取消 `isDeadline`。主页 `TodayHighlightPicker` 进程槽优先挑进程、安排槽优先挑非进程任务，已结束进程与已下课/已考完的今日投影不再占着「最近进程」槽。
+- **准考证时间明确标「从几点到几点」并说明三类日程**：统一 `ExamTimeText` 输出「从 HH:mm 到 HH:mm」（缺结束时间明确提示「从 HH:mm 起（结束时间待补）」），落地到 OCR 预览弹窗（加粗突出行）、准考证列表行（时间独立成行不挤压考场座位）、日历 `ExamAgendaCard`、主页「今日课程与考试」与编辑器实时预览；OCR 时间段分隔补全角波浪号 `～`（关键词与表格行正则）。智能拆解页新增「任务 / 进程 / 准考证」说明卡与「去扫准考证 ›」，点击直达「课表考试 → 考试」标签（`initialTab` 支持）；准考证页与预览弹窗均说明三类区别并提供「去智能拆解任务 / 进程 ›」互跳。
+- **网页 PWA 同步与苹果方案调整（按用户 2026-12-30 13:21 决定）**：`docs/webapp/parser.js`、`app.js` 同步 `itemKind`/`endTime`、进程自动结束巡检、隐藏进程勾选按钮、详情编辑性质/结束时间与拆解类型说明，`app.js` 的 `APP_VERSION` 由滞留的 `2.15.0` 修正为 `2.20.1`，PWA SW 缓存升 `zhaoxi-web-v2.20.1`，`ios/Zhaoxi/Web` 静态文件保持逐字节一致。**苹果原生 IPA 的 GitHub workflow 方案先暂停**：`ios.yml` 移除自动 `push` 触发（只保留手动 `workflow_dispatch` 备用），不再为苹果原生签名消耗 macOS runner；苹果用户继续使用已上线的免签名网页版（Safari 添加到主屏幕，`https://songyuanhong-nnn.github.io/zhaoxi/apple.html`）。
+- **测试与产物**：全量全新 `cleanTestDebugUnitTest` **406 项**（原 400 + 新增 `ProcessAndExamTimeTest` 6 项）0 失败 / 0 错误 / 0 跳过；正式签名包模拟器 E2E 全流程实测通过（详见 `docs/DEV_LOG.md` 与 `docs/PERFORMANCE_TEST_REPORT.md`）。arm64 包 `34,411,916` B（SHA-256 `c609e4343b5e7e8fe54b025cae7d62fdb8385cd6288e0214e1f45cd0442ded61`），x86_64 包 `34,973,494` B（SHA-256 `4cba8a8756bb371fe4caa5cd4609b37f408474d00bd44fc9e02651be95100295`），签名证书指纹不变，可直接覆盖安装。
+
 ## [v2.20.0] · 2026-12-30
 
 - **专注与小镇深度融合（去掉抽象术语）**：专注页默认进入「🏡 小镇专注」（与「⏱ 极简计时」两档并列切换，旧「共鸣晶片」独立面板合并进小镇场景）：用「这次想干成什么」一句话目标与「小邮筒杂念信箱」替代术语；小镇广场北侧新增实景「专注晶石台」与「杂念邮筒」建模，专心时台中央晶石随进度长高，专注完成凝成的晶石摆到台面，点开晶石台可翻看每颗来历，邮筒与晶石内杂念一键转今日待办。

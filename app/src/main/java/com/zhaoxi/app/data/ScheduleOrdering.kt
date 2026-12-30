@@ -85,12 +85,16 @@ data class HighlightItem(
     val endMs: Long?,
     val taskId: String? = null,
     val place: String = "",
-    val note: String = ""
+    val note: String = "",
+    /** v2.20.1：是否属于「进程」（true=进程，false=任务，null=按 typeLabel 兼容旧构造）。 */
+    val isProcess: Boolean? = null
 )
 
 /** v2.14：主页「今日安排」只展示两个主体的挑选逻辑（纯函数，可单测）。 */
 object TodayHighlightPicker {
     private val PROCESS_LABELS = setOf("会议", "课程", "考试", "进程")
+
+    fun isProcessCandidate(item: HighlightItem): Boolean = item.isProcess ?: (item.typeLabel in PROCESS_LABELS)
 
     fun isBirthdayOrMemorial(title: String): Boolean =
         listOf("生日", "生辰", "诞辰", "纪念日", "周年", "纪念", "birthday").any { title.contains(it, ignoreCase = true) }
@@ -104,18 +108,22 @@ object TodayHighlightPicker {
         if (candidates.isEmpty()) return null to null
         val nowMs = now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val timed = candidates.filter { it.startMs != null }
+        val procCands = timed.filter { isProcessCandidate(it) }
         val ongoing = timed.filter { val st = it.startMs; val en = it.endMs; st != null && en != null && st <= nowMs && nowMs < en }
+        val ongoingProc = procCands.filter { val st = it.startMs; val en = it.endMs; st != null && en != null && st <= nowMs && nowMs < en }
         val process: HighlightItem? = when {
+            ongoingProc.isNotEmpty() -> ongoingProc.minByOrNull { it.endMs ?: Long.MAX_VALUE }
             ongoing.isNotEmpty() -> ongoing.minByOrNull { it.endMs ?: Long.MAX_VALUE }
             else -> {
-                val procLike = timed.filter { it.typeLabel in PROCESS_LABELS }.filter { it.startMs!! >= nowMs }.minByOrNull { it.startMs!! }
-                    ?: timed.filter { it.typeLabel in PROCESS_LABELS }.maxByOrNull { it.startMs!! }
-                procLike ?: timed.filter { it.startMs!! >= nowMs }.minByOrNull { it.startMs!! }
+                val procLike = procCands.filter { it.startMs!! >= nowMs }.minByOrNull { it.startMs!! }
+                procLike ?: procCands.maxByOrNull { it.startMs!! }
+                    ?: timed.filter { it.startMs!! >= nowMs }.minByOrNull { it.startMs!! }
             }
         }
         val rest = candidates.filterNot { it.key == process?.key }
-        val second = rest.filter { it.startMs != null }.minByOrNull { kotlin.math.abs(it.startMs!! - nowMs) }
-            ?: rest.firstOrNull()
+        val taskRest = rest.filterNot { isProcessCandidate(it) }.ifEmpty { rest }
+        val second = taskRest.filter { it.startMs != null }.minByOrNull { kotlin.math.abs(it.startMs!! - nowMs) }
+            ?: taskRest.firstOrNull()
         return process to second
     }
 }

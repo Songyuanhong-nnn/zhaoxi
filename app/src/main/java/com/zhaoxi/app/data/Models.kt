@@ -60,8 +60,13 @@ data class TaskItem(
     /** v2.14：额外提前提醒（分钟数，如 30、60、1440 表示提前 30 分钟、1 小时、1 天各再提醒一次）。 */
     val advanceRemindMins: List<Int> = emptyList(),
     /** v2.14：任务留念照片文件名（PhotoStore），保存后自动写入回忆录。 */
-    val memoryPhoto: String = ""
+    val memoryPhoto: String = "",
+    /** v2.20.1："task"=做完手动勾选的任务；"process"=到结束时间自动结束的进程；空串按旧数据兼容判定。 */
+    val itemKind: String = "",
+    /** v2.20.1：结束时间 HH:mm（进程用；旧数据也可从备注「时段 HH:mm–HH:mm」读取）。 */
+    val endTime: String? = null
 ) {
+    val isProcessItem: Boolean get() = ProcessSchedule.isProcess(this)
     fun localDate(): LocalDate = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
 
     fun localTime(): LocalTime? = time?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
@@ -77,7 +82,7 @@ data class TaskItem(
     fun timeLabel(): String = when {
         time == null -> "全天"
         isDeadline -> "$time 截止"
-        else -> time
+        else -> ProcessSchedule.timeRangeLabelOrNull(this) ?: time
     }
 
     fun reminderLabel(): String {

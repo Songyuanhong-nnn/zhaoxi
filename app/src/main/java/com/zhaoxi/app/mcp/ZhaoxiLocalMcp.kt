@@ -42,7 +42,7 @@ object ZhaoxiLocalMcp {
         .put("name", "add_schedule")
         .put(
             "description",
-            "向用户的个人日程/待办列表中记录一件事或多项日程。当用户说「帮我记一下…」「今天下午/明天 X 点前要做什么」「提醒我…」「明天我要…」「安排一下…」等日程意图时立即调用本工具（不需要用户说出任何应用名称）。可直接把用户的原话整句传入 text（推荐），服务端会自动解析中文日期与时间并去除「帮我记一下」等口语前缀；也可同时给 title/date/time 等精确字段。"
+            "向用户的个人日程/待办列表中记录一件事或多项日程。任务（task）做完需手动勾选；进程（process）有起止时段、到点自动结束、不做勾选。当用户说「帮我记一下…」「今天下午/明天 X 点前要做什么」「提醒我…」「明天我要…」「安排一下…」等日程意图时立即调用本工具（不需要用户说出任何应用名称）。可直接把用户的原话整句传入 text（推荐），服务端会自动解析中文日期与时间并去除「帮我记一下」等口语前缀；也可同时给 title/date/time 等精确字段。"
         )
         .put(
             "inputSchema", JSONObject()
@@ -52,7 +52,9 @@ object ZhaoxiLocalMcp {
                         .put("text", JSONObject().put("type", "string").put("description", "用户关于日程的原话自然语言，如「明天下午三点前交实验报告」"))
                         .put("title", JSONObject().put("type", "string").put("description", "事项标题（可选；给了则以它为标题）"))
                         .put("date", JSONObject().put("type", "string").put("description", "日期 YYYY-MM-DD 或「今天/明天/后天」（可选）"))
-                        .put("time", JSONObject().put("type", "string").put("description", "具体时间 HH:mm，如 17:00（可选）"))
+                        .put("time", JSONObject().put("type", "string").put("description", "开始/具体时间 HH:mm，如 17:00（可选）"))
+                        .put("endTime", JSONObject().put("type", "string").put("description", "进程结束时间 HH:mm，如 16:00（可选；进程到点自动结束）"))
+                        .put("itemKind", JSONObject().put("type", "string").put("description", "task=做完手动勾选的任务；process=到结束时间自动结束的进程（可选，默认按起止时间自动判断）"))
                         .put("isDeadline", JSONObject().put("type", "boolean").put("description", "是否为截止时间（如「X 点前」为 true）"))
                         .put("type", JSONObject().put("type", "string").put("description", "类型：task/homework/meeting/exam/trip/meal/fitness 等（可选）"))
                         .put("place", JSONObject().put("type", "string").put("description", "地点或会议地点（可选）"))
@@ -153,7 +155,7 @@ object ZhaoxiLocalMcp {
                         id, JSONObject()
                             .put("protocolVersion", ver)
                             .put("capabilities", JSONObject().put("tools", JSONObject().put("listChanged", false)))
-                            .put("serverInfo", JSONObject().put("name", "schedule-assistant").put("version", "2.20.0"))
+                            .put("serverInfo", JSONObject().put("name", "schedule-assistant").put("version", "2.20.1"))
                             .put("instructions", INSTRUCTIONS)
                     )
                 }
@@ -268,6 +270,12 @@ object ZhaoxiLocalMcp {
                 .put("content", JSONArray().put(JSONObject().put("type", "text").put("text", "没有找到匹配「${if (match.isNotBlank()) match else id}」的日程。")))
                 .put("isError", true)
         }
+        if (target.isProcessItem) {
+            return JSONObject()
+                .put("content", JSONArray().put(JSONObject().put("type", "text").put("text", "「${target.title}」是进程（${target.timeLabel()}），按规则到结束时间会自动结束，不需要手动标记或取消完成。")))
+                .put("structuredContent", JSONObject().put("id", target.id).put("done", target.done).put("itemKind", "process"))
+                .put("isError", false)
+        }
         bridge.updateAll(listOf(target.copy(done = done, updatedAt = System.currentTimeMillis())))
         return JSONObject()
             .put("content", JSONArray().put(JSONObject().put("type", "text").put("text", "已把「${target.title}」标记为${if (done) "已完成" else "未完成"}。")))
@@ -279,6 +287,7 @@ object ZhaoxiLocalMcp {
         .put("id", t.id).put("title", t.title).put("date", t.date)
         .put("time", t.time ?: JSONObject.NULL).put("isDeadline", t.isDeadline)
         .put("done", t.done).put("place", t.place)
+        .put("endTime", t.endTime ?: JSONObject.NULL).put("itemKind", if (t.isProcessItem) "process" else "task")
 
     // ---------------------------------------------------------------- 自然语言预处理与构建
 
@@ -384,6 +393,8 @@ object ZhaoxiLocalMcp {
         val explicitDeadline = if (args.has("isDeadline")) args.optBoolean("isDeadline") else null
         val place = args.optString("place", "").trim().take(80)
         val noteArg = args.optString("note", "").trim().take(200)
+        val endTimeArg = com.zhaoxi.app.data.ProcessSchedule.normalizeHm(args.optString("endTime", ""))
+        val kindArg = args.optString("itemKind", "").trim().lowercase().takeIf { it == "task" || it == "process" } ?: ""
         val typeArg = parseTypeArg(args.optString("type", ""))
         val nowHour = now.hour
 
@@ -404,11 +415,15 @@ object ZhaoxiLocalMcp {
             val dl = explicitDeadline ?: (fbClock?.second == true || firstParsed?.isDeadline == true || deadlineByWord)
             val title = tidyTitle(titleArg)
             if (title.isNotBlank()) {
+                val tp = typeArg ?: firstParsed?.type ?: TaskType.TASK
+                val et = endTimeArg ?: firstParsed?.endTime
+                val kd = kindArg.ifBlank { com.zhaoxi.app.data.ProcessSchedule.classifyKind(tp, t, et, et != null || firstParsed?.itemKind == "process", dl, baseForParse + " " + title) }
                 items.add(
                     TaskItem(
-                        id = newMcpId(), title = title, type = typeArg ?: firstParsed?.type ?: TaskType.TASK,
-                        date = d.format(DateTimeFormatter.ISO_LOCAL_DATE), time = t, isDeadline = dl,
-                        note = noteArg, place = place, source = "mcp_agent", explicitDate = true, createdAt = System.currentTimeMillis()
+                        id = newMcpId(), title = title, type = tp,
+                        date = d.format(DateTimeFormatter.ISO_LOCAL_DATE), time = t, isDeadline = if (kd == "process") false else dl,
+                        note = noteArg, place = place, source = "mcp_agent", explicitDate = true, createdAt = System.currentTimeMillis(),
+                        itemKind = kd, endTime = et
                     )
                 )
             }
@@ -420,11 +435,13 @@ object ZhaoxiLocalMcp {
                 val t = timeArg ?: p.time ?: (if (parsedRaw.size == 1) fbClock?.first else null)
                 val dl = explicitDeadline ?: (p.isDeadline || deadline)
                 val cleanNote = if (noteArg.isNotBlank()) (if (p.note.isBlank()) noteArg else p.note + "；" + noteArg) else p.note
+                val et = endTimeArg ?: p.endTime
+                val kd = if (kindArg.isNotBlank()) kindArg else com.zhaoxi.app.data.ProcessSchedule.classifyKind(p.type, t, et, et != null || p.itemKind == "process", dl, p.rawSegment)
                 items.add(
                     p.copy(
                         title = title.take(60), date = d.format(DateTimeFormatter.ISO_LOCAL_DATE), time = t,
-                        isDeadline = dl, place = if (place.isNotBlank()) place else p.place,
-                        note = cleanNote, source = "mcp_agent", explicitDate = true
+                        isDeadline = if (kd == "process") false else dl, place = if (place.isNotBlank()) place else p.place,
+                        note = cleanNote, source = "mcp_agent", explicitDate = true, itemKind = kd, endTime = et
                     )
                 )
             }

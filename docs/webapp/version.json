@@ -1,7 +1,7 @@
 {
-  "version": "2.20.0",
+  "version": "2.20.1",
   "released": "2026-12-30",
-  "notes": "专注与小镇实景深度融合（晶石台生长晶石、小邮筒杂念箱一键转待办）；旅行火车车厢/飞机舷窗/大巴与影院等实景动画；去日本鸟居改中式牌坊并新增抛掷圣杯；互动防连点与刷分修复、室内图层遮挡修正、套圈重做与帧率提升、同服服主卡顿优化。",
+  "notes": "任务与进程分开：进程（会议、考试时段、写明起止时间的安排）不显示勾选确认、到点自动结束并取消提醒；准考证扫描时间明确标注「从几点到几点」，并说明准考证、任务、进程三类规则与互跳入口。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
-  "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
+  "ios": "https://songyuanhong-nnn.github.io/zhaoxi/apple.html"
 }

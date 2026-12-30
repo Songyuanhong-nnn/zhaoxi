@@ -246,3 +246,39 @@
 ### 4. 版本与发布
 - `versionCode 305` / `versionName "2.20.0"`；MCP serverInfo、健康端点、LanTools 版本串、`docs/webapp/version.json`、SW 缓存 `zhaoxi-web-v2.20.0` 同步。
 - 最终签名 arm64 APK `34,395,532` 字节，SHA-256 `11cad774098ddc48af79a66b64f3ffc768cc6e1e69ec1dd34d4b82727606846c`；x86_64 `34,957,110` 字节，SHA-256 `209d0758beecca2c9418639425d498ec9d81d95e5018180e23d9eb52337db644`。签名证书保持 `bcee788b…f8bd` 不变。
+
+---
+
+## v2.20.1 任务与进程分离（进程到点自动结束）、准考证「从几点到几点」与三类说明 + 暂停苹果 workflow（2026-12-30 下午）
+
+### 1. 用户原始诉求与范围边界
+- 原始诉求 3 点：① 拆分后是「进程」而非「任务」时，不要勾选确认/取消完成的交互，改为到点自动取消/结束；② 准考证扫描的时间要把从几点到几点标好；③ 在界面向用户说清楚除了准考证还有「任务」「进程」以及各自规则。
+- 追加指令（2026-12-30 13:21 用户原话）：「实在不行就不要用这个GitHub的这个workflow了这个苹果的方案可以先稍微放一下」——立即取消 iOS workflow 自动触发（`ios.yml` 移除 `push` 触发块，仅保留手动 `workflow_dispatch`），本轮不再做 Swift 修补、不再跑 IPA/DMG 构建 workflow、不再给 Release 附加 IPA；`docs/apple.html` 网页免签名方案保留可用，其 Android 包直链同步指向 `v2.20.1`。
+- 版本号：`versionCode 306` / `versionName "2.20.1"`；MCP `serverInfo` 升 `2.20.1`；`docs/webapp/version.json` 与 SW `CACHE` 升 `2.20.1`；`ios/Zhaoxi/Web/version.json` 继续保持包内离线版本 `2.14.6` 不动以免触发自更新条（前端 `APP_VERSION` 已修为 `2.20.1`，比较方向为本地版本 ≥ 包内 version.json，不会误弹）。
+
+### 2. 核心设计取舍（全局一致性）
+- 数据模型：`TaskItem.itemKind`（`"task"` / `"process"` / 空串兼容）+ `TaskItem.endTime`。`ProcessSchedule.isProcess` 对旧数据回退：非截止且有开始时刻的会议/考试、或显式带 `endTime`、或备注含「时段 HH:mm–HH:mm」者按进程处理；显式 `itemKind` 优先于一切回退（用户可手动覆盖）。
+- 「自动取消」的落点：复用 `done` 字段（兼容 `ScheduleOrdering` 沉底、`!done` 提醒过滤、`McpSync` 同步、现有统计与桌面组件，不另造平行状态字段导致同步分叉），但对进程在 UI 文案上显示「已结束 / 到点自动结束」而非「标记完成」，且不触发 `TaskCelebration.fire`。
+- 后台可靠性双保险：前台 `MainActivity` 每 10s 调用 `state.finishExpiredProcesses()`（带 `McpSync.addDirty`、落盘、`ReminderScheduler.rescheduleAll`）；后台靠每个进程结束时刻的 `ACTION_PROCESS_END` AlarmManager 广播（`PendingIntent` 用 `(taskId + action).hashCode()` 唯一 requestCode，互不覆盖），接收器执行 `ProcessRuntime.endExpiredNow` 落盘并取消相关闹钟、通知栏消息与 5 类小组件。开机 `BootReceiver` 也会先清扫过期进程。
+- 最小交互按钮：结果卡不新增第三个按钮——把原先与 `TypeBadge` 重复的类型文字标签改为可点击「性质标签」（进程 ↔ 任务一键切换）；性质说明与互跳入口各合并为一张紧凑卡片。
+
+### 3. E2E 实测抓到的真实问题与修复（全部复测通过）
+1. **跳转落地标签不对**：智能拆解点「去扫准考证 ›」打开了 `CourseScreen`，但它默认停 `tab=0`（课表），而三类说明卡与准考证导入在 `tab=1`（考试）→ 给 `CourseScreen` 加 `initialTab` 参数，从拆解页跳来直达「考试」标签，并在 `onClose` / 系统返回时把 `coursesInitialTab` 归 0，避免影响其他入口。
+2. **跨午夜终点被丢**：`SmartParser.parseTimeRange` 原逻辑 `if (eh < sh) eh += 24` 后写 `if (eh in 0..23) LocalTime.of(...)`，`22:00–02:00` 的 `eh=26` 直接算出 `end=null` → 改为 `eh in 0..47 -> LocalTime.of(eh % 24, em)`，`ProcessSchedule.endDateTime` 对终点 ≤ 起点自动 `plusDays(1)`，显示「次日 02:00」；同时 `POINT_PATTERN` 与 `firstPoint` 支持全角冒号 `：`、分隔符支持 `–`。
+3. **进程卡重复备注与折行**：E2E 截图发现进程卡说明下方又重复显示备注里的「时段 14:01–14:06」，且长说明句尾「务）」单字折行 → 进程卡的展示备注过滤掉以「时段」开头的重复段（存储 `note` 原样保留不动），说明压缩为「从 X 到 Y · 到点自动结束（点上方标签改类型）」，重拍最终包截图验证不再重复。
+4. **`ReminderReceiver` 依赖单 `task_id` 的健壮性**：原 `onReceive` 第一行取不到 `EXTRA_TASK_ID` 就 `return`，导致进程结束广播必须绑单一 id → 将 `ACTION_PROCESS_END` 移到取 `id` 之前，直接清扫全部已到期进程（安全性不变：`android:exported="false"` 保持不导出）。
+5. **Android 15/16 精确闹钟待机弹性窗口实测（如实记录）**：`dumpsys alarm` 显示 `origWhen=2026-12-30 14:11:00.000`（精确等于 `end_ts`），但系统待机策略给出 `maxWhenElapsed` 约 +100 秒的派发窗口。实测按 HOME 后执行 `am kill com.zhaoxi.app` 彻底杀掉进程（`pidof` 为空、闹钟保留）并停留在桌面不启动 App，系统在结束约 110.4 秒后自行冷启动进程：`ActivityManager: Start proc 12472:com.zhaoxi.app/u0a241 for broadcast {com.zhaoxi.app/com.zhaoxi.app.notify.ReminderReceiver}`，随后该闹钟被接收器取消（计数 `1 → 0`），杀掉 App 冷启动后日历对应行显示「已结束」。这说明：① 后台真实闹钟派发与接收器落盘闭环有效；② 系统待机窗口最多可能带来约 1–2 分钟延迟，但用户一旦回到 App，10 秒巡检会立即收敛。另外从外部 shell 直接向 `exported=false` 的接收器发自定义广播会被 Android 非导出安全规则拦截（符合预期，未为测试放宽安全设置）。
+
+### 4. 测试汇总
+- 单元测试：`cleanTestDebugUnitTest` 全新执行，**406 tests / 0 failures / 0 errors / 0 skipped**（新增 `ProcessAndExamTimeTest` 6 项覆盖解析归类与跨午夜、到期边界 `now == end` 结束/进行中不结束/已完成不重复/任务不自动完成、`TodayHighlightPicker` 进程与任务槽分流、准考证「从几点到几点」文案与 `KbOcr.dateTimeOf` 四种分隔格式、`McpSync` 字段往返与持久化源码断言、UI 防回退源码守护、Web/iOS Web 文件逐字节一致与 `ios.yml` 无 `push` 自动触发）。
+- JS：`node --check` 通过 `app.js`、`parser.js`、`sw.js`（Web 与 iOS Web 双份）。
+- 模拟器 E2E（`Medium_Phone_API_36.0`，Android 36 x86_64，正式签名包覆盖安装）：全部 4 大部分验证通过（详细脚本 `run_v2201_e2e.py`、`probe_real_alarm_bg.py`、`verify_exam_and_perf.py` 与截图已归档到 D 盘 `07_现存过程文件归档副本/v2.20.1/`）：
+  - 拆解：结果卡 1 进程 + 1 任务标签，点标签任务↔进程互换往返计数正确；去准考证直达考试标签、返回拆解结果保留；含冲突弹窗时默认保留写入成功落 Today。
+  - 进程零勾选与任务确认并存：展开「最近进程」显示「到点自动结束，无需勾选」与「详情」，无任何「标记完成/取消完成」；进程详情弹窗无「标记为已完成/恢复为待办」；「最近安排」普通任务点击「标记完成」弹出「确认完成这个任务？」，点「取消」关闭且状态不变。
+  - 后台自动结束：真实系统闹钟在 App 被杀后台拉起 `ReminderReceiver` 落盘，冷启动后日历进程卡显示「已结束」且无勾选图标。
+  - 准考证：文件选择器导入 `.txt` 预览显示 `考试时间：从 09:00 到 11:00` 与三类说明；点 `写入日历（1 场）` 后弹窗关闭、列表行显示 `考试时间：从 09:00 到 11:00`、日历「当天考试」卡显示 `从 09:00 到 11:00` 与考场座位；「不是准考证？去智能拆解任务 / 进程 ›」跳转成功。
+
+### 5. 产物指纹（与签名核对）
+- arm64：`app-arm64-v8a-release.apk` → 发布名 `zhaoxi-v2.20.1.apk`，`34,411,916` 字节，SHA-256 `c609e4343b5e7e8fe54b025cae7d62fdb8385cd6288e0214e1f45cd0442ded61`。
+- x86_64：`app-x86_64-release.apk` → 发布名 `zhaoxi-v2.20.1.x86_64.apk`，`34,973,494` 字节，SHA-256 `4cba8a8756bb371fe4caa5cd4609b37f408474d00bd44fc9e02651be95100295`。
+- 签名证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与 v2.20.0 完全一致，`adb install -r` 实测覆盖成功数据保留）。

@@ -393,8 +393,18 @@ object TimeFrameNlp {
             if (Regex("^(?:把那个|这个)").containsMatchIn(c.text)) conf = minOf(conf, 60)
             if (Regex("每周|每星期|每天|每月|每晚|每早").containsMatchIn(original) || Regex("过几天|下周$|这周末|下周末|月底|月初").containsMatchIn(frame.approxLabel + built.datePhrase.orEmpty())) conf = minOf(conf, 82)
             if ((built.datePhrase.orEmpty().contains("周末") || frame.approxLabel.contains("周末")) && noteParts.none { it.contains("周日") }) noteParts.add("周日安排")
+            val hmFmt = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+            val effTime = if (inherited) inheritedClock else built.time
+            val effEnd = if (effTime != null && frame.endTime != null && frame.time?.format(hmFmt) == effTime) {
+                frame.endTime.format(hmFmt)
+            } else if (effTime != null) built.endTime else null
+            val effKind = if (inherited && effTime == null) com.zhaoxi.app.data.ProcessSchedule.KIND_TASK
+            else com.zhaoxi.app.data.ProcessSchedule.classifyKind(built.type, effTime, effEnd, frame.endTime != null, built.isDeadline, segForBuild)
             out.add(
                 built.copy(
+                    itemKind = effKind,
+                    endTime = effEnd,
+                    isDeadline = if (effKind == com.zhaoxi.app.data.ProcessSchedule.KIND_PROCESS) false else built.isDeadline,
                     confidence = conf.coerceIn(40, 98),
                     title = title,
                     objectName = SmartParser.extractObject(c.text, title),

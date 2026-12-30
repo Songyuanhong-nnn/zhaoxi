@@ -104,6 +104,8 @@ object McpSync {
         put("updatedAt", t.updatedAt)
         put("advanceRemindMins", t.advanceRemindMins.joinToString(","))
         put("memoryPhoto", t.memoryPhoto)
+        put("endTime", t.endTime ?: JSONObject.NULL)
+        put("itemKind", t.itemKind)
     }
 
     fun taskFromJson(o: JSONObject): TaskItem = TaskItem(
@@ -121,7 +123,9 @@ object McpSync {
         source = o.optString("source", "mcp"),
         updatedAt = o.optLong("updatedAt", 0L),
         advanceRemindMins = o.optString("advanceRemindMins", "").split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..10080 }.distinct().sorted(),
-        memoryPhoto = o.optString("memoryPhoto", "")
+        memoryPhoto = o.optString("memoryPhoto", ""),
+        endTime = if (o.has("endTime") && !o.isNull("endTime")) o.optString("endTime").trim().takeIf { it.isNotBlank() } else null,
+        itemKind = o.optString("itemKind", "")
     )
 
     fun tasksToArray(list: List<TaskItem>): JSONArray = JSONArray().apply { list.forEach { put(taskToJson(it)) } }

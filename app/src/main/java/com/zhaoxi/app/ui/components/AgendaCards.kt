@@ -157,11 +157,7 @@ fun ExamAgendaCard(
     val e = slot.exam
     val tint = TaskType.EXAM.color()
     val shape = RoundedCornerShape(24.dp)
-    val timeText = when {
-        slot.startTime.isNotBlank() && slot.endTime.isNotBlank() -> "${slot.startTime}–${slot.endTime}"
-        slot.startTime.isNotBlank() -> slot.startTime
-        else -> AppLang.t("时间待补", "Time TBD")
-    }
+    val timeText = if (slot.startTime.isNotBlank()) com.zhaoxi.app.data.ExamTimeText.spoken(slot.startTime, slot.endTime) else AppLang.t("时间待补", "Time TBD")
     val meta = listOfNotNull(
         e.place.takeIf { it.isNotBlank() },
         if (e.seatNo.isNotBlank()) AppLang.t("座位 ${e.seatNo}", "Seat ${e.seatNo}") else null
@@ -201,21 +197,10 @@ fun ExamAgendaCard(
                     Icon(Icons.Rounded.Schedule, null, tint = if (slot.startTime.isBlank()) InkFaint else tint, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(3.dp))
                     Text(timeText, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = if (slot.startTime.isBlank()) InkFaint else tint)
-                    if (meta.isNotBlank()) {
-                        Box(
-                            Modifier.padding(horizontal = 7.dp).size(3.dp).clip(CircleShape)
-                                .background(tint.copy(alpha = 0.55f))
-                        )
-                        Text(
-                            meta,
-                            fontFamily = Sans,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = InkSoft,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                }
+                if (meta.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(meta, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Spacer(Modifier.width(8.dp))

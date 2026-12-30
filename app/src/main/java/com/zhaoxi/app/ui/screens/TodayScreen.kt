@@ -232,16 +232,20 @@ fun TodayScreen(
     }
     val candidates = remember(state.data.tasks, state.data.courses, state.data.exams, state.data.termStart, selectedIso, nowTick) {
         val list = mutableListOf<com.zhaoxi.app.data.HighlightItem>()
-        val taskPool = if (selectedIso == todayIso) tasks.filter { !it.done && it.localDate() >= today } else tasks.filter { !it.done && it.date == selectedIso }
+        val nowMsCheck = java.time.LocalDateTime.now().atZone(zone).toInstant().toEpochMilli()
+        val taskPoolRaw = if (selectedIso == todayIso) tasks.filter { !it.done && it.localDate() >= today } else tasks.filter { !it.done && it.date == selectedIso }
+        val taskPool = taskPoolRaw.filter { t -> !t.isProcessItem || (com.zhaoxi.app.data.ProcessSchedule.endDateTime(t)?.let { en -> en.atZone(zone).toInstant().toEpochMilli() > nowMsCheck } ?: true) }
         taskPool.forEach { t ->
             val st = com.zhaoxi.app.data.ScheduleOrdering.startDateTime(t)
             val ms = st?.atZone(zone)?.toInstant()?.toEpochMilli() ?: tsOf(t.localDate(), null)
-            val endMs = st?.plusMinutes(com.zhaoxi.app.data.TaskConflictDetector.durationMinutes(t).toLong())?.atZone(zone)?.toInstant()?.toEpochMilli()
+            val endLdt = com.zhaoxi.app.data.ProcessSchedule.endDateTime(t)
+            val endMs = (endLdt ?: st?.plusMinutes(com.zhaoxi.app.data.TaskConflictDetector.durationMinutes(t).toLong()))?.atZone(zone)?.toInstant()?.toEpochMilli()
             list.add(
                 com.zhaoxi.app.data.HighlightItem(
                     key = "t_${t.id}", title = t.title,
-                    subtitle = "${t.localDate().monthValue}月${t.localDate().dayOfMonth}日 " + (t.time ?: "全天") + (if (t.place.isNotBlank()) " · ${t.place}" else ""),
-                    typeLabel = t.type.label, startMs = ms, endMs = endMs, taskId = t.id, place = t.place, note = t.note
+                    subtitle = "${t.localDate().monthValue}月${t.localDate().dayOfMonth}日 " + t.timeLabel() + (if (t.place.isNotBlank()) " · ${t.place}" else ""),
+                    typeLabel = t.type.label, startMs = ms, endMs = endMs, taskId = t.id, place = t.place, note = t.note,
+                    isProcess = t.isProcessItem
                 )
             )
         }
@@ -252,12 +256,14 @@ fun TodayScreen(
             com.zhaoxi.app.state.Agenda.coursesOn(state.data, d).forEach { cs ->
                 val stMs = tsOf(d, cs.startTime) ?: return@forEach
                 val enMs = tsOf(d, cs.endTime)
-                list.add(com.zhaoxi.app.data.HighlightItem("c_${cs.course.id}_${cs.date}", cs.course.name, "${d.monthValue}月${d.dayOfMonth}日 ${cs.startTime}–${cs.endTime} · ${cs.periodLabel}", "课程", stMs, enMs, place = cs.course.place))
+                if (enMs != null && enMs <= nowMsCheck) return@forEach
+                list.add(com.zhaoxi.app.data.HighlightItem("c_${cs.course.id}_${cs.date}", cs.course.name, "${d.monthValue}月${d.dayOfMonth}日 ${cs.startTime}–${cs.endTime} · ${cs.periodLabel}", "课程", stMs, enMs, place = cs.course.place, isProcess = true))
             }
             com.zhaoxi.app.state.Agenda.examsOn(state.data, d).forEach { es ->
                 val stMs = tsOf(d, es.startTime) ?: return@forEach
                 val enMs = tsOf(d, es.endTime)
-                list.add(com.zhaoxi.app.data.HighlightItem("e_${es.exam.id}", es.exam.subject + "考试", "${d.monthValue}月${d.dayOfMonth}日 ${es.startTime}–${es.endTime}", "考试", stMs, enMs, place = es.exam.place))
+                if (enMs != null && enMs <= nowMsCheck) return@forEach
+                list.add(com.zhaoxi.app.data.HighlightItem("e_${es.exam.id}", es.exam.subject + "考试", "${d.monthValue}月${d.dayOfMonth}日 从 ${es.startTime} 到 ${es.endTime}", "考试", stMs, enMs, place = es.exam.place, isProcess = true))
             }
         }
         list.distinctBy { it.key }
@@ -530,7 +536,7 @@ fun TodayScreen(
                                     Text("${cs.startTime}–${cs.endTime}  ${cs.course.name}  ·  ${cs.course.place.ifBlank { "地点待定" }}", fontFamily = Sans, fontSize = 11.5.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 dayExams.take(2).forEach { es ->
-                                    Text("📝 考试 ${es.exam.subject}  ${es.startTime}", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Coral)
+                                    Text("📝 考试 ${es.exam.subject}  ${com.zhaoxi.app.data.ExamTimeText.of(es.exam)}", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Coral)
                                 }
                             }
                         }
@@ -1706,6 +1712,7 @@ private fun HighlightSlotCard(
                         Text(tag, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
                     }
                     if (item != null) Text(item.typeLabel, fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
+                    if (item != null) Text(if (com.zhaoxi.app.data.TodayHighlightPicker.isProcessCandidate(item)) "进程 · 自动结束" else "任务 · 手动勾选", fontFamily = Sans, fontSize = 9.5.sp, color = if (com.zhaoxi.app.data.TodayHighlightPicker.isProcessCandidate(item)) Teal else InkSoft)
                 }
                 Spacer(Modifier.height(5.dp))
                 Text(item?.title ?: fallbackText, fontFamily = Sans, fontSize = if (item != null) 15.sp else 12.5.sp, fontWeight = FontWeight.Bold, color = if (item != null) Ink else InkFaint, maxLines = 2)
@@ -1719,16 +1726,23 @@ private fun HighlightSlotCard(
         androidx.compose.animation.AnimatedVisibility(visible = item != null && open, enter = androidx.compose.animation.fadeIn(tween(180)), exit = androidx.compose.animation.fadeOut(tween(140))) {
             if (item != null) {
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    if (item.note.isNotBlank()) Text("备注：" + item.note, fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                    val slotNote = if ((item.isProcess == true || (item.taskId != null && tasks.firstOrNull { t -> t.id == item.taskId }?.isProcessItem == true))) item.note.split("；").map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("时段") }.joinToString("；") else item.note
+                    if (slotNote.isNotBlank()) Text("备注：" + slotNote, fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
                     if (item.place.isNotBlank()) Text("地点：" + item.place, fontFamily = Sans, fontSize = 11.sp, color = Teal)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 3.dp)) {
                         if (item.taskId != null) {
                             val tk = tasks.firstOrNull { it.id == item.taskId }
                             if (tk != null) {
+                                if (!tk.isProcessItem) {
                                 Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable {
                                     if (tk.done) { onToggleTask(tk.id); onOpenChange("__none__") } else confirmDoneTask = tk
                                 }.padding(horizontal = 11.dp, vertical = 6.dp)) {
                                     Text(if (tk.done) "取消完成" else "标记完成", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
+                                }
+                                } else {
+                                    Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                        Text(if (tk.done) "已自动结束" else "到点自动结束，无需勾选", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                                    }
                                 }
                                 Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenTaskDetail(tk) }.padding(horizontal = 11.dp, vertical = 6.dp)) {
                                     Text("详情", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
@@ -1745,7 +1759,7 @@ private fun HighlightSlotCard(
         }
 
         // 今日安排完成二次确认：防误点。取消不改变任务与卡片展开状态；确认后才标记完成。
-        val pending = confirmDoneTask
+        val pending = confirmDoneTask?.takeIf { !it.isProcessItem }
         if (pending != null) {
             com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { confirmDoneTask = null }) {
                 Column(

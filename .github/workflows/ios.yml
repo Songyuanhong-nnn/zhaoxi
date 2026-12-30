@@ -1,20 +1,14 @@
 name: Build Zhaoxi iOS / iPadOS IPA
 
+# 2026-12-30：按用户要求暂停苹果原生 IPA 自动 workflow，不再随 push 构建；仅保留手动触发备用。
 on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to attach IPA to (e.g. v2.20.0; empty = latest)'
+        description: 'Release tag to attach IPA to (manual only)'
         required: false
         default: ''
         type: string
-  push:
-    branches: [ main ]
-    tags: [ 'v*' ]
-    paths:
-      - 'ios/Zhaoxi/**'
-      - 'ios/Zhaoxi.xcodeproj/**'
-      - '.github/workflows/ios.yml'
 
 permissions:
   contents: write

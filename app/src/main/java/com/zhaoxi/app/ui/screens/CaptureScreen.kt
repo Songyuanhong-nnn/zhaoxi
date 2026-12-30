@@ -129,7 +129,8 @@ fun CaptureScreen(
     onClose: () -> Unit,
     onCommit: (List<TaskItem>, List<String>) -> Unit,
     existingTasks: List<TaskItem> = emptyList(),
-    onOpenCloudLogin: () -> Unit = {}
+    onOpenCloudLogin: () -> Unit = {},
+    onOpenCourses: () -> Unit = {}
 ) {
     var text by remember { mutableStateOf(initialText.take(240)) }
     var pendingConflictCommit by remember { mutableStateOf<List<TaskItem>?>(null) }
@@ -491,6 +492,22 @@ fun CaptureScreen(
                 Spacer(Modifier.height(14.dp))
                 PipelineCard(activeGate = activeGate, phase = phase)
 
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TealSoft.copy(alpha = 0.65f))
+                        .border(1.dp, Teal.copy(alpha = 0.25f), RoundedCornerShape(20.dp)).padding(horizontal = 13.dp, vertical = 11.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("任务 / 进程 / 准考证，怎么分？", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                        Text("去扫准考证 ›", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(CardWhite).clickable(onClick = onOpenCourses).padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(com.zhaoxi.app.data.ProcessSchedule.KIND_GUIDE_SHORT, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = Ink)
+                    Spacer(Modifier.height(4.dp))
+                    Text("本页「开始拆解」处理文字里的任务和进程；准考证照片 / PDF 请到「课表考试」扫描。", fontFamily = Sans, fontSize = 10.sp, color = Teal, fontWeight = FontWeight.Medium)
+                }
+
                 AnimatedVisibility(
                     visible = phase == 2,
                     modifier = Modifier.onGloballyPositioned { coords ->
@@ -553,7 +570,15 @@ fun CaptureScreen(
                                 item = item,
                                 today = today,
                                 onEdit = { editing = item },
-                                onDelete = { results.remove(item) }
+                                onDelete = { results.remove(item) },
+                                onToggleKind = {
+                                    val idx = results.indexOfFirst { it.id == item.id }
+                                    if (idx >= 0) {
+                                        val old = results[idx]
+                                        val toProc = !old.isProcessItem
+                                        results[idx] = old.copy(itemKind = if (toProc) "process" else "task", isDeadline = if (toProc) false else old.isDeadline)
+                                    }
+                                }
                             )
                             Spacer(Modifier.height(11.dp))
                         }
@@ -569,7 +594,7 @@ fun CaptureScreen(
                                 Icon(Icons.Rounded.Info, null, tint = Teal, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(7.dp))
                                 Text(
-                                    "类型提示：会议偏沟通协作，作业偏学习交付，任务偏生活事务。判定依据写在每张卡片里。",
+                                    "任务做完要手动确认；进程写清「从几点到几点」、到点自动结束（点结果卡上的性质标签可互换）。准考证扫描在「课表考试」。",
                                     fontFamily = Sans,
                                     fontSize = 11.sp,
                                     lineHeight = 17.sp,
@@ -615,7 +640,7 @@ fun CaptureScreen(
                     Icon(Icons.Rounded.DoneAll, null, tint = Color(0xFF14231D), modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "添加任务到日程 · ${results.size} 项",
+                        "添加到日程（任务+进程） · ${results.size} 项",
                         fontFamily = Sans,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
@@ -722,7 +747,7 @@ private fun PipelineCard(activeGate: Int, phase: Int) {
             val gates = listOf(
                 Triple("时间", "日期 · 时刻", Icons.Rounded.Schedule),
                 Triple("对象", "人物 · 交付物", Icons.Rounded.PersonOutline),
-                Triple("类型", "会议 / 作业 / 任务", Icons.Rounded.Label),
+                Triple("类型", "任务 / 进程", Icons.Rounded.Label),
                 Triple("提醒", "提前量 · 闹钟", Icons.Rounded.NotificationsActive)
             )
             gates.forEachIndexed { index, (label, hint, icon) ->
@@ -809,19 +834,16 @@ private fun ResultCard(
     item: TaskItem,
     today: LocalDate,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onToggleKind: () -> Unit = {}
 ) {
     val shape = RoundedCornerShape(24.dp)
     val typeColor = item.type.color()
     val tagBg = TealSoft
     val tagBorder = Teal.copy(alpha = 0.5f)
-    val tagLabel = item.type.label
+    val tagLabel = if (item.isProcessItem) "进程 · 到点自动结束" else "任务 · 做完勾选"
     val date = remember(item.date) { runCatching { LocalDate.parse(item.date) }.getOrNull() ?: today }
-    val timeText = when {
-        item.time == null -> "全天"
-        item.isDeadline -> "${item.time} 截止"
-        else -> item.time!!
-    }
+    val timeText = item.timeLabel()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -842,7 +864,7 @@ private fun ResultCard(
             TypeBadge(item.type)
             Spacer(Modifier.width(7.dp))
             Row(
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(tagBg)
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(tagBg).clickable(onClick = onToggleKind)
                     .border(1.dp, tagBorder.copy(alpha = 0.65f), RoundedCornerShape(50))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -902,13 +924,23 @@ private fun ResultCard(
                 color = if (item.isDeadline) Coral else if (item.time == null) InkSoft else typeColor
             )
         }
-        if (item.note.isNotBlank()) {
+        if (item.isProcessItem) {
+            Spacer(Modifier.height(6.dp))
+            val stHm = item.time.orEmpty()
+            val enLbl = com.zhaoxi.app.data.ProcessSchedule.endShortLabel(item)
+            Text(
+                if (enLbl != null) "从 $stHm 到 $enLbl · 到点自动结束（点上方标签改类型）" else "按默认时长到点自动结束（点上方标签改类型）",
+                fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = Teal
+            )
+        }
+        val noteShown = if (item.isProcessItem) item.note.split("；").map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("时段") }.joinToString("；") else item.note
+        if (noteShown.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Info, null, tint = Amber, modifier = Modifier.size(12.dp))
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    item.note,
+                    noteShown,
                     fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft, maxLines = 2
                 )
             }

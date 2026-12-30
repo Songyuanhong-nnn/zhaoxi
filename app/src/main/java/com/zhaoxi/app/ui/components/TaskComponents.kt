@@ -151,7 +151,7 @@ fun TaskCard(
                     lineHeight = 21.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (task.done) InkFaint else Ink,
-                    textDecoration = if (task.done) TextDecoration.LineThrough else TextDecoration.None,
+                    textDecoration = if (task.done && !task.isProcessItem) TextDecoration.LineThrough else TextDecoration.None,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -182,7 +182,7 @@ fun TaskCard(
                             .clip(CircleShape)
                             .background(if (task.done) InkFaint else typeColor.copy(alpha = 0.55f))
                     )
-                    val metaText = task.objectName ?: when (task.type) {
+                    val metaText = task.objectName ?: if (task.isProcessItem) "进程 · 到点自动结束" else when (task.type) {
                         TaskType.HOMEWORK -> AppLang.t("作业事项", "Homework")
                         TaskType.EXAM -> AppLang.t("考试安排", "Exam")
                         TaskType.MEETING -> AppLang.t("会议事项", "Meeting")
@@ -218,6 +218,13 @@ fun TaskCard(
                     )
                 }
             }
+            if (task.isProcessItem) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 3.dp)) {
+                    Icon(Icons.Rounded.Schedule, null, tint = if (task.done) InkFaint else typeColor, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.height(3.dp))
+                    Text(if (task.done) "已结束" else "自动结束", fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (task.done) InkFaint else typeColor)
+                }
+            } else {
             Box(
                 modifier = Modifier
                     .size(40.dp)
@@ -252,6 +259,7 @@ fun TaskCard(
                             .alpha(checkScale)
                     )
                 }
+            }
             }
         }
     }
@@ -342,8 +350,10 @@ private fun TaskDetailContent(
         }
     }
     val fmt = remember { DateTimeFormatter.ofPattern("M月d日 HH:mm") }
-    val remindText = remember(task.date, task.time, task.done, task.advanceRemindMins) {
+    val remindText = remember(task.date, task.time, task.endTime, task.done, task.advanceRemindMins, task.itemKind) {
         val base = when {
+            task.isProcessItem && task.done -> "已按结束时间自动结束，提醒已取消（进程无需勾选）"
+            task.isProcessItem -> "进程 · 到点自动结束，无需勾选" + (com.zhaoxi.app.data.ProcessSchedule.endShortLabel(task)?.let { "（$it 结束）" } ?: "")
             task.done -> "已完成，提醒已取消"
             task.remindDateTime().isAfter(LocalDateTime.now()) -> "主提醒：${task.remindDateTime().format(fmt)}（${task.reminderLabel()}）"
             else -> "提醒时间已过 · ${task.reminderLabel()}"
@@ -361,6 +371,8 @@ private fun TaskDetailContent(
         Row(verticalAlignment = Alignment.CenterVertically) {
             TypeBadge(task.type)
             Spacer(Modifier.width(8.dp))
+            PillTag(text = if (task.isProcessItem) "进程" else "任务", background = if (task.isProcessItem) com.zhaoxi.app.ui.theme.TealSoft else PaperDeep, contentColor = if (task.isProcessItem) com.zhaoxi.app.ui.theme.Teal else InkSoft)
+            Spacer(Modifier.width(6.dp))
             PillTag(
                 text = when (task.source) { "smart" -> "智能拆解"; "manual" -> "手动创建"; else -> "朝夕" },
                 background = PaperDeep,
@@ -476,6 +488,7 @@ private fun TaskDetailContent(
                         onUpdate(task.copy(
                             date = m.date.ifBlank { task.date },
                             time = m.time ?: task.time,
+                            endTime = m.endTime ?: task.endTime,
                             note = mergedNote,
                             raw = m.raw.ifBlank { task.raw }
                         ))
@@ -560,6 +573,12 @@ private fun TaskDetailContent(
         }
         Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (task.isProcessItem) {
+                Box(
+                    Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(20.dp)).background(PaperDeep).padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text(if (task.done) "✓ 已按时间自动结束" else "⏱ 到点自动结束，无需勾选", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = com.zhaoxi.app.ui.theme.Teal) }
+            } else {
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -585,6 +604,7 @@ private fun TaskDetailContent(
                     fontWeight = FontWeight.SemiBold,
                     color = if (task.done) InkSolid else Color.White
                 )
+            }
             }
             Row(
                 modifier = Modifier
@@ -667,6 +687,9 @@ fun TaskEditContent(
     var type by remember(task.id) { mutableStateOf(task.type) }
     var dateText by remember(task.id) { mutableStateOf(task.date) }
     var timeText by remember(task.id) { mutableStateOf(task.time ?: "") }
+    var endTimeText by remember(task.id) { mutableStateOf(task.endTime ?: com.zhaoxi.app.data.ProcessSchedule.noteEndTime(task.note).orEmpty()) }
+    var kindChoice by remember(task.id) { mutableStateOf(if (task.isProcessItem) "process" else "task") }
+    var kindTouched by remember(task.id) { mutableStateOf(false) }
     var objectText by remember(task.id) { mutableStateOf(task.objectName ?: "") }
     var placeText by remember { mutableStateOf(task.place) }
     var noteText by remember(task.id) { mutableStateOf(task.note) }
@@ -715,7 +738,7 @@ fun TaskEditContent(
                         .clip(RoundedCornerShape(16.dp))
                         .background(if (selected) c else CardWhite)
                         .border(1.dp, if (selected) c else Line, RoundedCornerShape(16.dp))
-                        .clickable { type = t },
+                        .clickable { type = t; if (!kindTouched) kindChoice = if (t == TaskType.MEETING || t == TaskType.EXAM) "process" else "task" },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
@@ -731,6 +754,25 @@ fun TaskEditContent(
                 }
             }
         }
+        Spacer(Modifier.height(12.dp))
+        Text("事项性质（决定要不要手动勾选）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+        Spacer(Modifier.height(7.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("task" to "任务 · 做完手动确认", "process" to "进程 · 到点自动结束").forEach { (k, label) ->
+                val sel = kindChoice == k
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (sel) com.zhaoxi.app.ui.theme.TealSoft else CardWhite)
+                        .border(1.dp, if (sel) com.zhaoxi.app.ui.theme.Teal else Line, RoundedCornerShape(14.dp))
+                        .clickable { kindChoice = k; kindTouched = true }.padding(vertical = 10.dp, horizontal = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text(label, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (sel) com.zhaoxi.app.ui.theme.Teal else InkSoft) }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (kindChoice == "process") "进程写清「从几点到几点」，不显示勾选完成，到结束时间自动结束并撤掉提醒。" else "任务不会因为到点就自动完成，做完后由你手动勾选确认。",
+            fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft
+        )
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(modifier = Modifier.weight(1.25f)) {
@@ -747,7 +789,7 @@ fun TaskEditContent(
                 )
             }
             Column(modifier = Modifier.weight(0.9f)) {
-                Text("时间（可空）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                Text(if (kindChoice == "process") "开始时间" else "时间（可空）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
                     value = timeText,
@@ -759,6 +801,37 @@ fun TaskEditContent(
                     placeholder = { Text("全天", fontFamily = Sans, fontSize = 13.sp, color = InkFaint) }
                 )
             }
+        }
+        if (kindChoice == "process") {
+            Spacer(Modifier.height(10.dp))
+            Text("结束时间（几点结束）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = endTimeText,
+                onValueChange = { endTimeText = it.take(5) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                singleLine = true,
+                colors = fieldColors(),
+                placeholder = { Text("如 16:00；留空按类型默认时长", fontFamily = Sans, fontSize = 13.sp, color = InkFaint) }
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(30 to "30分钟", 60 to "1小时", 120 to "2小时").forEach { (mins, lbl) ->
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable {
+                            val st = runCatching { LocalTime.parse(timeText.trim()) }.getOrNull() ?: LocalTime.of(14, 0)
+                            endTimeText = st.plusMinutes(mins.toLong()).let { "%02d:%02d".format(it.hour, it.minute) }
+                        }.padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) { Text("时长 $lbl", fontFamily = Sans, fontSize = 10.5.sp, color = Ink) }
+                }
+            }
+            val pv = task.copy(time = timeText.trim().ifBlank { null }, endTime = endTimeText.trim().ifBlank { null }, itemKind = "process", isDeadline = false)
+            val pvEnd = com.zhaoxi.app.data.ProcessSchedule.endShortLabel(pv)
+            Text(
+                if (timeText.isNotBlank() && pvEnd != null) "时间段预览：从 ${timeText.trim()} 到 $pvEnd" else "填好开始时间后，会自动显示从几点到几点",
+                fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = com.zhaoxi.app.ui.theme.Teal, modifier = Modifier.padding(top = 5.dp)
+            )
         }
         Spacer(Modifier.height(14.dp))
         Text("对象（可空）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
@@ -849,10 +922,17 @@ fun TaskEditContent(
                             val parts = rawTime.split(":")
                             LocalTime.of(parts[0].toInt(), parts[1].toInt())
                         }.getOrNull()
+                        val rawEnd = endTimeText.trim()
+                        val parsedEnd = if (rawEnd.isBlank()) null else runCatching {
+                            val parts = rawEnd.split(":")
+                            LocalTime.of(parts[0].toInt(), parts[1].toInt())
+                        }.getOrNull()
+                        val isProc = kindChoice == "process"
                         when {
                             title.isBlank() -> error = "标题不能为空"
                             parsedDate == null -> error = "日期格式应为 YYYY-MM-DD，例如 2026-12-25"
                             rawTime.isNotBlank() && parsedTime == null -> error = "时间格式应为 HH:mm，例如 09:30；全天请留空"
+                            isProc && rawEnd.isNotBlank() && parsedEnd == null -> error = "结束时间格式应为 HH:mm，例如 16:00；按默认时长请留空"
                             else -> {
                                 error = null
                                 focus.clearFocus()
@@ -867,7 +947,9 @@ fun TaskEditContent(
                                         confidence = if (type != task.type) 100 else task.confidence,
                                         date = parsedDate.toString(),
                                         time = normalizedTime,
-                                        isDeadline = if (normalizedTime == null) false else task.isDeadline,
+                                        isDeadline = if (normalizedTime == null || isProc) false else task.isDeadline,
+                                        itemKind = kindChoice,
+                                        endTime = if (isProc) parsedEnd?.let { "%02d:%02d".format(it.hour, it.minute) } else null,
                                         objectName = objectText.trim().ifBlank { null },
                                         note = noteText.trim(),
                                         advanceRemindMins = advRemind.sorted()

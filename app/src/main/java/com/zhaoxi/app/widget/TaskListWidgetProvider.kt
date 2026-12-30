@@ -56,6 +56,9 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             val textIds = intArrayOf(R.id.task_row_1, R.id.task_row_2, R.id.task_row_3, R.id.task_row_4, R.id.task_row_5, R.id.task_row_6)
             val wrapIds = intArrayOf(R.id.task_wrap_1, R.id.task_wrap_2, R.id.task_wrap_3, R.id.task_wrap_4, R.id.task_wrap_5, R.id.task_wrap_6)
 
+            val openPi = PendingIntent.getActivity(context, 11, Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             if (todayTasks.isEmpty()) {
                 wrapIds.forEachIndexed { i, wid -> rv.setViewVisibility(wid, if (i == 0) View.VISIBLE else View.GONE) }
                 rv.setViewVisibility(R.id.task_box_1, View.GONE)
@@ -66,23 +69,24 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                         val t = todayTasks[i]
                         rv.setViewVisibility(wid, View.VISIBLE)
                         rv.setViewVisibility(boxIds[i], View.VISIBLE)
-                        rv.setTextViewText(boxIds[i], if (t.done) "✔" else "○")
+                        rv.setTextViewText(boxIds[i], if (t.isProcessItem) (if (t.done) "✓" else "⏱") else (if (t.done) "✔" else "○"))
                         rv.setTextColor(boxIds[i], if (t.done) Color.parseColor("#FF0E9B82") else Color.parseColor("#FF9AA5A0"))
-                        val prefix = if (t.done) "（已完成） " else ""
-                        rv.setTextViewText(textIds[i], "$prefix${t.time ?: "全天"}  ${t.title}")
+                        val prefix = if (t.done) (if (t.isProcessItem) "（已结束） " else "（已完成） ") else ""
+                        rv.setTextViewText(textIds[i], "$prefix${t.timeLabel()}  ${t.title}")
                         rv.setTextColor(textIds[i], if (t.done) Color.parseColor("#FF7C8781") else Color.parseColor("#FF14231D"))
-                        val ti = Intent(context, TaskListWidgetProvider::class.java).apply {
-                            action = ACTION_TOGGLE_TASK
-                            putExtra(EXTRA_TASK_ID, t.id)
+                        if (t.isProcessItem) {
+                            rv.setOnClickPendingIntent(boxIds[i], openPi)
+                        } else {
+                            val ti = Intent(context, TaskListWidgetProvider::class.java).apply {
+                                action = ACTION_TOGGLE_TASK
+                                putExtra(EXTRA_TASK_ID, t.id)
+                            }
+                            rv.setOnClickPendingIntent(boxIds[i], PendingIntent.getBroadcast(context, t.id.hashCode(), ti, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                         }
-                        rv.setOnClickPendingIntent(boxIds[i], PendingIntent.getBroadcast(context, t.id.hashCode(), ti, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                     } else rv.setViewVisibility(wid, View.GONE)
                 }
             }
 
-            val openPi = PendingIntent.getActivity(context, 11, Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             rv.setOnClickPendingIntent(R.id.tasks_root, openPi)
             rv.setOnClickPendingIntent(R.id.tasks_title, openPi)
             rv.setOnClickPendingIntent(R.id.task_row_1, openPi)
@@ -105,6 +109,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                 val tid = intent.getStringExtra(EXTRA_TASK_ID) ?: return
                 val data = TaskStore.load(context)
                 val target = data.tasks.firstOrNull { it.id == tid } ?: return
+                if (target.isProcessItem) return
                 val nextDone = !target.done
                 val next = data.copy(tasks = data.tasks.map { if (it.id == tid) it.copy(done = nextDone, updatedAt = System.currentTimeMillis()) else it })
                 TaskStore.save(context, next)

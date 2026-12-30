@@ -131,6 +131,8 @@ object TaskStore {
                 put("attachments", JSONArray().apply { t.attachments.forEach { put(it) } })
                 put("advanceRemindMins", JSONArray().apply { t.advanceRemindMins.forEach { put(it) } })
                 put("memoryPhoto", t.memoryPhoto)
+                put("itemKind", t.itemKind)
+                put("endTime", t.endTime ?: JSONObject.NULL)
             })
         }
         root.put("tasks", arr)
@@ -302,7 +304,9 @@ object TaskStore {
                         o.optJSONArray("advanceRemindMins")?.let { arr -> for (k in 0 until arr.length()) out.add(arr.optInt(k)) }
                         out.filter { it in 1..10080 }.distinct().sorted()
                     },
-                    memoryPhoto = o.optString("memoryPhoto", "")
+                    memoryPhoto = o.optString("memoryPhoto", ""),
+                    itemKind = o.optString("itemKind", ""),
+                    endTime = if (o.has("endTime") && !o.isNull("endTime")) o.optString("endTime").trim().takeIf { it.isNotBlank() } else null
                 )
             )
         }

@@ -408,6 +408,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     var updateChecking by remember { mutableStateOf(false) }
     var foregroundTick by remember { mutableIntStateOf(0) }
     var showCourses by rememberSaveable { mutableStateOf(false) }
+    var coursesInitialTab by rememberSaveable { mutableStateOf(0) }
     var showRemote by rememberSaveable { mutableStateOf(false) }
     var remoteInitialTab by remember { mutableIntStateOf(0) }
     var showProfileEdit by rememberSaveable { mutableStateOf(false) }
@@ -435,6 +436,14 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     LaunchedEffect(Unit) {
         delay(1900)
         showSplash = false
+    }
+
+    // v2.20.1：前台每 10 秒核对一次到点进程（后台/关机重启由 AlarmManager 的 ACTION_PROCESS_END 兜底）
+    LaunchedEffect(state) {
+        while (true) {
+            state.finishExpiredProcesses()
+            delay(10_000)
+        }
     }
 
     fun checkForUpdates(manual: Boolean) {
@@ -635,7 +644,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             showCapture -> showCapture = false
             showWidget -> showWidget = false
             showHabits -> showHabits = false
-            showCourses -> showCourses = false
+            showCourses -> { showCourses = false; coursesInitialTab = 0 }
             showProfileEdit -> showProfileEdit = false
             showWordStudy -> showWordStudy = false
             showPermissionCheck -> showPermissionCheck = false
@@ -943,7 +952,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                 onClose = { showCapture = false; captureSeed = "" },
                 onCommit = { toAdd, toRemove -> handleCommit(toAdd, toRemove) },
                 existingTasks = state.data.tasks,
-                onOpenCloudLogin = { showCloud = true }
+                onOpenCloudLogin = { showCloud = true },
+                onOpenCourses = { coursesInitialTab = 1; showCourses = true }
             )
         }
 
@@ -983,10 +993,12 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             CourseScreen(
                 state = state,
                 aiConfig = aiConfig,
-                onClose = { showCourses = false },
+                onClose = { showCourses = false; coursesInitialTab = 0 },
                 onBanner = { banner = it },
                 onOpenAiConfig = { showAiConfig = true },
-                onOpenCloudLogin = { showCloud = true }
+                onOpenCloudLogin = { showCloud = true },
+                onOpenCapture = { showCourses = false; captureSeed = ""; showCapture = true },
+                initialTab = coursesInitialTab
             )
         }
 

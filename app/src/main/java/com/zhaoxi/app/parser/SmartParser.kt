@@ -684,7 +684,7 @@ object SmartParser {
      */
     /** 单点时间片段（H点M分 / H点半 / HH:mm），不含捕获组，便于拼接。 */
     private const val POINT_PATTERN =
-        "(?:[0-9$CN_NUM]{1,3}\\s*(?:点|时)\\s*(?:[0-9$CN_NUM]{1,2})?\\s*(?:半|一刻|三刻)?|[0-9]{1,2}\\s*:\\s*[0-9]{2})"
+        "(?:[0-9$CN_NUM]{1,3}\\s*(?:点|时)\\s*(?:[0-9$CN_NUM]{1,2})?\\s*(?:半|一刻|三刻)?|[0-9]{1,2}\\s*[:：]\\s*[0-9]{2})"
 
     /** 从一段文本里取出第一个时间点：返回 (时, 分, 时段词)。 */
     private fun firstPoint(text: String): Triple<Int, Int, String?>? {
@@ -702,7 +702,7 @@ object SmartParser {
             }
             return Triple(h, minute, clock.groupValues[1].ifBlank { null })
         }
-        val colon = Regex("($PERIOD_WORDS)?\\s*([0-9]{1,2})\\s*:\\s*([0-9]{2})").find(text) ?: return null
+        val colon = Regex("($PERIOD_WORDS)?\\s*([0-9]{1,2})\\s*[:：]\\s*([0-9]{2})").find(text) ?: return null
         val h = colon.groupValues[2].toIntOrNull() ?: return null
         val minute = colon.groupValues[3].toIntOrNull() ?: return null
         return Triple(h, minute, colon.groupValues[1].ifBlank { null })
@@ -714,10 +714,10 @@ object SmartParser {
      */
     internal fun parseTimeRange(text: String): TimeRange? {
         val rangeRegex = Regex(
-            "(?:$PERIOD_WORDS)?\\s*$POINT_PATTERN\\s*(?:分)?\\s*(?:到|至|—|~|～|－|-)\\s*(?:$PERIOD_WORDS)?\\s*$POINT_PATTERN"
+            "(?:$PERIOD_WORDS)?\\s*$POINT_PATTERN\\s*(?:分)?\\s*(?:到|至|—|–|~|～|－|-)\\s*(?:$PERIOD_WORDS)?\\s*$POINT_PATTERN"
         )
         val whole = rangeRegex.find(text) ?: return null
-        val split = Regex("(?:到|至|—|~|～|－|-)").find(whole.value) ?: return null
+        val split = Regex("(?:到|至|—|–|~|～|－|-)").find(whole.value) ?: return null
         val headText = whole.value.substring(0, split.range.first)
         val tailText = whole.value.substring(split.range.last + 1)
 
@@ -735,7 +735,7 @@ object SmartParser {
 
         val sm = head.second.coerceIn(0, 59)
         val em = tail.second.coerceIn(0, 59)
-        val end = if (eh in 0..23) LocalTime.of(eh, em) else null
+        val end = if (eh in 0..47) LocalTime.of(eh % 24, em) else null
         return TimeRange(LocalTime.of(sh, sm), end, whole.value.trim())
     }
 
@@ -1232,7 +1232,12 @@ object SmartParser {
             advanceRemindMins = com.zhaoxi.app.data.AdvanceReminders.parseFromText(seg),
             note = note,
             source = "smart",
-            explicitDate = dateKnown || inherited
+            explicitDate = dateKnown || inherited,
+            itemKind = com.zhaoxi.app.data.ProcessSchedule.classifyKind(
+                typeResult.type, timeMatch.time?.toString()?.take(5), endTime?.toString()?.take(5),
+                range != null || (duration != null && dayDur == 0), deadline, seg
+            ),
+            endTime = endTime?.toString()?.take(5)
         )
     }
 }

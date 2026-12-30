@@ -38,7 +38,7 @@ object TaskConflictDetector {
     private val REST_WORDS = listOf("休息", "睡一觉", "睡觉", "放松", "躺平", "放空", "休息一天", "不安排")
     private val OCCUPY_WORDS = listOf("开会", "会议", "组会", "考试", "上课", "加班", "面试", "答辩", "汇报", "实验")
 
-    fun durationMinutes(t: TaskItem): Int = when (t.type) {
+    fun durationMinutes(t: TaskItem): Int = ProcessSchedule.spanMinutes(t) ?: when (t.type) {
         TaskType.MEETING -> 60
         TaskType.EXAM -> 120
         TaskType.HOMEWORK -> 90
@@ -47,7 +47,7 @@ object TaskConflictDetector {
 
     private fun interval(t: TaskItem): Pair<LocalDateTime, LocalDateTime>? {
         val s = ScheduleOrdering.startDateTime(t) ?: return null
-        return s to s.plusMinutes(durationMinutes(t).toLong())
+        return s to (ProcessSchedule.endDateTime(t) ?: s.plusMinutes(durationMinutes(t).toLong()))
     }
 
     private fun overlaps(a: TaskItem, b: TaskItem): Boolean {

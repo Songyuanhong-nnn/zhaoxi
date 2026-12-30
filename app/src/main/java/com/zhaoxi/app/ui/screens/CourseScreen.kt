@@ -130,13 +130,15 @@ fun CourseScreen(
     onBanner: (String) -> Unit,
     onOpenAiConfig: () -> Unit,
     onOpenCloudLogin: () -> Unit = {},
+    onOpenCapture: () -> Unit = {},
+    initialTab: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val data = state.data
     val today = remember { LocalDate.now() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var tab by remember { mutableIntStateOf(0) } // 0 课表 1 考试
+    var tab by remember { mutableIntStateOf(if (initialTab == 1) 1 else 0) } // 0 课表 1 考试
     var editingCourse by remember { mutableStateOf<Course?>(null) }
     var editingExam by remember { mutableStateOf<ExamTicket?>(null) }
     var editingFromPreviewIndex by remember { mutableIntStateOf(-1) }
@@ -612,6 +614,20 @@ fun CourseScreen(
                     ) { editingFromPreviewIndex = -1; editingExam = ExamTicket(id = TaskStore.newId("e"), subject = "", date = "") }
                 }
             }
+            item(key = "examKindGuide") {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TealSoft.copy(alpha = 0.65f)).padding(13.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("📌 除了准考证，还有任务和进程", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(com.zhaoxi.app.data.ProcessSchedule.KIND_GUIDE_SHORT, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.5.sp, color = Ink)
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(12.dp)).background(CardWhite).clickable(onClick = onOpenCapture),
+                        contentAlignment = Alignment.Center
+                    ) { Text("不是准考证？去智能拆解任务 / 进程 ›", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                }
+            }
             item(key = "examList") {
                 SectionCard(
                     title = "我的考试",
@@ -731,6 +747,12 @@ fun CourseScreen(
             text = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (examPreviewMsg.isNotBlank()) Text(examPreviewMsg, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(TealSoft).padding(9.dp)) {
+                        Text("准考证考试按「从几点到几点」作为进程写入日历：到结束时间自动结束，不做勾选确认。除了准考证，普通待办用「任务」、整段会议/时段安排用「进程」，都在智能拆解里录入。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.5.sp, color = Ink)
+                        Spacer(Modifier.height(5.dp))
+                        Text("去智能拆解任务 / 进程 ›", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal,
+                            modifier = Modifier.clickable { examPreviewOpen = false; onOpenCapture() }.padding(vertical = 2.dp))
+                    }
                     androidx.compose.foundation.lazy.LazyColumn(
                         modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -747,9 +769,10 @@ fun CourseScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(e.subject.ifBlank { "未识别科目（点我补充）" }, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
                                     Text(
-                                        "${e.date.ifBlank { "日期待补" }}  ${e.startTime.ifBlank { "??:??" }}–${e.endTime.ifBlank { "??:??" }}",
-                                        fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = if (missingTime) Coral else Ink
+                                        "考试时间：" + com.zhaoxi.app.data.ExamTimeText.spoken(e.startTime.trim(), e.endTime.trim()),
+                                        fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (missingTime) Coral else Teal
                                     )
+                                    Text("${e.date.ifBlank { "日期待补" }}  ${com.zhaoxi.app.data.ExamTimeText.compact(e.startTime, e.endTime)}", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
                                     Text((e.place.ifBlank { "考场待补" }) + (if (e.seatNo.isNotBlank()) " · 座位 ${e.seatNo}" else ""), fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
                                 }
                                 Spacer(Modifier.width(6.dp))
@@ -1162,14 +1185,13 @@ private fun ExamRow(exam: ExamTicket, today: LocalDate, onClick: () -> Unit) {
             Text(exam.subject.ifBlank { "未命名考试" }, fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
             Spacer(Modifier.height(2.dp))
             Text(
-                listOfNotNull(
-                    exam.startTime.takeIf { it.isNotBlank() }?.let { s ->
-                        if (exam.endTime.isNotBlank()) "$s–${exam.endTime}" else s
-                    },
-                    exam.place.takeIf { it.isNotBlank() },
-                    exam.seatNo.takeIf { it.isNotBlank() }?.let { "座位 $it" }
-                ).joinToString(" · ").ifBlank { "时间地点待补充" },
-                fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, maxLines = 1
+                "考试时间：" + com.zhaoxi.app.data.ExamTimeText.of(exam),
+                fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                color = if (exam.startTime.isBlank()) Coral else Teal, maxLines = 2
+            )
+            Text(
+                listOfNotNull(exam.place.takeIf { it.isNotBlank() }, exam.seatNo.takeIf { it.isNotBlank() }?.let { "座位 $it" }).joinToString(" · ").ifBlank { "考场与座位待补充" },
+                fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 1
             )
         }
         Icon(Icons.Rounded.Edit, null, tint = InkFaint, modifier = Modifier.size(15.dp))
@@ -1332,7 +1354,8 @@ private fun ExamEditor(
 
     fun openTimePicker(isStart: Boolean) {
         val cur = TimeInputFormat.toHmOrBlank(if (isStart) startTime else endTime)
-        val t = runCatching { java.time.LocalTime.parse(cur) }.getOrElse { java.time.LocalTime.of(if (isStart) 10 else 12, 0) }
+        val fallback = if (!isStart) (runCatching { java.time.LocalTime.parse(TimeInputFormat.toHmOrBlank(startTime)) }.getOrNull()?.plusMinutes(120) ?: java.time.LocalTime.of(12, 0)) else java.time.LocalTime.of(10, 0)
+        val t = runCatching { java.time.LocalTime.parse(cur) }.getOrElse { fallback }
         android.app.TimePickerDialog(ctx, { _, h, m ->
             val v = "%02d:%02d".format(h, m)
             if (isStart) startTime = v else endTime = v
@@ -1367,13 +1390,13 @@ private fun ExamEditor(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
                         field(
-                            label = "开始（输 1020）", value = startTime,
+                            label = "几点开始（输 1020）", value = startTime,
                             keyboard = KeyboardType.Number, trailingText = "选", onTrailing = { openTimePicker(true) }
                         ) { startTime = TimeInputFormat.formatTimeTyping(it) }
                     }
                     Column(Modifier.weight(1f)) {
                         field(
-                            label = "结束（输 1220）", value = endTime,
+                            label = "几点结束（输 1220）", value = endTime,
                             keyboard = KeyboardType.Number, trailingText = "选", onTrailing = { openTimePicker(false) }
                         ) { endTime = TimeInputFormat.formatTimeTyping(it) }
                     }
@@ -1386,6 +1409,13 @@ private fun ExamEditor(
                         val parts = slot.split('-')
                         chip(slot, startTime == parts[0] && endTime == parts[1]) { startTime = parts[0]; endTime = parts[1] }
                     }
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(TealSoft).padding(horizontal = 10.dp, vertical = 7.dp)) {
+                    Text(
+                        "考试时间预览：" + com.zhaoxi.app.data.ExamTimeText.spoken(TimeInputFormat.toHmOrBlank(startTime).ifBlank { startTime.trim() }, TimeInputFormat.toHmOrBlank(endTime).ifBlank { endTime.trim() }),
+                        fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal
+                    )
                 }
                 Spacer(Modifier.height(9.dp))
                 field("考场", place) { place = it.take(24) }

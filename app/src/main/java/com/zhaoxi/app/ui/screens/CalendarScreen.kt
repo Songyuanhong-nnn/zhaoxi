@@ -1075,7 +1075,7 @@ private fun PastHistoryPage(state: ZhaoxiState, today: LocalDate) {
                 TaskCard(task = t, onClick = {}, onToggle = { state.toggleTask(t.id) })
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(t.date + " · " + (if (t.done) "已完成" else "未完成"), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, modifier = Modifier.weight(1f))
+                    Text(t.date + " · " + (if (t.isProcessItem) (if (t.done) "已结束（自动）" else "进行中/待开始") else (if (t.done) "已完成" else "未完成")), fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, modifier = Modifier.weight(1f))
                     if (!t.done) {
                         Text(AppLang.t("移到今天", "Move to today"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable { state.updateTask(t.copy(date = today.toString())) }.padding(horizontal = 10.dp, vertical = 5.dp))

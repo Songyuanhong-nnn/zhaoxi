@@ -39,6 +39,7 @@ class ZhaoxiState(private val appContext: Context) {
 
     init {
         ReminderScheduler.rescheduleAll(appContext, data)
+        finishExpiredProcesses()
         // v2.7：打开 App 自动拉取最新日程；本机有新改动时只把改动推上去（双向、增量）
         if (McpSync.auto(appContext) && McpSync.hasCustomUrl(appContext)) {
             Thread {
@@ -122,6 +123,8 @@ class ZhaoxiState(private val appContext: Context) {
 
     fun toggleTask(id: String) {
         val current = data.tasks.firstOrNull { it.id == id } ?: return
+        // v2.20.1：进程不走「勾选完成 / 取消完成」，由结束时刻自动结束
+        if (current.isProcessItem) return
         val nextDone = !current.done
         commit(data.copy(tasks = data.tasks.map {
             if (it.id == id) it.copy(done = nextDone, updatedAt = System.currentTimeMillis()) else it
@@ -142,6 +145,18 @@ class ZhaoxiState(private val appContext: Context) {
         val kept = data.tasks.filterNot { it.id in rm }
         val incoming = items.filter { it.id !in rm }.distinctBy { it.id }.map { it.copy(updatedAt = now) }
         commit(data.copy(tasks = kept + incoming))
+        finishExpiredProcesses()
+    }
+
+    /** v2.20.1：把结束时间已到且未结束的进程自动置为结束（不触发任务彩带庆祝，同步取消提醒与桌面组件）。 */
+    fun finishExpiredProcesses(now: java.time.LocalDateTime = java.time.LocalDateTime.now()): Int {
+        val expired = com.zhaoxi.app.data.ProcessSchedule.expiredProcessIds(data.tasks, now)
+        if (expired.isEmpty()) return 0
+        val idSet = expired.toSet()
+        val nowMs = System.currentTimeMillis()
+        commit(data.copy(tasks = data.tasks.map { if (it.id in idSet) it.copy(done = true, updatedAt = nowMs) else it }))
+        expired.forEach { runCatching { ReminderScheduler.cancelNotificationsForTask(appContext, it) } }
+        return expired.size
     }
 
     fun removeTasks(ids: Collection<String>) {

@@ -16,7 +16,7 @@ const todayIso=()=>iso(new Date());
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const KEY='zhaoxi_web_v1';
-const APP_VERSION='2.15.0';
+const APP_VERSION='2.20.1';
 // 朝夕 MCP 服务（小爱同学等 AI Agent 用；App/网页版通过同一份状态做双向同步）
 const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp';
 
@@ -243,10 +243,38 @@ const TYPE_ORDER=['exam','homework','meeting','trip','meal','movie','fitness','s
 const typeLabel=ty=>t(TYPE_META[ty].zh,TYPE_META[ty].en);
 const STAGES=[['大一','Year 1'],['大二','Year 2'],['大三','Year 3'],['大四','Year 4'],['研究生','Postgraduate'],['其他','Other']];
 function stageLabel(z){const s=STAGES.find(x=>x[0]===z); return s?t(s[0],s[1]):z;}
+function noteEndOf(note){const m=/时段\s*(\d{1,2}:\d{2})\s*[–—\-~～]\s*(\d{1,2}:\d{2})/.exec(String(note||''));return m?m[2]:null;}
+function isProcessItem(x){
+  if(!x)return false;
+  if(x.itemKind==='process')return true;
+  if(x.itemKind==='task')return false;
+  if(x.isDeadline||!x.time)return false;
+  return x.type==='meeting'||x.type==='exam'||!!x.endTime||!!noteEndOf(x.note);
+}
+function procEndMs(x){
+  if(!x.time)return null;
+  const ds=x.date||todayIso(), base=new Date(`${ds}T${x.time}:00`).getTime();
+  if(isNaN(base))return null;
+  const e=String(x.endTime||noteEndOf(x.note)||'').trim();
+  if(e){ const p=e.split(':').map(Number); let en=new Date(`${ds}T${pad(p[0]||0)}:${pad(p[1]||0)}:00`).getTime(); if(en<=base)en+=86400000; return en; }
+  return isProcessItem(x)?base+(x.type==='exam'||x.type==='movie'||x.type==='trip'?120:60)*60000:null;
+}
+function procEndLabel(x){
+  const en=procEndMs(x); if(!en)return '';
+  const d=new Date(en), b=new Date(`${x.date}T${x.time}:00`);
+  return (d.toDateString()!==b.toDateString()?'次日 ':'')+`${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function autoFinishProcesses(){
+  const now=Date.now(); let n=0;
+  (S.tasks||[]).forEach(x=>{ if(!x.done && isProcessItem(x)){ const en=procEndMs(x); if(en&&now>=en){ x.done=true; x.updatedAt=now; dirtyIds.add(x.id); n++; } } });
+  if(n>0){ save(); render(); toast(t(`${n} 个进程已到点自动结束`,`${n} process item(s) ended automatically`)); }
+}
 function timeLabel(task){
   if(task.needsTime) return t('待补时间','Time TBD');
   if(!task.time) return t('全天','All day');
-  return task.isDeadline ? (S.lang==='en'?`${task.time} due`:`${task.time} 截止`) : task.time;
+  if(task.isDeadline) return S.lang==='en'?`${task.time} due`:`${task.time} 截止`;
+  if(task.endTime||isProcessItem(task)){ const en=procEndLabel(task); if(en)return `${task.time}–${en}`; }
+  return task.time;
 }
 function fmtMoney(v){return '¥'+Number(v||0).toFixed(2);}
 let _ac=null, _master=null;
@@ -287,7 +315,7 @@ function todayMinutes(){return S.focus.dayMinutes[todayIso()]||0;}
 function level(){return Math.floor((S.focus.exp||0)/100)+1;}
 function streak(){let n=0,d=new Date(); if(iso(d)===todayIso() && !S.checkins.includes(todayIso())){} while(S.checkins.includes(iso(d))){n++;d=addDays(d,-1);} return n;}
 function addTask(task){task.updatedAt=task.updatedAt||Date.now(); S.tasks.push(task); dirtyIds.add(task.id); save(); scheduleReminder(task);}
-function toggleTask(id){const x=S.tasks.find(t=>t.id===id); if(!x)return; x.done=!x.done; x.updatedAt=Date.now(); dirtyIds.add(id); save(); render(); playSfx(x.done?'ok':'click');}
+function toggleTask(id){const x=S.tasks.find(t=>t.id===id); if(!x)return; if(isProcessItem(x)){ toast(t('这是进程，到点会自动结束，无需手动勾选','Processes end automatically — no manual check needed')); return; } x.done=!x.done; x.updatedAt=Date.now(); dirtyIds.add(id); save(); render(); playSfx(x.done?'ok':'click');}
 function updateTask(id,fields){const x=S.tasks.find(t=>t.id===id); if(!x)return; Object.assign(x,fields); x.updatedAt=Date.now(); dirtyIds.add(id); save(); render();}
 function deleteTask(id){S.tasks=S.tasks.filter(t=>t.id!==id); S.deleted=S.deleted||{}; S.deleted[id]=Date.now(); dirtyIds.delete(id); dirtyDel.add(id); save(); render();}
 function checkIn(){const td=todayIso(); if(S.checkins.includes(td)){toast(t('今天已经签过到啦','Already checked in today'));return;} S.checkins.push(td); petGain(15,'checkin'); save(); render(); playSfx('ok'); toast(t(`签到成功 · 已连续 ${streak()} 天 · 小朝 +15 成长`,`Checked in · ${streak()}-day streak · Xiaochao +15 growth`));}
@@ -342,7 +370,7 @@ function taskCard(task){
         <span class="sub">· ${esc(task.objectName||typeLabel(task.type))}</span>
       </div>${task.note?`<div class="info-line" style="margin-top:4px">${esc(noteText(task.note))}</div>`:''}
     </div>
-    <button class="check ${task.done?'on':''}" data-act="toggleTask" data-arg="${esc(task.id)}" aria-label="done">✓</button>
+    ${isProcessItem(task)?`<span style="font-size:10px;color:var(--teal);padding:5px 4px;white-space:nowrap">${task.done?'已结束':'自动结束'}</span>`:`<button class="check ${task.done?'on':''}" data-act="toggleTask" data-arg="${esc(task.id)}" aria-label="done">✓</button>`}
   </div>`;
 }
 function noteText(note){
@@ -808,6 +836,7 @@ function renderCapture(){
     'Tonight I must finish physics homework before 12, tomorrow and the day after are free, I need a physics group meeting in three days, and there is an exam this Sunday 7–9 pm');
   let html=`<div class="page-head"><div><h1>${t('智能拆解','Smart Capture')}</h1><p>${t('一句话 → 作业 / 考试 / 会议 / 任务；时间、对象和 section 自动就位。','One sentence → homework / exams / meetings / tasks; time, object and section fall into place.')}</p></div><div class="right"><button class="icon-btn light" data-act="tab" data-arg="today">✕</button></div></div>
   <section class="card">
+    <div class="info-line" style="margin-bottom:9px;padding:9px 10px;border-radius:10px;background:rgba(14,155,130,.1)">${t('任务：做完手动勾选确认（如交作业）；进程：从几点到几点的一段时间（如组会、考试时段），到点自动结束、不做勾选。准考证照片/PDF 请在 Android App「课表考试」扫描，会标清「从几点到几点」。','Tasks are checked off when done; processes have a time span and end automatically. Ticket OCR is in the Android app.')}</div>
     <textarea class="field" id="captureInput" placeholder="${t('比如：今天晚上我需要在12点之前把物理作业完成，然后大后天需要开一个物理组会，这周天下午7点~9点有一场考试…','e.g. Tonight I must finish physics homework before 12, a physics group meeting in three days, an exam Sunday 7–9 pm…')}">${esc(UI.captureText)}</textarea>
     <div class="info-line">${t('全程本地解析，不上传原文；点「填入示例」可直接试上面这件事。','Parsed locally — nothing uploaded. Tap Fill example to try the sentence above.')}</div>
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
@@ -822,9 +851,10 @@ function renderCapture(){
     res.forEach((x,i)=>{
       const m=TYPE_META[x.type]||TYPE_META.task;
       html+=`<div class="card" style="padding:13px">
-        <div style="display:flex;align-items:center;gap:8px"><span class="chip on" style="background:${m.soft};color:${m.color}">${m.icon} ${typeLabel(x.type)}</span>
-          <b style="font-size:15px;flex:1;min-width:0">${esc(x.title)}</b><button class="btn ghost sm" data-act="dropResult" data-arg="${i}">✕</button></div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="chip on" style="background:${m.soft};color:${m.color}">${m.icon} ${typeLabel(x.type)}</span><button class="chip" data-act="toggleCaptureKind" data-arg="${i}" title="点击切换任务/进程">${isProcessItem(x)?'⏱ 进程 · 到点自动结束':'✅ 任务 · 做完勾选'}</button>
+          <b style="font-size:15px;flex:1;min-width:120px">${esc(x.title)}</b><button class="btn ghost sm" data-act="dropResult" data-arg="${i}">✕</button></div>
         <div class="t-meta" style="margin-top:7px;color:${x.needsTime?'var(--coral)':'var(--ink2)'}">📅 ${esc(dateLong(x.date))} ${x.time?'· 🕒 '+esc(timeLabel(x)):''} ${x.needsTime?'· '+t('待补时间','Time TBD'):''}</div>
+        ${isProcessItem(x)&&x.time?`<div class="info-line" style="color:var(--teal)">${t(`从 ${x.time} 到 ${procEndLabel(x)||'默认时长后'} · 到点自动结束，无需勾选`, `From ${x.time} to ${procEndLabel(x)} · ends automatically`)}</div>`:''}
         <div class="info-line">${x.rawSegment?'「'+esc(x.rawSegment)+'」':''} ${x.type==='exam'&&x.note?'· '+esc(noteText(x.note)):''}</div>
         ${x.note?`<div class="info-line" style="color:${x.needsTime?'var(--coral)':'var(--amber)'}">⚠ ${esc(noteText(x.note))}${x.needsTime?' · '+t('添加后可在日历里点开事项补充时间','Open it in Calendar to add the time'):''}</div>`:''}
       </div>`;
@@ -1020,7 +1050,8 @@ function openTask(id){
   openModal(`<h3>${t('事项详情','Task details')}</h3><div class="msub">${t('点开即可修改；保存后同步到日历、首页和专注目标。','Edit and save — updates calendar, Today and focus targets.')}</div>
     <label class="label">${t('标题','Title')}</label><input class="field" id="taskTitle" value="${esc(x.title)}" maxlength="40">
     <label class="label">${t('类型（决定显示的 section）','Type (decides the section)')}</label><select class="field" id="taskType">${types}</select>
-    <div style="display:flex;gap:8px;margin-top:10px"><div style="flex:1"><label class="label" style="margin-top:0">${t('日期','Date')}</label><input class="field" type="date" id="taskDate" value="${x.date}"></div><div style="flex:1"><label class="label" style="margin-top:0">${t('时间（可空）','Time (optional)')}</label><input class="field" type="time" id="taskTime" value="${x.time||''}"></div></div>
+    <div style="display:flex;gap:8px;margin-top:10px"><div style="flex:1"><label class="label" style="margin-top:0">${t('事项性质（任务手动勾选 / 进程自动结束）','Item kind')}</label><select class="field" id="taskKind"><option value="task" ${!isProcessItem(x)?'selected':''}>任务 · 做完手动确认</option><option value="process" ${isProcessItem(x)?'selected':''}>进程 · 到点自动结束</option></select></div><div style="flex:1"><label class="label" style="margin-top:0">${t('结束时间（进程用）','End time')}</label><input class="field" type="time" id="taskEndTime" value="${x.endTime||noteEndOf(x.note)||''}"></div></div>
+    <div style="display:flex;gap:8px;margin-top:10px"><div style="flex:1"><label class="label" style="margin-top:0">${t('日期','Date')}</label><input class="field" type="date" id="taskDate" value="${x.date}"></div><div style="flex:1"><label class="label" style="margin-top:0">${isProcessItem(x)?t('开始时间','Start time'):t('时间（可空）','Time (optional)')}</label><input class="field" type="time" id="taskTime" value="${x.time||''}"></div></div>
     <label style="display:flex;align-items:center;gap:7px;font-size:12px;margin-top:10px"><input type="checkbox" id="taskDeadline" ${x.isDeadline?'checked':''}> ${t('这是截止时间（显示「截止」）','This is a deadline (shows "due")')}</label>
     <label class="label">${t('备注','Note')}</label><input class="field" id="taskNote" value="${esc(x.note||'')}" maxlength="60">
     ${attBlock}
@@ -1032,8 +1063,9 @@ function openTask(id){
 }
 function saveTask(id){
   const title=($('#taskTitle')?.value||'').trim(); if(!title){toast(t('标题不能为空','Title cannot be empty'));return;}
-  const date=$('#taskDate')?.value||todayIso(); const time=$('#taskTime')?.value||null; const type=$('#taskType')?.value||'task'; const isDeadline=!!$('#taskDeadline')?.checked; const note=($('#taskNote')?.value||'').trim();
-  updateTask(id,{title,date,time,type,isDeadline,note,needsTime:!time&&!isDeadline&&(type==='meeting'||type==='exam')});
+  const date=$('#taskDate')?.value||todayIso(); const time=$('#taskTime')?.value||null; const type=$('#taskType')?.value||'task'; const kind=$('#taskKind')?.value||'task'; let isDeadline=kind==='process'?false:!!$('#taskDeadline')?.checked; const note=($('#taskNote')?.value||'').trim();
+  const endTime=kind==='process'?($('#taskEndTime')?.value||null):null;
+  updateTask(id,{title,date,time,type,isDeadline,note,itemKind:kind,endTime,needsTime:!time&&!isDeadline&&(type==='meeting'||type==='exam')});
   closeModal(); toast(t('已保存','Saved'));
 }
 function readFileAsDataURL(file){ return new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result||'')); fr.onerror=()=>rej(new Error('read failed')); fr.readAsDataURL(file); }); }
@@ -2739,9 +2771,9 @@ function checkDue(){
     <div class="foot"><button class="btn soft" data-act="closeModal">${t('知道了','Got it')}</button><button class="btn" data-act="dueGo">${t('去处理','Open Calendar')}</button></div>`);
 }
 function scheduleReminder(task){
-  if(!window.Notification||Notification.permission!=='granted'||!task.time)return;
+  if(!window.Notification||Notification.permission!=='granted'||!task.time||isProcessItem(task))return;
   const at=new Date(`${task.date}T${task.time}:00`).getTime()-60*1000; const ms=at-Date.now();
-  if(ms>0&&ms<6*3600000){ setTimeout(()=>{try{new Notification(t('任务提醒','Task reminder'),{body:`${task.title} · ${timeLabel(task)}`,tag:task.id});}catch(e){}} ,ms); }
+  if(ms>0&&ms<6*3600000){ setTimeout(()=>{ if(task.done)return; try{new Notification(t('任务提醒','Task reminder'),{body:`${task.title} · ${timeLabel(task)}`,tag:task.id});}catch(e){}} ,ms); }
 }
 
 /* ============================== 事件表 ============================== */
@@ -2826,6 +2858,7 @@ const ACTIONS={
   smartPlan(){ smartPlan(); },
   openTask(a){ openTask(a); },
   toggleTask(a){ toggleTask(a); },
+  toggleCaptureKind(a){ const i=parseInt(a,10), arr=UI.captureResults||[]; if(arr[i]){ const toP=!isProcessItem(arr[i]); arr[i].itemKind=toP?'process':'task'; if(toP)arr[i].isDeadline=false; render(); } },
   saveTask(a){ saveTask(a); },
   deleteTask(a){ deleteTask(a); closeModal(); toast(t('已删除','Deleted')); },
   // ledger
@@ -3231,6 +3264,7 @@ function init(){
   render();
   try{ const qp=new URLSearchParams(location.search); if(qp.get('onlineTown')) setTimeout(()=>openOnlineTownWorld(qp.get('onlineTown')==='lan'?'lan_page':(qp.get('onlineTown')==='cloud'?'cloud':'')),350); }catch(e){}
   setInterval(checkDue,20000); setTimeout(checkDue,1800);
+  setInterval(autoFinishProcesses,15000); setTimeout(autoFinishProcesses,2200);
   if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{ r.update&&r.update().catch(()=>{}); setInterval(()=>r.update&&r.update().catch(()=>{}),30*60*1000); }).catch(()=>{}); }catch(e){} }
   // v2.1.1：打开即检查新版（网页/PWA 走 version.json；PC 客户端另查 GitHub Release 的 exe）
   setInterval(waterTick, 60000);

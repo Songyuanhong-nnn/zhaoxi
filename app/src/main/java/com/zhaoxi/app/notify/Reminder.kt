@@ -33,6 +33,7 @@ object ReminderScheduler {
     const val ACTION_DONE = "com.zhaoxi.app.action.DONE_REMINDER"
     const val ACTION_DAILY = "com.zhaoxi.app.action.DAILY_CHECKIN"
     const val ACTION_HABIT = "com.zhaoxi.app.action.HABIT_REMIND"
+    const val ACTION_PROCESS_END = "com.zhaoxi.app.action.PROCESS_AUTO_END"
     const val EXTRA_TASK_ID = "task_id"
     const val EXTRA_LEAD_MIN = "lead_min"
     private val EXTRA_LEAD_CANDIDATES = listOf(5, 10, 15, 30, 45, 60, 90, 120, 180, 240, 360, 720, 1440, 2880, 10080)
@@ -62,6 +63,17 @@ object ReminderScheduler {
         )
     }
 
+    fun processEndPendingIntent(context: Context, taskId: String): PendingIntent =
+        taskPendingIntent(context, taskId, ACTION_PROCESS_END)
+
+    fun cancelNotificationsForTask(context: Context, taskId: String) {
+        val nm = NotificationManagerCompat.from(context)
+        nm.cancel(taskId.hashCode())
+        (EXTRA_LEAD_CANDIDATES + com.zhaoxi.app.data.AdvanceReminders.presets()).toSet().forEach { m ->
+            nm.cancel((taskId + "@adv" + m).hashCode())
+        }
+    }
+
     fun rescheduleAll(context: Context, data: AppData = TaskStore.load(context)) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val now = LocalDateTime.now()
@@ -72,6 +84,14 @@ object ReminderScheduler {
                 setAlarm(am, remindAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), fire)
             } else {
                 am.cancel(fire)
+            }
+            // v2.20.1：进程结束时刻的精确闹钟（到点自动结束并撤掉后续提醒，App 不在前台也生效）
+            val endPi = processEndPendingIntent(context, task.id)
+            val endAt = if (task.isProcessItem) com.zhaoxi.app.data.ProcessSchedule.endDateTime(task) else null
+            if (!task.done && endAt != null && endAt.isAfter(now)) {
+                setAlarm(am, endAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), endPi)
+            } else {
+                am.cancel(endPi)
             }
             // v2.14：额外提前提醒（提前 15 分钟 / 1 小时 / 1 天等），每个时间点独立 Alarm，互不覆盖
             val advSet = (EXTRA_LEAD_CANDIDATES + com.zhaoxi.app.data.AdvanceReminders.presets() + task.advanceRemindMins).toSet()
@@ -187,12 +207,15 @@ object NotificationHelper {
     fun showTask(context: Context, task: TaskItem, leadMin: Int = 0) {
         ensureChannels(context)
         if (!canNotify(context)) return
-        val title = when (task.type) {
-            TaskType.MEETING -> "会议即将开始"
+        val title = when {
+            task.isProcessItem -> "进程即将开始"
+            task.type == TaskType.MEETING -> "会议即将开始"
+            else -> when (task.type) {
             TaskType.HOMEWORK -> if (task.isDeadline) "作业截止提醒" else "学习任务提醒"
             TaskType.EXAM -> if (task.isDeadline) "考试截止提醒" else "考试即将开始"
             TaskType.TASK -> "任务提醒"
-            else -> task.type.label + "提醒"
+                else -> task.type.label + "提醒"
+            }
         }
         val whenText = buildString {
             val d = task.localDate()
@@ -214,7 +237,7 @@ object NotificationHelper {
             task.objectName?.let { append("\n对象：").append(it) }
         }
         val doneIntent = ReminderScheduler.taskPendingIntent(context, task.id, ReminderScheduler.ACTION_DONE)
-        val notification = NotificationCompat.Builder(context, CHANNEL_TASK)
+        val builder = NotificationCompat.Builder(context, CHANNEL_TASK)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(0xFFFF6B4A.toInt())
             .setContentTitle(if (leadMin > 0) "提前${com.zhaoxi.app.data.AdvanceReminders.labelOf(leadMin)}提醒 · $title" else "$title · ${task.type.label}")
@@ -224,8 +247,8 @@ object NotificationHelper {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(openAppIntent(context))
-            .addAction(0, "标记完成", doneIntent)
-            .build()
+        if (!task.isProcessItem) builder.addAction(0, "标记完成", doneIntent)
+        val notification = builder.build()
         val nid = if (leadMin > 0) (task.id + "@adv" + leadMin).hashCode() else task.id.hashCode()
         NotificationManagerCompat.from(context).notify(nid, notification)
     }
@@ -288,11 +311,21 @@ object NotificationHelper {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // 进程结束广播清扫全部已到期进程，不依赖单个 task_id 存在
+        if (intent.action == ReminderScheduler.ACTION_PROCESS_END) {
+            ProcessRuntime.endExpiredNow(context)
+            ReminderScheduler.rescheduleAll(context)
+            return
+        }
         val id = intent.getStringExtra(ReminderScheduler.EXTRA_TASK_ID) ?: return
         val data = TaskStore.load(context)
         val task = data.tasks.firstOrNull { it.id == id } ?: return
         when (intent.action) {
             ReminderScheduler.ACTION_DONE -> {
+                if (task.isProcessItem) {
+                    ReminderScheduler.cancelNotificationsForTask(context, id)
+                    return
+                }
                 val updated = data.copy(tasks = data.tasks.map { if (it.id == id) it.copy(done = true) else it })
                 TaskStore.save(context, updated)
                 NotificationManagerCompat.from(context).cancel(id.hashCode())
@@ -305,7 +338,8 @@ class ReminderReceiver : BroadcastReceiver() {
             }
             ReminderScheduler.ACTION_FIRE -> {
                 val lead = intent.getIntExtra(ReminderScheduler.EXTRA_LEAD_MIN, 0)
-                if (!task.done) NotificationHelper.showTask(context, task, lead)
+                val processNotOver = !task.isProcessItem || com.zhaoxi.app.data.ProcessSchedule.endDateTime(task)?.isAfter(LocalDateTime.now()) != false
+                if (!task.done && processNotOver) NotificationHelper.showTask(context, task, lead)
             }
         }
     }
@@ -335,8 +369,30 @@ class HabitReminderReceiver : BroadcastReceiver() {
     }
 }
 
+/** v2.20.1：供广播接收器（进程结束闹钟 / 开机恢复）直接把过期进程落盘为已结束并刷新全部组件。 */
+object ProcessRuntime {
+    fun endExpiredNow(context: Context, now: LocalDateTime = LocalDateTime.now()): Int {
+        val data = TaskStore.load(context)
+        val expired = com.zhaoxi.app.data.ProcessSchedule.expiredProcessIds(data.tasks, now)
+        if (expired.isEmpty()) return 0
+        val idSet = expired.toSet()
+        val ts = System.currentTimeMillis()
+        val updated = data.copy(tasks = data.tasks.map { if (it.id in idSet) it.copy(done = true, updatedAt = ts) else it })
+        TaskStore.save(context, updated)
+        expired.forEach { ReminderScheduler.cancelNotificationsForTask(context, it) }
+        ReminderScheduler.rescheduleAll(context, updated)
+        TodayWidgetProvider.refreshAll(context)
+        com.zhaoxi.app.widget.PetWidgetProvider.refreshAll(context)
+        com.zhaoxi.app.widget.TaskListWidgetProvider.refreshAll(context)
+        com.zhaoxi.app.widget.CheckInWidgetProvider.refreshAll(context)
+        com.zhaoxi.app.widget.DdlWidgetProvider.refreshAll(context)
+        return expired.size
+    }
+}
+
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        ProcessRuntime.endExpiredNow(context)
         val data = TaskStore.load(context)
         ReminderScheduler.rescheduleAll(context, data)
         TodayWidgetProvider.refreshAll(context)
