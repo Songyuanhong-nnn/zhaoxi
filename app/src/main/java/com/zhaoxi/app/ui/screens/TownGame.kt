@@ -1350,6 +1350,7 @@ fun TownGame(
     val near = remember(pulse, spots, state.scene) { nearestSpot(spots, state.px, state.py) }
 
     var noticeOpen by remember { mutableStateOf(false) }
+    var festivalGuideOpen by remember { mutableStateOf(false) }
 
     var farmDialogMode by remember { mutableStateOf<String?>(null) }
 
@@ -1556,6 +1557,21 @@ fun TownGame(
 
 
     if (noticeOpen) NoticeBoardDialog(onDismiss = { noticeOpen = false })
+    if (festivalGuideOpen && activeTheme != com.zhaoxi.app.data.TownTheme.NONE) {
+        val fInfo = remember(activeTheme, todayIsoStr) { com.zhaoxi.app.data.TownFestival.infoFor(java.time.LocalDate.parse(todayIsoStr)) }
+        val fDef = com.zhaoxi.app.data.HolidayExperience.matchByTheme(activeTheme)
+        com.zhaoxi.app.ui.screens.FestivalSpotDialog(
+            emoji = fDef?.emoji ?: com.zhaoxi.app.data.FestivalCatalog.item(activeTheme)?.glyph ?: "🎉",
+            festivalName = fInfo?.zh ?: fDef?.name ?: "节日",
+            dateText = (fInfo?.dateText ?: todayIsoStr) + " · 小镇今日节日氛围",
+            customTip = fInfo?.activityZh ?: fDef?.tip ?: "小镇广场已换上节日布置，去主展台与副展台逛逛吧。",
+            items = com.zhaoxi.app.data.HolidayExperience.townItemsForTheme(activeTheme),
+            linkedTasks = tasks.filter { it.date == todayIsoStr && (it.type == com.zhaoxi.app.data.TaskType.ANNIVERSARY || it.source == "festival" || com.zhaoxi.app.data.HolidayExperience.matchByTitle(it.title) != null) },
+            onWalkToItem = { x, y -> state.walkTo(x, y) },
+            onPartyCheer = { doPartyCheer() },
+            onClose = { festivalGuideOpen = false }
+        )
+    }
     farmDialogMode?.let { fm ->
 
         FarmMainDialog(
@@ -2089,6 +2105,8 @@ fun TownGame(
             "festival_altar" -> {
 
                 doPartyCheer()
+
+                festivalGuideOpen = true
 
                 spawnEffect("gift", h.x, h.y, activeTheme.let { com.zhaoxi.app.data.FestivalCatalog.item(it)?.glyph ?: "🎉" }, "节庆同乐", 0xFFFFB300L)
 
@@ -5026,6 +5044,7 @@ private fun DrawScope.drawOutdoorTownScene(
     // 平铺地贴归入地面层（y 最小先画，人物与立体家具永远在地贴之上，不再被人踩图案盖头）；立体设施拆底座深度入队
 
     add(6f) { drawExtraFestivalGroundProps(env, theme, t) }
+    com.zhaoxi.app.ui.screens.TownHolidayCompanions.drawCompanionEntities(env, theme, t) { sy, blk -> add(sy, blk) }
 
     add(352f) { drawExtraFestivalWaterProps(env, theme, t) }
 

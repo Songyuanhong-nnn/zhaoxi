@@ -127,7 +127,7 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
             checkedIds = found.map { it.task.id }.toSet()
             scanned = true
             busy = false
-            msg = if (found.isEmpty()) "最近 7 天短信里没有发现像行程的安排（验证码/广告/账单已自动过滤）" else "找到 ${found.size} 条像行程的短信，勾选确认后再载入"
+            msg = if (found.isEmpty()) "最近 7 天短信里没有发现像行程的安排（验证码/广告/新闻资讯已自动过滤）" else "找到 ${found.size} 条像行程的短信，勾选确认后再载入"
         }
     }
 

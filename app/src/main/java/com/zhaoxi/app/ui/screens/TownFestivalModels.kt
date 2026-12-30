@@ -17,7 +17,7 @@ import kotlin.math.sin
  * 主展台位于旧有节庆空地 (412, 196)，副展台位于 (216, 166)（新主题下旧展台均空置），旗阵在广场两侧。
  */
 object TownFestivalModels {
-    val altarHotspot = Hotspot("festival_altar", 412f, 204f, 24f, "参加节日庆典", "Join festival celebration")
+    val altarHotspot = Hotspot("festival_altar", 412f, 204f, 24f, "看节日物品与庆典", "Festival items & celebration")
 
     fun drawGroundProps(env: TownDrawEnv, theme: TownTheme, t: Float) {
         val item = FestivalCatalog.item(theme) ?: return

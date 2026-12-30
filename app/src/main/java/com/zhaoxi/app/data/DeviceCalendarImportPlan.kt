@@ -1,0 +1,292 @@
+package com.zhaoxi.app.data
+
+import java.security.MessageDigest
+import java.time.LocalDate
+
+/**
+ * 手机日历 → 朝夕正式任务/进程 的纯逻辑导入规划器（不依赖 Android Context，JVM 可全量单测）。
+ *
+ * 能力边界（与用户要求一一对应）：
+ * 1. 普通日程按规则进入正式「任务」或「进程」：有起止时段 / 命中强制行程关键词 → process（到点自动结束）；只有开始时刻或全天 → task（手动勾选）。
+ * 2. 生日、纪念日、公共节假日也进入正式日程（生日/纪念日用 ANNIVERSARY 类型，节假日用 TASK 全天，并带节日专属 emoji/徽标）。
+ * 3. 公共节假日双保险：手机节假日日历有就同步手机条目，同时用内置准确节日日期兜底（未订阅节假日日历的手机也能有元旦/春节/重阳/圣诞等）。
+ * 4. 排除朝夕自己写进手机日历的事件（selfEventIds），杜绝「朝夕→手机→朝夕」双向回环复制。
+ * 5. 幂等去重与墓碑：按系统事件实例 key 记录映射；手机端改时间/标题只更新我们托管的条目；用户在朝夕手动删除后不再自动复活；
+ *    与用户已手动录入的同时间近似标题事项合并挂接（不覆盖用户原条目）。
+ */
+object DeviceCalendarImportPlan {
+    const val SOURCE_DEVICE = "device_calendar"
+    const val SOURCE_FESTIVAL = "festival"
+
+    data class ImportedRecord(val taskId: String, val sig: String, val managed: Boolean = true)
+
+    data class ImportState(
+        val records: Map<String, ImportedRecord> = emptyMap(),
+        val removedKeys: List<String> = emptyList()
+    )
+
+    data class PlanResult(
+        val toAdd: List<TaskItem>,
+        val toUpdate: List<TaskItem>,
+        val nextState: ImportState,
+        val addedOrdinary: Int,
+        val addedSpecial: Int,
+        val skippedSelfCount: Int
+    )
+
+    private data class Draft(
+        val key: String,
+        val item: TaskItem,
+        val sig: String,
+        val special: Boolean,
+        val specialRank: Int
+    )
+
+    fun deterministicId(key: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
+        val hex = bytes.take(7).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+        return "dc_$hex"
+    }
+
+    fun inferOrdinaryType(title: String): TaskType = when {
+        Regex("考试|期末|期中|测验|四六级|考研|考证|答辩").containsMatchIn(title) -> TaskType.EXAM
+        Regex("会议|组会|例会|开会|周会|评审|面谈|meeting", RegexOption.IGNORE_CASE).containsMatchIn(title) -> TaskType.MEETING
+        Regex("出差|旅行|旅游|度假|出游|机票|高铁票|车票|去.*玩").containsMatchIn(title) -> TaskType.TRIP
+        Regex("通勤|接送|接孩子|班车").containsMatchIn(title) -> TaskType.COMMUTE
+        Regex("聚餐|吃饭|午饭|晚饭|早餐|火锅|宴席|饭局|约饭").containsMatchIn(title) -> TaskType.MEAL
+        Regex("电影|观影|演出|音乐会|演唱会|话剧").containsMatchIn(title) -> TaskType.MOVIE
+        Regex("看病|门诊|复诊|体检|医院|牙科|挂号").containsMatchIn(title) -> TaskType.MEDICAL
+        Regex("健身|跑步|运动|游泳|瑜伽|打球|训练").containsMatchIn(title) -> TaskType.FITNESS
+        Regex("购物|采购|买菜|买年货").containsMatchIn(title) -> TaskType.SHOPPING
+        else -> TaskType.TASK
+    }
+
+    private fun sigOf(item: TaskItem): String =
+        "${item.title}|${item.date}|${item.time.orEmpty()}|${item.endTime.orEmpty()}|${item.type.name}|${item.itemKind}|${item.place}"
+
+    private fun cleanTitle(s: String): String =
+        s.replace(Regex("[\\p{So}\\p{Sk}\\s\\p{Punct}（）()【】\\[\\]·:：,，。]+"), "").trim()
+
+    internal fun titlesOverlap(a: String, b: String): Boolean {
+        val na = cleanTitle(a); val nb = cleanTitle(b)
+        if (na.length < 2 || nb.length < 2) return na.isNotEmpty() && na == nb
+        return na == nb || na.contains(nb) || nb.contains(na)
+    }
+
+    private fun timesClose(t1: String?, t2: String?): Boolean {
+        val a = ProcessSchedule.normalizeHm(t1); val b = ProcessSchedule.normalizeHm(t2)
+        if (a == null && b == null) return true
+        if (a == null || b == null) return false
+        return a == b
+    }
+
+    fun plan(
+        events: List<DeviceEvent>,
+        builtinHolidays: List<BuiltinHoliday>,
+        existingTasks: List<TaskItem>,
+        selfEventIds: Set<Long>,
+        prevState: ImportState,
+        today: LocalDate,
+        ordinaryDaysAhead: Long = 60L,
+        specialDaysAhead: Long = 180L,
+        maxAddsPerRun: Int = 320
+    ): PlanResult {
+        val drafts = ArrayList<Draft>()
+        val draftKeys = HashSet<String>()
+        var skippedSelf = 0
+
+        for (ev in events) {
+            if (ev.eventId > 0 && ev.eventId in selfEventIds) { skippedSelf++; continue }
+            val d = runCatching { LocalDate.parse(ev.date) }.getOrNull() ?: continue
+            val isSpecial = ev.birthday || ev.anniversary || ev.holiday
+            val inWindow = if (isSpecial) {
+                !d.isBefore(today) && !d.isAfter(today.plusDays(specialDaysAhead))
+            } else {
+                !d.isBefore(today) && !d.isAfter(today.plusDays(ordinaryDaysAhead))
+            }
+            if (!inWindow) continue
+
+            val titleClean = ev.title.trim()
+            val title: String
+            val type: TaskType
+            val itemKind: String
+            val time: String?
+            val endTime: String?
+            val source: String
+            val note: String
+
+            when {
+                ev.birthday -> {
+                    title = if (titleClean.contains("生日")) titleClean else "${ev.personName.ifBlank { titleClean.ifBlank { "亲友" } }}生日"
+                    type = TaskType.ANNIVERSARY
+                    itemKind = ProcessSchedule.KIND_TASK
+                    time = ev.time
+                    endTime = null
+                    source = SOURCE_DEVICE
+                    note = buildString {
+                        append("来自手机日历生日")
+                        if (ev.calendarName.isNotBlank()) append("（${ev.calendarName}）")
+                        append(" · 小镇广场生日蛋糕与气球已就位")
+                    }
+                }
+                ev.anniversary -> {
+                    title = titleClean
+                    type = TaskType.ANNIVERSARY
+                    itemKind = ProcessSchedule.KIND_TASK
+                    time = ev.time
+                    endTime = null
+                    source = SOURCE_DEVICE
+                    note = "来自手机日历纪念日" + if (ev.calendarName.isNotBlank()) "（${ev.calendarName}）" else ""
+                }
+                ev.holiday -> {
+                    title = titleClean
+                    type = TaskType.TASK
+                    itemKind = ProcessSchedule.KIND_TASK
+                    time = null
+                    endTime = null
+                    source = SOURCE_DEVICE
+                    val def = HolidayExperience.matchByTitle(title)
+                    note = "🎉 公共节假日" + (def?.let { " · ${it.tip}" } ?: "") + " · 小镇已布置节日物件，可点左上角节日小牌查看导览"
+                }
+                else -> {
+                    title = titleClean
+                    type = inferOrdinaryType(title)
+                    itemKind = ProcessSchedule.classifyKind(type, ev.time, ev.endTime, !ev.time.isNullOrBlank() && !ev.endTime.isNullOrBlank(), false, title)
+                    time = ProcessSchedule.normalizeHm(ev.time)
+                    endTime = if (itemKind == ProcessSchedule.KIND_PROCESS) ProcessSchedule.normalizeHm(ev.endTime) else null
+                    source = SOURCE_DEVICE
+                    note = buildString {
+                        append("手机日历自动同步")
+                        if (ev.calendarName.isNotBlank()) append(" · ${ev.calendarName}")
+                        if (ev.description.isNotBlank()) append("\n" + ev.description.replace(Regex("\\s+"), " ").trim().take(80))
+                    }
+                }
+            }
+
+            val item = TaskItem(
+                id = "", // 下方分配确定性 ID
+                title = title.take(40),
+                type = type,
+                date = ev.date,
+                time = time,
+                isDeadline = false,
+                note = note,
+                place = ev.place,
+                source = source,
+                itemKind = itemKind,
+                endTime = endTime,
+                remindMinutes = if (itemKind == ProcessSchedule.KIND_PROCESS) 15 else 30,
+                explicitDate = true
+            )
+            val key = if (ev.eventId > 0) "sys:${ev.eventId}:${ev.date}" else "sysx:${ev.date}|$titleClean|${ev.time.orEmpty()}"
+            if (draftKeys.add(key)) {
+                val rank = when { ev.birthday -> 0; ev.anniversary -> 1; ev.holiday -> 2; else -> 3 }
+                drafts.add(Draft(key, item, sigOf(item), isSpecial, rank))
+            }
+        }
+
+        for (b in builtinHolidays) {
+            if (b.date.isBefore(today) || b.date.isAfter(today.plusDays(specialDaysAhead))) continue
+            val key = "fest:${b.def.key}:${b.date}"
+            if (draftKeys.contains(key)) continue
+            val title = b.def.name
+            val note = "🎉 ${b.def.name} · ${b.def.tip}。小镇已布置：${b.def.items.joinToString("、")}（进小镇点左上角节日小牌可看物件导览）"
+            val item = TaskItem(
+                id = "",
+                title = title,
+                type = TaskType.TASK,
+                date = b.date.toString(),
+                time = null,
+                isDeadline = false,
+                note = note,
+                source = SOURCE_FESTIVAL,
+                itemKind = ProcessSchedule.KIND_TASK,
+                endTime = null,
+                explicitDate = true
+            )
+            draftKeys.add(key)
+            drafts.add(Draft(key, item, sigOf(item), true, 2))
+        }
+
+        val sortedDrafts = drafts.sortedWith(compareBy({ it.item.date }, { it.specialRank }, { it.item.time ?: "99:99" }, { it.key }))
+        val nextRecords = prevState.records.toMutableMap()
+        val removedList = ArrayList(prevState.removedKeys)
+        val removedSet = LinkedHashSet(prevState.removedKeys)
+        val existingById = existingTasks.associateBy { it.id }
+        val toAdd = ArrayList<TaskItem>()
+        val toUpdate = ArrayList<TaskItem>()
+        var addedSpecialCount = 0
+
+        // 用于同槽去重的候选池（现有未完成 + 本次已计划新增），标题兼容 + 时间相容即视为同一事项
+        val activePool = ArrayList<TaskItem>(existingTasks.filter { !it.done })
+
+        for (d in sortedDrafts) {
+            val key = d.key
+            if (key in removedSet) continue
+            val prevRec = nextRecords[key]
+            if (prevRec != null) {
+                val current = existingById[prevRec.taskId]
+                if (current == null) {
+                    // 用户在朝夕手动删除了这条导入项：记墓碑，永不自动复活
+                    nextRecords.remove(key)
+                    if (removedSet.add(key)) removedList.add(key)
+                    continue
+                }
+                if (prevRec.managed) {
+                    val sig = d.sig
+                    if (prevRec.sig != sig) {
+                        val refreshed = d.item.copy(
+                            id = current.id,
+                            done = current.done,
+                            createdAt = current.createdAt,
+                            updatedAt = System.currentTimeMillis(),
+                            important = current.important
+                        )
+                        toUpdate.add(refreshed)
+                        nextRecords[key] = prevRec.copy(sig = sig)
+                        activePool.removeAll { it.id == current.id }
+                        activePool.add(refreshed)
+                    }
+                }
+                continue
+            }
+
+            // 未记录过的新草稿：先与现有/本次新增的同槽事项去重挂接
+            val dup = activePool.firstOrNull { ex ->
+                ex.date == d.item.date && timesClose(ex.time, d.item.time) && titlesOverlap(ex.title, d.item.title)
+            }
+            if (dup != null) {
+                // 若 dup 是本次刚生成的草稿，则更新 records 指向 dup 的确定性 ID；若是用户原有任务则 managed=false 不覆盖其内容
+                val alreadyPlanned = toAdd.firstOrNull { it.id == dup.id }
+                val targetId = alreadyPlanned?.id ?: dup.id
+                val isManagedNew = alreadyPlanned != null
+                nextRecords[key] = ImportedRecord(targetId, sigOf(dup), managed = isManagedNew)
+                continue
+            }
+
+            if (toAdd.size >= maxAddsPerRun) continue
+            val id = deterministicId(key)
+            val created = d.item.copy(id = id)
+            toAdd.add(created)
+            if (d.special) addedSpecialCount++
+            activePool.add(created)
+            nextRecords[key] = ImportedRecord(id, d.sig, managed = true)
+        }
+
+        // 清理已不在本次窗口且不存在的记录中的多余墓碑长度（控制 prefs 体积，保序保留最新 1500 条）
+        while (removedList.size > 1500) removedList.removeAt(0)
+
+        val cleanNext = ImportState(nextRecords, removedList.distinct())
+        return PlanResult(
+            toAdd = toAdd,
+            toUpdate = toUpdate,
+            nextState = cleanNext,
+            addedOrdinary = toAdd.size - addedSpecialCount,
+            addedSpecial = addedSpecialCount,
+            skippedSelfCount = skippedSelf
+        )
+    }
+
+    /** 方便外部直接按 key 获取确定性 ID。 */
+    fun idForKey(key: String): String = deterministicId(key)
+}

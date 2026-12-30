@@ -54,6 +54,8 @@ class ZhaoxiNotificationListener : NotificationListenerService() {
             if (!prefs.getBoolean("notif_clue_enabled", false)) return
             if (info.packageName == packageName) return
             if (info.isOngoing) return
+            // 新闻/资讯/短视频/热榜类 App 推送不读入行程线索弹窗
+            if (ClueNoiseFilter.isBlockedNotificationPackage(info.packageName)) return
             val n = info.notification ?: return
             if ((n.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0) return
             val extras = n.extras ?: return

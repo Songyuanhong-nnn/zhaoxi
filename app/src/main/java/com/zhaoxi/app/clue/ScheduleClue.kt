@@ -41,12 +41,17 @@ object ScheduleClue {
             val hardTicket = ("已出票" in text || "出票成功" in text) && TRAIN_NO.containsMatchIn(text)
             if (!hardTicket) return true
         }
+        // v2.21.1：强广告营销与新闻资讯特征一票否决（含调图/加开列车/首航/早报/快讯/热搜等带车次的假行程）
+        if (ClueNoiseFilter.isAdOrNews(text)) return true
         return false
     }
 
     fun looksLikeScheduleClue(sourceLabel: String, rawText: String): Boolean {
         val text = rawText.replace(Regex("\\s+"), " ").trim()
         if (text.length < 8 || text.length > 2000) return false
+        // 纯资讯/新闻/短视频/热榜类 App 的通知推送不作为个人行程线索
+        if (ClueNoiseFilter.isBlockedNotificationPackage(sourceLabel)) return false
+        if (ClueNoiseFilter.isAdOrNews(text)) return false
         // 营销广告/推广活动一律排除（即使带“明天10点活动”等时间也绝不弹）
         if (AD_BLOCK_HINT.containsMatchIn(text)) return false
         if (NOISE_HINT.containsMatchIn(text)) {
@@ -60,7 +65,7 @@ object ScheduleClue {
 
         // 1) 火车/高铁/动车/车票：必须有具体车次号 + 列车/车次/发车语境（或明确出票凭证 + 车次号）
         val trainContext = listOf("列车", "车次", "高铁", "动车", "火车", "铁路", "车站", "检票", "发车").any { it in text }
-        if (TRAIN_NO.containsMatchIn(text) && trainContext) return true
+        if (TRAIN_NO.containsMatchIn(text) && trainContext && hasStrongTime) return true
         if (("车票" in text || "火车票" in text) && ("已出票" in text || "出票成功" in text || "购票成功" in text || "电子客票" in text || "行程单" in text)) return true
 
         // 2) 机票/航班：航班号 + 出行语境，或明确机票出票确认
@@ -74,7 +79,7 @@ object ScheduleClue {
         if (hotelCtx && hotelConfirm) return true
 
         // 4) 正式会议邀请（含会议号/会议室/邀请词，需有明确日期或时刻；排除泛活动推广）
-        val formalMeeting = listOf("会议邀请", "日程邀请", "会议通知", "meeting invitation", "meeting request", "calendar invite").any { it in lower }
+        val formalMeeting = listOf("会议邀请", "日程邀请", "meeting invitation", "meeting request", "calendar invite").any { it in lower }
         if (formalMeeting && hasTime && "活动" !in text) return true
         val meetingWord = listOf("会议", "组会", "例会", "周会", "评审会", "研讨会", "晨会").any { it in text }
         val meetDetail = listOf("召开", "会议室", "会议地点", "会议号", "会议时间", "请准时参加", "准时参加").any { it in text }

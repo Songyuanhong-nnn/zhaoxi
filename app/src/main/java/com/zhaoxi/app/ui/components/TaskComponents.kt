@@ -135,12 +135,17 @@ fun TaskCard(
                     .background(iconBg),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    task.type.icon(),
-                    contentDescription = null,
-                    tint = if (task.done) InkFaint else typeColor,
-                    modifier = Modifier.size(23.dp)
-                )
+                val festEmoji = com.zhaoxi.app.data.HolidayExperience.emojiForTask(task)
+                if (festEmoji != null) {
+                    Text(festEmoji, fontSize = 22.sp)
+                } else {
+                    Icon(
+                        task.type.icon(),
+                        contentDescription = null,
+                        tint = if (task.done) InkFaint else typeColor,
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -161,6 +166,19 @@ fun TaskCard(
                         Icon(Icons.Rounded.Star, null, tint = Amber, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(3.dp))
                         Text(AppLang.t("重要日程", "Important"), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Amber)
+                    }
+                }
+                val festBadge = com.zhaoxi.app.data.HolidayExperience.badgeForTask(task)
+                if (festBadge != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(if (festBadge.startsWith("📅")) PaperDeep else com.zhaoxi.app.ui.theme.TealSoft)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            festBadge, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold,
+                            color = if (festBadge.startsWith("📅")) InkSoft else com.zhaoxi.app.ui.theme.Teal, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
                 Spacer(Modifier.height(5.dp))

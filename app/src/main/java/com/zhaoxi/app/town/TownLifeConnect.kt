@@ -48,14 +48,14 @@ object TownLifeConnect {
         return TRAVEL_PLACE_WORDS.any { t.title.contains("去") && text.contains(it.lowercase()) }
     }
 
-    fun detectToday(tasks: List<TaskItem>, date: LocalDate): List<TownLifeScene> {
+    fun detectToday(tasks: List<TaskItem>, date: LocalDate, now: java.time.LocalDateTime = java.time.LocalDateTime.now()): List<TownLifeScene> {
         val iso = date.toString()
         val candidates = tasks.asSequence()
-            .filter { it.date == iso }
+            .filter { it.date == iso && com.zhaoxi.app.town.TownDayAmbience.isStillActiveToday(it, now) }
             .filter { !it.source.startsWith("travel_prep:") }
             .filter { it.type != TaskType.HOMEWORK && it.type != TaskType.EXAM }
             .toList()
-        val sortComparator = compareBy<TaskItem> { it.done }.thenBy { it.time ?: "99:99" }.thenBy { it.createdAt }
+        val sortComparator = compareBy<TaskItem> { it.time ?: "99:99" }.thenBy { it.createdAt }
 
         val travelTask = candidates.filter { isTravelTask(it) }.sortedWith(sortComparator).firstOrNull()
         val movieTask = candidates.filter { isMovieTask(it) && (travelTask == null || it.id != travelTask.id) }.sortedWith(sortComparator).firstOrNull()

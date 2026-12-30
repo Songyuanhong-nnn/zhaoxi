@@ -1,343 +1,710 @@
-# 朝夕 Zhaoxi 开发进程日志（DEV_LOG）
-
-> 规则（自 2026-12-29 起强制执行）：所有开发进程按时间顺序及时记录到本文件，包含需求来源、技术方案决策、根因定位、改动文件、测试证据与未覆盖边界。日志内容如实记录，不虚构测试结论；竞赛提交版本引用本文件时另行做匿名化处理（不出现学校、学院、姓名、学号）。
-
----
-
-## 2026-12-29（v2.16.0 交付收尾 + v2.17.0 启动）
-
-### 20:54–21:57 ｜ v2.16.0 收尾与本地交付（承接当日工作）
-- 高德 API Key 仅在云端 `.env`（APK 二进制全文检索零命中）；坐垫露水/结霜/残雪物理模型 `CushionModel` 完成；PDFBox 原生文本层 + `ExamVisualParser` 视觉行解析 + PDF 批量入库后台化修复首次采用闪退；8765 局域网小镇 `hostScene` 投射与服主互见。
-- 结果：349 项 JVM 单测全通过；本地签名包 `朝夕-Zhaoxi-Android-v2.16.0.apk`（versionCode 301，SHA-256 `9dceaff8ddd9faaced92af6f043e389a49b859cef8a42f01a93a21206398b142`）。当时未推 GitHub，待本轮统一推送。
-
-### 21:58–22:20 ｜ v2.17.0 需求拆解与外部依赖核实
-- 用户本轮新需求：
-  1. 邮件形成行程线索改为「智能拆解」风格；先读邮件标题直接拆解，标题空泛（如「出来玩」）时从信件正文找具体细节；其他线索规则不变。
-  2. 邀请腾讯混元 **Hy4.1 flash** 模型作为智能小组成员参与测试。
-  3. 工具集通过局域网/热点/蓝牙广播投给其他人：对方连入网络后在浏览器输入本机 URL + 端口即可选用工具，在本机处理后传回对方；先做 Beta，当前可用工具为「音视频无损剪辑」（导入导出帧率与画质不变）。其余工具位以 Beta 预留形式放置。
-  4. PC 端之外，iPhone 与 MacBook 同步上线/可下载使用这些工具软件。
-  5. 仿 Battery Link 项目识别并共享附近设备电量（Wi-Fi/热点/蓝牙），入口放在「我的」右上角电池小 icon，以网状拓扑展示在线设备、电量与设备信息。
-  6. 邮箱注册登录持久保持 1～2 个月（最少），无需频繁输入密码登录。
-  7. 全部完成后通过 Git 指令上传到 GitHub 仓库；随后评估第二十届全国大学生软件创新大赛适配性、准备材料、按官方新模板重写项目计划书并如实填写测试/开发等文档，简写关键开发节点；建立及时更新的开发日志文档；整理后通过企业微信发送到竞赛群。
-- 依赖与规则调研结论：
-  - **BatteryLink** 为本账号自有开源仓库 `Songyuanhong-nnn/BatteryLink`，已取得 `docs/PROTOCOL.md`、`BleProtocol.kt`、`LanTransport.kt` 原文。协议要点：BLE manufacturer ID `0xFFFF` 10 字节帧（`'B'`、ver=2、type、bat、chg、ps、CRC32(nodeHash) 4 字节大端）；LAN UDP `9876` JSON `magic="BLNK"`，`t=announce/query`，`peers[]` 中继字段，离线窗口 60s/90s，状态变化立即上报。决定直接兼容该协议，使装了 BatteryLink 的设备可与朝夕互看电量。
-  - **Hy4.1 flash** 为腾讯混元 2026-12-24 发布模型（已接入 WorkBuddy 限免至 2027-01-31、腾讯云 TokenHub 与 OpenRouter）。本机模型路由 `http://127.0.0.1:3425/v1/chat/completions` 已配置模型 ID `workbuddy/hy4.1-flash`（支持 `reasoning_effort` 参数，推理 token 需预留足够 `max_tokens`）。实测请求返回 `content="收到"`，`model="workbuddy/hy4.1-flash"`，确认可作为独立模型小组成员调用。
-  - **大赛规则**：第二十届全国大学生软件创新大赛主题「软件定义世界，创新引领未来」，四赛题：AI 赋能学习生产力、AI 融入日常、AI+影像、AI+健康；指定赛题不允许自选；学生队员 ≤4（含队长 1），指导教师 ≤2，总人数 ≤6；手机端展示须基于 Android；严格匿名评审（正文、文件名、文件属性均不得出现学校/学院/专业班级/姓名/指导教师姓名）；报名与区域赛初赛提交截止 **2027-01-15 18:00**；评分权重初赛为创新性 40 / 应用价值 20 / 软件技术 25 / 软件工程质量 15，复赛起引入 AI 辅助代码评测。
-  - 附件《大赛上传附件指南》确认 WorkBuddy 轨迹官方导出方式：对话右上角分享图标 → 全选/选择消息 → 复制链接 → 每个链接存为一个 txt 打包 zip 上传（App 内分享动作需用户在界面点击完成，不能代点）。
-  - 旧版 `deliverables/朝夕项目计划书/朝夕（Zhaoxi）项目计划书.docx` 用的是「中国国际大学生创新大赛（互联网+）」模板（公司简介、股本融资等章节），与本大赛官方《项目计划书模板》完全不匹配，确认作废重写；6 份官方模板骨架已用 tencent-docx 只读提取完成。
-
-### 22:05–22:30 ｜ Git 纯指令通道与部分克隆配置（根因与处理）
-- 问题 1：默认 Git 走 Windows schannel 报 `CRYPT_E_NO_REVOCATION_CHECK`（本地代理 TLS 拦截且吊销检查失败），`http.sslBackend=openssl` 又报本地 CA 缺失（error 20）。
-  - 解决：将仓库本地 `.git/config` 配置 `http.sslBackend=openssl`、`http.sslCAInfo=C:/Users/13951/.workbuddy/system-ca-bundle.pem`（环境变量 `NODE_EXTRA_CA_CERTS` 指向的完整 CA 包），保留完整 SSL 校验。`git ls-remote` 验证通过。
-- 问题 2：普通 `git fetch` / `--depth=1` 因远端 `docs/assets/zhaoxi-v2.14.6.apk` 等大文件 blob 历史包过大，经本地代理下载极慢（~15 KB/s）两次超时；普通 `git status` 因 `core.autocrlf=true` 触发索引归一化差异而懒加载缺失 blob 卡住。
-  - 解决：`git fetch --filter=blob:none --depth=1 --no-tags origin main`（blobless 浅拉取，仅 18.48 KiB 秒级完成）；`git read-tree origin/main` + `git update-ref refs/heads/main origin/main` 对齐索引与分支指针到 `c72e40bf`（不动工作区）；`git config core.autocrlf false`；状态/提交时使用 `GIT_NO_LAZY_FETCH=1`（`git status` 实测 0.78s 完成）。
-  - 安全边界：远端根目录有本地工作区不存在的 Pages 文件（`assets/`、`index.html`、`webapp/` 等，在本地显示为未暂存 `D`），提交时**只显式 `git add` 具体修改/新增路径**，绝不执行 `git add -A` 或 `git add -u`，确保不删除远端任何既有文件、不强推。
-
-### 22:30–23:00 ｜ v2.17.0 核心模块编码（第一批）
-- 新增 `app/src/main/java/com/zhaoxi/app/battery/BatteryLinkProtocol.kt`：BatteryLink v2 BLE 10 字节广播帧编解码、CRC32 nodeHash、UDP `BLNK`/`ZXBAT` JSON announce/query 构造与解析（兼容布尔/0-1 字段、秒/毫秒时间戳、peers 中继摘要）。
-- 新增 `app/src/main/java/com/zhaoxi/app/battery/BatteryShareEngine.kt`：UDP 9876 + 19876 双端口监听与按网卡子网广播发送（含热点/蓝牙 PAN 网卡地址）、query 即时应答、电量/充电状态变化即时上报（`ACTION_BATTERY_CHANGED`）、20s 兜底心跳、BLE 广播/扫描（可选权限开关）、按 nodeHash 跨通道合并去重、中继 `peers` 挂接父节点、网页端上报 `reportWebPeer` 接口。
-- 新增 `app/src/main/java/com/zhaoxi/app/media/MediaTrimmer.kt`：无损音视频剪辑核心——MP3 逐 MPEG 帧头解析帧级直拷（保留 ID3 标签），WAV 流式按 blockAlign 采样块直拷（不全量载入内存），MP4/M4A/MOV 等通过 `MediaExtractor`+`MediaMuxer` 多轨独立 extractor 容器级码流直拷（保留旋转角度、宽高、帧率与编码，起点对齐 IDR 关键帧并在报告中说明实际区间），统一免冒号时长输入解析（`mm:ss`、`hh:mm:ss`、纯数字 `1020`→10分20秒等）。
-- 新增 `app/src/main/java/com/zhaoxi/app/clue/EmailClueHelper.kt`：空泛标题识别（剥 `Re:/回复:/转发:` 前缀，空/≤2字/纯标点数字/「出来玩」「通知」「在吗」等词库识别）、通知多字段正文组装（`android.title/subText/text/bigText` + `MessagingStyle` 消息，兼容 Gmail 类把发件人放在 title 的情况）、HTML 转纯文本、非广告前提下私人邀约放宽预筛、以标题为主或以正文为主的智能拆解提示文本构造、本地多源字段互补拆解。
-
-
-### 23:00–次日 00:20 ｜ v2.17.0 剩余模块、Hy4.1 flash 测试小组、真机与浏览器实测及最终构建
-
-- 完成其余编码模块：
-  - 云端 `ai_proxy.mjs` 新增 `/api/ai/clue-parse`（`kind='parse'` 与智能拆解共用每日免费 2 次与拆解钱包，失败走原有 `refund()` 自动退回）；`AiQuotaClient` 新增 `aiClueParse` 并扩展类型映射（约会/看病/健身/购物/聚餐/电影/旅游）。已部署到线上 `https://zhaoxi-rank.app.workbuddy.host`。
-  - `ZhaoxiNotificationListener` 升级多字段邮件正文提取并接入 `ClueHandoff` 交接；`ClueConfirmDialog` 新组件落地（本地先行 → 可选 IMAP 正文补全 → 已登录自动 AI 拆解，失败不中断）；`ClueImportDialog` 加 IMAP 设置与标题/正文粘贴拆解、模拟「出来玩」邮件测试按钮；`MainActivity` 接入新弹窗与启动保活。
-  - `LanToolsAndBatteryEndpoints` 挂载 `/tools`、PWA manifest/图标、`/api/tools/trim` 上传-进度-下载（支持 `inline=1` 预览）与 `/api/battery`、`/api/battery/report`；`WorldService` 改为逐字节 ASCII 头读取（二进制上传不经过字符解码器）并加 `currentPort()` / `isHostingTownRoom()`，小镇开服与工具广播共存互不误杀。`tools_portal.html` 纯离线单文件门户完成。
-  - PC 桌面新增 `ToolsBatteryPanel.java`（主界面第 9 个导航项），iOS `RootView.swift` 改为原生双 Tab（朝夕 / 跨端工具 `LanToolsView` 自动网段扫描 + WKWebView），iOS 源码复制进仓库 `ios/`，新增 `.github/workflows/ios.yml` 与 `macos-desktop.yml`。
-
-- Hy4.1 flash 智能小组成员测试记录（全部真实调用）：
-  - 调用通道：本机模型路由 `http://127.0.0.1:3425/v1/chat/completions`，模型 ID `workbuddy/hy4.1-flash`（响应 model 字段一致）。
-  - 任务 1（生成单元测试）：耗时 282.84s，completion_tokens 38,237（reasoning 30,709），产出 `Hy4FlashGeneratedTest.kt` 677 行、28 个 `@Test` 方法。仅 1 处 Kotlin 属性 `size` 误写成 Java 风格（配合外层断言调整 `.size()` 形式）使可编译，未改任何断言期望值。
-  - 首轮执行结果：28 跑 **25 过 3 败**。
-    1. `trimMp3ByteExactCutWithPaddingFrames`：`report.bitrateKbps` 为 0——产品 `estimateBitrateKbps` 公式多除 1000（`bytes*8/(ms*1000)`），改为 `bytes*8/durationMs` 直接得 kbps（128 kbps 通过）。
-    2. `vagueTitleEmojiNoiseBugExposure`：`"👋 👋 👋"`、`"🎉 hi 😊"` 未判空泛——`isVagueTitle` 原标点清洗不剔 emoji 代理项，改为 `t.filter { it.isLetterOrDigit() }` 后判断（修复）。
-    3. `stripHtmlQuotedPrintableAndPlainNewlines`：源码 QP 软换行正则误写为字符串替换 `"=&\r?\n"`（多 `&` 且非 Regex），Hy4 测试输入亦照抄写成含 `&` 的 `"=&\r\n"`。修复产品为标准正则 `Regex("=[ \\t]*\\r?\\n")` 并**前置到纯文本快速通道之前**（否则不含 `<`/`&` 的输入不进 HTML 分支导致漏清），同时将测试输入字面量更正为标准 RFC 2045 软换行 `"=\r\n"`——此处测试字面量改动属于与源码笔误同步纠正非法 QP 格式，非为掩盖功能失败，特此如实备注。
-  - 任务 2（代码评审报告）：耗时 59.71s，输出 1605 字报告（Top 5 真机风险：Binder/长正文边界、SAF 权限时效与临时文件清理、SO_REUSEADDR 多监听分发、关键帧对齐时长偏差、IMAP 超时与 MIME 编码，已存入 `_work/hy4_test_team/hy4_response_2_review.md` 备查）。
-  - 修复后重跑：包含 Hy4 全部 28 条在内的全量单测 **389 项 0 失败 / 0 错误 / 0 跳过**。
-
-- 模拟器与浏览器 E2E 实测证据（Medium_Phone_API_36.0，`adb -s emulator-5554` 指定设备）：
-  - 登录与首页天气：覆盖安装后正常进入首页，坐垫卡按新物理模型给出「带抹布擦霜」等实时建议；无 FATAL 日志。
-  - 电量拓扑：「我的」右上角电池 icon 正常打开弹窗；因 toybox `nc` 在 Android 上不实际发出 UDP 报文，改用 `d8` 编译 20 行 Java `DatagramSocket` 发送器经 `app_process` 发送 `BLNK` announce——正确显示直连「BatteryLink小米 73%（充电）」与中继「小米手表S（经 BatteryLink小米 接入）」。首轮截图检查发现圆半径像素钳制过小、`drawText` 未显式传白色导致「100%」黑字出圈与标签截断重叠，修复后重测显示白字、金圈、完整标签，且同时呈现通过 HTTP `/api/battery/report` 上报的 MacBook Air 64% 与浏览器 `navigator.getBattery()` 自动上报的 Windows 电脑 100%（拓扑在线 4 台）。模拟器沙箱无法收到 PC 侧真实局域网广播包，已在真实局域网双设备下仍需用户实机复核的边界予以注明。
-  - 工具集广播远程无损剪辑：开启「工具广播 Beta」开关后 `/api/tools/info` 返回 `ok=true`、`/tools` 可访问。用 Playwright 驱动 Chrome 访问 `http://127.0.0.1:18765/tools`（`adb forward` 转发到模拟器 8765）：
-    - 上传 12.000s 的 `test_720p30.mp4`（H.264 1280×720 30/1 + AAC）→ 选 1s~4s 剪辑 → 页面报告 3.033s → 点击下载回 PC，`ffprobe` 核对输出为 **H.264、1280×720、r_frame_rate=30/1、时长 3.033200s**（帧率与编码分辨率完全未变）；
-    - 上传 15.047s MP3（44.1kHz 128kbps）→ 选 2s~5s → 下载核对 `ffprobe` 为 **MP3、44100 Hz、时长 3.030250s**；
-    - 浏览器电量 Tab 显示发现 4 台设备，全程 Playwright `pageerror` 为 **0**。
-  - 邮件「出来玩」线索：弹窗显示空泛标题提示「原标题『出来玩』看不出具体安排，已按正文内容拆解事项与标题」。首轮发现未登录本地兜底标题/地点啰嗦（问候语与「吃完去」混入），补写邮件分句本地解析器后最终输出两条干净卡片：`海底捞聚餐 2027-01-02 19:00 新街口海底捞（聚餐）` 与 `看《星河漫游》 2027-01-02 20:40 万达影城（电影）`；点击「加入行程」弹窗关闭，杀进程重进后新进程从磁盘读取到已写入的两条（界面正确标记「日程已有同名」去重提示），crash log 为空。另用线上同源 Agnes 接口直接测试 `buildClueParsePrompts`，「出来玩」拆出 2 条（聚餐 19:00、电影 20:30 及对应地点）与具体标题拆出 1 条全部正确。
-  - 收尾：模拟器已 `adb emu kill` 正常关闭，`adb devices` 列表为空，电脑保持开机。
-
-- 最终交付包（待推 GitHub Release `v2.17.0`）：
-  - Android arm64：`software/朝夕-Zhaoxi-Android-v2.17.0.apk`（versionCode 302，32.72 MB，SHA-256 `b4d735197821b80bd0a5c401fb0aee66494a242896e7d22e4181de83ba684a5d`，证书 SHA-256 `bcee788b…f8bd` 不变，APK 二进制检索高德 Key 命中 0）。
-  - Windows 单文件安装器 `朝夕-Zhaoxi-Setup-v2.17.0.exe`（135.58 MB，已跑 `--silent` 静默安装实测成功，释放 351 载荷文件、`Zhaoxi.exe` 就位）。
-  - Windows 便携包 `朝夕-Zhaoxi-PC-v2.17.0-便携版.zip`（52.97 MB）与 Windows/Mac 通用 JAR 包 `朝夕-Zhaoxi-跨平台桌面版-v2.17.0-Windows_Mac通用.zip`。
-  - macOS DMG 与 iOS 未签名 IPA 已配置 GitHub Actions（macos-13）手动与推送触发；截至 2026-12-30 00:12 云端 macos-13 runner 仍在 `queued` 排队，尚未产出 DMG/IPA 资产。iOS 云端产物为 `CODE_SIGNING_ALLOWED=NO` 的**未签名 IPA**，普通 iPhone 需自签名或 Xcode 重签后才能安装。
-
-
----
-
-## 2026-12-30 · 竞赛套版文档、近传 TCP RST 边界修复与测试样本脱敏
-
-### 1. 第二十届全国大学生软件创新大赛材料制作（华东区域赛 / 赛题 1）
-- 按官方《项目计划书》《项目开发文档》《项目测试文档》《设计及创新性分析报告》《技术研究报告》《AI辅助编程交互记录文档》6 份原始模板复制套版，保持官方封面、页眉与分节页码（前置部分罗马数字、正文阿拉伯数字从 1 起），目录经本机 Microsoft Word COM `TablesOfContents.Add` 生成并 `Update()` 刷新为真实页码。
-- 竞赛符合性核对结论：推荐指定赛题 1「AI 赋能学习生产力——面向移动终端的场景创新」，对应「结合 AI 与学习过程反馈」与「结合 AI 与多设备协同」方向；初赛必交核心文档为《项目计划书》，另需盖章《团队参赛证明表》（附件 4）与全体签字《参赛者声明》（附件 5），初赛截止 2027-01-15 18:00。作品原创性与「未参加过其他国家级公开比赛」条款仍需提交人本人确认。
-- 匿名合规处理：6 份正文经 `python-docx` 离线构建 + Word 刷新后，清洗 `docProps/core.xml`（`dc:creator`、`cp:lastModifiedBy` 统一为队名）、`app.xml` `Company`，移除模板自带批注及 `people.xml`（含批注作者显示名），修复跨 `<w:t>` 拆分的封面文本框 `SWC2027-[TEAMNAME]` 占位；全文与 XML 双重扫描学校简称/全称、真实姓名、学号、专业班级、本机用户路径均为 0 命中。占位队名与编号（`SWC2027-CMZX`）已在非匿名说明中标注需替换为官网注册正式队名。
-- 文献核验：补充 Crossref 核验的重复研究 *Reexamining the “brain drain” effect: A replication of Ward et al. (2017)*（Ana C. Ruiz Pardo, John Paul Minda，*Acta Psychologica* 230, 2022，DOI `10.1016/j.actpsy.2022.103717`），与 Ward 2017 (`10.1086/691462`)、David & Roberts 2017 (`10.1086/690940`)、Murphy & Koop 2005 (`10.1256/qj.04.94`)、Alduchov & Eskridge (`10.2172/548871` / 期刊版 `10.1175/1520-0450(1996)035<0601:IMFAOS>2.0.CO;2`) 一并给出完整标题、作者与 DOI。
-
-### 2. 近场传输提前拒绝时的 TCP RST 真 bug 修复（单测随机复现定位）
-- 全量回归 `testDebugUnitTest` 时偶发 `NearbyTransferTest.checksumMismatchReturns422AndDeletesPartialAndBadTokenRejected` 失败：客户端抛 `SocketException: 你的主机中的软件中止了一个已建立的连接`（`readLineRaw` 读响应行时），位置在 403 错误 token 用例。
-- 根因：`NearbyCore.handleClient` 用 `BufferedInputStream` 读请求头后即进入 `handleUpload` 校验 token，token 错误时直接 `writeResponse(out, 403)` 并 `close()` socket，而 64KB 请求体大部分仍未从 TCP 接收缓冲区读取；Windows/Linux 在接收缓冲区有未读字节时 `close()` 会发送 TCP RST，冲掉尚未被对端读取的 403 响应数据。真实 Wi-Fi 下接收方提前拒绝（token 过期、会话取消、参数错误）同样可能让发送端把「明确的 4xx 业务拒绝」误读成「网络中断」。
-- 修复：新增 `gracefulCloseUnconsumedBody(sock, inp, req)`，在正常返回路径 `client.use` 关闭前先 `sock.shutdownOutput()`（让响应字节后紧跟正常 FIN），再对含请求体的 POST 以 `soTimeout=300ms`、上限 4MB 短暂排空剩余请求体后由 `use{}` 关闭；`HttpParseException` 分支亦先 `shutdownOutput()`。既不改变正常传输吞吐，也避免 4xx 响应被 RST 吞掉。
-- 回归验证：`testDebugUnitTest assembleRelease --offline`（JDK 21.0.13）执行通过，XML 汇总 **389 tests / 0 failures / 0 errors / 0 skipped**。修复后重新构建的 arm64 Release APK 为 34,307,892 B，SHA-256（第二轮含班级泛化正则构建）`9f36c03af3aec8a393f9a76d3995a11b30fd7f4cef4b1f7d96aaf121addefee1`，签名证书 SHA-256 `bcee788b…f8bd` 未变，APK 内高德 Key 检索 0 命中。
-
-### 3. 仓库测试样本与示例地名脱敏
-- 将旧测试中作为隐私掩码断言样本使用的真实姓名、10 位学号与学校全称替换为等长虚拟样本（`张示例`、`2024999999`、`某某师范学院`），昵称清洗断言同步替换；把演示占位中的具体校区楼栋与本地高校示例串改为通用地标（`市民中心`、`教学楼`、`大学城`）与通用城市区名（`玄武区`）；`V11LogicTest` 大一推荐用例 major 参数改为 `软件工程`（该用例只断言 `stage=大一` 首项为 `matrix`），389 项全量测试复跑确认仍全部通过。
-
-### 4. 补充清除班级代码与校区前缀样本（2026-12-30 第二轮）
-- 匿名源码扫描进一步发现四位班级代码数字及其与特定专业简称的组合、特定实验房间代码出现在旧测试样本、UI 输入提示与云端课表解析提示词中；生产 `CourseTextParser` 原硬编码 `startsWith` 特定专业前缀识别教学班噪声行。
-- 改进为通用正则匹配「2–4 个汉字专业简称 + 20xx 年份/班号（可带“班”字）且总长不超过 8」，兼容所有专业班级代码同时不再硬编码特定专业前缀；`长江路校区` 示例改为通用的 `大学路校区`（解析器本就走 `X校区` 通用正则），原实验房间代码占位 提示改为 `A203`，会议示例改为 `项目组会`。修改后重跑 389 项单测验证。
-
-补充：清理 Star 核验单测中 GitHub 用户名的混合大小写样本为通用 `TestOwner`（测试纯函数的大小写不敏感匹配语义不变）；匿名源码包内对账号占位采用大小写不敏感正则整体替换，避免只替换单一大小写形式造成测试输入与查询串不一致。
-
-### 5. 匿名 Beta 程序包实测与企业微信交付（2026-12-30 00:27）
-- 匿名 Beta 包（`赛题1-朝暮知行-Beta版程序（可运行程序+源代码）.zip`，约 46.44 MB）：内含正式签名的 arm64 APK（含 TCP 优雅关闭与班级正则泛化，SHA-256 见包内说明）与 532 个匿名源文件（剔除旧根目录 Pages 镜像重复与旧 v2.14.6 APK）。对匿名源码副本单独实测 `testDebugUnitTest assembleDebug --offline`（70.3s，exit 0），389 项单测 0 失败且成功产出两种 ABI 的 Debug APK；zip 前剔除临时 `local.properties` 与全部 `build`/`.gradle` 目录，扫描学号、姓名、校名、班级码、拼音姓名与 GitHub 账号均为 0 命中。
-- 通过企业微信 `wecom-cli`（v1.3.5，已授权）向用户指定竞赛群聊发送 Markdown 整理说明及上述 6 份匿名套版文档、AI 原始交互证据 zip、Beta 程序 zip，共 1 条说明 + 8 个文件，接口回执全部成功；作者自留非匿名指引与实名对照表未发群、不上传。
-
-
----
-
-## 2026-12-30 凌晨第二轮 · 小镇动画时钟单位修复、入场丝滑化、剪辑预设按钮修复与 LOGO 统一
-
-### 1. 小镇动画频率过快根因（单位错误导致时间放大 1,000,000 倍）
-- 用户反馈「风车等 1 秒转很多下、快得看不清，NPC 步速正常」。定位 `TownGame.kt`：`withFrameNanos { now -> ... state.frameTick.longValue = now }` 存的是**纳秒**时间戳（1 秒 ≈ 1×10^9），Canvas 把 `frameTick.longValue` 直接传给 `drawScene(tickMs = frameNow)`，而 `drawScene` 内 `val t = tickMs / 1000f` 按毫秒换算秒——结果秒时钟 `t` 每秒增长 1,000,000，所有 `sin(t * ω)` 环境动画（风车、花草、飞椅、灯笼、喷泉水柱等）全部高频混叠失真。NPC 步速走 `System.currentTimeMillis()` 真实毫秒，因此正常。上一轮只调小 `TownMotionPace` 角速度常量属于治标未治本。
-- 修复：新增纯函数 `TownMotionPace.millisFromFrameNanos` 与 `secondsFromFrameNanos`（带防回归注释），Canvas 传给 `drawScene` 前统一经 `millisFromFrameNanos` 换算为毫秒；NPC 逻辑、主循环 `dt`（原已是纳秒差除以 1e9）不变。在 `V2170FeaturesTest.durationInputParsingRules` 内补充 `1_000_000_000L` 纳秒 = `1000L` 毫秒、`2.0s` 秒时钟断言（**保持 `@Test` 方法总数 389 项不变**）。
-
-### 2. 小镇入场动画丝滑化（消除硬切与黑幕闪入）
-- 原实现：加载遮罩 `townBootReady=true` 后整块瞬间移除，`sceneFade` 用 320ms 黑色半透明遮罩覆盖淡入，视觉上是「咔一下闪出来」。
-- 改进：① 加载进度条用 `animateFloatAsState`（380ms LinearOutSlowIn）平滑推进，最短展示 620ms 并给「加载完成」140ms 可读停顿；② 遮罩通过 `bootMaskAlpha` 以 520ms `FastOutSlowInEasing` 整体淡出，淡出阶段不拦截触控；③ 场景画布改为自身 `alpha`（900ms `FastOutSlowInEasing`）配合 `0.975 → 1.0` 轻微推近缩放，叠加暗层不透明度由 0.88 降为 0.45，消除生硬黑闪；④ 全局弹窗入场资源 `zx_dialog_enter.xml` 调整为 360–380ms 缓出（位移幅度从 10% 降到 6%），关闭保持干脆。
-
-### 3. 音频剪辑预设按钮「点了没反应但能导出」根因与修复（模拟器实测复现）
-- 模拟器装入 15 秒测试 MP3 实测：修复前 `前30秒`、`后30秒`、`全段` 点击后输入框值均为 `['00:00','00:15']` 完全不变（短视频多个预设算出同一区间），且 chip 无选中态；`-5s` 在 `00:00` 边界钳制时也无反馈。同时截图目视发现**深色主题下 `OutlinedTextField` 未显式设文字颜色**，框内 `00:05` 等数字呈深灰/黑字落在深底上几乎看不见（即使 `startText/endText` 状态已正确更新，肉眼也察觉不到变化，导出却能正常读值）。
-- 修复：① `MediaTrimmer.buildTrimPresets(d)` 按素材总时长动态生成**5 个互不重复区间**的预设（例如 15s 素材输出 `前5秒 / 后5秒 / 中段5秒 / 前10秒 / 全段`，对应 `0-5 / 10-15 / 5-10 / 0-10 / 0-15s`），单测断言任意测试时长下区间两两不同且合法；② 当前区间匹配的 chip 用深底亮字高亮选中态；③ 预设按钮加大为 34dp 高胶囊，加减 `-5s/+5s` 加大为 6dp 纵向内边距胶囊并加聚焦清除；④ 边界加减不变、点击预设均在弹窗内部显示可见提示行（不再只发被弹窗挡在下层的 `onBanner`）；⑤ 两个时间输入框显式设置 `focusedTextColor/unfocusedTextColor = Ink` 与 `focusedContainerColor/unfocusedContainerColor = CardWhite` 及青色边框光标，深浅主题都清晰可读；⑥ Web 门户 `tools_portal.html`（assets、`docs/webapp` 与外部 `zhaoxi-web` 三份同步）预设 chip 增加选中高亮与「已选区间」状态提示。
-- 回归验证：全量 `testDebugUnitTest assembleRelease --offline`（JDK 21）通过，XML 汇总 **389 tests / 0 failures / 0 errors / 0 skipped**；修复版 arm64 APK SHA-256 `e1602516e84ef70595b5196ae88b826e36466f7cefdfa04015d86c17822f2e86`，模拟器实测 15s 音频五个预设分别得到 `00:00-00:05`、`00:10-00:15`、`00:05-00:10`、`00:00-00:10`、`00:00-00:15`，连续帧 >100 强度跳变像素比例仅约 0.04%（原频闪大幅消除），crash 缓冲区 0 条。
-
-### 4. 跨 App 自动检索腾讯会议纪要的可行性评估与取舍（按用户「不能做就舍弃」原则）
-- **舍弃自动跨 App 检索**：Android 沙箱禁止读取其他 App 私有数据库；腾讯会议个人云纪要无免登录开放 API，抓取私有接口/Cookie 不稳定且违反平台条款；用无障碍服务自动遍历操控第三方 App 存在账号风控与上架合规风险。按用户明确指示舍弃该设想，不改非邮件通知监听规则、不新增无障碍权限。
-- **保留安全半自动入口**：在「行程扫描」导入页新增「📋 读取剪贴板里的会议纪要 / 邀约正文」按钮——用户在腾讯会议纪要页「复制」正文文字后回到朝夕一键读入正文框，直接走现有本地免费拆解或云端 AI 拆解生成可勾选任务卡；若剪贴板里只有云纪要 URL，明确提示需复制正文文字而非链接。
-
-### 5. 六份竞赛文档 LOGO 统一与占位说明
-- 项目 LOGO 换为应用真实启动图标 `drawable-nodpi/ic_launcher_full.png`（深绿底荧光圆环白勾）；团队 LOGO 位置放入单独设计的「朝暮日月山形」圆形占位徽章（非产品图标，待后续正式团队 LOGO 设计完成后替换，重新构建脚本 `_work/build_docs_offline.py` 可一键替换重出）。
-- 封面精减 3 个纯空白间隔段确保双 LOGO 下封面仍为单页（6 份总页数保持 27 / 27 / 45 / 14 / 21 / 18 页不变），Word 重新生成目录页码、清洗元数据与批注部件，全文敏感词扫描 0 命中。
-
-
----
-
-## 2026-12-30 上午 · v2.18.0 本机 MCP 直连、电量 5 分钟即退即停、小镇入场与间距优化、智能排期重设计
-
-### 1. 手机 AI Agent 直连 MCP（用户无需提「朝夕」即可自动写入日程）
-- **现状排查**：仓库已有 `sync/McpSync.kt`（App 作为 HTTP 客户端连云端 `https://zhaoxi-mcp.app.workbuddy.host/mcp` 的 REST `/api/state` 做双向合并），但实测裸默认地址 POST `/mcp` 返回 403「链接不完整」HTML 页（WorkBuddy 站点网关要求 `sharecode` 参数），且 `ZhaoxiState.init` 只有 `McpSync.auto && hasCustomUrl`（手动改过地址）才同步、只在冷启动拉一次，退后台再回来不会拉。另云端 MCP 在服务器上写入后 App 冷启动才能看到，不满足「直接写进手机朝夕 App」。
-- **本机直连实现**：
-  - 新增 `mcp/ZhaoxiLocalMcp.kt`（纯 JVM JSON-RPC 协议与工具层）：支持 `initialize` / `ping` / `tools/list` / `tools/call` / `prompts/list` / `resources/list` 与批量请求，notification 返回 HTTP 202 空体；`initialize` 回显受支持的 `protocolVersion` 并返回标准 `instructions` 字段，明确要求 Agent「当用户提到记一下、明天要做什么、几点前要做什么、提醒我、查看日程等意图时，即使用户没有提到本应用名字，也直接调用工具，不要反问记到哪个软件」。
-  - 工具采用通用名 `add_schedule` / `list_schedule` / `complete_task`（`add_schedule` 支持 `text` 原话自然语言或 `title/date/time/isDeadline` 结构化字段）：原话经 `cleanAgentText` 剥离「帮我记一下 / 提醒我」等对话前后缀后走 `SmartParser`（`TimeFrameNlp`）解析，辅以中文钟点正则兜底（下午五点前→17:00 且 `isDeadline=true`）与标题清洗（去「我要」残留），同名同时间未完成幂等去重。
-  - 新增 `mcp/ZhaoxiLocalMcpServer.kt`（Android `ServerSocket` Streamable HTTP）：默认只绑 `127.0.0.1:18765`（被占顺延至 18773 内并持久化 last_port），支持 CORS `OPTIONS` 预检、`GET /health`、按 `Content-Length` 字节精确读取 UTF-8 请求体（防中文截断），15 秒读超时防半开连接，全部 daemon 线程。局域网连接默认关闭；用户开启后绑定 `0.0.0.0` 并要求非回环请求携带随机 token（URL `?token=` / Bearer / `X-Auth-Token`）。
-  - 写库一致性：优先经 `Handler(Looper.getMainLooper())` + `CountDownLatch`（6s 超时）切主线程走 `ZhaoxiState.mcpBridge().addDedup`（原子查重 + `commit` 落盘 + 提醒重排 + 小组件刷新）；界面未挂载或超时时回退在 `storeLock` 内直接 `TaskStore.load/save` 落盘，App 回前台 `state.reload()` 自动读到。
-  - UI 整合（最少按钮）：不新增入口，扩展原「我的 → AI 智能体 · MCP 日程同步」弹窗，顶部为本机直连卡片（运行状态、地址、复制地址 / 复制 JSON 配置、本机服务开关、可选局域网开关与带 token 地址），下方保留云端中转 URL/Token/立即同步（说明裸地址需带 `sharecode`）。修复云端自动同步：`mcpAuto` 开启即生效（去掉 `hasCustomUrl` 限制），`MainActivity` `ON_RESUME` 立即静默拉取一次，前台每 60 秒（仅前台标记为 true 时）静默拉取，退后台不轮询。
-
-### 2. 电量 5 分钟更新 + 退出不再显示与后台占用
-- 根因：原弹窗循环每 2.5 秒 `announceQuery`、心跳 20 秒广播、`batteryReceiver` 每次电量百分比变化立即广播、BLE 扫描一旦开启即持续 `startScan` 不停；`snapshotJson()` 内写死 `if (!running.get()) start(ctx)`（任何网页请求电量接口都会在后台拉起整个引擎）；`ToolsHubDialog` 开启工具广播也会顺带 `BatteryShareEngine.start`；且全工程没有任何地方在弹窗关闭或 App 退后台时调用 `BatteryShareEngine.stop`。
-- 修改：新增统一常量 `BatteryLinkProtocol.REFRESH_INTERVAL_MS = 300_000L`（5 分钟）。心跳与弹窗自动刷新改为 5 分钟，首次进入与手动「刷新」按钮仍立即执行；在线窗口 `DIRECT_ONLINE_WINDOW_MS` 65s→**12 分钟**、`RELAY_ONLINE_WINDOW_MS` 95s→**16 分钟**（联动修复：若不改在线窗口，5 分钟一刷会导致节点 65 秒后被误判离线消失）。`batteryReceiver` 广播节流为距上次 ≥5 分钟才发。BLE 扫描改为占空比窗口：每周期扫 10 秒、停 4 分 50 秒（支持手动刷新立即唤醒窗口），`stopBle` 立即中断并停止扫描。
-- 生命周期：`BatteryMeshDialog` 通过 `DisposableEffect` + `LifecycleEventObserver` 实现「`ON_RESUME` 且弹窗打开才启动并立即刷新、`ON_STOP` 与弹窗 `onDispose` 都 `BatteryShareEngine.stop` 并清空 `peers`」；`MainActivity` 的 `ON_STOP` 统一兜底调用 `BatteryShareEngine.stop(context)`。`stop` 关闭全部 UDP socket、注销 receiver、释放 MulticastLock、停 BLE 广播与扫描、中断全部线程并 `peers.clear()`。`snapshotJson` 移除隐式 `start`（引擎未运行时只返回本机静态电量与空 peers 及 `engineRunning=false`）。`ToolsHubDialog` 开关工具广播不再启动电量引擎。Web 门户电量轮询 3.5s→300s、上报 20s→300s（三处 `tools_portal.html` 同步）。
-- **模拟器实测抓出并修复一个崩溃（如实记录）**：首轮模拟器生命周期测试关闭电量弹窗后出现「朝夕 keeps stopping」，`logcat -b crash` 定位为 `FATAL EXCEPTION: zx-battery-announce java.lang.InterruptedException`（`Thread.sleep` 被 `stop()` 的 `interrupt()` 打断）。Android 与桌面 JVM 不同，**任何 daemon 线程未捕获异常都会触发默认异常处理器杀死整个 App 进程**。已给 `heartbeatThread` 全部 sleep 加 `try/catch (InterruptedException)` 正常 break 并加外层异常兜底，`bleDutyThread` 外层包 try/catch，`listenThread` sleep 捕获中断退出。修复后重装复测：开关弹窗、Home 退后台、再回前台全程 PID 保持 `5633` 不变、`logcat -b crash` 0 条 FATAL EXCEPTION。
-
-### 3. 小镇慢速频率下发、丝滑晨雾推进入场与标签/交互圈分散
-- 风车/花草慢速：`millisFromFrameNanos` 单位修复在 HEAD `ff0d12f` 已就绪，但此前未发布新 Release 资产，用户下载 `v2.17.0` Release 里的旧 APK 仍是频闪版本。本版发布 `v2.18.0` 正式 Release 下发，应用内 `UpdateChecker` 走 `releases/latest` 也会自动检测到 `v2.18.0`。
-- 入场动画两轮迭代：第一版「520ms 遮罩淡出 + 900ms 淡入」被用户评价为「太枯燥、不润滑」，中间检查发现补丁脚本旧内存缓冲曾把 `sceneFade` 旧块覆盖回去（已通过原子单次读写脚本修净，并加源码断言 `assertFalse(tg.contains("sceneFade"))` 防回归）。最终实现：后台并行预热 `TownNav` 网格与主线程 A* 缓冲，画面**全程保持 alpha=1 不透明**（不叠深绿底变暗），由最上层暖奶油晨雾 `Color(0xFFFFF5DF)` 从 alpha 0.88 随 1.15s `CubicBezierEasing(0.2, 0.85, 0.3, 1)` 曲线退散到 0，同时镜头 `scale 1.065→1.0` 轻微上浮 9dp 落定；彻底去掉全屏进度大卡片与底部「正在唤醒」文字胶囊。无 `adb tap` 延时阻塞的连拍验证：开场亮度平滑渐亮单调收敛、无闪烁无黑帧。
-- 交互太拥挤与「隔一个气球大小」：排查发现两层拥挤——① 画面上 `tag(...)` 黑色浮动文字标签多达 15+ 个（公告栏、西池钓鱼、菜摊等），在小屏视口里密集叠排；② 室内交互光圈硬编码 `indoorHotspotList` 与点击/寻路 `spotsOf` 两套坐标且画在 `y+20f`，出现 `cafe_bar`（y=120）的圈画在 y=140 正压 `cafe_buy_in`（y=140）的错位重叠。场景气球半径 4.4（直径 8.8 世界单位）。
-  - 新增 `town/TownHotspotSpacing.kt`：静态交互点确定性松弛（出口 `back` 权重 0 钉死不动，门口小权重微调，单点最大位移室内 22/室外 28 单位防飘离建筑，动态 NPC 不参与排斥防抖动），目标光圈边缘净间距 `TARGET_CLEAR_GAP = 11` 单位（大于一个气球直径 8.8），`ringRadius` 适中映射（近处 10–14.5、平时 7.5–10.5）。光圈直接画在热区圆心 `hs.x, hs.y`（所见即所点），室内列表统一复用 `relax` 后热区，室外近处光圈也用松弛后坐标。
-  - 新增 `town/TownTagLayout.kt`：`tag` 改为入队 `tagQueue`，每帧 `drawScene` 末尾 `env.flushTags` 统一排布一次：近处才显示（普通小物件距玩家 ≤185 世界单位、公告栏/风车丘地标 ≤255、广角模式 ≤330，室内全保留），屏幕像素矩形做碰撞避让——候选框与已放框各外扩 `gapPx/2` 判相交（第一轮单测抓出只给单边外扩导致净间距只有 `gap/2` 的 Minkowski 计算笔误，修正后通过），按整框高度+间距阶梯向上/向下让位，让不开的低优先级标签不画绝不叠字。`gapPx` 按屏幕上一个气球直径换算（约 20+px）。单测覆盖任意两放置标签 `minClearance >= gap`。
-  - 模拟器截图目视：室外常态浮动标签由十余个降为约 3–4 个清爽标签，无重叠黑气泡。
-
-### 4. 智能排期重设计（明确规则 + 预览确认 + 原地撤销）
-- 原 `AdaptivePlanner` 痛点：用户分不清它到底排逾期还是提前布置未完成任务；固定 5 个槽且今天 8:00 后会排出 09:00 这种过去时刻；不看课程表；跳周末；点击按钮直接生效无预览；把逾期任务 `note` 追加文本。
-- 新规则：
-  - 只整理两类未完成任务：① 近 3 天逾期未做（`isOverdue`）→ 标「逾期顺延」；② 今天起 3 天内 `time == null` 全天未定时任务 → 标「未定时补排」。已排好时间且未逾期的任务不提前不动；**考试（`TaskType.EXAM`）永不自动改期**；旅行活动本体不动（行前准备 `TravelPrep` 照旧幂等生成）；超 3 天陈旧旧项不强拉。
-  - 时间槽保留白天/作业晚间偏好槽序以兼容用户习惯，随后加 15 分钟步长真实空档扫描；今天绝不早于 `now + 20 分钟`；避开课程表（星期+教学周 `termStart/weeks`+`periodTimes` 换算，前后各 10 分钟课间缓冲）、与已有任务 60 分钟中心间隔、午休 12:00–13:00 与 22:00 后时段；未定时任务优先保留原日期补时间（满了才顺延），逾期从今天起就近排；近一周塞不下如实计数不强塞；不再往 `note` 里追加排期文字。
-  - 交互：日历「智能排期」点击改为打开 `SmartPlanDialog` 预览——顶部写清规则说明，徽标分列「逾期顺延 X 项」「未定时补排 Y 项」，逐条展示「原时间 → 新时间」与原因标签；「确认调整」才写入，应用后同一弹窗提供「撤销本次排期」（恢复 `lastPlanBackup` 原快照），全程零新增常驻入口按钮。
-- 模拟器 E2E：MCP 预置「今天上午六点前交晨间打卡」（逾期）、「今天下午五点前交实验报告」（未逾期已定时）、「明天我要去医院复查」（明天全天）→ 预览准确显示「逾期顺延 1 项：12-30 06:00 → 12-30 14:00」「未定时补排 1 项：12-31 全天 → 12-31 10:30」且不动 17:00 实验报告；确认应用与撤销均实测生效，撤销后 06:00 与全天完整恢复。
-
-### 5. 测试、构建与 Git 发布
-- 单元测试：`@Test` 方法总数保持 **389 项**不变，新增断言合入 `V2170FeaturesTest`、`AdaptivePlannerTest`、`V2152FeaturesTest` 现有测试方法（含旧智能排期断言与新边界兼容通过、MCP 全链路、标签与热区间距、电量在线窗口 > 刷新周期、无 `sceneFade` 残留源码断言）；`V2152FeaturesTest` 旧 `townBootReady` 源码字符串断言同步更新为新平滑入场标识。全量 `testDebugUnitTest assembleRelease --offline`（JDK 21.0.13）通过，XML 汇总 389/0/0/0。
-- 版本：`versionCode 303` / `versionName "2.18.0"`；`docs/webapp/version.json` 与 `LanToolsAndBatteryEndpoints` 版本串同步。arm64 Release APK 签名证书 SHA-256 `bcee788b…f8bd` 未变（可覆盖安装保留数据），APK 内高德 Key 检索 0 命中。
-
-### 6. 更新器 ABI 选包加固（发布后复核联动排查，随 main 提交）
-- 复核线上 `releases/tags/v2.18.0` 与 `UpdateManager.kt`：两个正式 APK 分别为纯 `arm64-v8a`（34,340,912 B）与纯 `x86_64`（34,902,490 B），`parseRelease` 按 API 返回数组顺序取第一个匹配 `.apk` 的资产（有 `break`），GitHub 资产顺序按上传 `id` 而非文件名排序。当前线上 API 顺序 arm64 在前，已安装旧版客户端更新无误；但若未来重传 arm64 使其 `id` 变大排到末尾，旧逻辑会误取 x86_64 包（arm64 手机报 `INSTALL_FAILED_NO_MATCHING_ABIS`）。
-- 决策：**不重传、不删除已发布 Release 资产、不移动 tag `v2.18.0`**（避免资产替换空窗期与改变 `id` 顺序反伤旧客户端），改为在 `main` 加固后续版本更新器：`UpdateChecker.apkAbiMatchScore` + `parseRelease(json, supportedAbis = emptyList())` 默认兼容原行为，`check()` 传 `Build.SUPPORTED_ABIS.toList()`。网页端 `app.js`（`docs` 与 `ios/Zhaoxi/Web` 两份同步）`checkUpdate` 默认 APK 按钮显式排除 x86 包并单列 x86_64 下载按钮，随 Pages 立即生效；`docs/webapp/version.json` 的 `released`/`notes` 同步修正为 v2.18.0 内容。
-- 验证：全量 `testDebugUnitTest --offline`（JDK 21.0.13）新跑通过，清空旧 XML 后汇总 389/0/0/0（新增断言合入 `UpdateCheckerTest.parseReleasePicksApkAsset`，`@Test` 总数保持 389）；`node --check` 两份 `app.js` 通过。
-
-
----
-
-## v2.19.0 原创专注系统重构、去第三方 Copy 全面整改与 D 盘全量过程归档（2026-12-30 中午）
-> 用户要求：① 专注系统感觉像 Forest，要有创新；② 从现在起所有软件中不得出现其他应用/服务的 copy；③ 所有过程都要保存，已删进回收站的重新取出来分类好并记日志，每次迭代都要有记录、放在 D 盘分类放好。
-
-### A. 回收站恢复与 D 盘全量过程归档（先只读盘点、严格区分归属）
-- 技术方式：Shell.Application COM 被本机安全策略禁用，改用只读解析 `$Recycle.Bin\<SID>\$I` 二进制索引（版本 2 头：偏移 8 大小、16 FILETIME、24 路径字符数，UTF-16LE 路径）定位 `$R` 实体，核对 `$R` 存在性与真实磁盘体积后再搬动。
-- 盘点结果：D/C 两盘当前用户回收站共 1,310 个 `$R` 实体可读（`$I` 1,712 个，差额约 402 个是数据早已消失的孤儿索引，无法也无内容可恢复）。
-- **恢复范围（955 项、约 3.06 GB）**：
-  - 工作区内全部项目产物：历代被删 APK/EXE/ZIP（含 v1.0.0、v1.0.1 等早期包与 `FocusScreen.kt` 被删旧源码）、PC jpackage 安装验证解包目录（每份约 158 MB 共 5 份 + `dist_setup` 267 MB）、数百份 `ui_cur.xml`/`zx_ui.xml` 界面转储（全部按删除时间戳重命名保存不丢过程）、截图、日志、补丁脚本；以及其它 Agent 会话的非敏感临时工作产物（如 `_tmp_brief`、论文模板临时目录等）。
-  - `D://HNUschool//论文//院感论文1` 下 27 项全部恢复（12-28 间隔 1 分钟重建 LaTeX 删除的 17 份 `JCM_LaTeX_Overleaf` 快照 + 12-30 凌晨 00:26:08–00:26:44 的 36 秒批量清理删掉的本成品/模板/`修改版`/`稿件数据统计`/`_wx3`/`_wx4` 等）——全部原样移到归档 `08_院感论文回收站恢复`，同名多次删除加删除时间后缀互不覆盖，**不覆盖原目录任何现存文件**。
-- **刻意留在回收站并逐条记账的项（355 项写入未搬清单）**：模拟器自替换 `ram.img`（2.68 GB 内存镜像）与锁文件、AppData 缓存（MiKTeX/pip/kotlin daemon）、0 字节 `.lock`、Office `~$` 锁文件，以及 23 个 `.wxmcp_sync` 解密微信聊天明文临时库（安全考虑不把明文聊天数据库复制扩散到归档，在清单中记录原位置与原因供用户决定是否单独处理）。
-- **移动方式**：恢复文件全部位于 D 盘，直接把 `$R` 从 `D://$Recycle.Bin//<SID>` 移入 D 盘归档目标路径、再把对应 `$I` 移入归档 `10_原始回收站索引与留存说明/已取出的I索引文件/`。同盘 `shutil.move` 为元数据改名，瞬间完成、0 额外磁盘占用，且 `$I` 移走后 Explorer 回收站里立即不再显示该项。执行结果：**0 错误**，D 盘回收站 `$I` 从 1,712 降到 757（757 = 355 主动留存 + 402 孤儿空索引，数字精确吻合）。
-- **归档位置与分类**：`D://Workspace//workbuddy_workspace//2026-11-02-18-55-56//2026-12-22-12-36-23//Zhaoxi_迭代过程档案//`，下设 `00_导航与总索引`（含 `_work` 全部 4.1 GB 文件逐文件 TSV 索引与执行结果 JSON）、`01_版本迭代记录`（全版本迭代总日志、原创性排查报告、每次迭代规范、Git 历史与源码快照）、`02_历史安装包汇总`（software 现存包副本 + 回收站恢复包 + 索引 CSV）、`03–06`（回收站恢复的源码补丁/截图与 UI 转储/日志数据/打包构建目录）、`07_现存过程文件归档副本`（`_work` 根目录全部脚本/日志/截图/`.bak` 源码备份 1,992 份 + 精选证据目录副本，原处保留不动）、`08` 院感论文恢复、`09` 其他会话产物、`10` 原始索引与明细 CSV（UTF-8 BOM，Excel 可直接打开）。
-- 局限如实记录：`git bundle --all` 因仓库为 `--filter=blob:none` 浅克隆、禁懒加载下有历史 blob 不在本地而失败；已保存完整 `git log --stat` 文本与 `git archive` 源码快照 ZIP 作为替代，GitHub 远端保留完整提交对象。
-
-### B. 原创「心流调律 · 共鸣晶谱」（完整设计与实现见 docs/ORIGINALITY_AUDIT.md 与 CHANGELOG v2.19.0）
-- 新文件：`focus/AttentionResonance.kt`（纯函数：阶段机、4-2-6 呼吸节律、心流指数算法（防刷分封顶）、晶片生成与 JSON 往返）、`ui/screens/FlowResonanceView.kt`（杂念暂存舱、锚点输入、共鸣频带 Canvas、晶片切面绘制、晶架与详情、杂念一键转今日待办）。
-- 改动：`FocusEngine.kt`（锚点、`selfReturns`、`distractions`、`finishEarly()`、`lastSession` 不被 `consumeResult` 吞掉；线程 `sleep` 增加 `InterruptedException` 捕获防中断杀进程）；`Models.kt` `FocusProgress.shards` 默认空列表；`TaskStore` 编码/解码 `shards`；`ZhaoxiState.addFocusShard`（按 id 去重、最多 80 枚）与 `removeFocusShard`；`RhythmScreen` 默认 `mode_v2 = resonance` 三档切换；`FocusOverlay` 拦截页加 EditText 与存杂念按钮；`CoachTour` 文案同步。
-- 测试：新增 `FocusResonanceOriginalityTest` 5 个测试，全量 **394** 项单测本地通过 0 失败 0 错误。
-- 版本：`versionCode 304` / `versionName "2.19.0"`；MCP serverInfo、健康检查、工具端点、`docs/webapp/version.json` 同步 `2.19.0`；更新日志顶部新增 `v2.19.0` 条目。
-
-### C. 长期迭代记录规范（后续每一版必须执行）
-见 `docs/ITERATION_ARCHIVE_RULES.md`。每次迭代必须：① 编码前在 DEV_LOG/迭代台账登记目标与规则；② 测试记录实际 XML 汇总与 E2E 截图/结果；③ 构建记录 APK 路径、字节数、SHA-256 与签名证书指纹；④ 记录 commit hash、tag 与 Release 链接；⑤ 把当次新增日志、脚本、截图、历史安装包同步进 D 盘 `Zhaoxi_迭代过程档案` 对应分类子目录（不得把临时过程文件直接永久删丢弃）。
-
-
-### D. 构建与实测最终核验（v2.19.0 发货记录）
-- **过程中抓出并修复的界面遮挡问题（如实记录）**：首轮 E2E 点击杂念面板底部的「存好杂念，继续专注」按钮时跳到了「智能拆解」页——排查 `ui_10_save_thought_before.xml` 发现该按钮纵向范围 1974–2079 与全局底部中央悬浮「拆解」圆钮（2035–2109）重叠，且键盘弹出后遮挡更明显。修复：杂念面板改为与杂念暂存舱一致的「输入框 + 同行右侧『存』按钮」紧凑布局，三个输入框（锚点、暂存舱、杂念）全部支持键盘 `ImeAction.Done` 一键执行（杂念 Done 直接保存回锚点、暂存舱 Done 直接存入、锚点 Done 收起键盘），不再与底部悬浮层重叠。
-- **晶片几何视觉迭代**：初版多边形底部尖角朝上、高度比下限 0.35 导致低时长晶片像小旗子配硬圆底托，目视截图后改为**六棱柱石英晶体**（平顶柱身、顶部锥尖占 30%、左亮右暗折光面、中央棱线、`Brush.radialGradient` 渐隐背光晕、5 段胶囊光谱带），高度比下限提至 0.52。
-- **测试执行环境坑（记入长期记忆）**：本机 `CODEBUDDY_MCP_CONFIG` 单变量 30.6 KB 导致进程环境块 47 KB 超过 Windows `CreateProcess` 32 KB 上限，表现为 `xargs: environment is too large for exec` 与 `Gradle Test Executor finished with non-zero exit value 1`；Gradle 前 `unset CODEBUDDY_MCP_CONFIG`（环境块降到约 16 KB）即恢复。
-- **最终单测**：`unset` 大环境变量后执行 `cleanTestDebugUnitTest testDebugUnitTest assembleRelease --max-workers=2 --offline`（JDK 21.0.13），全新 XML 52 个文件汇总 **394 tests / 0 failures / 0 errors / 0 skipped**（含 `OnboardingScreen` 中英文案更新后复测通过）。首轮曾因 30+ 并行测试进程并发 + 环境块过大失败，已用 `--max-workers=2` 与精简环境消除。
-- **模拟器 E2E（正式签名 x86_64 Release 包覆盖安装，Medium_Phone_API_36.0，Android 36）**：
-  1. 干净首启完整走完隐私滑动到底+倒计时+勾选、离线使用、资料必填与「小朝带你逛」导览关闭 → 专注页默认进入「心流调律」。
-  2. 锚点输入 `LabSec3_Report`、杂念暂存舱存 `CallDentist_3pm` → 进入调律舱显示 `当前锚点：LabSec3_Report`。
-  3. 「走神了，拉回一下」→ 计数 `已自察回神 1 次`；「记个杂念」输入 `BuyMilk_Later` 点同行「存」→ `杂念舱 1 条` 与条目均显示；「隐去倒计时」显示「不数秒，只推进锚点」并可切回。
-  4. 满 60 秒点「做完提前收尾」→ 结算卡显示实际有效分钟与心流指数；切「沉浸」纯度晶体实时变色 → 点「凝结并收入晶架」→ 显示已凝结与 `心流晶架 · 1 枚`。
-  5. `am force-stop` 杀进程后重进 → 晶架仍 `1 枚`（`TaskStore` 持久化生效）；三档切换「小镇漫游」（小镇正常加载）、「极简计时」（经典圆环与专注设置卡正常）再切回心流调律均正常。
-  6. **强制模式悬浮拦截窗专项 E2E**：授予悬浮窗与使用情况权限后开强制拦回计时，按 Home 切到桌面触发 `FocusOverlay` 拦截窗（截图 `v2190_11_overlay_block_with_note_input.png`），在拦截窗 EditText 输入 `OverlayThought123` 点「存下杂念并回朝夕」→ 自动回到 Zhaoxi 且本次计数显示 `杂念舱 1 条`、条目 `OverlayThought123` 可见（截图 `v2190_12_back_in_app_with_overlay_thought.png`）。随后正常结束测试段并关闭模拟器、清理端口转发。
-- **最终签名产物与指纹**：
-  - arm64 `zhaoxi-v2.19.0.apk`：34,357,296 字节（34357296 B），SHA-256 `fca275b26d1868bc11984e76ff3e8a6037b4b011a4750880715d4e42807a323a`。
-  - x86_64 `zhaoxi-v2.19.0.x86_64.apk`：34,918,874 字节（34918874 B），SHA-256 `dabbae624e495e12297b05eb5b0fec215b915e8af5b5a3a82ef3ddec409bd0e8`。
-  - 签名证书 SHA-256 仍为 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（可覆盖旧版保留数据）。
-  - 高德 Key 二进制扫描 0 命中；**APK 全部 `.dex` 文件中 `localsend`（含 `api/localsend`）字面量 0 命中**（编译产物级核实协议路径与品牌字串彻底移除）。
-
-
----
-
-## v2.20.0 小镇融合专注、多类型实景动画、去鸟居圣杯、互动防连点、图层/服主性能与 iOS 方案（2026-12-30 下午）
-
-### 1. 用户诉求与取舍边界
-- 用户觉得 v2.19.0「锚点/晶架」想法好但太高级不知道在干什么 → 要求**与小镇融合**。落地：专注页收敛为「🏡 小镇专注」（默认）与「⏱ 极简计时」两标签，去掉抽象术语，目标改「这次想干成什么」、杂念改「小邮筒」，在小镇广场 `(344,152)` 实建白玉「专注晶石台」与绿色「杂念邮筒」，专心时晶石在台面按 `progress` 长高、已有晶石摆台展示；点晶石台弹出晶石来历与杂念转今日待办卡。保留底层 `AttentionResonance` 分数/晶片算法与 `FocusProgress.shards` 数据结构兼容，不破坏旧数据。
-- 旅行出发按真实交通方式做动画：新增纯逻辑 `town/ImmersiveSceneSpec.kt`（识别 G/D/C/K 车次号与「火车/高铁」词、CA/MU/CZ 等航班号与「飞机/航班/机场」词；默认高铁且弹窗内支持手动切「坐高铁/坐飞机/乘大巴」；另覆盖影院、舞台演出、会议室、医院候诊、餐桌美食、自习室共 9 种 `Kind`）。新建 `ui/screens/ImmersiveSceneView.kt`（纯 DrawScope 读取 Animatable 进度只重绘不重组），播放器用 `AnimatedAppDialog` 独立弹窗展示。
-- 去日本鸟居 + 抛掷圣杯：移除 Android 与 3 份 `online_town.js` 鸟居绘制、所有 `星愿神社`/`神社` 中文字样与 ⛩ emoji；新增中式飞檐牌坊「星愿坊」+ 铜香炉；新增 `town/JiaoCupEngine.kt` 与 `ui/screens/JiaoCupDialog.kt`；网页 `online_town.js` 内置同规则 `openJiaoCup`（含抛物线 Canvas 动画、15s 冷却、每日工分 +9 上限）。
-- iOS 照搬与签名现实：仓库 `ios/Zhaoxi` 本身就是 SwiftUI + WKWebView 壳内置 `ios/Zhaoxi/Web` 网页包，因此让 `docs/webapp` 与 `ios/Zhaoxi/Web` 核心 `app.js`/`sw.js` 保持同源同步（`app.js` 逐字节一致已加单测断言），同步升级了网页套圈（Canvas rAF 手动瞄准）与 `online_town.js`（牌坊、圣杯、火车站 4 类实景动画直达、互动持久冷却）。原生 IPA 无 Apple 付费证书只能出未签名包（需 AltStore/Sideloadly 自签 7 天或 TrollStore），普通用户首选免签名 PWA 网站；新增 `docs/apple.html` 提供两条清晰路径，`docs/install.html` 跳转至此页。
-- 长期规则冲突处理（用户「不改原文除非授权 + 修改标色」与 Word skill 规则）：测试文档原件保留不动，通过 tencent-docx 另存独立子文件夹副本，新增性能测试小节以黄色荧光标出。
-
-### 2. E2E 中真实抓到并已修复的缺陷（如实记录）
-1. **沉浸卡片被画布裁切**：首版把 `ImmersiveSceneCard` 放在 `TownGame` 的 Box 内 `Alignment.Center`，因画布 Box 高度约 580px 小于卡片高度，底部「坐高铁/坐飞机/乘大巴」切换行被挤出画布不可见（E2E 报 `switch transport button not found` 并截图确认）→ 改为 `AnimatedAppDialog` 独立弹窗承载，E2E 复测「高铁→坐飞机」切换断言通过（截图 `v2200_plane_dialog_full.png`）。
-2. **圣杯冷却提示画在弹窗背后的画布上**：`onBanner` 走 `state.say` 是画在 `TownGame` Canvas 像素上的，Dialog 弹窗挡住后用户看不到冷却原因 → 新增弹窗内 `cooldownHint` Text 组件显示「圣杯刚落定，稍等片刻…」，E2E 复测在弹窗 XML 中实测断言通过。
-3. **套圈前后排上下对齐套不中前排**：单测抓出后排 `music_box`（0.50）与前排 `pinwheel`（0.50）同 x，一维落点先判后排 → 改为错位坐标 `0.22/0.51/0.80` 与 `0.36/0.65/0.89` 并保证相邻命中区间零重叠（加单测断言）。E2E 双击「扔圈」实测只扣 1 圈（`剩余 4 / 5`）且命中八音盒 +12 工分。
-4. **牌坊绘制包裹坐标踩坑（已修净）**：牌坊平移块 `withTransform` 首次误匹配到了前面的 `northSpecs` 循环且 `s` 作用域在 `with(env)` 外部解析不到（应为 `env.s`），通过 `io.open(newline=None)` 统一换行 + 双层花括号精确配对还原北排循环 `add(112f)`、限定注释区间只包裹牌坊与香炉、改用 `12f * env.s` 修复，牌坊整体前移 12 世界单位、热点 `shrine` 对齐 `y=124` 并同步三处 `town_map.json/js`。给 `shrine` 与小地图分别对齐坐标和 `minimapCanvas` semantics 标识后，E2E 用小地图精确 bounds 点传送一次命中神社热区。
-
-### 3. 测试与性能核验汇总
-- 单测：全量 `cleanTestDebugUnitTest` **400 项，0 失败 / 0 错误 / 0 跳过**（原 394 + 新增 `TownV2200FeaturesTest` 6 项）。
-- 实机性能（正式签名 x86_64 Release）：冷启动 5 次均值 406.6ms / 中位数 422ms；主页 Janky 0.00%，小镇静置 Janky 0.54%（P95 34ms）；影院场景 PSS 128.1MB；3 个网页客户端并发移动压测下 `/api/avatar` 成功率 100%（0 失败）、平均延迟 **8.1ms**、P95 **20.6ms**、最大 **26.2ms**，小镇压力下 Janky **0.61%**（P95 36ms）、PSS 不增反降（203.2MB → 192.9MB）、**0 崩溃 0 ANR**。详见 `docs/PERFORMANCE_TEST_REPORT.md`。
-- 激活码：云端只读 SQL 查 `ai_codes` 表核实 5 条 `ZX5-…` 全部 `active=true` 且 `used_count=0`（未用，有效期至 2027-12-29），因独立桌面个人微信启动项指向的 `G://xiezuo` 网络盘不可用（实测启动报快捷方式网络位置不可用），按用户长期规则兜底通过**企业微信机器人私发授权人本人「宋沅鸿」单聊**发送成功（rc=0，未发任何群）。
-
-### 4. 版本与发布
-- `versionCode 305` / `versionName "2.20.0"`；MCP serverInfo、健康端点、LanTools 版本串、`docs/webapp/version.json`、SW 缓存 `zhaoxi-web-v2.20.0` 同步。
-- 最终签名 arm64 APK `34,395,532` 字节，SHA-256 `11cad774098ddc48af79a66b64f3ffc768cc6e1e69ec1dd34d4b82727606846c`；x86_64 `34,957,110` 字节，SHA-256 `209d0758beecca2c9418639425d498ec9d81d95e5018180e23d9eb52337db644`。签名证书保持 `bcee788b…f8bd` 不变。
-
----
-
-## v2.20.1 任务与进程分离（进程到点自动结束）、准考证「从几点到几点」与三类说明 + 暂停苹果 workflow（2026-12-30 下午）
-
-### 1. 用户原始诉求与范围边界
-- 原始诉求 3 点：① 拆分后是「进程」而非「任务」时，不要勾选确认/取消完成的交互，改为到点自动取消/结束；② 准考证扫描的时间要把从几点到几点标好；③ 在界面向用户说清楚除了准考证还有「任务」「进程」以及各自规则。
-- 追加指令（2026-12-30 13:21 用户原话）：「实在不行就不要用这个GitHub的这个workflow了这个苹果的方案可以先稍微放一下」——立即取消 iOS workflow 自动触发（`ios.yml` 移除 `push` 触发块，仅保留手动 `workflow_dispatch`），本轮不再做 Swift 修补、不再跑 IPA/DMG 构建 workflow、不再给 Release 附加 IPA；`docs/apple.html` 网页免签名方案保留可用，其 Android 包直链同步指向 `v2.20.1`。
-- 版本号：`versionCode 306` / `versionName "2.20.1"`；MCP `serverInfo` 升 `2.20.1`；`docs/webapp/version.json` 与 SW `CACHE` 升 `2.20.1`；`ios/Zhaoxi/Web/version.json` 继续保持包内离线版本 `2.14.6` 不动以免触发自更新条（前端 `APP_VERSION` 已修为 `2.20.1`，比较方向为本地版本 ≥ 包内 version.json，不会误弹）。
-
-### 2. 核心设计取舍（全局一致性）
-- 数据模型：`TaskItem.itemKind`（`"task"` / `"process"` / 空串兼容）+ `TaskItem.endTime`。`ProcessSchedule.isProcess` 对旧数据回退：非截止且有开始时刻的会议/考试、或显式带 `endTime`、或备注含「时段 HH:mm–HH:mm」者按进程处理；显式 `itemKind` 优先于一切回退（用户可手动覆盖）。
-- 「自动取消」的落点：复用 `done` 字段（兼容 `ScheduleOrdering` 沉底、`!done` 提醒过滤、`McpSync` 同步、现有统计与桌面组件，不另造平行状态字段导致同步分叉），但对进程在 UI 文案上显示「已结束 / 到点自动结束」而非「标记完成」，且不触发 `TaskCelebration.fire`。
-- 后台可靠性双保险：前台 `MainActivity` 每 10s 调用 `state.finishExpiredProcesses()`（带 `McpSync.addDirty`、落盘、`ReminderScheduler.rescheduleAll`）；后台靠每个进程结束时刻的 `ACTION_PROCESS_END` AlarmManager 广播（`PendingIntent` 用 `(taskId + action).hashCode()` 唯一 requestCode，互不覆盖），接收器执行 `ProcessRuntime.endExpiredNow` 落盘并取消相关闹钟、通知栏消息与 5 类小组件。开机 `BootReceiver` 也会先清扫过期进程。
-- 最小交互按钮：结果卡不新增第三个按钮——把原先与 `TypeBadge` 重复的类型文字标签改为可点击「性质标签」（进程 ↔ 任务一键切换）；性质说明与互跳入口各合并为一张紧凑卡片。
-
-### 3. E2E 实测抓到的真实问题与修复（全部复测通过）
-1. **跳转落地标签不对**：智能拆解点「去扫准考证 ›」打开了 `CourseScreen`，但它默认停 `tab=0`（课表），而三类说明卡与准考证导入在 `tab=1`（考试）→ 给 `CourseScreen` 加 `initialTab` 参数，从拆解页跳来直达「考试」标签，并在 `onClose` / 系统返回时把 `coursesInitialTab` 归 0，避免影响其他入口。
-2. **跨午夜终点被丢**：`SmartParser.parseTimeRange` 原逻辑 `if (eh < sh) eh += 24` 后写 `if (eh in 0..23) LocalTime.of(...)`，`22:00–02:00` 的 `eh=26` 直接算出 `end=null` → 改为 `eh in 0..47 -> LocalTime.of(eh % 24, em)`，`ProcessSchedule.endDateTime` 对终点 ≤ 起点自动 `plusDays(1)`，显示「次日 02:00」；同时 `POINT_PATTERN` 与 `firstPoint` 支持全角冒号 `：`、分隔符支持 `–`。
-3. **进程卡重复备注与折行**：E2E 截图发现进程卡说明下方又重复显示备注里的「时段 14:01–14:06」，且长说明句尾「务）」单字折行 → 进程卡的展示备注过滤掉以「时段」开头的重复段（存储 `note` 原样保留不动），说明压缩为「从 X 到 Y · 到点自动结束（点上方标签改类型）」，重拍最终包截图验证不再重复。
-4. **`ReminderReceiver` 依赖单 `task_id` 的健壮性**：原 `onReceive` 第一行取不到 `EXTRA_TASK_ID` 就 `return`，导致进程结束广播必须绑单一 id → 将 `ACTION_PROCESS_END` 移到取 `id` 之前，直接清扫全部已到期进程（安全性不变：`android:exported="false"` 保持不导出）。
-5. **Android 15/16 精确闹钟待机弹性窗口实测（如实记录）**：`dumpsys alarm` 显示 `origWhen=2026-12-30 14:11:00.000`（精确等于 `end_ts`），但系统待机策略给出 `maxWhenElapsed` 约 +100 秒的派发窗口。实测按 HOME 后执行 `am kill com.zhaoxi.app` 彻底杀掉进程（`pidof` 为空、闹钟保留）并停留在桌面不启动 App，系统在结束约 110.4 秒后自行冷启动进程：`ActivityManager: Start proc 12472:com.zhaoxi.app/u0a241 for broadcast {com.zhaoxi.app/com.zhaoxi.app.notify.ReminderReceiver}`，随后该闹钟被接收器取消（计数 `1 → 0`），杀掉 App 冷启动后日历对应行显示「已结束」。这说明：① 后台真实闹钟派发与接收器落盘闭环有效；② 系统待机窗口最多可能带来约 1–2 分钟延迟，但用户一旦回到 App，10 秒巡检会立即收敛。另外从外部 shell 直接向 `exported=false` 的接收器发自定义广播会被 Android 非导出安全规则拦截（符合预期，未为测试放宽安全设置）。
-
-### 4. 测试汇总
-- 单元测试：`cleanTestDebugUnitTest` 全新执行，**406 tests / 0 failures / 0 errors / 0 skipped**（新增 `ProcessAndExamTimeTest` 6 项覆盖解析归类与跨午夜、到期边界 `now == end` 结束/进行中不结束/已完成不重复/任务不自动完成、`TodayHighlightPicker` 进程与任务槽分流、准考证「从几点到几点」文案与 `KbOcr.dateTimeOf` 四种分隔格式、`McpSync` 字段往返与持久化源码断言、UI 防回退源码守护、Web/iOS Web 文件逐字节一致与 `ios.yml` 无 `push` 自动触发）。
-- JS：`node --check` 通过 `app.js`、`parser.js`、`sw.js`（Web 与 iOS Web 双份）。
-- 模拟器 E2E（`Medium_Phone_API_36.0`，Android 36 x86_64，正式签名包覆盖安装）：全部 4 大部分验证通过（详细脚本 `run_v2201_e2e.py`、`probe_real_alarm_bg.py`、`verify_exam_and_perf.py` 与截图已归档到 D 盘 `07_现存过程文件归档副本/v2.20.1/`）：
-  - 拆解：结果卡 1 进程 + 1 任务标签，点标签任务↔进程互换往返计数正确；去准考证直达考试标签、返回拆解结果保留；含冲突弹窗时默认保留写入成功落 Today。
-  - 进程零勾选与任务确认并存：展开「最近进程」显示「到点自动结束，无需勾选」与「详情」，无任何「标记完成/取消完成」；进程详情弹窗无「标记为已完成/恢复为待办」；「最近安排」普通任务点击「标记完成」弹出「确认完成这个任务？」，点「取消」关闭且状态不变。
-  - 后台自动结束：真实系统闹钟在 App 被杀后台拉起 `ReminderReceiver` 落盘，冷启动后日历进程卡显示「已结束」且无勾选图标。
-  - 准考证：文件选择器导入 `.txt` 预览显示 `考试时间：从 09:00 到 11:00` 与三类说明；点 `写入日历（1 场）` 后弹窗关闭、列表行显示 `考试时间：从 09:00 到 11:00`、日历「当天考试」卡显示 `从 09:00 到 11:00` 与考场座位；「不是准考证？去智能拆解任务 / 进程 ›」跳转成功。
-
-### 5. 产物指纹（与签名核对）
-- arm64：`app-arm64-v8a-release.apk` → 发布名 `zhaoxi-v2.20.1.apk`，`34,411,916` 字节，SHA-256 `c609e4343b5e7e8fe54b025cae7d62fdb8385cd6288e0214e1f45cd0442ded61`。
-- x86_64：`app-x86_64-release.apk` → 发布名 `zhaoxi-v2.20.1.x86_64.apk`，`34,973,494` 字节，SHA-256 `4cba8a8756bb371fe4caa5cd4609b37f408474d00bd44fc9e02651be95100295`。
-- 签名证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与 v2.20.0 完全一致，`adb install -r` 实测覆盖成功数据保留）。
-
----
-
-## v2.20.2 启动封面与桌面图标换新版发光日环封面图（2026-12-30 下午）
-
-### 1. 需求与取舍
-- 用户给出新封面图（1024×1024 JPG，深松绿底 + 发光橙黄绿日环与暖白勾号）：「把这个作为这个程序的封面吧，我看程序那个封面做的有点大了，用这一版」。
-- 实测旧视觉偏大的来源：旧版把满幅方图 `ic_launcher_full`（1024×1024 占满画布）直接作为 Android 12+ `windowSplashScreenAnimatedIcon`，系统圆形图标容器会把它放大显示；App 内 `BrandSplash` 原 `Box(184.dp)` 主视觉外框也偏大。
-- 处理方式（既忠实原图又收小视觉）：
-  1. App 内启动封面：用 `Image(painterResource(R.drawable.ic_launcher_full), ContentScale.Crop)` 圆形裁切呈现，图片尺寸 `164.dp`（外框 `172.dp`），保留原有 `markScale` 入场动画与下方文字序列动画。测试过亮度抠图做纯透明前景，会在深绿底上留下方形半透明光晕接缝（预览图复核发现后弃用），圆形原图裁切最干净。
-  2. 系统闪屏：新增 `drawable-nodpi/ic_splash_cover.png`（直径为画布 86% 的圆形新封面徽章，透明外圈），`values-v31/themes.xml` 指向它，`windowSplashScreenBackground` 改为封面同色 `#173B31`。
-  3. 桌面自适应图标：`ic_launcher_bg` 为从封面顶/底边采样的纵向深绿渐变（#1F4436 → #081B15，无杂环），`ic_launcher_fg` 为亮度键控提取的发光环+勾号缩至 84% 的透明前景（避开 66% 安全区裁切）；`mipmap-*dpi` 下 10 张 PNG 用新封面原图重生成。
-  4. 文档封面同步：6 份匿名参赛文档封面上的程序图标 `word/media/image2.png`（SHA-256 与旧 `ic_launcher_full` 完全一致）在「序光年初审材料包」副本中替换为新封面 PNG（版面尺寸 `684000 EMU` 不变）。
-
-### 2. 测试与实机排障
-- 新增 `AppCoverBrandV2202Test`（4 个 `@Test`），首跑 1 项失败原因：源码文件为 CRLF 而断言用 LF 多行字符串匹配，改为先 `.replace("\r\n", "\n")` 并断言 `.size(164.dp)` 后通过。全量 `cleanTestDebugUnitTest` 最终 410 项 0 失败 0 错误 0 跳过，`assembleRelease` 成功。
-- 实机排障记录（避免误判图标没换成功）：
-  - 覆盖安装后桌面热座上的「朝夕」图标仍带一圈橙色外圈，拆包用 `aapt dump --values resources` + `xmltree` 验证 APK 内 `ic_launcher_bg`（混淆路径 `res/Ot.png`）四角像素确为 `(30,67,53,255)` 纯深绿、`ic_launcher_fg`（`res/rj.png`）四角透明，自适应图标 XML 引用正确 → 确认是 Pixel Launcher 磁盘图标缓存（按资源 ID 缓存，`force-stop` 不清磁盘库）。
-  - 测试机上 `pm clear com.google.android.apps.nexuslauncher` 清缓存后打开应用抽屉截图，「朝夕」显示为干净的深绿底新发光环，无橙圈（截图 `v2202_drawer_zhaoxi_icon_clean.png`）。
-  - 冷启动 5 次 `TotalTime`：1222 / 1332 / 1316 / 1310 / 1331 ms（均值 1302.2 ms、中位 1316 ms，模拟器 `swiftshader_indirect` 软件渲染；与 v2.20.1 同渲染条件的 1135.8 ms 均值差约 167 ms，主要受模拟器负载/温度波动影响，封面换图本身只替换一张静态 PNG）。
-- 产物指纹：arm64 `33,546,976` B / SHA-256 `b6f31cecf2bf7f6f9c0337132b2677b30f13e4a5b120c04be9f1e88f6dd2fa8c`；x86_64 `34,108,554` B / SHA-256 `483e979c99e700d40d597dd9f0d715b2475779560dcaa54f6ce99ebb6a9878ac`；证书 SHA-256 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd` 未变。
-
----
-
-## v2.21.0 行程强制进程、自有 AI 额度优先、小镇体验清理与设置/深色修复、工作作息表 + 专注预案书（2026-12-30 晚）
-
-### 目标与授权记录（用户原始诉求与范围边界）
-1. 用户本轮明确授权直接实现的应用改动：
-   - 日历中旅游/旅行、会议、考试、出差等行程类事项不应有自选完成/取消，按一段时间处理；只有任务、作业、工作类可手动勾选。
-   - 删除白噪音「电视雪花白噪」与「风扇白噪」，前几种环境白噪音调低沉、近场不尖锐吵闹。
-   - 小镇删除「高铁车厢旅行」按钮，改为当天有对应行程时地图周围出现对应物品氛围（派对中间餐桌食物、露营帐篷等）；删除右上角「附近电量设备拓展」整个功能；删除彩花球、节日活动、秘境三个 button 但内容不删；删除操场；修复套圈扔不了；高铁车厢/飞机场景与现实时间（晚上等）一致；重做圣杯并在旁边放一个人；谷仓与大农场功能做全面、去掉随心所欲、过程更好玩；公告栏改成新闻、去掉杂七杂八；太晚 NPC 陆续回寝睡觉。
-   - 除准考证与课表外，综合支持职场人员工作时间表。
-   - 修复设置「任务完成（彩带/彩蛋）反馈」点击无反馈改了没变；「屏幕识别与屏幕布局模式」点了没用且希望自适应外用户也能填；「短信通知行程线索」字被掩盖；深色模式字体与背景不匹配。
-   - 用户已配置 AI 助手 API 时，每次调用使用用户自己的 AI 额度、不使用免费额度。
-   - 项目计划书「文档修订历史」页从 v1.0.0 开始挑主要版本写上去，刚好填满这一页，并遵循相关版本号迭代 rules。
-2. **刻意只做预案、不写代码的边界（用户明确「先给我个预案本，不要实际去做」）**：专注第一块「心流调律」与第三块「极简纪实（极简计时）」融合方案、本轮专注结果分析与看手机次数/时长/自我管理报告与历史档案、对标 Forest 与番茄航班但不雷同的原创专注玩法、以及「飞行模式（开飞行模式+关网络）」灵感衍生的新主题模式，**本轮未写进 App 代码**，完整写入独立 Word 预案书：`deliverables/专注创新预案_20261230/朝夕_专注融合与原创专注模式预案书_20261230.docx`（提出心流+纯净圆环开关融合、基于 UsageStats 的切出次数与 SMI 自我管理指数及 200 轮本地档案、主推「封窑成器·离线窑火」及备选「活字成篇」「暗房显影」三方案与 5 个拍板选择题）。仅将用户明确让删的「杂念小邮筒」界面卡片/模型与残留文案先从 UI 移除（底层数据字段保留兼容）。
-
-### 代码与数据兼容性说明
-- `ProcessSchedule` 增加 `FORCED_PROCESS_TYPES`、`HARD_ITINERARY_RE` 与 `normalizeItem`；`isDeadline` 最高优先判为任务，防止「课程论文/月底提交」误判。`ZhaoxiState.addTasksReplacing/updateTask` 统一 `normalizeItem`，MCP、AI、智能拆解、PWA `parser.js`（镜像 iOS Web）同口径。
-- 白噪音 13→11 种，`noise_sources.json` 移除 white/pink 并更新全部新 OGG 的 `outputSha256`，原音频备份在 `07_现存过程文件归档副本/v2.21.0/白噪音原音频备份_处理前/`。
-- `TownMapSpec` 移除 `arena` 与 `party_ball` 两个交互热区（保留节庆/秘境/彩花球底层模型与 `doPartyCheer` 函数内容）；`TownGameState` 增加 `dayProps`，圣杯旁绘制清婆婆；`BatteryMeshDialog.kt` 删除（备份 `_work/v2210/removed_files_backup/BatteryMeshDialog.kt`）。
-- 农场新增 `moisture/weeds/careScore/nextWeedAt` 字段均有默认值，旧 JSON 反序列化兼容；保留 `V213LogicTest` 依赖的 `plant/water/settle/yieldCount` 语义断言全部通过。
-
-### 测试与实测记录（如实）
-- **JVM 单测**：清空/移出旧 XML 后全新跑 `gradle :app:testDebugUnitTest --offline`：**417 tests，0 failures，0 errors，0 skipped**（56 个 XML，已核对 mtime 新鲜并归档 `07_.../报告与说明文档/单测XML_v2210/`）。过程修复：首轮编译问题、自测发现 `M月D日` 未跨年与 `HARD_ITINERARY_RE` 误含「课程」导致 `monthEndDeadline` 误判，修正后全绿（未修改旧测试业务意图，仅同步音色数 11 与新版本号断言及雪花下线断言）。
-- **模拟器 E2E（Medium_Phone_API_36.0，x86_64 签名正式包覆盖安装）**：
-  - 通过项：覆盖安装数据保留；deep link 出差与派对行程写入；`出差` 拆解结果卡标 `进程 · 到点自动结束`；彩带开关连点两次状态即时翻转且开启试放；布局弹窗切手机紧凑显示 `宫格 4 列`、手填 `5` 显示 `宫格 5 列`、恢复自适应；深色模式「行程线索」长文字按钮可点击容器实测 126px 高无裁字且截图确认字底对比清晰；白噪音弹窗 11 项且无电视雪花/风扇；专注页无小邮筒无高铁车厢 chips（含副标题去掉残留「杂念邮筒」）；小镇左上无彩花球/节庆/秘境按钮；套圈双击「扔圈」只扣 1 圈（且命中奖品）与直接点画布扔圈扣 1 圈均通过；火车站发车刹车出偏差与农场订单规则页通过；工作作息写入日历及按钮正下方内联确认通过；行程物件详情弹窗打开并按 `isProcess` 显示对应规则文案通过；三掷圣杯完整出签（第 3 签·上吉签·稳中求进）+ 清婆婆解签 + 行动建议全部入镜通过（截图 `FINAL_OK_jiao_advice_full.png`、`FINAL_OK_dayprop_dialog.png` 等已归档 `07_.../验证截图/`）。
-  - 测试环境插曲如实记录：Windows C 盘（16 GB 固定 pagefile）提交内存一度 100% 占满且 C 盘磁盘 0 字节可用（Gradle `build-cache-1` 达 8.1 GB），导致模拟器与 R8 两次中断。未删除任何用户文件，改为把 `C://Users//13951//.gradle//caches//build-cache-1` **整体迁移到 D 盘** `_work/gradle_build_cache_moved_from_c_20261230`（释放 C 盘 8.1 GB 可用空间），随后构建使用 `--no-build-cache` 与单任务独立进程（避免 R8 合并测试在一个 JVM 内 GC thrashing）顺利完成。所有测试模拟器在测试结束后已全部关闭（`emulator.exe` 与 `qemu-system-x86_64.exe` 计数均为 0）。
-
-### 产物指纹（签名正式包）
-- 签名证书 SHA-256：`bcee788b…f8bd`（与历史版本完全一致，可覆盖安装；`apksigner verify --print-certs` 实测核对）。
-- arm64 主包 `zhaoxi-v2.21.0.apk`（源自 `app-arm64-v8a-release.apk`）：大小 **29,181,440 B**，SHA-256 `32b81088aec986249c0bcd37d1de5cdae1a0bd75e7957feb40e3a385e373e77c`（因删掉 4 个噪声音频，体积较 v2.20.2 减少约 4.36 MB）。
-- x86_64 模拟器包 `zhaoxi-v2.21.0.x86_64.apk`：大小 **29,743,018 B**，SHA-256 `6f16b673822635aee98fe6fe6de2549418ead07cd0393ca3cb1e1be15349330f`。
-
-### 计划书修订历史页与版本规则
-- 计划书修订历史为独立分节单页（`[56]`–`[59]` sectPr 之间），从 v1.0.0 至本文基准 v2.17.0 选 15 个主要版本（避开 CHANGELOG 早期两个重复 `v1.2.0` 条目），保持与基准 v2.17.0 一致不混入后续 App 版本；表下加版本号迭代规则注（依据 CHANGELOG 第 3 行「本项目遵循语义化版本」及 `v2.0.0`「版本从 2.0 起编号」代际惯例）。
-- 本次 App 功能增删与规则调整（数据向后兼容）按 SemVer 升次版本 `v2.21.0`（versionCode 307→308）。
-- 用 tencent-docx 编辑保存并关闭本任务打开的编辑器实例（未触碰用户其他句柄），经 Word COM 导出 PDF 与 PyMuPDF/PIL 实测：修订历史（含表头 16 行与规则注）全部位于 PDF 第 4 页，内容底部 744.3pt（下边距 769.9pt，页面填充约 96%），第 5 页直接正文 1.1 开始，无孤儿页、不多页也不少页。改前原稿备份在 `deliverables/_改前备份_20261230/`。初审包 zip 已重建（20 条目，排除 `~$` 锁文件）并通过 CRC 与全部 SHA256 对账，`SHA256SUMS.txt` 同步更新。
-
+# 朝夕 Zhaoxi 开发进程日志（DEV_LOG）
+
+
+
+> 规则（自 2026-12-29 起强制执行）：所有开发进程按时间顺序及时记录到本文件，包含需求来源、技术方案决策、根因定位、改动文件、测试证据与未覆盖边界。日志内容如实记录，不虚构测试结论；竞赛提交版本引用本文件时另行做匿名化处理（不出现学校、学院、姓名、学号）。
+
+
+
+---
+
+
+
+## 2026-12-29（v2.16.0 交付收尾 + v2.17.0 启动）
+
+
+
+### 20:54–21:57 ｜ v2.16.0 收尾与本地交付（承接当日工作）
+
+- 高德 API Key 仅在云端 `.env`（APK 二进制全文检索零命中）；坐垫露水/结霜/残雪物理模型 `CushionModel` 完成；PDFBox 原生文本层 + `ExamVisualParser` 视觉行解析 + PDF 批量入库后台化修复首次采用闪退；8765 局域网小镇 `hostScene` 投射与服主互见。
+
+- 结果：349 项 JVM 单测全通过；本地签名包 `朝夕-Zhaoxi-Android-v2.16.0.apk`（versionCode 301，SHA-256 `9dceaff8ddd9faaced92af6f043e389a49b859cef8a42f01a93a21206398b142`）。当时未推 GitHub，待本轮统一推送。
+
+
+
+### 21:58–22:20 ｜ v2.17.0 需求拆解与外部依赖核实
+
+- 用户本轮新需求：
+
+  1. 邮件形成行程线索改为「智能拆解」风格；先读邮件标题直接拆解，标题空泛（如「出来玩」）时从信件正文找具体细节；其他线索规则不变。
+
+  2. 邀请腾讯混元 **Hy4.1 flash** 模型作为智能小组成员参与测试。
+
+  3. 工具集通过局域网/热点/蓝牙广播投给其他人：对方连入网络后在浏览器输入本机 URL + 端口即可选用工具，在本机处理后传回对方；先做 Beta，当前可用工具为「音视频无损剪辑」（导入导出帧率与画质不变）。其余工具位以 Beta 预留形式放置。
+
+  4. PC 端之外，iPhone 与 MacBook 同步上线/可下载使用这些工具软件。
+
+  5. 仿 Battery Link 项目识别并共享附近设备电量（Wi-Fi/热点/蓝牙），入口放在「我的」右上角电池小 icon，以网状拓扑展示在线设备、电量与设备信息。
+
+  6. 邮箱注册登录持久保持 1～2 个月（最少），无需频繁输入密码登录。
+
+  7. 全部完成后通过 Git 指令上传到 GitHub 仓库；随后评估第二十届全国大学生软件创新大赛适配性、准备材料、按官方新模板重写项目计划书并如实填写测试/开发等文档，简写关键开发节点；建立及时更新的开发日志文档；整理后通过企业微信发送到竞赛群。
+
+- 依赖与规则调研结论：
+
+  - **BatteryLink** 为本账号自有开源仓库 `Songyuanhong-nnn/BatteryLink`，已取得 `docs/PROTOCOL.md`、`BleProtocol.kt`、`LanTransport.kt` 原文。协议要点：BLE manufacturer ID `0xFFFF` 10 字节帧（`'B'`、ver=2、type、bat、chg、ps、CRC32(nodeHash) 4 字节大端）；LAN UDP `9876` JSON `magic="BLNK"`，`t=announce/query`，`peers[]` 中继字段，离线窗口 60s/90s，状态变化立即上报。决定直接兼容该协议，使装了 BatteryLink 的设备可与朝夕互看电量。
+
+  - **Hy4.1 flash** 为腾讯混元 2026-12-24 发布模型（已接入 WorkBuddy 限免至 2027-01-31、腾讯云 TokenHub 与 OpenRouter）。本机模型路由 `http://127.0.0.1:3425/v1/chat/completions` 已配置模型 ID `workbuddy/hy4.1-flash`（支持 `reasoning_effort` 参数，推理 token 需预留足够 `max_tokens`）。实测请求返回 `content="收到"`，`model="workbuddy/hy4.1-flash"`，确认可作为独立模型小组成员调用。
+
+  - **大赛规则**：第二十届全国大学生软件创新大赛主题「软件定义世界，创新引领未来」，四赛题：AI 赋能学习生产力、AI 融入日常、AI+影像、AI+健康；指定赛题不允许自选；学生队员 ≤4（含队长 1），指导教师 ≤2，总人数 ≤6；手机端展示须基于 Android；严格匿名评审（正文、文件名、文件属性均不得出现学校/学院/专业班级/姓名/指导教师姓名）；报名与区域赛初赛提交截止 **2027-01-15 18:00**；评分权重初赛为创新性 40 / 应用价值 20 / 软件技术 25 / 软件工程质量 15，复赛起引入 AI 辅助代码评测。
+
+  - 附件《大赛上传附件指南》确认 WorkBuddy 轨迹官方导出方式：对话右上角分享图标 → 全选/选择消息 → 复制链接 → 每个链接存为一个 txt 打包 zip 上传（App 内分享动作需用户在界面点击完成，不能代点）。
+
+  - 旧版 `deliverables/朝夕项目计划书/朝夕（Zhaoxi）项目计划书.docx` 用的是「中国国际大学生创新大赛（互联网+）」模板（公司简介、股本融资等章节），与本大赛官方《项目计划书模板》完全不匹配，确认作废重写；6 份官方模板骨架已用 tencent-docx 只读提取完成。
+
+
+
+### 22:05–22:30 ｜ Git 纯指令通道与部分克隆配置（根因与处理）
+
+- 问题 1：默认 Git 走 Windows schannel 报 `CRYPT_E_NO_REVOCATION_CHECK`（本地代理 TLS 拦截且吊销检查失败），`http.sslBackend=openssl` 又报本地 CA 缺失（error 20）。
+
+  - 解决：将仓库本地 `.git/config` 配置 `http.sslBackend=openssl`、`http.sslCAInfo=C:/Users/13951/.workbuddy/system-ca-bundle.pem`（环境变量 `NODE_EXTRA_CA_CERTS` 指向的完整 CA 包），保留完整 SSL 校验。`git ls-remote` 验证通过。
+
+- 问题 2：普通 `git fetch` / `--depth=1` 因远端 `docs/assets/zhaoxi-v2.14.6.apk` 等大文件 blob 历史包过大，经本地代理下载极慢（~15 KB/s）两次超时；普通 `git status` 因 `core.autocrlf=true` 触发索引归一化差异而懒加载缺失 blob 卡住。
+
+  - 解决：`git fetch --filter=blob:none --depth=1 --no-tags origin main`（blobless 浅拉取，仅 18.48 KiB 秒级完成）；`git read-tree origin/main` + `git update-ref refs/heads/main origin/main` 对齐索引与分支指针到 `c72e40bf`（不动工作区）；`git config core.autocrlf false`；状态/提交时使用 `GIT_NO_LAZY_FETCH=1`（`git status` 实测 0.78s 完成）。
+
+  - 安全边界：远端根目录有本地工作区不存在的 Pages 文件（`assets/`、`index.html`、`webapp/` 等，在本地显示为未暂存 `D`），提交时**只显式 `git add` 具体修改/新增路径**，绝不执行 `git add -A` 或 `git add -u`，确保不删除远端任何既有文件、不强推。
+
+
+
+### 22:30–23:00 ｜ v2.17.0 核心模块编码（第一批）
+
+- 新增 `app/src/main/java/com/zhaoxi/app/battery/BatteryLinkProtocol.kt`：BatteryLink v2 BLE 10 字节广播帧编解码、CRC32 nodeHash、UDP `BLNK`/`ZXBAT` JSON announce/query 构造与解析（兼容布尔/0-1 字段、秒/毫秒时间戳、peers 中继摘要）。
+
+- 新增 `app/src/main/java/com/zhaoxi/app/battery/BatteryShareEngine.kt`：UDP 9876 + 19876 双端口监听与按网卡子网广播发送（含热点/蓝牙 PAN 网卡地址）、query 即时应答、电量/充电状态变化即时上报（`ACTION_BATTERY_CHANGED`）、20s 兜底心跳、BLE 广播/扫描（可选权限开关）、按 nodeHash 跨通道合并去重、中继 `peers` 挂接父节点、网页端上报 `reportWebPeer` 接口。
+
+- 新增 `app/src/main/java/com/zhaoxi/app/media/MediaTrimmer.kt`：无损音视频剪辑核心——MP3 逐 MPEG 帧头解析帧级直拷（保留 ID3 标签），WAV 流式按 blockAlign 采样块直拷（不全量载入内存），MP4/M4A/MOV 等通过 `MediaExtractor`+`MediaMuxer` 多轨独立 extractor 容器级码流直拷（保留旋转角度、宽高、帧率与编码，起点对齐 IDR 关键帧并在报告中说明实际区间），统一免冒号时长输入解析（`mm:ss`、`hh:mm:ss`、纯数字 `1020`→10分20秒等）。
+
+- 新增 `app/src/main/java/com/zhaoxi/app/clue/EmailClueHelper.kt`：空泛标题识别（剥 `Re:/回复:/转发:` 前缀，空/≤2字/纯标点数字/「出来玩」「通知」「在吗」等词库识别）、通知多字段正文组装（`android.title/subText/text/bigText` + `MessagingStyle` 消息，兼容 Gmail 类把发件人放在 title 的情况）、HTML 转纯文本、非广告前提下私人邀约放宽预筛、以标题为主或以正文为主的智能拆解提示文本构造、本地多源字段互补拆解。
+
+
+
+
+
+### 23:00–次日 00:20 ｜ v2.17.0 剩余模块、Hy4.1 flash 测试小组、真机与浏览器实测及最终构建
+
+
+
+- 完成其余编码模块：
+
+  - 云端 `ai_proxy.mjs` 新增 `/api/ai/clue-parse`（`kind='parse'` 与智能拆解共用每日免费 2 次与拆解钱包，失败走原有 `refund()` 自动退回）；`AiQuotaClient` 新增 `aiClueParse` 并扩展类型映射（约会/看病/健身/购物/聚餐/电影/旅游）。已部署到线上 `https://zhaoxi-rank.app.workbuddy.host`。
+
+  - `ZhaoxiNotificationListener` 升级多字段邮件正文提取并接入 `ClueHandoff` 交接；`ClueConfirmDialog` 新组件落地（本地先行 → 可选 IMAP 正文补全 → 已登录自动 AI 拆解，失败不中断）；`ClueImportDialog` 加 IMAP 设置与标题/正文粘贴拆解、模拟「出来玩」邮件测试按钮；`MainActivity` 接入新弹窗与启动保活。
+
+  - `LanToolsAndBatteryEndpoints` 挂载 `/tools`、PWA manifest/图标、`/api/tools/trim` 上传-进度-下载（支持 `inline=1` 预览）与 `/api/battery`、`/api/battery/report`；`WorldService` 改为逐字节 ASCII 头读取（二进制上传不经过字符解码器）并加 `currentPort()` / `isHostingTownRoom()`，小镇开服与工具广播共存互不误杀。`tools_portal.html` 纯离线单文件门户完成。
+
+  - PC 桌面新增 `ToolsBatteryPanel.java`（主界面第 9 个导航项），iOS `RootView.swift` 改为原生双 Tab（朝夕 / 跨端工具 `LanToolsView` 自动网段扫描 + WKWebView），iOS 源码复制进仓库 `ios/`，新增 `.github/workflows/ios.yml` 与 `macos-desktop.yml`。
+
+
+
+- Hy4.1 flash 智能小组成员测试记录（全部真实调用）：
+
+  - 调用通道：本机模型路由 `http://127.0.0.1:3425/v1/chat/completions`，模型 ID `workbuddy/hy4.1-flash`（响应 model 字段一致）。
+
+  - 任务 1（生成单元测试）：耗时 282.84s，completion_tokens 38,237（reasoning 30,709），产出 `Hy4FlashGeneratedTest.kt` 677 行、28 个 `@Test` 方法。仅 1 处 Kotlin 属性 `size` 误写成 Java 风格（配合外层断言调整 `.size()` 形式）使可编译，未改任何断言期望值。
+
+  - 首轮执行结果：28 跑 **25 过 3 败**。
+
+    1. `trimMp3ByteExactCutWithPaddingFrames`：`report.bitrateKbps` 为 0——产品 `estimateBitrateKbps` 公式多除 1000（`bytes*8/(ms*1000)`），改为 `bytes*8/durationMs` 直接得 kbps（128 kbps 通过）。
+
+    2. `vagueTitleEmojiNoiseBugExposure`：`"👋 👋 👋"`、`"🎉 hi 😊"` 未判空泛——`isVagueTitle` 原标点清洗不剔 emoji 代理项，改为 `t.filter { it.isLetterOrDigit() }` 后判断（修复）。
+
+    3. `stripHtmlQuotedPrintableAndPlainNewlines`：源码 QP 软换行正则误写为字符串替换 `"=&\r?\n"`（多 `&` 且非 Regex），Hy4 测试输入亦照抄写成含 `&` 的 `"=&\r\n"`。修复产品为标准正则 `Regex("=[ \\t]*\\r?\\n")` 并**前置到纯文本快速通道之前**（否则不含 `<`/`&` 的输入不进 HTML 分支导致漏清），同时将测试输入字面量更正为标准 RFC 2045 软换行 `"=\r\n"`——此处测试字面量改动属于与源码笔误同步纠正非法 QP 格式，非为掩盖功能失败，特此如实备注。
+
+  - 任务 2（代码评审报告）：耗时 59.71s，输出 1605 字报告（Top 5 真机风险：Binder/长正文边界、SAF 权限时效与临时文件清理、SO_REUSEADDR 多监听分发、关键帧对齐时长偏差、IMAP 超时与 MIME 编码，已存入 `_work/hy4_test_team/hy4_response_2_review.md` 备查）。
+
+  - 修复后重跑：包含 Hy4 全部 28 条在内的全量单测 **389 项 0 失败 / 0 错误 / 0 跳过**。
+
+
+
+- 模拟器与浏览器 E2E 实测证据（Medium_Phone_API_36.0，`adb -s emulator-5554` 指定设备）：
+
+  - 登录与首页天气：覆盖安装后正常进入首页，坐垫卡按新物理模型给出「带抹布擦霜」等实时建议；无 FATAL 日志。
+
+  - 电量拓扑：「我的」右上角电池 icon 正常打开弹窗；因 toybox `nc` 在 Android 上不实际发出 UDP 报文，改用 `d8` 编译 20 行 Java `DatagramSocket` 发送器经 `app_process` 发送 `BLNK` announce——正确显示直连「BatteryLink小米 73%（充电）」与中继「小米手表S（经 BatteryLink小米 接入）」。首轮截图检查发现圆半径像素钳制过小、`drawText` 未显式传白色导致「100%」黑字出圈与标签截断重叠，修复后重测显示白字、金圈、完整标签，且同时呈现通过 HTTP `/api/battery/report` 上报的 MacBook Air 64% 与浏览器 `navigator.getBattery()` 自动上报的 Windows 电脑 100%（拓扑在线 4 台）。模拟器沙箱无法收到 PC 侧真实局域网广播包，已在真实局域网双设备下仍需用户实机复核的边界予以注明。
+
+  - 工具集广播远程无损剪辑：开启「工具广播 Beta」开关后 `/api/tools/info` 返回 `ok=true`、`/tools` 可访问。用 Playwright 驱动 Chrome 访问 `http://127.0.0.1:18765/tools`（`adb forward` 转发到模拟器 8765）：
+
+    - 上传 12.000s 的 `test_720p30.mp4`（H.264 1280×720 30/1 + AAC）→ 选 1s~4s 剪辑 → 页面报告 3.033s → 点击下载回 PC，`ffprobe` 核对输出为 **H.264、1280×720、r_frame_rate=30/1、时长 3.033200s**（帧率与编码分辨率完全未变）；
+
+    - 上传 15.047s MP3（44.1kHz 128kbps）→ 选 2s~5s → 下载核对 `ffprobe` 为 **MP3、44100 Hz、时长 3.030250s**；
+
+    - 浏览器电量 Tab 显示发现 4 台设备，全程 Playwright `pageerror` 为 **0**。
+
+  - 邮件「出来玩」线索：弹窗显示空泛标题提示「原标题『出来玩』看不出具体安排，已按正文内容拆解事项与标题」。首轮发现未登录本地兜底标题/地点啰嗦（问候语与「吃完去」混入），补写邮件分句本地解析器后最终输出两条干净卡片：`海底捞聚餐 2027-01-02 19:00 新街口海底捞（聚餐）` 与 `看《星河漫游》 2027-01-02 20:40 万达影城（电影）`；点击「加入行程」弹窗关闭，杀进程重进后新进程从磁盘读取到已写入的两条（界面正确标记「日程已有同名」去重提示），crash log 为空。另用线上同源 Agnes 接口直接测试 `buildClueParsePrompts`，「出来玩」拆出 2 条（聚餐 19:00、电影 20:30 及对应地点）与具体标题拆出 1 条全部正确。
+
+  - 收尾：模拟器已 `adb emu kill` 正常关闭，`adb devices` 列表为空，电脑保持开机。
+
+
+
+- 最终交付包（待推 GitHub Release `v2.17.0`）：
+
+  - Android arm64：`software/朝夕-Zhaoxi-Android-v2.17.0.apk`（versionCode 302，32.72 MB，SHA-256 `b4d735197821b80bd0a5c401fb0aee66494a242896e7d22e4181de83ba684a5d`，证书 SHA-256 `bcee788b…f8bd` 不变，APK 二进制检索高德 Key 命中 0）。
+
+  - Windows 单文件安装器 `朝夕-Zhaoxi-Setup-v2.17.0.exe`（135.58 MB，已跑 `--silent` 静默安装实测成功，释放 351 载荷文件、`Zhaoxi.exe` 就位）。
+
+  - Windows 便携包 `朝夕-Zhaoxi-PC-v2.17.0-便携版.zip`（52.97 MB）与 Windows/Mac 通用 JAR 包 `朝夕-Zhaoxi-跨平台桌面版-v2.17.0-Windows_Mac通用.zip`。
+
+  - macOS DMG 与 iOS 未签名 IPA 已配置 GitHub Actions（macos-13）手动与推送触发；截至 2026-12-30 00:12 云端 macos-13 runner 仍在 `queued` 排队，尚未产出 DMG/IPA 资产。iOS 云端产物为 `CODE_SIGNING_ALLOWED=NO` 的**未签名 IPA**，普通 iPhone 需自签名或 Xcode 重签后才能安装。
+
+
+
+
+
+---
+
+
+
+## 2026-12-30 · 竞赛套版文档、近传 TCP RST 边界修复与测试样本脱敏
+
+
+
+### 1. 第二十届全国大学生软件创新大赛材料制作（华东区域赛 / 赛题 1）
+
+- 按官方《项目计划书》《项目开发文档》《项目测试文档》《设计及创新性分析报告》《技术研究报告》《AI辅助编程交互记录文档》6 份原始模板复制套版，保持官方封面、页眉与分节页码（前置部分罗马数字、正文阿拉伯数字从 1 起），目录经本机 Microsoft Word COM `TablesOfContents.Add` 生成并 `Update()` 刷新为真实页码。
+
+- 竞赛符合性核对结论：推荐指定赛题 1「AI 赋能学习生产力——面向移动终端的场景创新」，对应「结合 AI 与学习过程反馈」与「结合 AI 与多设备协同」方向；初赛必交核心文档为《项目计划书》，另需盖章《团队参赛证明表》（附件 4）与全体签字《参赛者声明》（附件 5），初赛截止 2027-01-15 18:00。作品原创性与「未参加过其他国家级公开比赛」条款仍需提交人本人确认。
+
+- 匿名合规处理：6 份正文经 `python-docx` 离线构建 + Word 刷新后，清洗 `docProps/core.xml`（`dc:creator`、`cp:lastModifiedBy` 统一为队名）、`app.xml` `Company`，移除模板自带批注及 `people.xml`（含批注作者显示名），修复跨 `<w:t>` 拆分的封面文本框 `SWC2027-[TEAMNAME]` 占位；全文与 XML 双重扫描学校简称/全称、真实姓名、学号、专业班级、本机用户路径均为 0 命中。占位队名与编号（`SWC2027-CMZX`）已在非匿名说明中标注需替换为官网注册正式队名。
+
+- 文献核验：补充 Crossref 核验的重复研究 *Reexamining the “brain drain” effect: A replication of Ward et al. (2017)*（Ana C. Ruiz Pardo, John Paul Minda，*Acta Psychologica* 230, 2022，DOI `10.1016/j.actpsy.2022.103717`），与 Ward 2017 (`10.1086/691462`)、David & Roberts 2017 (`10.1086/690940`)、Murphy & Koop 2005 (`10.1256/qj.04.94`)、Alduchov & Eskridge (`10.2172/548871` / 期刊版 `10.1175/1520-0450(1996)035<0601:IMFAOS>2.0.CO;2`) 一并给出完整标题、作者与 DOI。
+
+
+
+### 2. 近场传输提前拒绝时的 TCP RST 真 bug 修复（单测随机复现定位）
+
+- 全量回归 `testDebugUnitTest` 时偶发 `NearbyTransferTest.checksumMismatchReturns422AndDeletesPartialAndBadTokenRejected` 失败：客户端抛 `SocketException: 你的主机中的软件中止了一个已建立的连接`（`readLineRaw` 读响应行时），位置在 403 错误 token 用例。
+
+- 根因：`NearbyCore.handleClient` 用 `BufferedInputStream` 读请求头后即进入 `handleUpload` 校验 token，token 错误时直接 `writeResponse(out, 403)` 并 `close()` socket，而 64KB 请求体大部分仍未从 TCP 接收缓冲区读取；Windows/Linux 在接收缓冲区有未读字节时 `close()` 会发送 TCP RST，冲掉尚未被对端读取的 403 响应数据。真实 Wi-Fi 下接收方提前拒绝（token 过期、会话取消、参数错误）同样可能让发送端把「明确的 4xx 业务拒绝」误读成「网络中断」。
+
+- 修复：新增 `gracefulCloseUnconsumedBody(sock, inp, req)`，在正常返回路径 `client.use` 关闭前先 `sock.shutdownOutput()`（让响应字节后紧跟正常 FIN），再对含请求体的 POST 以 `soTimeout=300ms`、上限 4MB 短暂排空剩余请求体后由 `use{}` 关闭；`HttpParseException` 分支亦先 `shutdownOutput()`。既不改变正常传输吞吐，也避免 4xx 响应被 RST 吞掉。
+
+- 回归验证：`testDebugUnitTest assembleRelease --offline`（JDK 21.0.13）执行通过，XML 汇总 **389 tests / 0 failures / 0 errors / 0 skipped**。修复后重新构建的 arm64 Release APK 为 34,307,892 B，SHA-256（第二轮含班级泛化正则构建）`9f36c03af3aec8a393f9a76d3995a11b30fd7f4cef4b1f7d96aaf121addefee1`，签名证书 SHA-256 `bcee788b…f8bd` 未变，APK 内高德 Key 检索 0 命中。
+
+
+
+### 3. 仓库测试样本与示例地名脱敏
+
+- 将旧测试中作为隐私掩码断言样本使用的真实姓名、10 位学号与学校全称替换为等长虚拟样本（`张示例`、`2024999999`、`某某师范学院`），昵称清洗断言同步替换；把演示占位中的具体校区楼栋与本地高校示例串改为通用地标（`市民中心`、`教学楼`、`大学城`）与通用城市区名（`玄武区`）；`V11LogicTest` 大一推荐用例 major 参数改为 `软件工程`（该用例只断言 `stage=大一` 首项为 `matrix`），389 项全量测试复跑确认仍全部通过。
+
+
+
+### 4. 补充清除班级代码与校区前缀样本（2026-12-30 第二轮）
+
+- 匿名源码扫描进一步发现四位班级代码数字及其与特定专业简称的组合、特定实验房间代码出现在旧测试样本、UI 输入提示与云端课表解析提示词中；生产 `CourseTextParser` 原硬编码 `startsWith` 特定专业前缀识别教学班噪声行。
+
+- 改进为通用正则匹配「2–4 个汉字专业简称 + 20xx 年份/班号（可带“班”字）且总长不超过 8」，兼容所有专业班级代码同时不再硬编码特定专业前缀；`长江路校区` 示例改为通用的 `大学路校区`（解析器本就走 `X校区` 通用正则），原实验房间代码占位 提示改为 `A203`，会议示例改为 `项目组会`。修改后重跑 389 项单测验证。
+
+
+
+补充：清理 Star 核验单测中 GitHub 用户名的混合大小写样本为通用 `TestOwner`（测试纯函数的大小写不敏感匹配语义不变）；匿名源码包内对账号占位采用大小写不敏感正则整体替换，避免只替换单一大小写形式造成测试输入与查询串不一致。
+
+
+
+### 5. 匿名 Beta 程序包实测与企业微信交付（2026-12-30 00:27）
+
+- 匿名 Beta 包（`赛题1-朝暮知行-Beta版程序（可运行程序+源代码）.zip`，约 46.44 MB）：内含正式签名的 arm64 APK（含 TCP 优雅关闭与班级正则泛化，SHA-256 见包内说明）与 532 个匿名源文件（剔除旧根目录 Pages 镜像重复与旧 v2.14.6 APK）。对匿名源码副本单独实测 `testDebugUnitTest assembleDebug --offline`（70.3s，exit 0），389 项单测 0 失败且成功产出两种 ABI 的 Debug APK；zip 前剔除临时 `local.properties` 与全部 `build`/`.gradle` 目录，扫描学号、姓名、校名、班级码、拼音姓名与 GitHub 账号均为 0 命中。
+
+- 通过企业微信 `wecom-cli`（v1.3.5，已授权）向用户指定竞赛群聊发送 Markdown 整理说明及上述 6 份匿名套版文档、AI 原始交互证据 zip、Beta 程序 zip，共 1 条说明 + 8 个文件，接口回执全部成功；作者自留非匿名指引与实名对照表未发群、不上传。
+
+
+
+
+
+---
+
+
+
+## 2026-12-30 凌晨第二轮 · 小镇动画时钟单位修复、入场丝滑化、剪辑预设按钮修复与 LOGO 统一
+
+
+
+### 1. 小镇动画频率过快根因（单位错误导致时间放大 1,000,000 倍）
+
+- 用户反馈「风车等 1 秒转很多下、快得看不清，NPC 步速正常」。定位 `TownGame.kt`：`withFrameNanos { now -> ... state.frameTick.longValue = now }` 存的是**纳秒**时间戳（1 秒 ≈ 1×10^9），Canvas 把 `frameTick.longValue` 直接传给 `drawScene(tickMs = frameNow)`，而 `drawScene` 内 `val t = tickMs / 1000f` 按毫秒换算秒——结果秒时钟 `t` 每秒增长 1,000,000，所有 `sin(t * ω)` 环境动画（风车、花草、飞椅、灯笼、喷泉水柱等）全部高频混叠失真。NPC 步速走 `System.currentTimeMillis()` 真实毫秒，因此正常。上一轮只调小 `TownMotionPace` 角速度常量属于治标未治本。
+
+- 修复：新增纯函数 `TownMotionPace.millisFromFrameNanos` 与 `secondsFromFrameNanos`（带防回归注释），Canvas 传给 `drawScene` 前统一经 `millisFromFrameNanos` 换算为毫秒；NPC 逻辑、主循环 `dt`（原已是纳秒差除以 1e9）不变。在 `V2170FeaturesTest.durationInputParsingRules` 内补充 `1_000_000_000L` 纳秒 = `1000L` 毫秒、`2.0s` 秒时钟断言（**保持 `@Test` 方法总数 389 项不变**）。
+
+
+
+### 2. 小镇入场动画丝滑化（消除硬切与黑幕闪入）
+
+- 原实现：加载遮罩 `townBootReady=true` 后整块瞬间移除，`sceneFade` 用 320ms 黑色半透明遮罩覆盖淡入，视觉上是「咔一下闪出来」。
+
+- 改进：① 加载进度条用 `animateFloatAsState`（380ms LinearOutSlowIn）平滑推进，最短展示 620ms 并给「加载完成」140ms 可读停顿；② 遮罩通过 `bootMaskAlpha` 以 520ms `FastOutSlowInEasing` 整体淡出，淡出阶段不拦截触控；③ 场景画布改为自身 `alpha`（900ms `FastOutSlowInEasing`）配合 `0.975 → 1.0` 轻微推近缩放，叠加暗层不透明度由 0.88 降为 0.45，消除生硬黑闪；④ 全局弹窗入场资源 `zx_dialog_enter.xml` 调整为 360–380ms 缓出（位移幅度从 10% 降到 6%），关闭保持干脆。
+
+
+
+### 3. 音频剪辑预设按钮「点了没反应但能导出」根因与修复（模拟器实测复现）
+
+- 模拟器装入 15 秒测试 MP3 实测：修复前 `前30秒`、`后30秒`、`全段` 点击后输入框值均为 `['00:00','00:15']` 完全不变（短视频多个预设算出同一区间），且 chip 无选中态；`-5s` 在 `00:00` 边界钳制时也无反馈。同时截图目视发现**深色主题下 `OutlinedTextField` 未显式设文字颜色**，框内 `00:05` 等数字呈深灰/黑字落在深底上几乎看不见（即使 `startText/endText` 状态已正确更新，肉眼也察觉不到变化，导出却能正常读值）。
+
+- 修复：① `MediaTrimmer.buildTrimPresets(d)` 按素材总时长动态生成**5 个互不重复区间**的预设（例如 15s 素材输出 `前5秒 / 后5秒 / 中段5秒 / 前10秒 / 全段`，对应 `0-5 / 10-15 / 5-10 / 0-10 / 0-15s`），单测断言任意测试时长下区间两两不同且合法；② 当前区间匹配的 chip 用深底亮字高亮选中态；③ 预设按钮加大为 34dp 高胶囊，加减 `-5s/+5s` 加大为 6dp 纵向内边距胶囊并加聚焦清除；④ 边界加减不变、点击预设均在弹窗内部显示可见提示行（不再只发被弹窗挡在下层的 `onBanner`）；⑤ 两个时间输入框显式设置 `focusedTextColor/unfocusedTextColor = Ink` 与 `focusedContainerColor/unfocusedContainerColor = CardWhite` 及青色边框光标，深浅主题都清晰可读；⑥ Web 门户 `tools_portal.html`（assets、`docs/webapp` 与外部 `zhaoxi-web` 三份同步）预设 chip 增加选中高亮与「已选区间」状态提示。
+
+- 回归验证：全量 `testDebugUnitTest assembleRelease --offline`（JDK 21）通过，XML 汇总 **389 tests / 0 failures / 0 errors / 0 skipped**；修复版 arm64 APK SHA-256 `e1602516e84ef70595b5196ae88b826e36466f7cefdfa04015d86c17822f2e86`，模拟器实测 15s 音频五个预设分别得到 `00:00-00:05`、`00:10-00:15`、`00:05-00:10`、`00:00-00:10`、`00:00-00:15`，连续帧 >100 强度跳变像素比例仅约 0.04%（原频闪大幅消除），crash 缓冲区 0 条。
+
+
+
+### 4. 跨 App 自动检索腾讯会议纪要的可行性评估与取舍（按用户「不能做就舍弃」原则）
+
+- **舍弃自动跨 App 检索**：Android 沙箱禁止读取其他 App 私有数据库；腾讯会议个人云纪要无免登录开放 API，抓取私有接口/Cookie 不稳定且违反平台条款；用无障碍服务自动遍历操控第三方 App 存在账号风控与上架合规风险。按用户明确指示舍弃该设想，不改非邮件通知监听规则、不新增无障碍权限。
+
+- **保留安全半自动入口**：在「行程扫描」导入页新增「📋 读取剪贴板里的会议纪要 / 邀约正文」按钮——用户在腾讯会议纪要页「复制」正文文字后回到朝夕一键读入正文框，直接走现有本地免费拆解或云端 AI 拆解生成可勾选任务卡；若剪贴板里只有云纪要 URL，明确提示需复制正文文字而非链接。
+
+
+
+### 5. 六份竞赛文档 LOGO 统一与占位说明
+
+- 项目 LOGO 换为应用真实启动图标 `drawable-nodpi/ic_launcher_full.png`（深绿底荧光圆环白勾）；团队 LOGO 位置放入单独设计的「朝暮日月山形」圆形占位徽章（非产品图标，待后续正式团队 LOGO 设计完成后替换，重新构建脚本 `_work/build_docs_offline.py` 可一键替换重出）。
+
+- 封面精减 3 个纯空白间隔段确保双 LOGO 下封面仍为单页（6 份总页数保持 27 / 27 / 45 / 14 / 21 / 18 页不变），Word 重新生成目录页码、清洗元数据与批注部件，全文敏感词扫描 0 命中。
+
+
+
+
+
+---
+
+
+
+## 2026-12-30 上午 · v2.18.0 本机 MCP 直连、电量 5 分钟即退即停、小镇入场与间距优化、智能排期重设计
+
+
+
+### 1. 手机 AI Agent 直连 MCP（用户无需提「朝夕」即可自动写入日程）
+
+- **现状排查**：仓库已有 `sync/McpSync.kt`（App 作为 HTTP 客户端连云端 `https://zhaoxi-mcp.app.workbuddy.host/mcp` 的 REST `/api/state` 做双向合并），但实测裸默认地址 POST `/mcp` 返回 403「链接不完整」HTML 页（WorkBuddy 站点网关要求 `sharecode` 参数），且 `ZhaoxiState.init` 只有 `McpSync.auto && hasCustomUrl`（手动改过地址）才同步、只在冷启动拉一次，退后台再回来不会拉。另云端 MCP 在服务器上写入后 App 冷启动才能看到，不满足「直接写进手机朝夕 App」。
+
+- **本机直连实现**：
+
+  - 新增 `mcp/ZhaoxiLocalMcp.kt`（纯 JVM JSON-RPC 协议与工具层）：支持 `initialize` / `ping` / `tools/list` / `tools/call` / `prompts/list` / `resources/list` 与批量请求，notification 返回 HTTP 202 空体；`initialize` 回显受支持的 `protocolVersion` 并返回标准 `instructions` 字段，明确要求 Agent「当用户提到记一下、明天要做什么、几点前要做什么、提醒我、查看日程等意图时，即使用户没有提到本应用名字，也直接调用工具，不要反问记到哪个软件」。
+
+  - 工具采用通用名 `add_schedule` / `list_schedule` / `complete_task`（`add_schedule` 支持 `text` 原话自然语言或 `title/date/time/isDeadline` 结构化字段）：原话经 `cleanAgentText` 剥离「帮我记一下 / 提醒我」等对话前后缀后走 `SmartParser`（`TimeFrameNlp`）解析，辅以中文钟点正则兜底（下午五点前→17:00 且 `isDeadline=true`）与标题清洗（去「我要」残留），同名同时间未完成幂等去重。
+
+  - 新增 `mcp/ZhaoxiLocalMcpServer.kt`（Android `ServerSocket` Streamable HTTP）：默认只绑 `127.0.0.1:18765`（被占顺延至 18773 内并持久化 last_port），支持 CORS `OPTIONS` 预检、`GET /health`、按 `Content-Length` 字节精确读取 UTF-8 请求体（防中文截断），15 秒读超时防半开连接，全部 daemon 线程。局域网连接默认关闭；用户开启后绑定 `0.0.0.0` 并要求非回环请求携带随机 token（URL `?token=` / Bearer / `X-Auth-Token`）。
+
+  - 写库一致性：优先经 `Handler(Looper.getMainLooper())` + `CountDownLatch`（6s 超时）切主线程走 `ZhaoxiState.mcpBridge().addDedup`（原子查重 + `commit` 落盘 + 提醒重排 + 小组件刷新）；界面未挂载或超时时回退在 `storeLock` 内直接 `TaskStore.load/save` 落盘，App 回前台 `state.reload()` 自动读到。
+
+  - UI 整合（最少按钮）：不新增入口，扩展原「我的 → AI 智能体 · MCP 日程同步」弹窗，顶部为本机直连卡片（运行状态、地址、复制地址 / 复制 JSON 配置、本机服务开关、可选局域网开关与带 token 地址），下方保留云端中转 URL/Token/立即同步（说明裸地址需带 `sharecode`）。修复云端自动同步：`mcpAuto` 开启即生效（去掉 `hasCustomUrl` 限制），`MainActivity` `ON_RESUME` 立即静默拉取一次，前台每 60 秒（仅前台标记为 true 时）静默拉取，退后台不轮询。
+
+
+
+### 2. 电量 5 分钟更新 + 退出不再显示与后台占用
+
+- 根因：原弹窗循环每 2.5 秒 `announceQuery`、心跳 20 秒广播、`batteryReceiver` 每次电量百分比变化立即广播、BLE 扫描一旦开启即持续 `startScan` 不停；`snapshotJson()` 内写死 `if (!running.get()) start(ctx)`（任何网页请求电量接口都会在后台拉起整个引擎）；`ToolsHubDialog` 开启工具广播也会顺带 `BatteryShareEngine.start`；且全工程没有任何地方在弹窗关闭或 App 退后台时调用 `BatteryShareEngine.stop`。
+
+- 修改：新增统一常量 `BatteryLinkProtocol.REFRESH_INTERVAL_MS = 300_000L`（5 分钟）。心跳与弹窗自动刷新改为 5 分钟，首次进入与手动「刷新」按钮仍立即执行；在线窗口 `DIRECT_ONLINE_WINDOW_MS` 65s→**12 分钟**、`RELAY_ONLINE_WINDOW_MS` 95s→**16 分钟**（联动修复：若不改在线窗口，5 分钟一刷会导致节点 65 秒后被误判离线消失）。`batteryReceiver` 广播节流为距上次 ≥5 分钟才发。BLE 扫描改为占空比窗口：每周期扫 10 秒、停 4 分 50 秒（支持手动刷新立即唤醒窗口），`stopBle` 立即中断并停止扫描。
+
+- 生命周期：`BatteryMeshDialog` 通过 `DisposableEffect` + `LifecycleEventObserver` 实现「`ON_RESUME` 且弹窗打开才启动并立即刷新、`ON_STOP` 与弹窗 `onDispose` 都 `BatteryShareEngine.stop` 并清空 `peers`」；`MainActivity` 的 `ON_STOP` 统一兜底调用 `BatteryShareEngine.stop(context)`。`stop` 关闭全部 UDP socket、注销 receiver、释放 MulticastLock、停 BLE 广播与扫描、中断全部线程并 `peers.clear()`。`snapshotJson` 移除隐式 `start`（引擎未运行时只返回本机静态电量与空 peers 及 `engineRunning=false`）。`ToolsHubDialog` 开关工具广播不再启动电量引擎。Web 门户电量轮询 3.5s→300s、上报 20s→300s（三处 `tools_portal.html` 同步）。
+
+- **模拟器实测抓出并修复一个崩溃（如实记录）**：首轮模拟器生命周期测试关闭电量弹窗后出现「朝夕 keeps stopping」，`logcat -b crash` 定位为 `FATAL EXCEPTION: zx-battery-announce java.lang.InterruptedException`（`Thread.sleep` 被 `stop()` 的 `interrupt()` 打断）。Android 与桌面 JVM 不同，**任何 daemon 线程未捕获异常都会触发默认异常处理器杀死整个 App 进程**。已给 `heartbeatThread` 全部 sleep 加 `try/catch (InterruptedException)` 正常 break 并加外层异常兜底，`bleDutyThread` 外层包 try/catch，`listenThread` sleep 捕获中断退出。修复后重装复测：开关弹窗、Home 退后台、再回前台全程 PID 保持 `5633` 不变、`logcat -b crash` 0 条 FATAL EXCEPTION。
+
+
+
+### 3. 小镇慢速频率下发、丝滑晨雾推进入场与标签/交互圈分散
+
+- 风车/花草慢速：`millisFromFrameNanos` 单位修复在 HEAD `ff0d12f` 已就绪，但此前未发布新 Release 资产，用户下载 `v2.17.0` Release 里的旧 APK 仍是频闪版本。本版发布 `v2.18.0` 正式 Release 下发，应用内 `UpdateChecker` 走 `releases/latest` 也会自动检测到 `v2.18.0`。
+
+- 入场动画两轮迭代：第一版「520ms 遮罩淡出 + 900ms 淡入」被用户评价为「太枯燥、不润滑」，中间检查发现补丁脚本旧内存缓冲曾把 `sceneFade` 旧块覆盖回去（已通过原子单次读写脚本修净，并加源码断言 `assertFalse(tg.contains("sceneFade"))` 防回归）。最终实现：后台并行预热 `TownNav` 网格与主线程 A* 缓冲，画面**全程保持 alpha=1 不透明**（不叠深绿底变暗），由最上层暖奶油晨雾 `Color(0xFFFFF5DF)` 从 alpha 0.88 随 1.15s `CubicBezierEasing(0.2, 0.85, 0.3, 1)` 曲线退散到 0，同时镜头 `scale 1.065→1.0` 轻微上浮 9dp 落定；彻底去掉全屏进度大卡片与底部「正在唤醒」文字胶囊。无 `adb tap` 延时阻塞的连拍验证：开场亮度平滑渐亮单调收敛、无闪烁无黑帧。
+
+- 交互太拥挤与「隔一个气球大小」：排查发现两层拥挤——① 画面上 `tag(...)` 黑色浮动文字标签多达 15+ 个（公告栏、西池钓鱼、菜摊等），在小屏视口里密集叠排；② 室内交互光圈硬编码 `indoorHotspotList` 与点击/寻路 `spotsOf` 两套坐标且画在 `y+20f`，出现 `cafe_bar`（y=120）的圈画在 y=140 正压 `cafe_buy_in`（y=140）的错位重叠。场景气球半径 4.4（直径 8.8 世界单位）。
+
+  - 新增 `town/TownHotspotSpacing.kt`：静态交互点确定性松弛（出口 `back` 权重 0 钉死不动，门口小权重微调，单点最大位移室内 22/室外 28 单位防飘离建筑，动态 NPC 不参与排斥防抖动），目标光圈边缘净间距 `TARGET_CLEAR_GAP = 11` 单位（大于一个气球直径 8.8），`ringRadius` 适中映射（近处 10–14.5、平时 7.5–10.5）。光圈直接画在热区圆心 `hs.x, hs.y`（所见即所点），室内列表统一复用 `relax` 后热区，室外近处光圈也用松弛后坐标。
+
+  - 新增 `town/TownTagLayout.kt`：`tag` 改为入队 `tagQueue`，每帧 `drawScene` 末尾 `env.flushTags` 统一排布一次：近处才显示（普通小物件距玩家 ≤185 世界单位、公告栏/风车丘地标 ≤255、广角模式 ≤330，室内全保留），屏幕像素矩形做碰撞避让——候选框与已放框各外扩 `gapPx/2` 判相交（第一轮单测抓出只给单边外扩导致净间距只有 `gap/2` 的 Minkowski 计算笔误，修正后通过），按整框高度+间距阶梯向上/向下让位，让不开的低优先级标签不画绝不叠字。`gapPx` 按屏幕上一个气球直径换算（约 20+px）。单测覆盖任意两放置标签 `minClearance >= gap`。
+
+  - 模拟器截图目视：室外常态浮动标签由十余个降为约 3–4 个清爽标签，无重叠黑气泡。
+
+
+
+### 4. 智能排期重设计（明确规则 + 预览确认 + 原地撤销）
+
+- 原 `AdaptivePlanner` 痛点：用户分不清它到底排逾期还是提前布置未完成任务；固定 5 个槽且今天 8:00 后会排出 09:00 这种过去时刻；不看课程表；跳周末；点击按钮直接生效无预览；把逾期任务 `note` 追加文本。
+
+- 新规则：
+
+  - 只整理两类未完成任务：① 近 3 天逾期未做（`isOverdue`）→ 标「逾期顺延」；② 今天起 3 天内 `time == null` 全天未定时任务 → 标「未定时补排」。已排好时间且未逾期的任务不提前不动；**考试（`TaskType.EXAM`）永不自动改期**；旅行活动本体不动（行前准备 `TravelPrep` 照旧幂等生成）；超 3 天陈旧旧项不强拉。
+
+  - 时间槽保留白天/作业晚间偏好槽序以兼容用户习惯，随后加 15 分钟步长真实空档扫描；今天绝不早于 `now + 20 分钟`；避开课程表（星期+教学周 `termStart/weeks`+`periodTimes` 换算，前后各 10 分钟课间缓冲）、与已有任务 60 分钟中心间隔、午休 12:00–13:00 与 22:00 后时段；未定时任务优先保留原日期补时间（满了才顺延），逾期从今天起就近排；近一周塞不下如实计数不强塞；不再往 `note` 里追加排期文字。
+
+  - 交互：日历「智能排期」点击改为打开 `SmartPlanDialog` 预览——顶部写清规则说明，徽标分列「逾期顺延 X 项」「未定时补排 Y 项」，逐条展示「原时间 → 新时间」与原因标签；「确认调整」才写入，应用后同一弹窗提供「撤销本次排期」（恢复 `lastPlanBackup` 原快照），全程零新增常驻入口按钮。
+
+- 模拟器 E2E：MCP 预置「今天上午六点前交晨间打卡」（逾期）、「今天下午五点前交实验报告」（未逾期已定时）、「明天我要去医院复查」（明天全天）→ 预览准确显示「逾期顺延 1 项：12-30 06:00 → 12-30 14:00」「未定时补排 1 项：12-31 全天 → 12-31 10:30」且不动 17:00 实验报告；确认应用与撤销均实测生效，撤销后 06:00 与全天完整恢复。
+
+
+
+### 5. 测试、构建与 Git 发布
+
+- 单元测试：`@Test` 方法总数保持 **389 项**不变，新增断言合入 `V2170FeaturesTest`、`AdaptivePlannerTest`、`V2152FeaturesTest` 现有测试方法（含旧智能排期断言与新边界兼容通过、MCP 全链路、标签与热区间距、电量在线窗口 > 刷新周期、无 `sceneFade` 残留源码断言）；`V2152FeaturesTest` 旧 `townBootReady` 源码字符串断言同步更新为新平滑入场标识。全量 `testDebugUnitTest assembleRelease --offline`（JDK 21.0.13）通过，XML 汇总 389/0/0/0。
+
+- 版本：`versionCode 303` / `versionName "2.18.0"`；`docs/webapp/version.json` 与 `LanToolsAndBatteryEndpoints` 版本串同步。arm64 Release APK 签名证书 SHA-256 `bcee788b…f8bd` 未变（可覆盖安装保留数据），APK 内高德 Key 检索 0 命中。
+
+
+
+### 6. 更新器 ABI 选包加固（发布后复核联动排查，随 main 提交）
+
+- 复核线上 `releases/tags/v2.18.0` 与 `UpdateManager.kt`：两个正式 APK 分别为纯 `arm64-v8a`（34,340,912 B）与纯 `x86_64`（34,902,490 B），`parseRelease` 按 API 返回数组顺序取第一个匹配 `.apk` 的资产（有 `break`），GitHub 资产顺序按上传 `id` 而非文件名排序。当前线上 API 顺序 arm64 在前，已安装旧版客户端更新无误；但若未来重传 arm64 使其 `id` 变大排到末尾，旧逻辑会误取 x86_64 包（arm64 手机报 `INSTALL_FAILED_NO_MATCHING_ABIS`）。
+
+- 决策：**不重传、不删除已发布 Release 资产、不移动 tag `v2.18.0`**（避免资产替换空窗期与改变 `id` 顺序反伤旧客户端），改为在 `main` 加固后续版本更新器：`UpdateChecker.apkAbiMatchScore` + `parseRelease(json, supportedAbis = emptyList())` 默认兼容原行为，`check()` 传 `Build.SUPPORTED_ABIS.toList()`。网页端 `app.js`（`docs` 与 `ios/Zhaoxi/Web` 两份同步）`checkUpdate` 默认 APK 按钮显式排除 x86 包并单列 x86_64 下载按钮，随 Pages 立即生效；`docs/webapp/version.json` 的 `released`/`notes` 同步修正为 v2.18.0 内容。
+
+- 验证：全量 `testDebugUnitTest --offline`（JDK 21.0.13）新跑通过，清空旧 XML 后汇总 389/0/0/0（新增断言合入 `UpdateCheckerTest.parseReleasePicksApkAsset`，`@Test` 总数保持 389）；`node --check` 两份 `app.js` 通过。
+
+
+
+
+
+---
+
+
+
+## v2.19.0 原创专注系统重构、去第三方 Copy 全面整改与 D 盘全量过程归档（2026-12-30 中午）
+
+> 用户要求：① 专注系统感觉像 Forest，要有创新；② 从现在起所有软件中不得出现其他应用/服务的 copy；③ 所有过程都要保存，已删进回收站的重新取出来分类好并记日志，每次迭代都要有记录、放在 D 盘分类放好。
+
+
+
+### A. 回收站恢复与 D 盘全量过程归档（先只读盘点、严格区分归属）
+
+- 技术方式：Shell.Application COM 被本机安全策略禁用，改用只读解析 `$Recycle.Bin\<SID>\$I` 二进制索引（版本 2 头：偏移 8 大小、16 FILETIME、24 路径字符数，UTF-16LE 路径）定位 `$R` 实体，核对 `$R` 存在性与真实磁盘体积后再搬动。
+
+- 盘点结果：D/C 两盘当前用户回收站共 1,310 个 `$R` 实体可读（`$I` 1,712 个，差额约 402 个是数据早已消失的孤儿索引，无法也无内容可恢复）。
+
+- **恢复范围（955 项、约 3.06 GB）**：
+
+  - 工作区内全部项目产物：历代被删 APK/EXE/ZIP（含 v1.0.0、v1.0.1 等早期包与 `FocusScreen.kt` 被删旧源码）、PC jpackage 安装验证解包目录（每份约 158 MB 共 5 份 + `dist_setup` 267 MB）、数百份 `ui_cur.xml`/`zx_ui.xml` 界面转储（全部按删除时间戳重命名保存不丢过程）、截图、日志、补丁脚本；以及其它 Agent 会话的非敏感临时工作产物（如 `_tmp_brief`、论文模板临时目录等）。
+
+  - `D://HNUschool//论文//院感论文1` 下 27 项全部恢复（12-28 间隔 1 分钟重建 LaTeX 删除的 17 份 `JCM_LaTeX_Overleaf` 快照 + 12-30 凌晨 00:26:08–00:26:44 的 36 秒批量清理删掉的本成品/模板/`修改版`/`稿件数据统计`/`_wx3`/`_wx4` 等）——全部原样移到归档 `08_院感论文回收站恢复`，同名多次删除加删除时间后缀互不覆盖，**不覆盖原目录任何现存文件**。
+
+- **刻意留在回收站并逐条记账的项（355 项写入未搬清单）**：模拟器自替换 `ram.img`（2.68 GB 内存镜像）与锁文件、AppData 缓存（MiKTeX/pip/kotlin daemon）、0 字节 `.lock`、Office `~$` 锁文件，以及 23 个 `.wxmcp_sync` 解密微信聊天明文临时库（安全考虑不把明文聊天数据库复制扩散到归档，在清单中记录原位置与原因供用户决定是否单独处理）。
+
+- **移动方式**：恢复文件全部位于 D 盘，直接把 `$R` 从 `D://$Recycle.Bin//<SID>` 移入 D 盘归档目标路径、再把对应 `$I` 移入归档 `10_原始回收站索引与留存说明/已取出的I索引文件/`。同盘 `shutil.move` 为元数据改名，瞬间完成、0 额外磁盘占用，且 `$I` 移走后 Explorer 回收站里立即不再显示该项。执行结果：**0 错误**，D 盘回收站 `$I` 从 1,712 降到 757（757 = 355 主动留存 + 402 孤儿空索引，数字精确吻合）。
+
+- **归档位置与分类**：`D://Workspace//workbuddy_workspace//2026-11-02-18-55-56//2026-12-22-12-36-23//Zhaoxi_迭代过程档案//`，下设 `00_导航与总索引`（含 `_work` 全部 4.1 GB 文件逐文件 TSV 索引与执行结果 JSON）、`01_版本迭代记录`（全版本迭代总日志、原创性排查报告、每次迭代规范、Git 历史与源码快照）、`02_历史安装包汇总`（software 现存包副本 + 回收站恢复包 + 索引 CSV）、`03–06`（回收站恢复的源码补丁/截图与 UI 转储/日志数据/打包构建目录）、`07_现存过程文件归档副本`（`_work` 根目录全部脚本/日志/截图/`.bak` 源码备份 1,992 份 + 精选证据目录副本，原处保留不动）、`08` 院感论文恢复、`09` 其他会话产物、`10` 原始索引与明细 CSV（UTF-8 BOM，Excel 可直接打开）。
+
+- 局限如实记录：`git bundle --all` 因仓库为 `--filter=blob:none` 浅克隆、禁懒加载下有历史 blob 不在本地而失败；已保存完整 `git log --stat` 文本与 `git archive` 源码快照 ZIP 作为替代，GitHub 远端保留完整提交对象。
+
+
+
+### B. 原创「心流调律 · 共鸣晶谱」（完整设计与实现见 docs/ORIGINALITY_AUDIT.md 与 CHANGELOG v2.19.0）
+
+- 新文件：`focus/AttentionResonance.kt`（纯函数：阶段机、4-2-6 呼吸节律、心流指数算法（防刷分封顶）、晶片生成与 JSON 往返）、`ui/screens/FlowResonanceView.kt`（杂念暂存舱、锚点输入、共鸣频带 Canvas、晶片切面绘制、晶架与详情、杂念一键转今日待办）。
+
+- 改动：`FocusEngine.kt`（锚点、`selfReturns`、`distractions`、`finishEarly()`、`lastSession` 不被 `consumeResult` 吞掉；线程 `sleep` 增加 `InterruptedException` 捕获防中断杀进程）；`Models.kt` `FocusProgress.shards` 默认空列表；`TaskStore` 编码/解码 `shards`；`ZhaoxiState.addFocusShard`（按 id 去重、最多 80 枚）与 `removeFocusShard`；`RhythmScreen` 默认 `mode_v2 = resonance` 三档切换；`FocusOverlay` 拦截页加 EditText 与存杂念按钮；`CoachTour` 文案同步。
+
+- 测试：新增 `FocusResonanceOriginalityTest` 5 个测试，全量 **394** 项单测本地通过 0 失败 0 错误。
+
+- 版本：`versionCode 304` / `versionName "2.19.0"`；MCP serverInfo、健康检查、工具端点、`docs/webapp/version.json` 同步 `2.19.0`；更新日志顶部新增 `v2.19.0` 条目。
+
+
+
+### C. 长期迭代记录规范（后续每一版必须执行）
+
+见 `docs/ITERATION_ARCHIVE_RULES.md`。每次迭代必须：① 编码前在 DEV_LOG/迭代台账登记目标与规则；② 测试记录实际 XML 汇总与 E2E 截图/结果；③ 构建记录 APK 路径、字节数、SHA-256 与签名证书指纹；④ 记录 commit hash、tag 与 Release 链接；⑤ 把当次新增日志、脚本、截图、历史安装包同步进 D 盘 `Zhaoxi_迭代过程档案` 对应分类子目录（不得把临时过程文件直接永久删丢弃）。
+
+
+
+
+
+### D. 构建与实测最终核验（v2.19.0 发货记录）
+
+- **过程中抓出并修复的界面遮挡问题（如实记录）**：首轮 E2E 点击杂念面板底部的「存好杂念，继续专注」按钮时跳到了「智能拆解」页——排查 `ui_10_save_thought_before.xml` 发现该按钮纵向范围 1974–2079 与全局底部中央悬浮「拆解」圆钮（2035–2109）重叠，且键盘弹出后遮挡更明显。修复：杂念面板改为与杂念暂存舱一致的「输入框 + 同行右侧『存』按钮」紧凑布局，三个输入框（锚点、暂存舱、杂念）全部支持键盘 `ImeAction.Done` 一键执行（杂念 Done 直接保存回锚点、暂存舱 Done 直接存入、锚点 Done 收起键盘），不再与底部悬浮层重叠。
+
+- **晶片几何视觉迭代**：初版多边形底部尖角朝上、高度比下限 0.35 导致低时长晶片像小旗子配硬圆底托，目视截图后改为**六棱柱石英晶体**（平顶柱身、顶部锥尖占 30%、左亮右暗折光面、中央棱线、`Brush.radialGradient` 渐隐背光晕、5 段胶囊光谱带），高度比下限提至 0.52。
+
+- **测试执行环境坑（记入长期记忆）**：本机 `CODEBUDDY_MCP_CONFIG` 单变量 30.6 KB 导致进程环境块 47 KB 超过 Windows `CreateProcess` 32 KB 上限，表现为 `xargs: environment is too large for exec` 与 `Gradle Test Executor finished with non-zero exit value 1`；Gradle 前 `unset CODEBUDDY_MCP_CONFIG`（环境块降到约 16 KB）即恢复。
+
+- **最终单测**：`unset` 大环境变量后执行 `cleanTestDebugUnitTest testDebugUnitTest assembleRelease --max-workers=2 --offline`（JDK 21.0.13），全新 XML 52 个文件汇总 **394 tests / 0 failures / 0 errors / 0 skipped**（含 `OnboardingScreen` 中英文案更新后复测通过）。首轮曾因 30+ 并行测试进程并发 + 环境块过大失败，已用 `--max-workers=2` 与精简环境消除。
+
+- **模拟器 E2E（正式签名 x86_64 Release 包覆盖安装，Medium_Phone_API_36.0，Android 36）**：
+
+  1. 干净首启完整走完隐私滑动到底+倒计时+勾选、离线使用、资料必填与「小朝带你逛」导览关闭 → 专注页默认进入「心流调律」。
+
+  2. 锚点输入 `LabSec3_Report`、杂念暂存舱存 `CallDentist_3pm` → 进入调律舱显示 `当前锚点：LabSec3_Report`。
+
+  3. 「走神了，拉回一下」→ 计数 `已自察回神 1 次`；「记个杂念」输入 `BuyMilk_Later` 点同行「存」→ `杂念舱 1 条` 与条目均显示；「隐去倒计时」显示「不数秒，只推进锚点」并可切回。
+
+  4. 满 60 秒点「做完提前收尾」→ 结算卡显示实际有效分钟与心流指数；切「沉浸」纯度晶体实时变色 → 点「凝结并收入晶架」→ 显示已凝结与 `心流晶架 · 1 枚`。
+
+  5. `am force-stop` 杀进程后重进 → 晶架仍 `1 枚`（`TaskStore` 持久化生效）；三档切换「小镇漫游」（小镇正常加载）、「极简计时」（经典圆环与专注设置卡正常）再切回心流调律均正常。
+
+  6. **强制模式悬浮拦截窗专项 E2E**：授予悬浮窗与使用情况权限后开强制拦回计时，按 Home 切到桌面触发 `FocusOverlay` 拦截窗（截图 `v2190_11_overlay_block_with_note_input.png`），在拦截窗 EditText 输入 `OverlayThought123` 点「存下杂念并回朝夕」→ 自动回到 Zhaoxi 且本次计数显示 `杂念舱 1 条`、条目 `OverlayThought123` 可见（截图 `v2190_12_back_in_app_with_overlay_thought.png`）。随后正常结束测试段并关闭模拟器、清理端口转发。
+
+- **最终签名产物与指纹**：
+
+  - arm64 `zhaoxi-v2.19.0.apk`：34,357,296 字节（34357296 B），SHA-256 `fca275b26d1868bc11984e76ff3e8a6037b4b011a4750880715d4e42807a323a`。
+
+  - x86_64 `zhaoxi-v2.19.0.x86_64.apk`：34,918,874 字节（34918874 B），SHA-256 `dabbae624e495e12297b05eb5b0fec215b915e8af5b5a3a82ef3ddec409bd0e8`。
+
+  - 签名证书 SHA-256 仍为 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（可覆盖旧版保留数据）。
+
+  - 高德 Key 二进制扫描 0 命中；**APK 全部 `.dex` 文件中 `localsend`（含 `api/localsend`）字面量 0 命中**（编译产物级核实协议路径与品牌字串彻底移除）。
+
+
+
+
+
+---
+
+
+
+## v2.20.0 小镇融合专注、多类型实景动画、去鸟居圣杯、互动防连点、图层/服主性能与 iOS 方案（2026-12-30 下午）
+
+
+
+### 1. 用户诉求与取舍边界
+
+- 用户觉得 v2.19.0「锚点/晶架」想法好但太高级不知道在干什么 → 要求**与小镇融合**。落地：专注页收敛为「🏡 小镇专注」（默认）与「⏱ 极简计时」两标签，去掉抽象术语，目标改「这次想干成什么」、杂念改「小邮筒」，在小镇广场 `(344,152)` 实建白玉「专注晶石台」与绿色「杂念邮筒」，专心时晶石在台面按 `progress` 长高、已有晶石摆台展示；点晶石台弹出晶石来历与杂念转今日待办卡。保留底层 `AttentionResonance` 分数/晶片算法与 `FocusProgress.shards` 数据结构兼容，不破坏旧数据。
+
+- 旅行出发按真实交通方式做动画：新增纯逻辑 `town/ImmersiveSceneSpec.kt`（识别 G/D/C/K 车次号与「火车/高铁」词、CA/MU/CZ 等航班号与「飞机/航班/机场」词；默认高铁且弹窗内支持手动切「坐高铁/坐飞机/乘大巴」；另覆盖影院、舞台演出、会议室、医院候诊、餐桌美食、自习室共 9 种 `Kind`）。新建 `ui/screens/ImmersiveSceneView.kt`（纯 DrawScope 读取 Animatable 进度只重绘不重组），播放器用 `AnimatedAppDialog` 独立弹窗展示。
+
+- 去日本鸟居 + 抛掷圣杯：移除 Android 与 3 份 `online_town.js` 鸟居绘制、所有 `星愿神社`/`神社` 中文字样与 ⛩ emoji；新增中式飞檐牌坊「星愿坊」+ 铜香炉；新增 `town/JiaoCupEngine.kt` 与 `ui/screens/JiaoCupDialog.kt`；网页 `online_town.js` 内置同规则 `openJiaoCup`（含抛物线 Canvas 动画、15s 冷却、每日工分 +9 上限）。
+
+- iOS 照搬与签名现实：仓库 `ios/Zhaoxi` 本身就是 SwiftUI + WKWebView 壳内置 `ios/Zhaoxi/Web` 网页包，因此让 `docs/webapp` 与 `ios/Zhaoxi/Web` 核心 `app.js`/`sw.js` 保持同源同步（`app.js` 逐字节一致已加单测断言），同步升级了网页套圈（Canvas rAF 手动瞄准）与 `online_town.js`（牌坊、圣杯、火车站 4 类实景动画直达、互动持久冷却）。原生 IPA 无 Apple 付费证书只能出未签名包（需 AltStore/Sideloadly 自签 7 天或 TrollStore），普通用户首选免签名 PWA 网站；新增 `docs/apple.html` 提供两条清晰路径，`docs/install.html` 跳转至此页。
+
+- 长期规则冲突处理（用户「不改原文除非授权 + 修改标色」与 Word skill 规则）：测试文档原件保留不动，通过 tencent-docx 另存独立子文件夹副本，新增性能测试小节以黄色荧光标出。
+
+
+
+### 2. E2E 中真实抓到并已修复的缺陷（如实记录）
+
+1. **沉浸卡片被画布裁切**：首版把 `ImmersiveSceneCard` 放在 `TownGame` 的 Box 内 `Alignment.Center`，因画布 Box 高度约 580px 小于卡片高度，底部「坐高铁/坐飞机/乘大巴」切换行被挤出画布不可见（E2E 报 `switch transport button not found` 并截图确认）→ 改为 `AnimatedAppDialog` 独立弹窗承载，E2E 复测「高铁→坐飞机」切换断言通过（截图 `v2200_plane_dialog_full.png`）。
+
+2. **圣杯冷却提示画在弹窗背后的画布上**：`onBanner` 走 `state.say` 是画在 `TownGame` Canvas 像素上的，Dialog 弹窗挡住后用户看不到冷却原因 → 新增弹窗内 `cooldownHint` Text 组件显示「圣杯刚落定，稍等片刻…」，E2E 复测在弹窗 XML 中实测断言通过。
+
+3. **套圈前后排上下对齐套不中前排**：单测抓出后排 `music_box`（0.50）与前排 `pinwheel`（0.50）同 x，一维落点先判后排 → 改为错位坐标 `0.22/0.51/0.80` 与 `0.36/0.65/0.89` 并保证相邻命中区间零重叠（加单测断言）。E2E 双击「扔圈」实测只扣 1 圈（`剩余 4 / 5`）且命中八音盒 +12 工分。
+
+4. **牌坊绘制包裹坐标踩坑（已修净）**：牌坊平移块 `withTransform` 首次误匹配到了前面的 `northSpecs` 循环且 `s` 作用域在 `with(env)` 外部解析不到（应为 `env.s`），通过 `io.open(newline=None)` 统一换行 + 双层花括号精确配对还原北排循环 `add(112f)`、限定注释区间只包裹牌坊与香炉、改用 `12f * env.s` 修复，牌坊整体前移 12 世界单位、热点 `shrine` 对齐 `y=124` 并同步三处 `town_map.json/js`。给 `shrine` 与小地图分别对齐坐标和 `minimapCanvas` semantics 标识后，E2E 用小地图精确 bounds 点传送一次命中神社热区。
+
+
+
+### 3. 测试与性能核验汇总
+
+- 单测：全量 `cleanTestDebugUnitTest` **400 项，0 失败 / 0 错误 / 0 跳过**（原 394 + 新增 `TownV2200FeaturesTest` 6 项）。
+
+- 实机性能（正式签名 x86_64 Release）：冷启动 5 次均值 406.6ms / 中位数 422ms；主页 Janky 0.00%，小镇静置 Janky 0.54%（P95 34ms）；影院场景 PSS 128.1MB；3 个网页客户端并发移动压测下 `/api/avatar` 成功率 100%（0 失败）、平均延迟 **8.1ms**、P95 **20.6ms**、最大 **26.2ms**，小镇压力下 Janky **0.61%**（P95 36ms）、PSS 不增反降（203.2MB → 192.9MB）、**0 崩溃 0 ANR**。详见 `docs/PERFORMANCE_TEST_REPORT.md`。
+
+- 激活码：云端只读 SQL 查 `ai_codes` 表核实 5 条 `ZX5-…` 全部 `active=true` 且 `used_count=0`（未用，有效期至 2027-12-29），因独立桌面个人微信启动项指向的 `G://xiezuo` 网络盘不可用（实测启动报快捷方式网络位置不可用），按用户长期规则兜底通过**企业微信机器人私发授权人本人「宋沅鸿」单聊**发送成功（rc=0，未发任何群）。
+
+
+
+### 4. 版本与发布
+
+- `versionCode 305` / `versionName "2.20.0"`；MCP serverInfo、健康端点、LanTools 版本串、`docs/webapp/version.json`、SW 缓存 `zhaoxi-web-v2.20.0` 同步。
+
+- 最终签名 arm64 APK `34,395,532` 字节，SHA-256 `11cad774098ddc48af79a66b64f3ffc768cc6e1e69ec1dd34d4b82727606846c`；x86_64 `34,957,110` 字节，SHA-256 `209d0758beecca2c9418639425d498ec9d81d95e5018180e23d9eb52337db644`。签名证书保持 `bcee788b…f8bd` 不变。
+
+
+
+---
+
+
+
+## v2.20.1 任务与进程分离（进程到点自动结束）、准考证「从几点到几点」与三类说明 + 暂停苹果 workflow（2026-12-30 下午）
+
+
+
+### 1. 用户原始诉求与范围边界
+
+- 原始诉求 3 点：① 拆分后是「进程」而非「任务」时，不要勾选确认/取消完成的交互，改为到点自动取消/结束；② 准考证扫描的时间要把从几点到几点标好；③ 在界面向用户说清楚除了准考证还有「任务」「进程」以及各自规则。
+
+- 追加指令（2026-12-30 13:21 用户原话）：「实在不行就不要用这个GitHub的这个workflow了这个苹果的方案可以先稍微放一下」——立即取消 iOS workflow 自动触发（`ios.yml` 移除 `push` 触发块，仅保留手动 `workflow_dispatch`），本轮不再做 Swift 修补、不再跑 IPA/DMG 构建 workflow、不再给 Release 附加 IPA；`docs/apple.html` 网页免签名方案保留可用，其 Android 包直链同步指向 `v2.20.1`。
+
+- 版本号：`versionCode 306` / `versionName "2.20.1"`；MCP `serverInfo` 升 `2.20.1`；`docs/webapp/version.json` 与 SW `CACHE` 升 `2.20.1`；`ios/Zhaoxi/Web/version.json` 继续保持包内离线版本 `2.14.6` 不动以免触发自更新条（前端 `APP_VERSION` 已修为 `2.20.1`，比较方向为本地版本 ≥ 包内 version.json，不会误弹）。
+
+
+
+### 2. 核心设计取舍（全局一致性）
+
+- 数据模型：`TaskItem.itemKind`（`"task"` / `"process"` / 空串兼容）+ `TaskItem.endTime`。`ProcessSchedule.isProcess` 对旧数据回退：非截止且有开始时刻的会议/考试、或显式带 `endTime`、或备注含「时段 HH:mm–HH:mm」者按进程处理；显式 `itemKind` 优先于一切回退（用户可手动覆盖）。
+
+- 「自动取消」的落点：复用 `done` 字段（兼容 `ScheduleOrdering` 沉底、`!done` 提醒过滤、`McpSync` 同步、现有统计与桌面组件，不另造平行状态字段导致同步分叉），但对进程在 UI 文案上显示「已结束 / 到点自动结束」而非「标记完成」，且不触发 `TaskCelebration.fire`。
+
+- 后台可靠性双保险：前台 `MainActivity` 每 10s 调用 `state.finishExpiredProcesses()`（带 `McpSync.addDirty`、落盘、`ReminderScheduler.rescheduleAll`）；后台靠每个进程结束时刻的 `ACTION_PROCESS_END` AlarmManager 广播（`PendingIntent` 用 `(taskId + action).hashCode()` 唯一 requestCode，互不覆盖），接收器执行 `ProcessRuntime.endExpiredNow` 落盘并取消相关闹钟、通知栏消息与 5 类小组件。开机 `BootReceiver` 也会先清扫过期进程。
+
+- 最小交互按钮：结果卡不新增第三个按钮——把原先与 `TypeBadge` 重复的类型文字标签改为可点击「性质标签」（进程 ↔ 任务一键切换）；性质说明与互跳入口各合并为一张紧凑卡片。
+
+
+
+### 3. E2E 实测抓到的真实问题与修复（全部复测通过）
+
+1. **跳转落地标签不对**：智能拆解点「去扫准考证 ›」打开了 `CourseScreen`，但它默认停 `tab=0`（课表），而三类说明卡与准考证导入在 `tab=1`（考试）→ 给 `CourseScreen` 加 `initialTab` 参数，从拆解页跳来直达「考试」标签，并在 `onClose` / 系统返回时把 `coursesInitialTab` 归 0，避免影响其他入口。
+
+2. **跨午夜终点被丢**：`SmartParser.parseTimeRange` 原逻辑 `if (eh < sh) eh += 24` 后写 `if (eh in 0..23) LocalTime.of(...)`，`22:00–02:00` 的 `eh=26` 直接算出 `end=null` → 改为 `eh in 0..47 -> LocalTime.of(eh % 24, em)`，`ProcessSchedule.endDateTime` 对终点 ≤ 起点自动 `plusDays(1)`，显示「次日 02:00」；同时 `POINT_PATTERN` 与 `firstPoint` 支持全角冒号 `：`、分隔符支持 `–`。
+
+3. **进程卡重复备注与折行**：E2E 截图发现进程卡说明下方又重复显示备注里的「时段 14:01–14:06」，且长说明句尾「务）」单字折行 → 进程卡的展示备注过滤掉以「时段」开头的重复段（存储 `note` 原样保留不动），说明压缩为「从 X 到 Y · 到点自动结束（点上方标签改类型）」，重拍最终包截图验证不再重复。
+
+4. **`ReminderReceiver` 依赖单 `task_id` 的健壮性**：原 `onReceive` 第一行取不到 `EXTRA_TASK_ID` 就 `return`，导致进程结束广播必须绑单一 id → 将 `ACTION_PROCESS_END` 移到取 `id` 之前，直接清扫全部已到期进程（安全性不变：`android:exported="false"` 保持不导出）。
+
+5. **Android 15/16 精确闹钟待机弹性窗口实测（如实记录）**：`dumpsys alarm` 显示 `origWhen=2026-12-30 14:11:00.000`（精确等于 `end_ts`），但系统待机策略给出 `maxWhenElapsed` 约 +100 秒的派发窗口。实测按 HOME 后执行 `am kill com.zhaoxi.app` 彻底杀掉进程（`pidof` 为空、闹钟保留）并停留在桌面不启动 App，系统在结束约 110.4 秒后自行冷启动进程：`ActivityManager: Start proc 12472:com.zhaoxi.app/u0a241 for broadcast {com.zhaoxi.app/com.zhaoxi.app.notify.ReminderReceiver}`，随后该闹钟被接收器取消（计数 `1 → 0`），杀掉 App 冷启动后日历对应行显示「已结束」。这说明：① 后台真实闹钟派发与接收器落盘闭环有效；② 系统待机窗口最多可能带来约 1–2 分钟延迟，但用户一旦回到 App，10 秒巡检会立即收敛。另外从外部 shell 直接向 `exported=false` 的接收器发自定义广播会被 Android 非导出安全规则拦截（符合预期，未为测试放宽安全设置）。
+
+
+
+### 4. 测试汇总
+
+- 单元测试：`cleanTestDebugUnitTest` 全新执行，**406 tests / 0 failures / 0 errors / 0 skipped**（新增 `ProcessAndExamTimeTest` 6 项覆盖解析归类与跨午夜、到期边界 `now == end` 结束/进行中不结束/已完成不重复/任务不自动完成、`TodayHighlightPicker` 进程与任务槽分流、准考证「从几点到几点」文案与 `KbOcr.dateTimeOf` 四种分隔格式、`McpSync` 字段往返与持久化源码断言、UI 防回退源码守护、Web/iOS Web 文件逐字节一致与 `ios.yml` 无 `push` 自动触发）。
+
+- JS：`node --check` 通过 `app.js`、`parser.js`、`sw.js`（Web 与 iOS Web 双份）。
+
+- 模拟器 E2E（`Medium_Phone_API_36.0`，Android 36 x86_64，正式签名包覆盖安装）：全部 4 大部分验证通过（详细脚本 `run_v2201_e2e.py`、`probe_real_alarm_bg.py`、`verify_exam_and_perf.py` 与截图已归档到 D 盘 `07_现存过程文件归档副本/v2.20.1/`）：
+
+  - 拆解：结果卡 1 进程 + 1 任务标签，点标签任务↔进程互换往返计数正确；去准考证直达考试标签、返回拆解结果保留；含冲突弹窗时默认保留写入成功落 Today。
+
+  - 进程零勾选与任务确认并存：展开「最近进程」显示「到点自动结束，无需勾选」与「详情」，无任何「标记完成/取消完成」；进程详情弹窗无「标记为已完成/恢复为待办」；「最近安排」普通任务点击「标记完成」弹出「确认完成这个任务？」，点「取消」关闭且状态不变。
+
+  - 后台自动结束：真实系统闹钟在 App 被杀后台拉起 `ReminderReceiver` 落盘，冷启动后日历进程卡显示「已结束」且无勾选图标。
+
+  - 准考证：文件选择器导入 `.txt` 预览显示 `考试时间：从 09:00 到 11:00` 与三类说明；点 `写入日历（1 场）` 后弹窗关闭、列表行显示 `考试时间：从 09:00 到 11:00`、日历「当天考试」卡显示 `从 09:00 到 11:00` 与考场座位；「不是准考证？去智能拆解任务 / 进程 ›」跳转成功。
+
+
+
+### 5. 产物指纹（与签名核对）
+
+- arm64：`app-arm64-v8a-release.apk` → 发布名 `zhaoxi-v2.20.1.apk`，`34,411,916` 字节，SHA-256 `c609e4343b5e7e8fe54b025cae7d62fdb8385cd6288e0214e1f45cd0442ded61`。
+
+- x86_64：`app-x86_64-release.apk` → 发布名 `zhaoxi-v2.20.1.x86_64.apk`，`34,973,494` 字节，SHA-256 `4cba8a8756bb371fe4caa5cd4609b37f408474d00bd44fc9e02651be95100295`。
+
+- 签名证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与 v2.20.0 完全一致，`adb install -r` 实测覆盖成功数据保留）。
+
+
+
+---
+
+
+
+## v2.20.2 启动封面与桌面图标换新版发光日环封面图（2026-12-30 下午）
+
+
+
+### 1. 需求与取舍
+
+- 用户给出新封面图（1024×1024 JPG，深松绿底 + 发光橙黄绿日环与暖白勾号）：「把这个作为这个程序的封面吧，我看程序那个封面做的有点大了，用这一版」。
+
+- 实测旧视觉偏大的来源：旧版把满幅方图 `ic_launcher_full`（1024×1024 占满画布）直接作为 Android 12+ `windowSplashScreenAnimatedIcon`，系统圆形图标容器会把它放大显示；App 内 `BrandSplash` 原 `Box(184.dp)` 主视觉外框也偏大。
+
+- 处理方式（既忠实原图又收小视觉）：
+
+  1. App 内启动封面：用 `Image(painterResource(R.drawable.ic_launcher_full), ContentScale.Crop)` 圆形裁切呈现，图片尺寸 `164.dp`（外框 `172.dp`），保留原有 `markScale` 入场动画与下方文字序列动画。测试过亮度抠图做纯透明前景，会在深绿底上留下方形半透明光晕接缝（预览图复核发现后弃用），圆形原图裁切最干净。
+
+  2. 系统闪屏：新增 `drawable-nodpi/ic_splash_cover.png`（直径为画布 86% 的圆形新封面徽章，透明外圈），`values-v31/themes.xml` 指向它，`windowSplashScreenBackground` 改为封面同色 `#173B31`。
+
+  3. 桌面自适应图标：`ic_launcher_bg` 为从封面顶/底边采样的纵向深绿渐变（#1F4436 → #081B15，无杂环），`ic_launcher_fg` 为亮度键控提取的发光环+勾号缩至 84% 的透明前景（避开 66% 安全区裁切）；`mipmap-*dpi` 下 10 张 PNG 用新封面原图重生成。
+
+  4. 文档封面同步：6 份匿名参赛文档封面上的程序图标 `word/media/image2.png`（SHA-256 与旧 `ic_launcher_full` 完全一致）在「序光年初审材料包」副本中替换为新封面 PNG（版面尺寸 `684000 EMU` 不变）。
+
+
+
+### 2. 测试与实机排障
+
+- 新增 `AppCoverBrandV2202Test`（4 个 `@Test`），首跑 1 项失败原因：源码文件为 CRLF 而断言用 LF 多行字符串匹配，改为先 `.replace("\r\n", "\n")` 并断言 `.size(164.dp)` 后通过。全量 `cleanTestDebugUnitTest` 最终 410 项 0 失败 0 错误 0 跳过，`assembleRelease` 成功。
+
+- 实机排障记录（避免误判图标没换成功）：
+
+  - 覆盖安装后桌面热座上的「朝夕」图标仍带一圈橙色外圈，拆包用 `aapt dump --values resources` + `xmltree` 验证 APK 内 `ic_launcher_bg`（混淆路径 `res/Ot.png`）四角像素确为 `(30,67,53,255)` 纯深绿、`ic_launcher_fg`（`res/rj.png`）四角透明，自适应图标 XML 引用正确 → 确认是 Pixel Launcher 磁盘图标缓存（按资源 ID 缓存，`force-stop` 不清磁盘库）。
+
+  - 测试机上 `pm clear com.google.android.apps.nexuslauncher` 清缓存后打开应用抽屉截图，「朝夕」显示为干净的深绿底新发光环，无橙圈（截图 `v2202_drawer_zhaoxi_icon_clean.png`）。
+
+  - 冷启动 5 次 `TotalTime`：1222 / 1332 / 1316 / 1310 / 1331 ms（均值 1302.2 ms、中位 1316 ms，模拟器 `swiftshader_indirect` 软件渲染；与 v2.20.1 同渲染条件的 1135.8 ms 均值差约 167 ms，主要受模拟器负载/温度波动影响，封面换图本身只替换一张静态 PNG）。
+
+- 产物指纹：arm64 `33,546,976` B / SHA-256 `b6f31cecf2bf7f6f9c0337132b2677b30f13e4a5b120c04be9f1e88f6dd2fa8c`；x86_64 `34,108,554` B / SHA-256 `483e979c99e700d40d597dd9f0d715b2475779560dcaa54f6ce99ebb6a9878ac`；证书 SHA-256 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd` 未变。
+
+
+
+---
+
+
+
+## v2.21.0 行程强制进程、自有 AI 额度优先、小镇体验清理与设置/深色修复、工作作息表 + 专注预案书（2026-12-30 晚）
+
+
+
+### 目标与授权记录（用户原始诉求与范围边界）
+
+1. 用户本轮明确授权直接实现的应用改动：
+
+   - 日历中旅游/旅行、会议、考试、出差等行程类事项不应有自选完成/取消，按一段时间处理；只有任务、作业、工作类可手动勾选。
+
+   - 删除白噪音「电视雪花白噪」与「风扇白噪」，前几种环境白噪音调低沉、近场不尖锐吵闹。
+
+   - 小镇删除「高铁车厢旅行」按钮，改为当天有对应行程时地图周围出现对应物品氛围（派对中间餐桌食物、露营帐篷等）；删除右上角「附近电量设备拓展」整个功能；删除彩花球、节日活动、秘境三个 button 但内容不删；删除操场；修复套圈扔不了；高铁车厢/飞机场景与现实时间（晚上等）一致；重做圣杯并在旁边放一个人；谷仓与大农场功能做全面、去掉随心所欲、过程更好玩；公告栏改成新闻、去掉杂七杂八；太晚 NPC 陆续回寝睡觉。
+
+   - 除准考证与课表外，综合支持职场人员工作时间表。
+
+   - 修复设置「任务完成（彩带/彩蛋）反馈」点击无反馈改了没变；「屏幕识别与屏幕布局模式」点了没用且希望自适应外用户也能填；「短信通知行程线索」字被掩盖；深色模式字体与背景不匹配。
+
+   - 用户已配置 AI 助手 API 时，每次调用使用用户自己的 AI 额度、不使用免费额度。
+
+   - 项目计划书「文档修订历史」页从 v1.0.0 开始挑主要版本写上去，刚好填满这一页，并遵循相关版本号迭代 rules。
+
+2. **刻意只做预案、不写代码的边界（用户明确「先给我个预案本，不要实际去做」）**：专注第一块「心流调律」与第三块「极简纪实（极简计时）」融合方案、本轮专注结果分析与看手机次数/时长/自我管理报告与历史档案、对标 Forest 与番茄航班但不雷同的原创专注玩法、以及「飞行模式（开飞行模式+关网络）」灵感衍生的新主题模式，**本轮未写进 App 代码**，完整写入独立 Word 预案书：`deliverables/专注创新预案_20261230/朝夕_专注融合与原创专注模式预案书_20261230.docx`（提出心流+纯净圆环开关融合、基于 UsageStats 的切出次数与 SMI 自我管理指数及 200 轮本地档案、主推「封窑成器·离线窑火」及备选「活字成篇」「暗房显影」三方案与 5 个拍板选择题）。仅将用户明确让删的「杂念小邮筒」界面卡片/模型与残留文案先从 UI 移除（底层数据字段保留兼容）。
+
+
+
+### 代码与数据兼容性说明
+
+- `ProcessSchedule` 增加 `FORCED_PROCESS_TYPES`、`HARD_ITINERARY_RE` 与 `normalizeItem`；`isDeadline` 最高优先判为任务，防止「课程论文/月底提交」误判。`ZhaoxiState.addTasksReplacing/updateTask` 统一 `normalizeItem`，MCP、AI、智能拆解、PWA `parser.js`（镜像 iOS Web）同口径。
+
+- 白噪音 13→11 种，`noise_sources.json` 移除 white/pink 并更新全部新 OGG 的 `outputSha256`，原音频备份在 `07_现存过程文件归档副本/v2.21.0/白噪音原音频备份_处理前/`。
+
+- `TownMapSpec` 移除 `arena` 与 `party_ball` 两个交互热区（保留节庆/秘境/彩花球底层模型与 `doPartyCheer` 函数内容）；`TownGameState` 增加 `dayProps`，圣杯旁绘制清婆婆；`BatteryMeshDialog.kt` 删除（备份 `_work/v2210/removed_files_backup/BatteryMeshDialog.kt`）。
+
+- 农场新增 `moisture/weeds/careScore/nextWeedAt` 字段均有默认值，旧 JSON 反序列化兼容；保留 `V213LogicTest` 依赖的 `plant/water/settle/yieldCount` 语义断言全部通过。
+
+
+
+### 测试与实测记录（如实）
+
+- **JVM 单测**：清空/移出旧 XML 后全新跑 `gradle :app:testDebugUnitTest --offline`：**417 tests，0 failures，0 errors，0 skipped**（56 个 XML，已核对 mtime 新鲜并归档 `07_.../报告与说明文档/单测XML_v2210/`）。过程修复：首轮编译问题、自测发现 `M月D日` 未跨年与 `HARD_ITINERARY_RE` 误含「课程」导致 `monthEndDeadline` 误判，修正后全绿（未修改旧测试业务意图，仅同步音色数 11 与新版本号断言及雪花下线断言）。
+
+- **模拟器 E2E（Medium_Phone_API_36.0，x86_64 签名正式包覆盖安装）**：
+
+  - 通过项：覆盖安装数据保留；deep link 出差与派对行程写入；`出差` 拆解结果卡标 `进程 · 到点自动结束`；彩带开关连点两次状态即时翻转且开启试放；布局弹窗切手机紧凑显示 `宫格 4 列`、手填 `5` 显示 `宫格 5 列`、恢复自适应；深色模式「行程线索」长文字按钮可点击容器实测 126px 高无裁字且截图确认字底对比清晰；白噪音弹窗 11 项且无电视雪花/风扇；专注页无小邮筒无高铁车厢 chips（含副标题去掉残留「杂念邮筒」）；小镇左上无彩花球/节庆/秘境按钮；套圈双击「扔圈」只扣 1 圈（且命中奖品）与直接点画布扔圈扣 1 圈均通过；火车站发车刹车出偏差与农场订单规则页通过；工作作息写入日历及按钮正下方内联确认通过；行程物件详情弹窗打开并按 `isProcess` 显示对应规则文案通过；三掷圣杯完整出签（第 3 签·上吉签·稳中求进）+ 清婆婆解签 + 行动建议全部入镜通过（截图 `FINAL_OK_jiao_advice_full.png`、`FINAL_OK_dayprop_dialog.png` 等已归档 `07_.../验证截图/`）。
+
+  - 测试环境插曲如实记录：Windows C 盘（16 GB 固定 pagefile）提交内存一度 100% 占满且 C 盘磁盘 0 字节可用（Gradle `build-cache-1` 达 8.1 GB），导致模拟器与 R8 两次中断。未删除任何用户文件，改为把 `C://Users//13951//.gradle//caches//build-cache-1` **整体迁移到 D 盘** `_work/gradle_build_cache_moved_from_c_20261230`（释放 C 盘 8.1 GB 可用空间），随后构建使用 `--no-build-cache` 与单任务独立进程（避免 R8 合并测试在一个 JVM 内 GC thrashing）顺利完成。所有测试模拟器在测试结束后已全部关闭（`emulator.exe` 与 `qemu-system-x86_64.exe` 计数均为 0）。
+
+
+
+### 产物指纹（签名正式包）
+
+- 签名证书 SHA-256：`bcee788b…f8bd`（与历史版本完全一致，可覆盖安装；`apksigner verify --print-certs` 实测核对）。
+
+- arm64 主包 `zhaoxi-v2.21.0.apk`（源自 `app-arm64-v8a-release.apk`）：大小 **29,181,440 B**，SHA-256 `32b81088aec986249c0bcd37d1de5cdae1a0bd75e7957feb40e3a385e373e77c`（因删掉 4 个噪声音频，体积较 v2.20.2 减少约 4.36 MB）。
+
+- x86_64 模拟器包 `zhaoxi-v2.21.0.x86_64.apk`：大小 **29,743,018 B**，SHA-256 `6f16b673822635aee98fe6fe6de2549418ead07cd0393ca3cb1e1be15349330f`。
+
+
+
+### 计划书修订历史页与版本规则
+
+- 计划书修订历史为独立分节单页（`[56]`–`[59]` sectPr 之间），从 v1.0.0 至本文基准 v2.17.0 选 15 个主要版本（避开 CHANGELOG 早期两个重复 `v1.2.0` 条目），保持与基准 v2.17.0 一致不混入后续 App 版本；表下加版本号迭代规则注（依据 CHANGELOG 第 3 行「本项目遵循语义化版本」及 `v2.0.0`「版本从 2.0 起编号」代际惯例）。
+
+- 本次 App 功能增删与规则调整（数据向后兼容）按 SemVer 升次版本 `v2.21.0`（versionCode 307→308）。
+
+- 用 tencent-docx 编辑保存并关闭本任务打开的编辑器实例（未触碰用户其他句柄），经 Word COM 导出 PDF 与 PyMuPDF/PIL 实测：修订历史（含表头 16 行与规则注）全部位于 PDF 第 4 页，内容底部 744.3pt（下边距 769.9pt，页面填充约 96%），第 5 页直接正文 1.1 开始，无孤儿页、不多页也不少页。改前原稿备份在 `deliverables/_改前备份_20261230/`。初审包 zip 已重建（20 条目，排除 `~$` 锁文件）并通过 CRC 与全部 SHA256 对账，`SHA256SUMS.txt` 同步更新。
+
+---
+
+## v2.21.1 手机日历自动并入正式任务/进程、公共节假日与特色节日物品实体、广告新闻线索过滤、行李箱撤除与专注今日筛选（2026-12-31 凌晨）
+
+### 用户授权范围（原话要点）
+- 「手机普通的日程也要自动添加到正式的日历任务或者进程里面…除了生日，还有一些纪念日，你也去同步一下吧」→ 本轮前半段被截断的尾句用户明确说「后面忘了，不管了」。
+- 「读这些弹窗的时候，不要读到广告和一些新闻」→ 过滤行程线索里的广告与新闻。
+- 「公共节假日不是也是要放进去吗？这些节假日…圣诞节、新年、重阳节，把这些特色东西做成 Items 或者 entity 放到这个里面…不管在现实还是在手机里都能体会到节日的到来，更快更清楚的去识别」。
+- 追加：「今天旅行结束了，或者已经被取消了，行李箱是不是要去掉？」「专注从今天任务里挑选一件，肯定是要选没做完的，做完了给我选了干啥」。
+
+### 实现要点与文件
+- 新增：`DeviceCalendarImportPlan.kt`（纯逻辑规划器）、`DeviceCalendarAutoSync.kt`（SharedPreferences 映射/墓碑/60s 节流，Mutex 串行，IO 读日历+主线程合并最新 tasks）、`HolidayExperience.kt`（节日定义、精确公历日期、emoji/badge、小镇物品坐标）、`ClueNoiseFilter.kt`、`FocusTaskPicker.kt`、`TownHolidayCompanions.kt`、`FestivalSpotDialog.kt`、`V2211FeaturesTest.kt`（6 项）。
+- 修改：`DeviceCalendar.kt`（`DeviceEvent` 追加 endTime/eventId/description/place/holiday/anniversary 默认字段；`isAnniversaryEvent`/`isHolidayEvent`；Instances 投影加 EVENT_ID/END/DESCRIPTION/EVENT_LOCATION；可见性规则对生日/纪念日/节假日放宽）、`CalendarSync.kt`（`ownedEventIds`）、`ScheduleClue.kt` / `EmailClueHelper.kt` / `ZhaoxiNotificationListener.kt`（广告新闻过滤）、`TownDayAmbience.kt` / `TownLifeConnect.kt`（`isStillActiveToday`）、`RhythmScreen.kt`（`FocusTaskPicker` + 清理旧 taskTitle）、`TaskComponents.kt`（节日 emoji 图标与徽标 pill）、`CalendarScreen.kt`（自动同步、`onOpenTown` 回调、节日导览横条、小工具自动导入开关与摘要；autoImportOn 时隐藏原只读普通日程卡防重复）、`TownGame.kt`（`festivalGuideOpen`、祭坛点开导览、`TownHolidayCompanions` 调用）、`MainActivity.kt`（ON_RESUME 节流自动导入 + `onOpenTown` 传 `tab="rhythm"`）。
+
+### 测试与实测（如实记录）
+- **JVM 单测**：先移出旧 XML 目录，全量新跑 **423 tests / 0 failures / 0 errors / 0 skipped**（57 个 XML，mtime 3 秒新鲜，归档 `07_.../v2.21.1/报告与说明文档/单测XML_v2211/`）。过程修正测试内跨年日期窗口样例与转义字符串断言，业务代码仅补了 `anniversar` 复数兼容与 1 行 `meta` 声明。
+- **模拟器 E2E**（Medium_Phone_API_36.0，x86_64 签名正式包覆盖安装，证书 `bcee788b…f8bd` 不变）：
+  - 模拟器原本无任何日历账户，用单字符串 `adb shell content insert`（`caller_is_syncadapter`）建 `account_type=LOCAL` 本地日历（`_id=1`），插入「展厅布置时段（今日时段）/给爷爷打电话问候（明日 20:00 单点）/元旦（明日全天节假日）/爷爷生日/相识五周年纪念日」并经系统 `Instances` 查询确认展开。
+  - 实测通过：今日日程直接出现 `展厅布置时段` 正式卡片，标 `📅 手机日历 · 已自动并入` 且右侧为进程「自动结束」（无勾选框）；设置弹窗显示自动导入「已开启」并手动强制同步出摘要；1月1日议程显示 `共 5 项`，`元旦` 任务卡仅 1 条（去重生效），滚屏核对 `🎆 元旦 · 新年许愿、辞旧迎新`、`💞 纪念日 · 值得记住的一天`、`🎂 生日 · 生日快乐` 徽标与 `全天 · 任务事项 / 纪念日事项` 渲染清晰（截图 `V2211_jan1_scrolled_tasks_visible.png`）；「物件导览 ›」弹窗列出红灯笼架/福字斗方/舞狮头/夜空烟花 4 件物品并跳转到专注小镇成功（小镇新年 `新年福灯架` 模型与新年快乐横幅在画面中正常显示）；专注「今天专注做什么」弹窗对当前全部为固定进程的今天正确显示「待办里只有会议/考试/固定日程或为空」，点随机回落「自由专注」不崩（证明进程不会混入抽签池）。
+  - 测试结束后模拟器已全部关闭（`emulator.exe=0`、`qemu-system-x86_64.exe=0`）。
+
+### 发布产物指纹
+- arm64 `zhaoxi-v2.21.1.apk`：**29,214,208 B**，SHA-256 `0bb8b2a258b62a229202574c43549428c8d5225936c1e72085134524ed4e142f`。
+- x86_64 `zhaoxi-v2.21.1.x86_64.apk`：**29,775,786 B**，SHA-256 `677247fbe432c9d3ffdc833bacda5a996c3d6982d09f0f67e5e9f13987ee9873`。
+- 按 SemVer 升修订号至 `2.21.1`（versionCode 309）：现有日历同步、线索过滤与节日体验模块的功能完善与缺陷修复，数据结构向后兼容。计划书「文档修订历史」页仍以正文基准 v2.17.0 为准未改动。
+

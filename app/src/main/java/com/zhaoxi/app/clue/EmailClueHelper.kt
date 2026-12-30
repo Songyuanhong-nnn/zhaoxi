@@ -150,8 +150,9 @@ object EmailClueHelper {
     fun looksLikeEmailSchedule(input: EmailClueInput): Boolean {
         val text = input.combined
         if (text.length < 2) return false
-        // 广告促销 / 验证码账单硬拦截（调用方与本地均先检查 ScheduleClue 的拦截器，这里再兜一次强广告词）
-        if (AD_BLOCK.containsMatchIn(text)) return false
+        // 广告促销 / 验证码账单 / 新闻资讯硬拦截（统一走 ScheduleClue 与 ClueNoiseFilter 双保险）
+        if (ScheduleClue.isAdOrNoise(text) || AD_BLOCK.containsMatchIn(text)) return false
+        if (ClueNoiseFilter.isAdOrNews(input.subjectTitle)) return false
         if (ScheduleClue.looksLikeScheduleClue(input.pkg, text)) return true
         // 私人邀约类邮件：标题或正文有「玩/约/聚餐/见面/集合/出发/一起」等私人事项词 + 正文或标题有时间线索
         val personalHint = PERSONAL_INVITE_HINT.containsMatchIn(text)
@@ -163,7 +164,7 @@ object EmailClueHelper {
     }
 
     private val AD_BLOCK = Regex("优惠|折扣|促销|秒杀|限时|开抢|抢购|抢券|领券|满减|立减|红包|福利|拼团|砍价|返利|清仓|特卖|大促|狂欢|免费领|免费领|抽奖|店庆|年货节|退订|退订回T")
-    private val PERSONAL_INVITE_HINT = Regex("出来玩|一起玩|聚餐|吃饭|约饭|约你|见面|碰头|聚一聚|聚聚|集合|出发|看电影|逛街|打球|爬山|旅游|旅行|露营|唱K|剧本杀|密逃|约|聚|不见不散|来找我|去找你|来我家|去你那儿|一块儿|一起")
+    private val PERSONAL_INVITE_HINT = Regex("出来玩|一起玩|聚餐|吃饭|约饭|约你吃饭|见面|碰头|聚一聚|聚聚|集合|出发|看电影|逛街|打球|爬山|旅游|旅行|露营|唱K|剧本杀|密逃|不见不散|来找我|去找你|来我家|去你那儿|一块儿|一起吃")
 
     /**
      * 构造交给智能拆解的文本：标题具体则以标题为核心、正文作补充；标题空泛则明确要求以正文为准。

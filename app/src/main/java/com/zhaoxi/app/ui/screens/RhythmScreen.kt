@@ -324,10 +324,17 @@ fun RhythmScreen(
         }
     }
 
-    val candidates = remember(state.data.tasks) {
-        state.data.tasks
-            .filter { !it.done && it.type != TaskType.MEETING && it.type != TaskType.EXAM && !isScheduledEvent(it) }
-            .sortedWith(compareBy({ !it.isDeadline }, { it.date }, { it.time ?: "99:99" }))
+    // v2.21.1：「从今天的作业/任务里选一件」严格只选今天未完成的任务（进程/会议/考试不入池），已完成绑定自动清除
+    val todayForPick = remember(state.data.tasks) { java.time.LocalDate.now() }
+    val candidates = remember(state.data.tasks, todayForPick) {
+        com.zhaoxi.app.focus.FocusTaskPicker.candidates(state.data.tasks, todayForPick)
+    }
+    LaunchedEffect(state.data.tasks, todayForPick) {
+        if (!FocusEngine.running && FocusEngine.taskTitle.isNotBlank() &&
+            !com.zhaoxi.app.focus.FocusTaskPicker.isBoundTaskStillOpen(FocusEngine.taskTitle, state.data.tasks, todayForPick)
+        ) {
+            FocusEngine.taskTitle = ""
+        }
     }
 
     fun requestStart() {

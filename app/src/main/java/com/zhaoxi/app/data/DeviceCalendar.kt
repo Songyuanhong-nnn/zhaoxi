@@ -20,7 +20,13 @@ data class DeviceEvent(
     val allDay: Boolean = false,
     val birthday: Boolean = false,
     val calendarName: String = "",
-    val personName: String = ""
+    val personName: String = "",
+    val endTime: String? = null,
+    val eventId: Long = 0L,
+    val description: String = "",
+    val place: String = "",
+    val holiday: Boolean = false,
+    val anniversary: Boolean = false
 )
 
 data class BirthdayPerson(val name: String, val date: String, val calendarName: String = "")
@@ -64,6 +70,25 @@ object DeviceCalendar {
             accountType.equals("com.android.contacts", ignoreCase = true) || accountType.contains("contacts", true)
     }
 
+    /** 纪念日识别：标题含纪念/周年/恋爱结婚等词，或所在日历为纪念日历（小米/华为/vivo/Outlook 常见）。 */
+    fun isAnniversaryEvent(title: String, calendarName: String = ""): Boolean {
+        val t = title.trim()
+        val c = calendarName.trim()
+        if (isBirthdayEvent(title, calendarName)) return false
+        if (c.contains("纪念") || c.contains("anniversar", true)) return true
+        return Regex("纪念日|纪念|周年|结婚|恋爱纪念|相恋|交往|相识纪念|订婚|金婚|银婚|anniversary", RegexOption.IGNORE_CASE).containsMatchIn(t)
+    }
+
+    /** 公共节假日识别：节假日订阅日历（中国节假日/放假日历/Public holidays 等）或全天且标题命中特色节日。 */
+    fun isHolidayEvent(title: String, calendarName: String = "", accountType: String = "", allDay: Boolean = false): Boolean {
+        val t = title.trim()
+        if (t.isEmpty() || isBirthdayEvent(title, calendarName)) return false
+        val c = calendarName.trim()
+        val byCal = c.contains("节假日") || c.contains("放假") || c.contains("假期安排") || c.contains("holiday", true) || accountType.contains("holiday", true)
+        if (byCal) return true
+        return allDay && HolidayExperience.matchByTitle(t) != null && t.length <= 20
+    }
+
     /** 把「妈妈的生日」「Birthday · Tom」「XX生日会」整理成过生日人的名字。 */
     fun birthdayPersonName(title: String, calendarName: String = ""): String {
         var s = title.trim()
@@ -100,7 +125,11 @@ object DeviceCalendar {
                 CalendarContract.Instances.TITLE,
                 CalendarContract.Instances.BEGIN,
                 CalendarContract.Instances.ALL_DAY,
-                CalendarContract.Instances.CALENDAR_ID
+                CalendarContract.Instances.CALENDAR_ID,
+                CalendarContract.Instances.EVENT_ID,
+                CalendarContract.Instances.END,
+                CalendarContract.Events.DESCRIPTION,
+                CalendarContract.Events.EVENT_LOCATION
             )
             val cursor = CalendarContract.Instances.query(ctx.contentResolver, proj, begin, finish)
             cursor?.use { c ->
@@ -108,20 +137,40 @@ object DeviceCalendar {
                 val iBegin = c.getColumnIndexOrThrow(CalendarContract.Instances.BEGIN)
                 val iAll = c.getColumnIndexOrThrow(CalendarContract.Instances.ALL_DAY)
                 val iCal = c.getColumnIndexOrThrow(CalendarContract.Instances.CALENDAR_ID)
+                val iEventId = c.getColumnIndex(CalendarContract.Instances.EVENT_ID)
+                val iEnd = c.getColumnIndex(CalendarContract.Instances.END)
+                val iDesc = c.getColumnIndex(CalendarContract.Events.DESCRIPTION)
+                val iLoc = c.getColumnIndex(CalendarContract.Events.EVENT_LOCATION)
                 while (c.moveToNext()) {
                     val title = c.getString(iTitle)?.trim().orEmpty()
                     val meta = metas[c.getLong(iCal)]
-                    val bday = isBirthdayEvent(title, meta?.name.orEmpty(), meta?.accountType.orEmpty())
-                    // 隐藏日历的普通提醒不混入；生日日历即使被默认隐藏也允许同步生日。
-                    if (meta != null && !meta.visible && !bday) continue
-                    if (title.isEmpty() && !bday) continue
+                    val calName = meta?.name.orEmpty()
+                    val calType = meta?.accountType.orEmpty()
                     val ms = c.getLong(iBegin)
                     val allDay = c.getInt(iAll) == 1
+                    val bday = isBirthdayEvent(title, calName, calType)
+                    val ann = !bday && isAnniversaryEvent(title, calName)
+                    val hol = !bday && !ann && isHolidayEvent(title, calName, calType, allDay)
+                    // 隐藏日历里的普通日程不混入（尊重用户在系统日历 App 的隐藏选择）；生日/纪念日/节假日允许同步。
+                    if (meta != null && !meta.visible && !bday && !ann && !hol) continue
+                    if (title.isEmpty() && !bday) continue
                     val d = dateForMillis(ms, allDay, zone)
                     if (d.isBefore(start) || d.isAfter(endInclusive)) continue
-                    val person = if (bday) birthdayPersonName(title, meta?.name.orEmpty()) else ""
+                    val person = if (bday) birthdayPersonName(title, calName) else ""
                     val time = if (allDay) null else Instant.ofEpochMilli(ms).atZone(zone).toLocalTime().toString().take(5)
-                    out.add(DeviceEvent(d.toString(), title.ifBlank { "$person 生日" }.take(40), time, allDay, bday, meta?.name.orEmpty(), person))
+                    val endTime = if (allDay || iEnd < 0) null else runCatching {
+                        val endMs = c.getLong(iEnd)
+                        if (endMs > ms) Instant.ofEpochMilli(endMs).atZone(zone).toLocalTime().toString().take(5) else null
+                    }.getOrNull()
+                    val eventId = if (iEventId >= 0) c.getLong(iEventId) else 0L
+                    val desc = if (iDesc >= 0) c.getString(iDesc).orEmpty().take(200) else ""
+                    val loc = if (iLoc >= 0) c.getString(iLoc).orEmpty().take(80) else ""
+                    out.add(
+                        DeviceEvent(
+                            d.toString(), title.ifBlank { "$person 生日" }.take(40), time, allDay, bday, calName, person,
+                            endTime = endTime, eventId = eventId, description = desc, place = loc, holiday = hol, anniversary = ann
+                        )
+                    )
                 }
             }
         } catch (se: SecurityException) {
@@ -130,7 +179,7 @@ object DeviceCalendar {
             lastError = e.message.orEmpty().take(120).ifBlank { "query_failed" }
             android.util.Log.e("ZhaoxiCal", "eventsBetween failed $start..$endInclusive lastError=$lastError", e)
         }
-        return out.distinctBy { "${it.date}|${it.title}|${it.time}|${it.birthday}" }
+        return out.distinctBy { "${it.date}|${it.title}|${it.time}|${it.birthday}|${it.eventId}" }
             .sortedWith(compareBy({ it.birthday.not() }, { it.date }, { it.time ?: "00:00" }))
     }
 

@@ -535,6 +535,14 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     }
 
     // 专注结算：完成发工分与经验，放弃记一次中断（由引擎统一抛出，切页也不丢）
+    // v2.21.1：回到前台自动增量导入手机日历普通日程、生日、纪念日与公共节假日到正式任务/进程（默认开启，60 秒节流）
+    LaunchedEffect(foregroundTick, onboardingDone, showSplash) {
+        if (showSplash || !onboardingDone) return@LaunchedEffect
+        if (com.zhaoxi.app.data.DeviceCalendarAutoSync.isEnabled(context) && com.zhaoxi.app.data.DeviceCalendar.hasPermission(context)) {
+            runCatching { com.zhaoxi.app.data.DeviceCalendarAutoSync.syncNow(context, state, force = false) }
+        }
+    }
+
     LaunchedEffect(FocusEngine.result) {
         val r = FocusEngine.consumeResult() ?: return@LaunchedEffect
         FocusOverlay.hide()
@@ -844,7 +852,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onOpenHabits = { showHabits = true },
                     onOpenCourses = { showCourses = true },
                     onToggleImportant = { state.toggleImportant(it) },
-                    notebookRequestTick = calendarNotebookTick
+                    notebookRequestTick = calendarNotebookTick,
+                    onOpenTown = { tab = "rhythm" }
                 )
                 "rhythm" -> RhythmScreen(state = state, onBanner = { banner = it }, onOpenCloud = { showCloud = true }, onOpenNews = { showNews = true }, onOpenWord = { showWordStudy = true })
                 else -> ProfileScreen(

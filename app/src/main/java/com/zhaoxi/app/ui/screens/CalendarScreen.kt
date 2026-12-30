@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -120,6 +122,7 @@ fun CalendarScreen(
     onOpenCourses: () -> Unit = {},
     onToggleImportant: (String) -> Unit = {},
     notebookRequestTick: Int = 0,
+    onOpenTown: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val today = remember { LocalDate.now() }
@@ -150,6 +153,15 @@ fun CalendarScreen(
     var showCalSyncSettings by remember { mutableStateOf(false) }
     var showClueDialog by remember { mutableStateOf(false) }
     var devEventsExpanded by remember { mutableStateOf(false) }
+    val calScope = androidx.compose.runtime.rememberCoroutineScope()
+    var autoImportOn by remember { mutableStateOf(com.zhaoxi.app.data.DeviceCalendarAutoSync.isEnabled(calCtx)) }
+    var calSyncMsg by remember { mutableStateOf(com.zhaoxi.app.data.DeviceCalendarAutoSync.lastSummary(calCtx)) }
+    var festivalGuideItem by remember { mutableStateOf<com.zhaoxi.app.data.BuiltinHoliday?>(null) }
+    LaunchedEffect(calPermTick, calGranted, autoImportOn) {
+        if (calGranted && autoImportOn) {
+            calSyncMsg = com.zhaoxi.app.data.DeviceCalendarAutoSync.syncNow(calCtx, state, force = false)
+        }
+    }
     val calListState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(selectedIso, calPermTick, month) {
         selectedDeviceEvents = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -164,6 +176,7 @@ fun CalendarScreen(
         monthBirthdayDates = list.filter { it.birthday }.map { it.date }.toSet()
     }
     val selectedDate = remember(selectedIso) { runCatching { LocalDate.parse(selectedIso) }.getOrDefault(today) }
+    val selectedBuiltins = remember(selectedIso) { com.zhaoxi.app.data.HolidayExperience.builtinOn(selectedDate) }
     // v2.7.6：课表与考试按日期实时投影（不复制任务）：修改课程 / 准考证后月历与议程立即同步
     val data = state.data
     val selectedCourses = remember(data.courses, data.termStart, data.periodTimes, selectedIso) {
@@ -202,7 +215,7 @@ fun CalendarScreen(
     }
     // v2.13：手机系统日历（含重复生日）只读同步展示；纯系统事件的日子也进入议程渲染分支
     val deviceEvents = selectedDeviceEvents
-    val selectedTotal = selectedTasks.size + selectedFixed + deviceEvents.size
+    val selectedTotal = selectedTasks.size + selectedFixed + (if (autoImportOn) 0 else deviceEvents.size)
 
     fun moveMonth(delta: Long) {
         val target = month.plusMonths(delta)
@@ -432,7 +445,31 @@ fun CalendarScreen(
                         }
                     }
 
-                    if (selectedTotal == 0) {
+                    if (selectedBuiltins.isNotEmpty()) {
+                        item(key = "builtin_holiday_strip") {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                selectedBuiltins.forEach { h ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(TealSoft)
+                                            .border(1.dp, Teal.copy(alpha = 0.45f), RoundedCornerShape(18.dp)).padding(horizontal = 13.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(h.def.emoji, fontSize = 20.sp)
+                                        Spacer(Modifier.width(9.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text("${h.def.name} · ${if (h.date == today) "就是今天" else "公共/传统节日"}", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                            Text(h.def.tip + " · 小镇已布置对应物品", fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 1)
+                                        }
+                                        Box(
+                                            Modifier.clip(RoundedCornerShape(50)).background(CardWhite).clickable { festivalGuideItem = h }.padding(horizontal = 10.dp, vertical = 7.dp)
+                                        ) { Text("物件导览 ›", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (selectedTotal == 0 && selectedBuiltins.isEmpty()) {
                         item(key = "emptyAgenda") {
                             Column(
                                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
@@ -503,7 +540,7 @@ fun CalendarScreen(
                                 ExamAgendaCard(slot = slot, onClick = onOpenCourses, modifier = Modifier.animateItem(fadeInSpec = tween(200), placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f), fadeOutSpec = tween(150)))
                             }
                         }
-                        val normalDeviceEvents = deviceEvents.filter { !it.birthday }
+                        val normalDeviceEvents = if (autoImportOn) emptyList() else deviceEvents.filter { !it.birthday }
                         if (normalDeviceEvents.isNotEmpty()) {
                             item(key = "device_cal_header") {
                                 Row(
@@ -582,6 +619,19 @@ fun CalendarScreen(
             }
         }
     }
+    festivalGuideItem?.let { h ->
+        com.zhaoxi.app.ui.screens.FestivalSpotDialog(
+            emoji = h.def.emoji,
+            festivalName = h.def.name,
+            dateText = "${h.date} · " + (if (h.date == today) "就是今天！" else "节日当天小镇布置"),
+            customTip = "${h.def.tip}。节日当天小镇广场会布置下面对应的物品与实体，进小镇即可近距离感受节日。",
+            items = com.zhaoxi.app.data.HolidayExperience.townItemsForTheme(h.def.theme ?: com.zhaoxi.app.data.TownTheme.NONE),
+            linkedTasks = selectedTasks.filter { it.date == h.date.toString() },
+            onOpenTown = { festivalGuideItem = null; onOpenTown() },
+            onClose = { festivalGuideItem = null }
+        )
+    }
+
     if (showCalSyncSettings) {
         com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { showCalSyncSettings = false }) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -589,12 +639,36 @@ fun CalendarScreen(
                     Text("日历小工具", fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
                     Text("关闭", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clickable { showCalSyncSettings = false }.padding(6.dp))
                 }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (calGranted) TealSoft else AmberSoft).clickable {
-                    if (!calGranted) calPermLauncher.launch(android.Manifest.permission.READ_CALENDAR) else calPermTick++
-                }.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (calGranted) "✓ 手机日历已同步（生日自动标记）· 点此刷新" else "授权读取手机日历与生日", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(if (calGranted) TealSoft else AmberSoft).clickable {
+                    if (!calGranted) calPermLauncher.launch(android.Manifest.permission.READ_CALENDAR)
+                    else {
+                        calScope.launch {
+                            calSyncMsg = com.zhaoxi.app.data.DeviceCalendarAutoSync.syncNow(calCtx, state, force = true)
+                            calPermTick++
+                        }
+                    }
+                }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (calGranted) "✓ 手机日历已连接（点此立即同步正式日程）" else "授权读取手机日历（日程/生日/纪念日/节假日）", fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
                     Text("刷新", fontFamily = Sans, fontSize = 11.sp, color = Teal)
                 }
+                Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep).clickable {
+                    autoImportOn = !autoImportOn
+                    com.zhaoxi.app.data.DeviceCalendarAutoSync.setEnabled(calCtx, autoImportOn)
+                    if (autoImportOn) {
+                        calScope.launch {
+                            calSyncMsg = com.zhaoxi.app.data.DeviceCalendarAutoSync.syncNow(calCtx, state, force = true)
+                            calPermTick++
+                        }
+                    }
+                }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("手机普通日程/生日/纪念日/节假日自动进入朝夕任务与进程", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (autoImportOn) "已开启" else "已关闭", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (autoImportOn) Teal else InkSoft)
+                }
+                if (calSyncMsg.isNotBlank()) {
+                    Text(calSyncMsg, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = Teal, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+                }
+                Text("行程结束后或任务完成后自动结束的进程不会重复生成；你在朝夕删除过的手机日程不会反复加回；朝夕写回手机日历的事件已自动排除不会翻倍。", fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 14.sp, color = InkSoft, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp))
                 Box(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep).clickable {
                     showCalSyncSettings = false; showLeaveShift = true
                 }, contentAlignment = Alignment.Center) {

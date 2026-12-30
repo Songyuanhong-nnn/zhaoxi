@@ -50,10 +50,21 @@ object TownDayAmbience {
         }
     }
 
-    fun detectToday(tasks: List<TaskItem>, today: LocalDate): List<TownDayAmbienceProp> {
+    /** 已手动完成/取消(done=true)、或进程已到显式结束时刻的事项不再触发小镇氛围物件（如旅行结束后撤掉行李箱）。 */
+    fun isStillActiveToday(t: TaskItem, now: java.time.LocalDateTime = java.time.LocalDateTime.now()): Boolean {
+        if (t.done) return false
+        val explicitEnd = ProcessSchedule.normalizeHm(t.endTime) ?: ProcessSchedule.noteEndTime(t.note)
+        if (explicitEnd != null) {
+            val endAt = ProcessSchedule.endDateTime(t)
+            if (endAt != null && !endAt.isAfter(now)) return false
+        }
+        return true
+    }
+
+    fun detectToday(tasks: List<TaskItem>, today: LocalDate, now: java.time.LocalDateTime = java.time.LocalDateTime.now()): List<TownDayAmbienceProp> {
         val iso = today.toString()
-        val candidates = tasks.filter { it.date == iso && !it.source.startsWith("travel_prep:") }
-            .sortedWith(compareBy({ it.done }, { it.time ?: "99:99" }, { it.createdAt }))
+        val candidates = tasks.filter { it.date == iso && !it.source.startsWith("travel_prep:") && isStillActiveToday(it, now) }
+            .sortedWith(compareBy({ it.time ?: "99:99" }, { it.createdAt }))
         val seenKinds = LinkedHashSet<DayPropKind>()
         val out = ArrayList<TownDayAmbienceProp>()
         for (t in candidates) {
