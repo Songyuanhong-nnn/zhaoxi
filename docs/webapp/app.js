@@ -2628,7 +2628,7 @@ function checkUpdate(){
     if(!rel||!rel.tag_name||rel.draft||rel.prerelease) return fail(t('还没有已发布的正式版本。','No published release found yet.'));
     const ver=String(rel.tag_name).replace(/^v/i,'');
     const assets=(rel.assets||[]).map(a=>({name:a.name,url:a.browser_download_url}));
-    const apk=assets.find(a=>/\.apk$/i.test(a.name)), zip=assets.find(a=>/\.zip$/i.test(a.name));
+    const apks=assets.filter(a=>/\.apk$/i.test(a.name)), isX86Apk=a=>/x86_64|x86-64|amd64/i.test(a.name), apk=apks.find(a=>!isX86Apk(a))||apks[0], x86Apk=apks.find(a=>isX86Apk(a)&&a!==apk), zip=assets.find(a=>/\.zip$/i.test(a.name));
     if(cmpVer(ver,APP_VERSION)<=0){ if(updateInfo&&cmpVer(updateInfo.version,APP_VERSION)>0){ applyUpdate(); }
       return finish(`<h3>${t('检查更新','Check for updates')}</h3><div class="msub">${t(`已是最新版本 v${APP_VERSION}`,'You are on the latest version v'+APP_VERSION)}</div><div class="kv" style="background:var(--paper);border-radius:14px;padding:10px 12px"><div><b>${t('当前版本','Current version')}</b><small>v${APP_VERSION} · ${t('网页 / PWA 跨端版','Web / PWA')}</small></div><span class="chip on">${esc(rel.tag_name)}</span></div><div class="foot"><button class="btn soft" data-act="closeModal">${t('好的','Done')}</button><a class="btn sm soft" href="${esc(RELEASES_PAGE)}" target="_blank" rel="noopener">${t('查看发布记录','Release notes')}</a></div>`);
     }
@@ -2637,6 +2637,7 @@ function checkUpdate(){
       ${notes?`<div class="update-notes">${esc(notes.slice(0,1200))}</div>`:''}
       <div class="foot" style="justify-content:flex-start">
         ${apk?`<a class="btn sm ${(DEV&&(DEV.android||DEV.ios))?'':'soft'}" href="${esc(apk.url)}" target="_blank" rel="noopener">⬇ ${t('下载 Android APK','Download Android APK')}</a>`:''}
+        ${x86Apk?`<a class="btn sm soft" href="${esc(x86Apk.url)}" target="_blank" rel="noopener">⬇ ${t('下载 Android x86_64 模拟器包','Download Android x86_64 APK')}</a>`:''}
         ${(()=>{const exe=assets.find(a=>/\.exe$/i.test(a.name)); return exe?`<a class="btn sm ${(DEV&&(DEV.win||DEV.pcClient))?'':'soft'}" href="${esc(exe.url)}" target="_blank" rel="noopener">⬇ ${t('下载 Windows 桌面版 exe','Download Windows desktop exe')}</a>`:'';})()}
         ${(DEV&&DEV.ios)?`<a class="btn sm" href="install.html" target="_blank" rel="noopener">📲 ${t('iPhone 安装到主屏幕','Install on iPhone')}</a>`:''}
         ${zip?`<a class="btn sm soft" href="${esc(zip.url)}" target="_blank" rel="noopener">⬇ ${t('下载跨端网页版 ZIP','Download web ZIP')}</a>`:''}

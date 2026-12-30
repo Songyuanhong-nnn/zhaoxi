@@ -169,3 +169,8 @@
 ### 5. 测试、构建与 Git 发布
 - 单元测试：`@Test` 方法总数保持 **389 项**不变，新增断言合入 `V2170FeaturesTest`、`AdaptivePlannerTest`、`V2152FeaturesTest` 现有测试方法（含旧智能排期断言与新边界兼容通过、MCP 全链路、标签与热区间距、电量在线窗口 > 刷新周期、无 `sceneFade` 残留源码断言）；`V2152FeaturesTest` 旧 `townBootReady` 源码字符串断言同步更新为新平滑入场标识。全量 `testDebugUnitTest assembleRelease --offline`（JDK 21.0.13）通过，XML 汇总 389/0/0/0。
 - 版本：`versionCode 303` / `versionName "2.18.0"`；`docs/webapp/version.json` 与 `LanToolsAndBatteryEndpoints` 版本串同步。arm64 Release APK 签名证书 SHA-256 `bcee788b…f8bd` 未变（可覆盖安装保留数据），APK 内高德 Key 检索 0 命中。
+
+### 6. 更新器 ABI 选包加固（发布后复核联动排查，随 main 提交）
+- 复核线上 `releases/tags/v2.18.0` 与 `UpdateManager.kt`：两个正式 APK 分别为纯 `arm64-v8a`（34,340,912 B）与纯 `x86_64`（34,902,490 B），`parseRelease` 按 API 返回数组顺序取第一个匹配 `.apk` 的资产（有 `break`），GitHub 资产顺序按上传 `id` 而非文件名排序。当前线上 API 顺序 arm64 在前，已安装旧版客户端更新无误；但若未来重传 arm64 使其 `id` 变大排到末尾，旧逻辑会误取 x86_64 包（arm64 手机报 `INSTALL_FAILED_NO_MATCHING_ABIS`）。
+- 决策：**不重传、不删除已发布 Release 资产、不移动 tag `v2.18.0`**（避免资产替换空窗期与改变 `id` 顺序反伤旧客户端），改为在 `main` 加固后续版本更新器：`UpdateChecker.apkAbiMatchScore` + `parseRelease(json, supportedAbis = emptyList())` 默认兼容原行为，`check()` 传 `Build.SUPPORTED_ABIS.toList()`。网页端 `app.js`（`docs` 与 `ios/Zhaoxi/Web` 两份同步）`checkUpdate` 默认 APK 按钮显式排除 x86 包并单列 x86_64 下载按钮，随 Pages 立即生效；`docs/webapp/version.json` 的 `released`/`notes` 同步修正为 v2.18.0 内容。
+- 验证：全量 `testDebugUnitTest --offline`（JDK 21.0.13）新跑通过，清空旧 XML 后汇总 389/0/0/0（新增断言合入 `UpdateCheckerTest.parseReleasePicksApkAsset`，`@Test` 总数保持 389）；`node --check` 两份 `app.js` 通过。

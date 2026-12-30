@@ -51,6 +51,28 @@ class UpdateCheckerTest {
         assertTrue(rel.apkUrl.endsWith("zhaoxi-v1.0.2.apk"))
         assertEquals("ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12", rel.apkSha256)
         assertTrue(rel.notes.contains("修复若干问题"))
+
+        // v2.18.0 加固：按本机 ABI 选包，不受 Release 资产上传顺序影响；不传 ABI 保持取第一个（兼容 Matrix 下载器）
+        val multiAbi = """
+        {
+          "tag_name": "v2.18.0",
+          "draft": false,
+          "prerelease": false,
+          "assets": [
+            {"name": "zhaoxi-v2.18.0.x86_64.apk", "size": 34902490, "browser_download_url": "https://github.com/example/zhaoxi/releases/download/v2.18.0/zhaoxi-v2.18.0.x86_64.apk"},
+            {"name": "zhaoxi-v2.18.0.apk", "size": 34340912, "browser_download_url": "https://github.com/example/zhaoxi/releases/download/v2.18.0/zhaoxi-v2.18.0.apk"},
+            {"name": "zhaoxi-v2.18.0-arm64.apk", "size": 34340913, "browser_download_url": "https://github.com/example/zhaoxi/releases/download/v2.18.0/zhaoxi-v2.18.0-arm64.apk"}
+          ]
+        }
+        """.trimIndent()
+        val armAbis = listOf("arm64-v8a", "armeabi-v7a", "armeabi")
+        val x86Abis = listOf("x86_64")
+        assertEquals("https://github.com/example/zhaoxi/releases/download/v2.18.0/zhaoxi-v2.18.0-arm64.apk", UpdateChecker.parseRelease(multiAbi, armAbis)!!.apkUrl)
+        assertEquals("https://github.com/example/zhaoxi/releases/download/v2.18.0/zhaoxi-v2.18.0.apk", UpdateChecker.parseRelease(multiAbi.replace("zhaoxi-v2.18.0-arm64.apk", "zhaoxi-v2.18.0-arm64.apk.bak"), armAbis)!!.apkUrl)
+        assertEquals("https://github.com/example/zhaoxi/releases/download/v2.18.0/zhaoxi-v2.18.0.x86_64.apk", UpdateChecker.parseRelease(multiAbi, x86Abis)!!.apkUrl)
+        assertEquals("https://github.com/example/zhaoxi/releases/download/v2.18.0/zhaoxi-v2.18.0.x86_64.apk", UpdateChecker.parseRelease(multiAbi)!!.apkUrl)
+        assertEquals(10_000, UpdateChecker.apkAbiMatchScore("zhaoxi-arm64-v8a.apk", armAbis))
+        assertTrue(UpdateChecker.apkAbiMatchScore("zhaoxi-x86_64.apk", armAbis) < 0)
     }
 
     @Test fun autoCheckScheduleHonorsIntervalAndClockRollback() {

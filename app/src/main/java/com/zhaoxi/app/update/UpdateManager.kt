@@ -72,36 +72,65 @@ object UpdateChecker {
     fun isCheckDue(lastCheckedMs: Long, nowMs: Long, intervalMs: Long = AUTO_CHECK_INTERVAL_MS): Boolean =
         lastCheckedMs <= 0L || nowMs < lastCheckedMs || nowMs - lastCheckedMs >= intervalMs
 
-    fun parseRelease(json: String): UpdateRelease? {
+    /**
+     * 文件名架构标签与设备 ABI 列表的匹配分：越大越优先；异构专用包返回 -1（排除）。
+     * 无架构标签视为通用包（1000 分），低于本机精确匹配、高于任何异构专用包。
+     */
+    fun apkAbiMatchScore(fileName: String, supportedAbis: List<String>): Int {
+        val n = fileName.lowercase()
+        val tag = when {
+            n.contains("arm64") || n.contains("aarch64") -> "arm64-v8a"
+            n.contains("x86_64") || n.contains("x86-64") || n.contains("amd64") -> "x86_64"
+            n.contains("armeabi") -> "armeabi-v7a"
+            n.contains("x86") -> "x86"
+            else -> null
+        }
+        if (tag == null) return 1_000
+        val idx = supportedAbis.indexOf(tag)
+        return if (idx >= 0) 10_000 - idx else -1
+    }
+
+    fun parseRelease(json: String, supportedAbis: List<String> = emptyList()): UpdateRelease? {
         val o = runCatching { JSONObject(json) }.getOrNull() ?: return null
         if (o.optBoolean("draft", false) || o.optBoolean("prerelease", false)) return null
         val tag = o.optString("tag_name").trim()
         if (tag.isBlank()) return null
         val assets = o.optJSONArray("assets")
-        var apkUrl: String? = null
-        var apkSize = 0L
-        var apkSha256: String? = null
+        val candidates = ArrayList<org.json.JSONObject>()
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val a = assets.optJSONObject(i) ?: continue
                 val name = a.optString("name")
                 val url = a.optString("browser_download_url")
                 if (name.endsWith(".apk", ignoreCase = true) && (url.startsWith("https://") || (BuildConfig.DEBUG && url.startsWith("http://10.0.2.2")))) {
-                    apkUrl = url
-                    apkSize = a.optLong("size", 0L)
-                    val digest = a.optString("digest").lowercase()
-                    apkSha256 = digest.removePrefix("sha256:").takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
-                    break
+                    candidates.add(a)
                 }
             }
         }
-        val url = apkUrl ?: return null
+        if (candidates.isEmpty()) return null
+        // 未传 supportedAbis 时保持原「取第一个」行为（供 Matrix 等其他仓库下载器复用）；
+        // 传入本机 ABI 时优先选精确匹配架构，其次通用包；全部不兼容才回退第一个候选。
+        var chosen = candidates.first()
+        if (supportedAbis.isNotEmpty()) {
+            var bestScore = Int.MIN_VALUE
+            for (c in candidates) {
+                val s = apkAbiMatchScore(c.optString("name"), supportedAbis)
+                if (s >= 0 && s > bestScore) {
+                    bestScore = s
+                    chosen = c
+                }
+            }
+        }
+        val apkUrl: String = chosen.optString("browser_download_url")
+        val apkSize: Long = chosen.optLong("size", 0L)
+        val digest = chosen.optString("digest").lowercase()
+        val apkSha256: String? = digest.removePrefix("sha256:").takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
         return UpdateRelease(
             tag = tag,
             version = tag.removePrefix("v").removePrefix("V"),
             name = o.optString("name").ifBlank { "Zhaoxi $tag" },
             notes = o.optString("body").ifBlank { "发现新版本，建议更新。" },
-            apkUrl = url,
+            apkUrl = apkUrl,
             apkSize = apkSize,
             htmlUrl = o.optString("html_url").ifBlank { RELEASES_PAGE_URL },
             publishedAt = o.optString("published_at"),
@@ -136,7 +165,7 @@ object UpdateChecker {
                 return UpdateCheckResult.Failure(msg, msgEn)
             }
             val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val rel = parseRelease(text) ?: return UpdateCheckResult.Failure("最新 Release 未附带可用的 APK 资产", "The latest release has no usable APK asset")
+            val rel = parseRelease(text, Build.SUPPORTED_ABIS.toList()) ?: return UpdateCheckResult.Failure("最新 Release 未附带可用的 APK 资产", "The latest release has no usable APK asset")
             if (isNewer(rel.tag, currentVersion)) UpdateCheckResult.Available(rel) else UpdateCheckResult.UpToDate
         } catch (e: SocketTimeoutException) {
             UpdateCheckResult.Failure("连接 GitHub 超时，请检查网络", "Timed out reaching GitHub — check your connection")

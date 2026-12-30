@@ -1,7 +1,7 @@
 {
   "version": "2.18.0",
-  "released": "2026-12-29",
-  "notes": "邮件标题/正文智能拆解、无损音视频剪辑与工具集广播 Beta、BatteryLink 兼容电量网状拓扑、60天登录保持与多端下载。",
+  "released": "2026-12-30",
+  "notes": "手机 Agent 无需提及「朝夕」即可经本机 MCP 自动记日程；附近电量 5 分钟更新、退出即停；小镇放慢频率与暖晨雾平滑入场、交互间距拉开；智能排期支持预览确认与一键撤销。",
   "web": "https://songyuanhong-nnn.github.io/zhaoxi/webapp/",
   "ios": "https://songyuanhong-nnn.github.io/zhaoxi/install.html"
 }
