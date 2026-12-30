@@ -30,6 +30,17 @@ object CalendarSync {
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** 朝夕自己写入手机日历的事件 ID 集合：从手机日历反向导入正式任务时必须排除，防止双向同步复制成两份。 */
+    fun ownedEventIds(ctx: Context): Set<Long> {
+        val map = runCatching { JSONObject(prefs(ctx).getString("map", "{}") ?: "{}") }.getOrElse { JSONObject() }
+        val out = HashSet<Long>()
+        for (k in map.keys()) {
+            val id = map.optJSONObject(k)?.optLong("eventId", -1L) ?: -1L
+            if (id > 0) out.add(id)
+        }
+        return out
+    }
+
     /** 优先本地日历 / 主日历，其次任意可写（CAL_ACCESS_CONTRIBUTOR 及以上）的日历。 */
     private fun pickCalendarId(ctx: Context): Long? {
         val proj = arrayOf(
