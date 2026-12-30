@@ -56,6 +56,28 @@ class AdaptivePlannerTest {
         val result = AdaptivePlanner.plan(tasks, today, LocalTime.of(8, 0))
         assertEquals(0, result.movedCount)
         assertTrue(result.message.contains("没有"))
+        // v2.18.0 新排期规则边界：考试不改期、已定时未逾期任务不提前布置、避开课程表与午休、今天不排进过去时间
+        val examOld = task("examOld", "2026-12-21", "09:00", TaskType.EXAM)
+        val futureTimed = task("futureTimed", "2026-12-23", "15:00")
+        val withGuard = AdaptivePlanner.plan(listOf(examOld, futureTimed), today, LocalTime.of(8, 0))
+        assertEquals("2026-12-21", withGuard.tasks.first { it.id == "examOld" }.date)
+        assertEquals("2026-12-23", withGuard.tasks.first { it.id == "futureTimed" }.date)
+        assertEquals("15:00", withGuard.tasks.first { it.id == "futureTimed" }.time)
+        // 今天 16:10 才运行排期，今天的逾期任务不能排到早上 09:00 这种过去时间
+        val lateRun = AdaptivePlanner.plan(listOf(task("lateOverdue", "2026-12-21", null)), today, LocalTime.of(16, 10)).tasks.first { it.id == "lateOverdue" }
+        val lateMin = lateRun.time!!.split(":").let { it[0].toInt() * 60 + it[1].toInt() }
+        assertTrue(lateRun.date > today.toString() || lateMin >= 16 * 60 + 30)
+        // 课程避让：周二第 1-2 节（默认作息 08:30 起）不落在课程区间内
+        val courseTask = com.zhaoxi.app.data.Course(id = "c1", name = "高数", weekday = 2, startPeriod = 1, endPeriod = 2)
+        val avoidCourse = AdaptivePlanner.plan(listOf(task("hwC", "2026-12-20", null, TaskType.TASK)), today, LocalTime.of(7, 0), listOf(courseTask)).tasks.first { it.id == "hwC" }
+        val cm = avoidCourse.time!!.split(":").let { it[0].toInt() * 60 + it[1].toInt() }
+        assertTrue("不应排在第一节课程冲突区，实际 ${avoidCourse.time}", cm + 45 <= 8 * 60 + 20 || cm >= 10 * 60 + 15)
+        // 分类计数明确区分「逾期顺延」与「未定时补排」（超过今天+3 天的未定时任务不擅自提前）
+        val both = AdaptivePlanner.plan(listOf(task("od1", "2026-12-21", null), task("unt1", "2026-12-22", null), task("unt2", "2026-12-27", null)), today, LocalTime.of(8, 0))
+        assertEquals(1, both.overdueMoved)
+        assertEquals(1, both.untimedMoved)
+        assertEquals("2026-12-27", both.tasks.first { it.id == "unt2" }.date)
+        assertEquals("全天", both.tasks.first { it.id == "unt2" }.timeLabel())
     }
 
     @Test fun doneTasksNeverMove() {

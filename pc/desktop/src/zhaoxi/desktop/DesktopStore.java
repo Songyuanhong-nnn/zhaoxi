@@ -14,7 +14,7 @@ import java.util.*;
 
 /** 桌面版本地数据持久化（原子写入 + .bak 备份），JSON 字段与 Android TaskStore 对齐，可直接多端合并同步。 */
 public final class DesktopStore {
-    public static final String VERSION = "2.17.0";
+    public static final String VERSION = "2.18.0";
     public static final File DATA_DIR;
     public static final File DATA_FILE;
 

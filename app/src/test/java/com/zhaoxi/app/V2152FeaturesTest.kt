@@ -127,7 +127,10 @@ class V2152FeaturesTest {
     @Test
     fun townPrewarmLoadingOverlayAndIdempotentGateBlocker() {
         val tg = File("src/main/java/com/zhaoxi/app/ui/screens/TownGame.kt").readText(Charsets.UTF_8)
-        assertTrue(tg.contains("townBootReady"))
+        // v2.18.0 非阻塞预热 + 晨雾平滑入场（不再用整块深色遮罩盖死画面）
+        assertTrue(tg.contains("townBootDone") && tg.contains("introAnim") && tg.contains("TownNav.warmupForCurrentBlocker(state.scene)"))
+        assertFalse("旧的 sceneFade 双层叠加不应残留", tg.contains("sceneFade"))
+        assertTrue(tg.contains("worldLayerModifier") && tg.contains("introAnim.value"))
         assertTrue(tg.contains("TownNav.setGateBlockerForTier(tier)"))
         assertFalse("离开小镇不应再清空 extraBlocker 导致下次进入必重建网格", tg.contains("TownNav.extraBlocker = null"))
 

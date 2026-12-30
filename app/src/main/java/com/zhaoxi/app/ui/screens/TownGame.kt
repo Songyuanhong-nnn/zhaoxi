@@ -140,6 +140,7 @@ data class Hotspot(
 
 /** 小镇游戏状态：提到 RhythmScreen 里，小窗与横屏全屏共享同一个世界。 */
 class TownGameState {
+    var relaxedSpots: List<Hotspot> = emptyList()
     var scene by mutableStateOf(TownScene.TOWN)
     // 每帧高频字段改为普通 var：不触发组合树重组，仅通过 Canvas DrawScope 内读取 frameTick 驱动重绘
     var px: Float = 236f
@@ -481,7 +482,8 @@ fun TownGame(
     }
     state.lifeScenes = lifeScenes
     val lifeHotspots = if (state.scene == TownScene.TOWN) lifeScenes.map { it.hotspot } else emptyList()
-    val spots = remember(pulse, state.scene, tier, running, owned, sameScenePeers, activeBdays, activeTheme, lifeHotspots) { spotsOf(state.scene, tier, owned, running, agents, sameScenePeers, activeBdays) + festivalSpots + lifeHotspots }
+    val spots = remember(pulse, state.scene, tier, running, owned, sameScenePeers, activeBdays, activeTheme, lifeHotspots) { com.zhaoxi.app.town.TownHotspotSpacing.relax(spotsOf(state.scene, tier, owned, running, agents, sameScenePeers, activeBdays) + festivalSpots + lifeHotspots, indoor = state.scene != TownScene.TOWN) }
+    androidx.compose.runtime.SideEffect { state.relaxedSpots = spots }
 
     var regionPanelOpen by remember { mutableStateOf(false) }
     var regionFocusId by remember { mutableStateOf<String?>(null) }
@@ -489,52 +491,22 @@ fun TownGame(
     // 区域结界动态寻路锁：同步幂等绑定（同 tier 复用同一 lambda 与版本号，缓存多版本共存，离开再进不重建网格）
     com.zhaoxi.app.town.TownNav.setGateBlockerForTier(tier)
 
-    // 进入小镇 / 切换场景时的分步加载遮罩：后台把网格、热区、A* 缓冲与首帧渲染全部准备好后再揭开画面
-    var townBootReady by remember { mutableStateOf(false) }
-    var townBootProgress by remember { mutableFloatStateOf(0.06f) }
-    var townBootStage by remember { mutableStateOf("正在准备进入" + state.scene.zh + "…") }
-    val bootMaskAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
-    val animatedBootProgress by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = townBootProgress,
-        animationSpec = tween(380, easing = androidx.compose.animation.core.LinearOutSlowInEasing),
-        label = "townBootProgress"
-    )
+    // 进入小镇 / 切换场景：后台并行预热寻路网格与首帧缓冲；画面不离开屏幕，由暖晨雾柔和揭开（无暗帧、无文字胶囊遮挡）
+    var townBootDone by remember { mutableStateOf(false) }
     LaunchedEffect(state.scene, tier) {
-        val t0 = System.currentTimeMillis()
-        townBootReady = false
-        bootMaskAlpha.snapTo(1f)
-        townBootProgress = 0.08f
-        townBootStage = "正在加载场景配置与结界边界…"
-        kotlinx.coroutines.withTimeoutOrNull(4500L) {
-            kotlinx.coroutines.delay(32) // 先让加载页本身画出一帧
-            townBootProgress = 0.24f
-            townBootStage = "正在后台构建道路与避障寻路网格…"
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                runCatching { com.zhaoxi.app.town.TownNav.warmupForCurrentBlocker(state.scene) }
-            }
-            townBootProgress = 0.58f
-            townBootStage = "正在加载居民与场景互动热区…"
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                runCatching { spotsOf(state.scene, tier, owned, running, agents, peers, activeBdays) }
-            }
-            townBootProgress = 0.78f
-            townBootStage = "正在渲染建筑、模型与光影首帧…"
-            // 在主线程预热本线程 A* 复用缓冲，并等待至少 2 帧完整场景画面画在遮罩下面
-            withContext(kotlinx.coroutines.Dispatchers.Main) {
-                runCatching { com.zhaoxi.app.town.TownNav.warmMainThreadAstarBuffers() }
-            }
-            androidx.compose.runtime.withFrameNanos { }
-            androidx.compose.runtime.withFrameNanos { }
-            townBootProgress = 0.95f
-            townBootStage = "即将进入" + state.scene.zh + "…"
-            val elapsed = System.currentTimeMillis() - t0
-            if (elapsed < 620L) kotlinx.coroutines.delay(620L - elapsed)
+        townBootDone = false
+        withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { com.zhaoxi.app.town.TownNav.warmupForCurrentBlocker(state.scene) }
         }
-        townBootProgress = 1f
-        townBootStage = "加载完成"
-        kotlinx.coroutines.delay(140L) // 让用户看清「加载完成」再柔和揭开
-        townBootReady = true
-        bootMaskAlpha.animateTo(0f, tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        withContext(kotlinx.coroutines.Dispatchers.Main) {
+            runCatching { com.zhaoxi.app.town.TownNav.warmMainThreadAstarBuffers() }
+        }
+        townBootDone = true
+    }
+    val introAnim = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(state.scene, landscape) {
+        introAnim.snapTo(0f)
+        introAnim.animateTo(1f, tween(1150, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.85f, 0.3f, 1f)))
     }
     val minuteNow = agents.minuteOfDay(System.currentTimeMillis())
 
@@ -1094,17 +1066,13 @@ fun TownGame(
         }
     }
 
-    val sceneFade = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(state.scene, landscape) {
-        sceneFade.snapTo(0f)
-        sceneFade.animateTo(1f, tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-    }
     val worldLayerModifier = worldModifier.graphicsLayer {
-        val f = sceneFade.value.coerceIn(0f, 1f)
-        this.alpha = f
-        val s = 0.975f + 0.025f * f
+        val p = introAnim.value.coerceIn(0f, 1f)
+        this.alpha = 1f
+        val s = 1.065f - 0.065f * p
         this.scaleX = s
         this.scaleY = s
+        this.translationY = (1f - p) * 9.dp.toPx()
     }
     Box(modifier = modifier.clip(if (landscape) RoundedCornerShape(0.dp) else RoundedCornerShape(22.dp)).background(Color(0xFF1B2A24))) {
         Canvas(worldLayerModifier) {
@@ -1127,8 +1095,8 @@ fun TownGame(
                 actionEffects = state.actionEffects.toList()
             )
         }
-        if (sceneFade.value < 0.995f) {
-            Box(Modifier.fillMaxSize().background(Color(0xFF14231D).copy(alpha = (1f - sceneFade.value) * 0.45f)))
+        if (introAnim.value < 0.999f) {
+            Box(Modifier.fillMaxSize().background(Color(0xFFFFF5DF).copy(alpha = (1f - introAnim.value) * 0.88f)))
         }
 
         // 左上：档位 · 场景 · 小镇时钟
@@ -1406,36 +1374,6 @@ fun TownGame(
             }
         }
 
-        // 小镇完整加载页遮罩（位于最上层：遮盖所有按钮与未渲染完的画面并拦截点击，全部加载好后一次性揭开）
-        if (!townBootReady || bootMaskAlpha.value > 0.005f) {
-            Box(
-                Modifier.fillMaxSize()
-                    .alpha(bootMaskAlpha.value.coerceIn(0f, 1f))
-                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF16362E), Color(0xFF0E231E))))
-                    .then(if (!townBootReady) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    Modifier.fillMaxWidth(0.82f).clip(RoundedCornerShape(24.dp)).background(Color(0xFFF7F4EC)).padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(if (state.scene == TownScene.TOWN) "🏘️" else "🏡", fontSize = 34.sp)
-                    Spacer(Modifier.height(8.dp))
-                    // 固定深墨色文字：浅色卡片底在深色模式下 Ink/InkSoft 会变成浅色导致看不清，这里显式固定高对比深色
-                    Text("正在进入 · ${state.scene.zh}", fontFamily = Display, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1B2A24))
-                    Text("全部场景、寻路与光影准备就绪后再进入", fontFamily = Sans, fontSize = 11.sp, color = Color(0xFF4A5C53), modifier = Modifier.padding(top = 3.dp))
-                    Spacer(Modifier.height(16.dp))
-                    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFFE4E7DF))) {
-                        Box(Modifier.fillMaxWidth(animatedBootProgress.coerceIn(0.06f, 1f)).height(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFF2F8F83)))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(townBootStage, fontFamily = Sans, fontSize = 10.5.sp, color = Color(0xFF4A5C53), maxLines = 1, modifier = Modifier.weight(1f))
-                        Text("${(animatedBootProgress * 100).toInt().coerceIn(0, 100)}%", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1E7A6E))
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -1546,8 +1484,67 @@ class TownDrawEnv(
     }
 
     /** 深色底浅字地图标签（对比度由 TownParty 保证并写入单测）。 */
-    fun tag(text: String, cx: Float, baseY: Float, fsize: Float = 6.8f) =
-        pill(text, cx, baseY, fsize, Color(com.zhaoxi.app.data.TownParty.LABEL_BG), Color(com.zhaoxi.app.data.TownParty.LABEL_FG), bold = true)
+    private class TagCall(val text: String, val cx: Float, val baseY: Float, val fsize: Float)
+    private val tagQueue = ArrayList<TagCall>()
+
+    /** 浮动标签不立即落笔，统一收集到本帧末尾做「近处才显示 + 气球间距防碰撞」排布。 */
+    fun tag(text: String, cx: Float, baseY: Float, fsize: Float = 6.8f) {
+        tagQueue.add(TagCall(text, cx, baseY, fsize))
+    }
+
+    fun flushTags(px: Float, py: Float, nearId: String?, wideView: Boolean, scene: TownScene) {
+        if (tagQueue.isEmpty()) return
+        val calls = tagQueue.toList()
+        tagQueue.clear()
+        val bg = Color(com.zhaoxi.app.data.TownParty.LABEL_BG)
+        val fg = Color(com.zhaoxi.app.data.TownParty.LABEL_FG)
+        val pad = 4.4f * s
+        data class Meta(val key: String, val text: String, val fsize: Float, val w: Float, val h: Float)
+        val metas = HashMap<String, Meta>()
+        val cands = ArrayList<com.zhaoxi.app.town.TownTagLayout.Candidate>()
+        val seen = HashSet<String>()
+        val filtered = calls
+            .filter { c ->
+                val dx = c.cx - px; val dy = c.baseY - py
+                val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+                val ax = sx(c.cx); val ay = sy(c.baseY)
+                if (ax < 10f || ax > ds.size.width - 10f || ay < 10f || ay > ds.size.height - 10f) return@filter false
+                when {
+                    scene != TownScene.TOWN -> true
+                    wideView -> dist <= 330f
+                    c.text in listOf("公告栏", "风车丘") -> dist <= 255f
+                    else -> dist <= 185f // 普通小物件走近才亮标签，不再满屏黑标签
+                }
+            }
+            .distinctBy { c -> "${c.text}|${c.cx.toInt()}|${c.baseY.toInt()}" }
+            .sortedBy { c -> val dx = c.cx - px; val dy = c.baseY - py; dx * dx + dy * dy }
+        filtered.forEachIndexed { idx, c ->
+            val key = idx.toString()
+            val p = pillPaint
+            p.textSize = c.fsize * s; p.isFakeBoldText = true; p.textAlign = android.graphics.Paint.Align.LEFT
+            val cacheKey = "${(p.textSize * 4).toInt()}_true_${c.text}"
+            val tw = textWidthCache[cacheKey] ?: p.measureText(c.text).also {
+                if (textWidthCache.size > 1600) textWidthCache.clear()
+                textWidthCache[cacheKey] = it
+            }
+            val w = tw + pad * 2f; val h = (c.fsize + 5.6f) * s
+            val ax = sx(c.cx); val ay = sy(c.baseY)
+            metas[key] = Meta(key, c.text, c.fsize, w, h)
+            cands.add(com.zhaoxi.app.town.TownTagLayout.Candidate(key, ax - w / 2f, ay - h, w, h, idx))
+        }
+        val gapPx = (com.zhaoxi.app.town.TownHotspotSpacing.BALLOON_DIAMETER * s * 0.9f).coerceAtLeast(12f)
+        val placed = com.zhaoxi.app.town.TownTagLayout.layoutLabels(cands, ds.size.width, ds.size.height, gapPx)
+        val canvas = ds.drawContext.canvas.nativeCanvas
+        val textPaintPill = pillPaint
+        for (pl in placed) {
+            val m = metas[pl.key] ?: continue
+            ds.drawRoundRect(bg, Offset(pl.left, pl.top), Size(pl.w, pl.h), CornerRadius(pl.h / 2f))
+            textPaintPill.textSize = m.fsize * s
+            textPaintPill.isFakeBoldText = true
+            textPaintPill.color = fg.toArgb()
+            canvas.drawText(m.text, pl.left + pad, pl.top + pl.h - 3.8f * s, textPaintPill)
+        }
+    }
 
     fun tree(bx: Float, by: Float, sc: Float = 1f) {
         O(bx + 1f, by + 11f * sc, 7f * sc, 2.4f * sc, Color(0x33103018))
@@ -1753,6 +1750,7 @@ private fun DrawScope.drawScene(
     val scenePeers = peers.filter { (it.scene.ifBlank { "TOWN" }) == scene.name }
     if (isTown) drawOutdoorTownScene(env, t, minute, tier, owned, running, paused, progress, enforced, nearId, landscape, agents, wallMs, px, py, facing, moving, playerAction, scenePeers, theme, birthdays, farmPlots, pal, playerSantaHat, npcSantaHat, cheerBursts, cheerActive, actionEffects, camState)
     else drawIndoorTownScene(env, scene, running, paused, progress, enforced, owned, t, px, py, facing, moving, nearId, agents, playerSantaHat, playerAction, scenePeers)
+    env.flushTags(px, py, nearId, wideView, scene)
 }
 
 private fun DrawScope.drawOutdoorTownScene(
@@ -1888,7 +1886,7 @@ private fun DrawScope.drawOutdoorTownScene(
 
         // 近处互动点地面光圈（画在脚下，不压人物）
         if (nearId != null && !nearId.startsWith("agent:")) {
-            (townSpots() + listOf(TownFestivalModels.altarHotspot) + camState?.lifeScenes?.map { it.hotspot }.orEmpty()).firstOrNull { it.id == nearId }?.let { h ->
+            (com.zhaoxi.app.town.TownHotspotSpacing.relax(townSpots(), indoor = false) + listOf(TownFestivalModels.altarHotspot) + camState?.lifeScenes?.map { it.hotspot }.orEmpty()).firstOrNull { it.id == nearId }?.let { h ->
                 val pulse = 0.5f + 0.5f * sin(t * 1.6f)
                 drawCircle(Color(0xFFFFF27A).copy(alpha = 0.32f + 0.25f * pulse), radius = (12f + pulse * 4f) * s, center = Offset(sx(h.x), sy(h.y)), style = Stroke(1.8f * s))
             }
@@ -3198,10 +3196,10 @@ private fun DrawScope.drawIndoorTownScene(
             if (hs.id != "back") {
                 val isNear = hs.id == nearId
                 drawCircle(
-                    (if (isNear) Color(0xFFFFE27A) else Color(0xFFFFF6D6)).copy(alpha = if (isNear) 0.9f else 0.32f),
-                    radius = (if (isNear) hs.radius * 0.55f else 14f) * s,
-                    center = Offset(sx(hs.x), sy(hs.y + 20f)),
-                    style = Stroke((if (isNear) 2f else 1.2f) * s)
+                    (if (isNear) Color(0xFFFFE27A) else Color(0xFFFFF6D6)).copy(alpha = if (isNear) 0.92f else 0.34f),
+                    radius = com.zhaoxi.app.town.TownHotspotSpacing.ringRadius(hs, isNear) * s,
+                    center = Offset(sx(hs.x), sy(hs.y + com.zhaoxi.app.town.TownHotspotSpacing.RING_Y_OFFSET)),
+                    style = Stroke((if (isNear) 2f else 1.3f) * s)
                 )
             }
         }
@@ -3250,15 +3248,15 @@ private fun DrawScope.drawIndoorTownScene(
     }
 }
 
-private fun indoorHotspotList(scene: TownScene): List<Hotspot> = when (scene) {
-    TownScene.WORKSHOP -> listOf(Hotspot("workbench", 180f, 124f, 44f, "在刨床开工", "Start on bench"), Hotspot("toolwall", 86f, 88f, 30f, "看看工具墙", "Inspect tools"), Hotspot("lumber", 262f, 92f, 30f, "拿一块木料", "Take wood"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town"))
-    TownScene.KILN -> listOf(Hotspot("kiln", 112f, 116f, 40f, "看看窑火", "Kiln"), Hotspot("pottery", 258f, 112f, 34f, "清点陶器", "Pottery"), Hotspot("clay_pile", 76f, 170f, 26f, "取一团陶土", "Clay"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town"))
-    TownScene.WEAVING -> listOf(Hotspot("loom", 118f, 116f, 40f, "看织机", "Loom"), Hotspot("dye", 260f, 114f, 34f, "调染料", "Dye"), Hotspot("yarn_basket", 86f, 182f, 26f, "拿一团线", "Yarn"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town"))
-    TownScene.SHOP -> listOf(Hotspot("shopkeeper", 112f, 116f, 40f, "和老板聊聊", "Talk to boss"), Hotspot("shelf", 260f, 114f, 34f, "看看器物", "Browse"), Hotspot("drawer", 268f, 96f, 22f, "拉开抽屉", "Drawer"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town"))
-    TownScene.STAR -> listOf(Hotspot("telescope", 116f, 116f, 40f, "看星星", "Stargaze"), Hotspot("chart", 260f, 114f, 34f, "翻星图", "Chart"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town"))
-    TownScene.CAFE_IN -> listOf(Hotspot("cafe_bar", 118f, 120f, 40f, "看菜单点一杯", "Menu"), Hotspot("cafe_buy_in", 118f, 140f, 22f, "买外带咖啡", "Takeaway"), Hotspot("cafe_table", 258f, 132f, 34f, "坐下吃点东西", "Sit & eat"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town"))
-    else -> listOf(Hotspot("canteen_window", 118f, 118f, 40f, "看今日菜单", "Menu"), Hotspot("canteen_meal", 258f, 126f, 34f, "坐下吃饭", "Eat"), Hotspot("canteen_work", 296f, 106f, 26f, "后厨帮工", "Kitchen shift"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back to town"))
-}
+private fun indoorHotspotList(scene: TownScene): List<Hotspot> = com.zhaoxi.app.town.TownHotspotSpacing.relax(when (scene) {
+    TownScene.WORKSHOP -> listOf(Hotspot("workbench", 180f, 124f, 44f, "在刨床开工", "Start on bench"), Hotspot("toolwall", 86f, 88f, 30f, "看看工具墙", "Inspect tools"), Hotspot("lumber", 262f, 92f, 30f, "拿边角木料", "Wood offcut"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back"))
+    TownScene.KILN -> listOf(Hotspot("kiln", 112f, 116f, 40f, "看看窑火", "Kiln"), Hotspot("pottery", 258f, 112f, 34f, "清点陶器", "Pottery"), Hotspot("clay_pile", 76f, 170f, 26f, "取陶土", "Clay"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back"))
+    TownScene.WEAVING -> listOf(Hotspot("loom", 118f, 116f, 40f, "看织机", "Loom"), Hotspot("dye", 260f, 114f, 34f, "调染料", "Dye"), Hotspot("yarn_basket", 86f, 182f, 26f, "拿线团", "Yarn"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back"))
+    TownScene.SHOP -> listOf(Hotspot("shopkeeper", 112f, 116f, 40f, "和老板聊聊", "Boss"), Hotspot("shelf", 260f, 114f, 34f, "看看器物", "Shelf"), Hotspot("drawer", 268f, 96f, 22f, "拉开抽屉", "Drawer"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back"))
+    TownScene.STAR -> listOf(Hotspot("telescope", 116f, 116f, 40f, "看星星", "Stars"), Hotspot("chart", 260f, 114f, 34f, "翻星图", "Chart"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back"))
+    TownScene.CAFE_IN -> listOf(Hotspot("cafe_bar", 118f, 120f, 40f, "看菜单点一杯", "Menu"), Hotspot("cafe_buy_in", 118f, 140f, 22f, "买外带咖啡", "Takeaway"), Hotspot("cafe_table", 258f, 132f, 34f, "坐下吃点东西", "Eat"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back"))
+    else -> listOf(Hotspot("canteen_window", 118f, 118f, 40f, "看今日菜单", "Menu"), Hotspot("canteen_meal", 258f, 126f, 34f, "坐下吃饭", "Eat"), Hotspot("canteen_work", 296f, 106f, 26f, "后厨帮工", "Wash"), Hotspot("back", 180f, 226f, 34f, "回到小镇", "Back"))
+}, indoor = true)
 
 /** 时间（0..1440 分钟）→ 画面色调与透明度：深夜蓝 → 黎明暖 → 白天透明 → 黄昏橙 → 夜晚蓝。 */
 private fun lightAt(minute: Float): Pair<Color, Float> {

@@ -180,6 +180,80 @@ class V2170FeaturesTest {
         // 小镇帧时钟单位换算防回归：1_000_000_000 纳秒 = 1000 毫秒 = 1 秒（而非 1,000,000 秒）
         assertEquals(1000L, com.zhaoxi.app.town.TownMotionPace.millisFromFrameNanos(1_000_000_000L))
         assertEquals(2.0f, com.zhaoxi.app.town.TownMotionPace.secondsFromFrameNanos(2_000_000_000L), 1e-4f)
+        // v2.18.0 电量 5 分钟周期与在线窗口联动（在线窗口必须 > 刷新周期）
+        assertEquals(300_000L, com.zhaoxi.app.battery.BatteryLinkProtocol.REFRESH_INTERVAL_MS)
+        assertTrue(com.zhaoxi.app.battery.BatteryLinkProtocol.DIRECT_ONLINE_WINDOW_MS > com.zhaoxi.app.battery.BatteryLinkProtocol.REFRESH_INTERVAL_MS)
+        // 小镇热区按「隔一个气球」间距分散：圆心距拉开、出口钉死不动、id 与文案不变
+        val crowded = listOf(
+            com.zhaoxi.app.ui.screens.Hotspot("cafe_bar", 118f, 120f, 40f, "点单", "Menu"),
+            com.zhaoxi.app.ui.screens.Hotspot("cafe_buy_in", 118f, 140f, 22f, "买咖啡", "Buy"),
+            com.zhaoxi.app.ui.screens.Hotspot("cafe_table", 258f, 132f, 34f, "就餐", "Eat"),
+            com.zhaoxi.app.ui.screens.Hotspot("back", 180f, 226f, 34f, "返回", "Back")
+        )
+        val spaced = com.zhaoxi.app.town.TownHotspotSpacing.relax(crowded, indoor = true)
+        val a = spaced.first { it.id == "cafe_bar" }
+        val b = spaced.first { it.id == "cafe_buy_in" }
+        val distAB = kotlin.math.hypot((a.x - b.x).toDouble(), (a.y - b.y).toDouble())
+        assertTrue("分散后 cafe_bar 与 cafe_buy_in 距离应显著拉开，实际 $distAB", distAB >= 26.0)
+        val backAfter = spaced.first { it.id == "back" }
+        assertEquals(180f, backAfter.x, 0.001f)
+        assertEquals(226f, backAfter.y, 0.001f)
+
+        // v2.18.0 本机 MCP 协议全链路：instructions 无品牌触发、自然语言入历、时间/截止解析、幂等去重
+        val store = java.util.Collections.synchronizedList(mutableListOf<com.zhaoxi.app.data.TaskItem>())
+        val bridge = object : com.zhaoxi.app.mcp.ZhaoxiLocalMcp.Bridge {
+            override fun snapshot(): List<com.zhaoxi.app.data.TaskItem> = store.toList()
+            override fun addDedup(items: List<com.zhaoxi.app.data.TaskItem>): Pair<List<com.zhaoxi.app.data.TaskItem>, List<com.zhaoxi.app.data.TaskItem>> {
+                val (added, skipped) = com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.computeDedup(store, items)
+                store.addAll(added)
+                return added to skipped
+            }
+            override fun updateAll(updated: List<com.zhaoxi.app.data.TaskItem>) {
+                updated.forEach { u -> val i = store.indexOfFirst { it.id == u.id }; if (i >= 0) store[i] = u }
+            }
+        }
+        val mToday = java.time.LocalDate.of(2026, 12, 30)
+        val mNow = java.time.LocalTime.of(10, 0)
+        val initResp = org.json.JSONObject(com.zhaoxi.app.mcp.ZhaoxiLocalMcp.handleBody(
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}""", bridge, mToday, mNow
+        ).second)
+        val ins = initResp.getJSONObject("result").getString("instructions")
+        assertTrue(ins.contains("没有提到本应用的名字"))
+        val toolsResp = org.json.JSONObject(com.zhaoxi.app.mcp.ZhaoxiLocalMcp.handleBody(
+            """{"jsonrpc":"2.0","id":2,"method":"tools/list"}""", bridge, mToday, mNow
+        ).second)
+        assertEquals(3, toolsResp.getJSONObject("result").getJSONArray("tools").length())
+
+        val callAdd = """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"add_schedule","arguments":{"text":"帮我记一下今天下午五点前我要交实验报告"}}}"""
+        val r1 = org.json.JSONObject(com.zhaoxi.app.mcp.ZhaoxiLocalMcp.handleBody(callAdd, bridge, mToday, mNow).second)
+        assertFalse(r1.getJSONObject("result").optBoolean("isError", true))
+        assertEquals(1, bridge.snapshot().size)
+        val tCreated = bridge.snapshot().first()
+        assertEquals("2026-12-30", tCreated.date)
+        assertEquals("17:00", tCreated.time)
+        assertTrue(tCreated.isDeadline)
+        assertFalse("标题不应残留口语前缀：${tCreated.title}", tCreated.title.contains("帮我记") || tCreated.title.contains("我要"))
+
+        com.zhaoxi.app.mcp.ZhaoxiLocalMcp.handleBody(callAdd, bridge, mToday, mNow)
+        assertEquals(1, bridge.snapshot().size)
+
+        val call2 = """{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"add_schedule","arguments":{"text":"明天我要去医院复查"}}}"""
+        com.zhaoxi.app.mcp.ZhaoxiLocalMcp.handleBody(call2, bridge, mToday, mNow)
+        assertEquals(2, bridge.snapshot().size)
+        assertEquals("2026-12-31", bridge.snapshot().first { it.title.contains("医院") }.date)
+
+        assertEquals(202, com.zhaoxi.app.mcp.ZhaoxiLocalMcp.handleBody("""{"jsonrpc":"2.0","method":"notifications/initialized"}""", bridge, mToday, mNow).first)
+        // 小镇浮动标签防碰撞：拥挤标签排布后任意两个标签净间距都 ≥ gapPx，最高优先级标签一定保留
+        val gap = 22f
+        val labelCands = (0 until 14).map { i ->
+            com.zhaoxi.app.town.TownTagLayout.Candidate("L$i", 100f + (i % 3) * 6f, 200f + (i % 2) * 4f, 120f, 30f, i)
+        }
+        val placedLabels = com.zhaoxi.app.town.TownTagLayout.layoutLabels(labelCands, 500f, 800f, gap)
+        assertTrue(placedLabels.isNotEmpty() && placedLabels.any { it.key == "L0" })
+        for (i in placedLabels.indices) for (j in i + 1 until placedLabels.size) {
+            val clr = com.zhaoxi.app.town.TownTagLayout.minClearance(placedLabels[i], placedLabels[j])
+            assertTrue("标签净间距 ${clr} 不得小于 $gap", clr >= gap - 0.05f)
+        }
     }
 
     @Test fun mp3LosslessFrameCutPreservesEveryBitAndHeader() {

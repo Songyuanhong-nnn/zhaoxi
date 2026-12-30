@@ -27,8 +27,11 @@ object BatteryLinkProtocol {
     const val ZX_MAGIC = "ZXBAT"
 
     /** 在线判定窗口（与 BatteryLink 60s 直连 / 90s 中继一致并略留缓冲）。 */
-    const val DIRECT_ONLINE_WINDOW_MS = 65_000L
-    const val RELAY_ONLINE_WINDOW_MS = 95_000L
+    /** 统一 5 分钟更新周期：心跳、自动查询与 UI 自动刷新均按此周期执行。 */
+    const val REFRESH_INTERVAL_MS = 5 * 60 * 1000L
+    // 在线窗口必须大于 5 分钟刷新周期（允许连续 2 个周期丢包仍保留显示），否则 5 分钟一刷时设备会中途消失
+    const val DIRECT_ONLINE_WINDOW_MS = 12 * 60 * 1000L
+    const val RELAY_ONLINE_WINDOW_MS = 16 * 60 * 1000L
 
     const val TYPE_PHONE = 1
     const val TYPE_TABLET = 2

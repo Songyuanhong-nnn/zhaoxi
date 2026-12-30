@@ -1,4 +1,6 @@
 package com.zhaoxi.app.ui.screens
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 
 import androidx.compose.animation.animateContentSize
 
@@ -1267,16 +1269,25 @@ fun ProfileScreen(
 
     if (showMcpSync) {
         val mcpScope = androidx.compose.runtime.rememberCoroutineScope()
+        val mcpCtx = androidx.compose.ui.platform.LocalContext.current
         var mcpUrl by remember { mutableStateOf(state.mcpUrl()) }
         var mcpToken by remember { mutableStateOf(state.mcpToken()) }
         var mcpAuto by remember { mutableStateOf(state.mcpAuto()) }
         var mcpBusy by remember { mutableStateOf(false) }
+        var localOn by remember { mutableStateOf(com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.isEnabled(mcpCtx)) }
+        var lanOn by remember { mutableStateOf(com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.isLanEnabled(mcpCtx)) }
+        var localTick by remember { mutableStateOf(0) }
         var mcpStatus by remember {
             mutableStateOf(
                 if (state.mcpLastAt() > 0)
-                    "上次同步：" + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(state.mcpLastAt()))
-                else "还没有同步过"
+                    "上次云端同步：" + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(state.mcpLastAt()))
+                else "云端中转尚未同步过（用上方本机直连无需云端同步）"
             )
+        }
+        fun copyText(label: String, text: String) {
+            val cm = mcpCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+            onBanner("已复制$label，去 Agent 的 MCP 设置里粘贴即可")
         }
         fun runMcp(kind: String) {
             if (mcpBusy) return
@@ -1291,18 +1302,73 @@ fun ProfileScreen(
                 onBanner(msg)
             }
         }
+        val localUrl = if (localTick >= 0) com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.localUrl() else ""
+        val lanUrl = if (lanOn && localTick >= 0) com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.lanUrl(mcpCtx) else null
         AlertDialog(
             onDismissRequest = { showMcpSync = false },
             containerColor = CardWhite, shape = RoundedCornerShape(28.dp),
-            title = { Text("AI 智能体 · MCP 日程同步", fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            title = { Text("AI 智能体 · MCP 日程联动", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("手机自带的 AI 助手（小爱同学 / 小布 / Bixby 等）可以帮你把日程记到这里：对它说「把明天上午 8 点英语考试记一下」，朝夕里就会多一条；你在朝夕新加的事项也会同步过去。\n\n照着 3 步填一次（只填这一次）：\n① 复制下面的服务地址（Token 不用填）\n② 打开手机 AI 助手的设置 →「MCP 服务」→ 添加\n③ 名称填「朝夕日程」，地址粘贴到「服务器 URL」，保存\n\n不会填也没关系：填错或留空都不影响其他功能。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft)
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("把日程工具开放给手机上的 AI Agent：只要聊天内容涉及日程任务（如「帮我记一下明天下午三点交报告」「今天下午五点前…」），你不需要说出「朝夕」两个字，Agent 就会自动调用写入。",
+                        fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = Ink)
+
+                    // 本机直连卡片
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(TealSoft.copy(alpha = 0.45f)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(if (localOn && com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.isRunning()) "✅ 本机直连 MCP 运行中（推荐）" else "本机直连 MCP", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal)
+                                Text("同一台手机上直接写入，不用联网、零延迟落盘", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
+                            }
+                            androidx.compose.material3.Switch(
+                                checked = localOn,
+                                onCheckedChange = { on -> com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.setEnabled(mcpCtx, on); localOn = on; localTick++ },
+                                colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Teal, checkedThumbColor = Lime)
+                            )
+                        }
+                        Text(localUrl, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { copyText("本机 MCP 地址", localUrl) }.padding(horizontal = 11.dp, vertical = 6.dp)) {
+                                Text("复制本机地址", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Lime)
+                            }
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(Paper).clickable {
+                                copyText("MCP 配置 JSON", "{\"mcpServers\":{\"schedule\":{\"url\":\"" + localUrl + "\"}}}")
+                            }.padding(horizontal = 11.dp, vertical = 6.dp)) {
+                                Text("复制 JSON 配置", fontFamily = Sans, fontSize = 10.5.sp, color = Teal)
+                            }
+                        }
+                        Text("用法：打开手机支持自定义 MCP 的 AI 助手 → 添加 MCP 服务 → 选 Streamable HTTP / HTTP → 粘贴上面的本机地址。工具已配置通用说明，对话提到日程即自动调用。",
+                            fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 14.sp, color = InkSoft)
+                    }
+
+                    // 局域网开关
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("允许同一 Wi-Fi 下其他设备连本机 MCP", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            Text("默认关闭；开启后带一次性随机口令防陌生人写入", fontFamily = Sans, fontSize = 9.sp, color = InkSoft)
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = lanOn, enabled = localOn,
+                            onCheckedChange = { on -> com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.setLanEnabled(mcpCtx, on); lanOn = on; localTick++ },
+                            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Teal)
+                        )
+                    }
+                    if (lanOn && lanUrl != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(lanUrl, fontFamily = Sans, fontSize = 9.5.sp, color = Ink, maxLines = 2, modifier = Modifier.weight(1f))
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { copyText("局域网 MCP 地址", lanUrl) }.padding(horizontal = 9.dp, vertical = 5.dp)) {
+                                Text("复制", fontFamily = Sans, fontSize = 10.sp, color = Teal)
+                            }
+                        }
+                    }
+
+                    // 云端中转折叠说明与原有字段
+                    Text("云端中转（仅当 Agent 跑在云端服务器、无法访问你手机 127.0.0.1 时才需要）：", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = InkSoft)
                     OutlinedTextField(
                         value = mcpUrl, onValueChange = { mcpUrl = it },
-                        label = { Text("MCP 服务地址", fontFamily = Sans, fontSize = 10.5.sp) },
-                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 11.sp, color = Ink),
-                        shape = RoundedCornerShape(14.dp), maxLines = 4,
+                        label = { Text("云端 MCP 地址（需带 sharecode 的完整链接）", fontFamily = Sans, fontSize = 10.sp) },
+                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 10.5.sp, color = Ink),
+                        shape = RoundedCornerShape(12.dp), maxLines = 3,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Ink, unfocusedBorderColor = Line,
                             focusedContainerColor = Paper, unfocusedContainerColor = Paper,
@@ -1312,10 +1378,10 @@ fun ProfileScreen(
                     )
                     OutlinedTextField(
                         value = mcpToken, onValueChange = { mcpToken = it },
-                        label = { Text("Auth Token（可选）", fontFamily = Sans, fontSize = 10.5.sp) },
+                        label = { Text("Auth Token（可选）", fontFamily = Sans, fontSize = 10.sp) },
                         singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 11.sp, color = Ink),
-                        shape = RoundedCornerShape(14.dp),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 10.5.sp, color = Ink),
+                        shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Ink, unfocusedBorderColor = Line,
                             focusedContainerColor = Paper, unfocusedContainerColor = Paper,
@@ -1324,37 +1390,35 @@ fun ProfileScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Box(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                             .background(if (mcpAuto) LimeSoft else PaperDeep)
                             .clickable(enabled = !mcpBusy) {
                                 mcpAuto = !mcpAuto
                                 state.setMcpSync(mcpUrl, mcpToken, mcpAuto)
-                                if (mcpAuto) runMcp("push")
-                                onBanner(if (mcpAuto) "自动同步已开启：每次打开 App 时推拉一次" else "自动同步已关闭")
+                                if (mcpAuto) runMcp("pull") else onBanner("自动同步已关闭")
                             }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
                         Text(
-                            if (mcpAuto) "✓ 自动同步已开启（每次打开 App 时同步；改动后点「立即同步」）"
-                            else "点一下开启自动同步（每次打开 App 时推拉一次）",
-                            fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold,
+                            if (mcpAuto) "✓ 云端自动同步已开启（回前台即拉取 + 前台每 60 秒拉取）" else "点一下开启云端自动同步（默认开启回前台与 60 秒同步）",
+                            fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                             color = if (mcpAuto) Ink else InkSoft
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.clip(RoundedCornerShape(50)).background(if (mcpBusy) PaperDeep else InkSolid).clickable(enabled = !mcpBusy) { runMcp("push") }.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                            Text(if (mcpBusy) "同步中…" else "立即同步", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (mcpBusy) InkFaint else Lime)
+                        Box(Modifier.clip(RoundedCornerShape(50)).background(if (mcpBusy) PaperDeep else InkSolid).clickable(enabled = !mcpBusy) { runMcp("push") }.padding(horizontal = 12.dp, vertical = 7.dp)) {
+                            Text(if (mcpBusy) "同步中…" else "立即双向同步", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (mcpBusy) InkFaint else Lime)
                         }
-                        Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable(enabled = !mcpBusy) { runMcp("pull") }.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                            Text("只拉取", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                        Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable(enabled = !mcpBusy) { runMcp("pull") }.padding(horizontal = 12.dp, vertical = 7.dp)) {
+                            Text("只拉取", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
                         }
                     }
-                    Text(mcpStatus, fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                    Text(mcpStatus, fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
                 }
             },
             confirmButton = {
                 Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { showMcpSync = false }.padding(horizontal = 16.dp, vertical = 9.dp)) {
-                    Text("关闭", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
+                    Text("完成", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
                 }
             }
         )

@@ -313,13 +313,65 @@ class ZhaoxiState(private val appContext: Context) {
         commit(data.copy(dailyReminderEnabled = enabled, dailyReminderTime = time))
     }
 
-    fun applyPlan(): AdaptivePlanner.PlanResult {
-        val result = AdaptivePlanner.plan(data.tasks, LocalDate.now(), LocalTime.now())
+    private var lastPlanBackup: List<TaskItem>? = null
+
+    fun previewPlan(): AdaptivePlanner.PlanResult =
+        AdaptivePlanner.plan(data.tasks, LocalDate.now(), LocalTime.now(), data.courses, data.termStart, data.periodTimes)
+
+    fun applyPlanResult(result: AdaptivePlanner.PlanResult) {
         if (result.movedCount > 0 || result.extraTasks.isNotEmpty()) {
+            lastPlanBackup = data.tasks
             commit(data.copy(tasks = result.tasks + result.extraTasks))
         }
+    }
+
+    fun undoLastPlan(): Boolean {
+        val snap = lastPlanBackup ?: return false
+        lastPlanBackup = null
+        commit(data.copy(tasks = snap))
+        return true
+    }
+
+    fun applyPlan(): AdaptivePlanner.PlanResult {
+        val result = previewPlan()
+        applyPlanResult(result)
         return result
     }
+
+    /** 开启自动同步后：回前台或前台每 60 秒静默拉取一次云端 MCP 变更（合并落盘，失败静默）。 */
+    fun mcpAutoSyncQuiet() {
+        if (!McpSync.auto(appContext)) return
+        Thread {
+            runCatching { mcpPull() }
+        }.apply { isDaemon = true; name = "zhaoxi-mcp-quiet-pull"; start() }
+    }
+
+    private val localMcpBridge by lazy {
+        object : com.zhaoxi.app.mcp.ZhaoxiLocalMcp.Bridge {
+            override fun snapshot(): List<TaskItem> = data.tasks
+
+            override fun addDedup(items: List<TaskItem>): Pair<List<TaskItem>, List<TaskItem>> =
+                synchronized(this@ZhaoxiState) {
+                    val (added, skipped) = com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.computeDedup(data.tasks, items)
+                    if (added.isNotEmpty()) {
+                        val now = System.currentTimeMillis()
+                        val stamped = added.map { it.copy(createdAt = now, updatedAt = now) }
+                        addTasks(stamped)
+                    }
+                    added to skipped
+                }
+
+            override fun updateAll(updated: List<TaskItem>) {
+                synchronized(this@ZhaoxiState) {
+                    val now = System.currentTimeMillis()
+                    val map = updated.associateBy { it.id }
+                    commit(data.copy(tasks = data.tasks.map { t -> map[t.id]?.copy(updatedAt = now) ?: t }))
+                }
+            }
+        }
+    }
+
+    fun mcpBridge(): com.zhaoxi.app.mcp.ZhaoxiLocalMcp.Bridge = localMcpBridge
 
     fun exportData(): ExportResult = DataExporter.export(appContext, data)
 

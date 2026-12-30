@@ -129,3 +129,43 @@
 ### 5. 六份竞赛文档 LOGO 统一与占位说明
 - 项目 LOGO 换为应用真实启动图标 `drawable-nodpi/ic_launcher_full.png`（深绿底荧光圆环白勾）；团队 LOGO 位置放入单独设计的「朝暮日月山形」圆形占位徽章（非产品图标，待后续正式团队 LOGO 设计完成后替换，重新构建脚本 `_work/build_docs_offline.py` 可一键替换重出）。
 - 封面精减 3 个纯空白间隔段确保双 LOGO 下封面仍为单页（6 份总页数保持 27 / 27 / 45 / 14 / 21 / 18 页不变），Word 重新生成目录页码、清洗元数据与批注部件，全文敏感词扫描 0 命中。
+
+
+---
+
+## 2026-12-30 上午 · v2.18.0 本机 MCP 直连、电量 5 分钟即退即停、小镇入场与间距优化、智能排期重设计
+
+### 1. 手机 AI Agent 直连 MCP（用户无需提「朝夕」即可自动写入日程）
+- **现状排查**：仓库已有 `sync/McpSync.kt`（App 作为 HTTP 客户端连云端 `https://zhaoxi-mcp.app.workbuddy.host/mcp` 的 REST `/api/state` 做双向合并），但实测裸默认地址 POST `/mcp` 返回 403「链接不完整」HTML 页（WorkBuddy 站点网关要求 `sharecode` 参数），且 `ZhaoxiState.init` 只有 `McpSync.auto && hasCustomUrl`（手动改过地址）才同步、只在冷启动拉一次，退后台再回来不会拉。另云端 MCP 在服务器上写入后 App 冷启动才能看到，不满足「直接写进手机朝夕 App」。
+- **本机直连实现**：
+  - 新增 `mcp/ZhaoxiLocalMcp.kt`（纯 JVM JSON-RPC 协议与工具层）：支持 `initialize` / `ping` / `tools/list` / `tools/call` / `prompts/list` / `resources/list` 与批量请求，notification 返回 HTTP 202 空体；`initialize` 回显受支持的 `protocolVersion` 并返回标准 `instructions` 字段，明确要求 Agent「当用户提到记一下、明天要做什么、几点前要做什么、提醒我、查看日程等意图时，即使用户没有提到本应用名字，也直接调用工具，不要反问记到哪个软件」。
+  - 工具采用通用名 `add_schedule` / `list_schedule` / `complete_task`（`add_schedule` 支持 `text` 原话自然语言或 `title/date/time/isDeadline` 结构化字段）：原话经 `cleanAgentText` 剥离「帮我记一下 / 提醒我」等对话前后缀后走 `SmartParser`（`TimeFrameNlp`）解析，辅以中文钟点正则兜底（下午五点前→17:00 且 `isDeadline=true`）与标题清洗（去「我要」残留），同名同时间未完成幂等去重。
+  - 新增 `mcp/ZhaoxiLocalMcpServer.kt`（Android `ServerSocket` Streamable HTTP）：默认只绑 `127.0.0.1:18765`（被占顺延至 18773 内并持久化 last_port），支持 CORS `OPTIONS` 预检、`GET /health`、按 `Content-Length` 字节精确读取 UTF-8 请求体（防中文截断），15 秒读超时防半开连接，全部 daemon 线程。局域网连接默认关闭；用户开启后绑定 `0.0.0.0` 并要求非回环请求携带随机 token（URL `?token=` / Bearer / `X-Auth-Token`）。
+  - 写库一致性：优先经 `Handler(Looper.getMainLooper())` + `CountDownLatch`（6s 超时）切主线程走 `ZhaoxiState.mcpBridge().addDedup`（原子查重 + `commit` 落盘 + 提醒重排 + 小组件刷新）；界面未挂载或超时时回退在 `storeLock` 内直接 `TaskStore.load/save` 落盘，App 回前台 `state.reload()` 自动读到。
+  - UI 整合（最少按钮）：不新增入口，扩展原「我的 → AI 智能体 · MCP 日程同步」弹窗，顶部为本机直连卡片（运行状态、地址、复制地址 / 复制 JSON 配置、本机服务开关、可选局域网开关与带 token 地址），下方保留云端中转 URL/Token/立即同步（说明裸地址需带 `sharecode`）。修复云端自动同步：`mcpAuto` 开启即生效（去掉 `hasCustomUrl` 限制），`MainActivity` `ON_RESUME` 立即静默拉取一次，前台每 60 秒（仅前台标记为 true 时）静默拉取，退后台不轮询。
+
+### 2. 电量 5 分钟更新 + 退出不再显示与后台占用
+- 根因：原弹窗循环每 2.5 秒 `announceQuery`、心跳 20 秒广播、`batteryReceiver` 每次电量百分比变化立即广播、BLE 扫描一旦开启即持续 `startScan` 不停；`snapshotJson()` 内写死 `if (!running.get()) start(ctx)`（任何网页请求电量接口都会在后台拉起整个引擎）；`ToolsHubDialog` 开启工具广播也会顺带 `BatteryShareEngine.start`；且全工程没有任何地方在弹窗关闭或 App 退后台时调用 `BatteryShareEngine.stop`。
+- 修改：新增统一常量 `BatteryLinkProtocol.REFRESH_INTERVAL_MS = 300_000L`（5 分钟）。心跳与弹窗自动刷新改为 5 分钟，首次进入与手动「刷新」按钮仍立即执行；在线窗口 `DIRECT_ONLINE_WINDOW_MS` 65s→**12 分钟**、`RELAY_ONLINE_WINDOW_MS` 95s→**16 分钟**（联动修复：若不改在线窗口，5 分钟一刷会导致节点 65 秒后被误判离线消失）。`batteryReceiver` 广播节流为距上次 ≥5 分钟才发。BLE 扫描改为占空比窗口：每周期扫 10 秒、停 4 分 50 秒（支持手动刷新立即唤醒窗口），`stopBle` 立即中断并停止扫描。
+- 生命周期：`BatteryMeshDialog` 通过 `DisposableEffect` + `LifecycleEventObserver` 实现「`ON_RESUME` 且弹窗打开才启动并立即刷新、`ON_STOP` 与弹窗 `onDispose` 都 `BatteryShareEngine.stop` 并清空 `peers`」；`MainActivity` 的 `ON_STOP` 统一兜底调用 `BatteryShareEngine.stop(context)`。`stop` 关闭全部 UDP socket、注销 receiver、释放 MulticastLock、停 BLE 广播与扫描、中断全部线程并 `peers.clear()`。`snapshotJson` 移除隐式 `start`（引擎未运行时只返回本机静态电量与空 peers 及 `engineRunning=false`）。`ToolsHubDialog` 开关工具广播不再启动电量引擎。Web 门户电量轮询 3.5s→300s、上报 20s→300s（三处 `tools_portal.html` 同步）。
+- **模拟器实测抓出并修复一个崩溃（如实记录）**：首轮模拟器生命周期测试关闭电量弹窗后出现「朝夕 keeps stopping」，`logcat -b crash` 定位为 `FATAL EXCEPTION: zx-battery-announce java.lang.InterruptedException`（`Thread.sleep` 被 `stop()` 的 `interrupt()` 打断）。Android 与桌面 JVM 不同，**任何 daemon 线程未捕获异常都会触发默认异常处理器杀死整个 App 进程**。已给 `heartbeatThread` 全部 sleep 加 `try/catch (InterruptedException)` 正常 break 并加外层异常兜底，`bleDutyThread` 外层包 try/catch，`listenThread` sleep 捕获中断退出。修复后重装复测：开关弹窗、Home 退后台、再回前台全程 PID 保持 `5633` 不变、`logcat -b crash` 0 条 FATAL EXCEPTION。
+
+### 3. 小镇慢速频率下发、丝滑晨雾推进入场与标签/交互圈分散
+- 风车/花草慢速：`millisFromFrameNanos` 单位修复在 HEAD `ff0d12f` 已就绪，但此前未发布新 Release 资产，用户下载 `v2.17.0` Release 里的旧 APK 仍是频闪版本。本版发布 `v2.18.0` 正式 Release 下发，应用内 `UpdateChecker` 走 `releases/latest` 也会自动检测到 `v2.18.0`。
+- 入场动画两轮迭代：第一版「520ms 遮罩淡出 + 900ms 淡入」被用户评价为「太枯燥、不润滑」，中间检查发现补丁脚本旧内存缓冲曾把 `sceneFade` 旧块覆盖回去（已通过原子单次读写脚本修净，并加源码断言 `assertFalse(tg.contains("sceneFade"))` 防回归）。最终实现：后台并行预热 `TownNav` 网格与主线程 A* 缓冲，画面**全程保持 alpha=1 不透明**（不叠深绿底变暗），由最上层暖奶油晨雾 `Color(0xFFFFF5DF)` 从 alpha 0.88 随 1.15s `CubicBezierEasing(0.2, 0.85, 0.3, 1)` 曲线退散到 0，同时镜头 `scale 1.065→1.0` 轻微上浮 9dp 落定；彻底去掉全屏进度大卡片与底部「正在唤醒」文字胶囊。无 `adb tap` 延时阻塞的连拍验证：开场亮度平滑渐亮单调收敛、无闪烁无黑帧。
+- 交互太拥挤与「隔一个气球大小」：排查发现两层拥挤——① 画面上 `tag(...)` 黑色浮动文字标签多达 15+ 个（公告栏、西池钓鱼、菜摊等），在小屏视口里密集叠排；② 室内交互光圈硬编码 `indoorHotspotList` 与点击/寻路 `spotsOf` 两套坐标且画在 `y+20f`，出现 `cafe_bar`（y=120）的圈画在 y=140 正压 `cafe_buy_in`（y=140）的错位重叠。场景气球半径 4.4（直径 8.8 世界单位）。
+  - 新增 `town/TownHotspotSpacing.kt`：静态交互点确定性松弛（出口 `back` 权重 0 钉死不动，门口小权重微调，单点最大位移室内 22/室外 28 单位防飘离建筑，动态 NPC 不参与排斥防抖动），目标光圈边缘净间距 `TARGET_CLEAR_GAP = 11` 单位（大于一个气球直径 8.8），`ringRadius` 适中映射（近处 10–14.5、平时 7.5–10.5）。光圈直接画在热区圆心 `hs.x, hs.y`（所见即所点），室内列表统一复用 `relax` 后热区，室外近处光圈也用松弛后坐标。
+  - 新增 `town/TownTagLayout.kt`：`tag` 改为入队 `tagQueue`，每帧 `drawScene` 末尾 `env.flushTags` 统一排布一次：近处才显示（普通小物件距玩家 ≤185 世界单位、公告栏/风车丘地标 ≤255、广角模式 ≤330，室内全保留），屏幕像素矩形做碰撞避让——候选框与已放框各外扩 `gapPx/2` 判相交（第一轮单测抓出只给单边外扩导致净间距只有 `gap/2` 的 Minkowski 计算笔误，修正后通过），按整框高度+间距阶梯向上/向下让位，让不开的低优先级标签不画绝不叠字。`gapPx` 按屏幕上一个气球直径换算（约 20+px）。单测覆盖任意两放置标签 `minClearance >= gap`。
+  - 模拟器截图目视：室外常态浮动标签由十余个降为约 3–4 个清爽标签，无重叠黑气泡。
+
+### 4. 智能排期重设计（明确规则 + 预览确认 + 原地撤销）
+- 原 `AdaptivePlanner` 痛点：用户分不清它到底排逾期还是提前布置未完成任务；固定 5 个槽且今天 8:00 后会排出 09:00 这种过去时刻；不看课程表；跳周末；点击按钮直接生效无预览；把逾期任务 `note` 追加文本。
+- 新规则：
+  - 只整理两类未完成任务：① 近 3 天逾期未做（`isOverdue`）→ 标「逾期顺延」；② 今天起 3 天内 `time == null` 全天未定时任务 → 标「未定时补排」。已排好时间且未逾期的任务不提前不动；**考试（`TaskType.EXAM`）永不自动改期**；旅行活动本体不动（行前准备 `TravelPrep` 照旧幂等生成）；超 3 天陈旧旧项不强拉。
+  - 时间槽保留白天/作业晚间偏好槽序以兼容用户习惯，随后加 15 分钟步长真实空档扫描；今天绝不早于 `now + 20 分钟`；避开课程表（星期+教学周 `termStart/weeks`+`periodTimes` 换算，前后各 10 分钟课间缓冲）、与已有任务 60 分钟中心间隔、午休 12:00–13:00 与 22:00 后时段；未定时任务优先保留原日期补时间（满了才顺延），逾期从今天起就近排；近一周塞不下如实计数不强塞；不再往 `note` 里追加排期文字。
+  - 交互：日历「智能排期」点击改为打开 `SmartPlanDialog` 预览——顶部写清规则说明，徽标分列「逾期顺延 X 项」「未定时补排 Y 项」，逐条展示「原时间 → 新时间」与原因标签；「确认调整」才写入，应用后同一弹窗提供「撤销本次排期」（恢复 `lastPlanBackup` 原快照），全程零新增常驻入口按钮。
+- 模拟器 E2E：MCP 预置「今天上午六点前交晨间打卡」（逾期）、「今天下午五点前交实验报告」（未逾期已定时）、「明天我要去医院复查」（明天全天）→ 预览准确显示「逾期顺延 1 项：12-30 06:00 → 12-30 14:00」「未定时补排 1 项：12-31 全天 → 12-31 10:30」且不动 17:00 实验报告；确认应用与撤销均实测生效，撤销后 06:00 与全天完整恢复。
+
+### 5. 测试、构建与 Git 发布
+- 单元测试：`@Test` 方法总数保持 **389 项**不变，新增断言合入 `V2170FeaturesTest`、`AdaptivePlannerTest`、`V2152FeaturesTest` 现有测试方法（含旧智能排期断言与新边界兼容通过、MCP 全链路、标签与热区间距、电量在线窗口 > 刷新周期、无 `sceneFade` 残留源码断言）；`V2152FeaturesTest` 旧 `townBootReady` 源码字符串断言同步更新为新平滑入场标识。全量 `testDebugUnitTest assembleRelease --offline`（JDK 21.0.13）通过，XML 汇总 389/0/0/0。
+- 版本：`versionCode 303` / `versionName "2.18.0"`；`docs/webapp/version.json` 与 `LanToolsAndBatteryEndpoints` 版本串同步。arm64 Release APK 签名证书 SHA-256 `bcee788b…f8bd` 未变（可覆盖安装保留数据），APK 内高德 Key 检索 0 命中。

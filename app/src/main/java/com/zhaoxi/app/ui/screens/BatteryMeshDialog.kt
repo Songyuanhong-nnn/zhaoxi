@@ -85,13 +85,38 @@ fun BatteryMeshDialog(onClose: () -> Unit, onBanner: (String) -> Unit) {
     var selectedKey by remember { mutableStateOf<String?>(null) }
     var lastLayout by remember { mutableStateOf<BatteryMeshLayout.Graph?>(null) }
 
-    LaunchedEffect(Unit) {
+    // 仅在前台且弹窗打开时运行；App 退后台/弹窗关闭立即停止并清空，不占后台内存与电量
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    var foregroundTick by remember { mutableStateOf(0) }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> foregroundTick++
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    BatteryShareEngine.stop(ctx)
+                    peers = emptyList()
+                    foregroundTick--
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(obs)
+            BatteryShareEngine.stop(ctx)
+            peers = emptyList()
+        }
+    }
+
+    LaunchedEffect(foregroundTick > 0) {
+        if (foregroundTick <= 0) return@LaunchedEffect
         BatteryShareEngine.start(ctx)
+        // 首次进入立即查一次，随后每 5 分钟自动更新一次
         while (true) {
             BatteryShareEngine.announceQuery()
             peers = BatteryShareEngine.onlinePeers()
             selfBat = BatteryShareEngine.readSelfBattery(ctx)
-            delay(2500)
+            delay(BatteryLinkProtocol.REFRESH_INTERVAL_MS)
         }
     }
 
@@ -120,10 +145,12 @@ fun BatteryMeshDialog(onClose: () -> Unit, onBanner: (String) -> Unit) {
                 Text("🔋 附近电量 · 设备拓扑", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
                 Box(
                     Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable {
+                        if (!BatteryShareEngine.isRunning()) BatteryShareEngine.start(ctx)
                         BatteryShareEngine.announceNow()
                         BatteryShareEngine.announceQuery()
                         peers = BatteryShareEngine.onlinePeers()
-                        onBanner("已向局域网/热点发送搜索请求")
+                        selfBat = BatteryShareEngine.readSelfBattery(ctx)
+                        onBanner("已立即刷新电量并发出搜索请求（平时每 5 分钟自动更新一次）")
                     }.padding(horizontal = 10.dp, vertical = 5.dp)
                 ) { Text("刷新", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal) }
                 Spacer(Modifier.width(8.dp))
@@ -265,7 +292,7 @@ fun BatteryMeshDialog(onClose: () -> Unit, onBanner: (String) -> Unit) {
                         Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xEEFFFFFF)).padding(horizontal = 12.dp, vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("暂未搜到附近设备（同 Wi-Fi / 热点下的设备会自动出现）", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = InkSoft)
+                        Text("暂未搜到附近设备（同 Wi-Fi / 热点下的设备每 5 分钟自动同步，也可点右上角「刷新」立即查）", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = InkSoft)
                     }
                 }
             }

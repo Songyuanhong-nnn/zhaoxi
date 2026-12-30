@@ -76,6 +76,9 @@ object BatteryShareEngine {
     private var batteryReceiver: BroadcastReceiver? = null
     private var lastBat = -1
     private var lastChg = false
+    @Volatile private var lastAnnounceAt = 0L
+    @Volatile private var bleDutyThread: Thread? = null
+    @Volatile private var bleScanKick = false
 
     private var bleAdvertiser: android.bluetooth.le.BluetoothLeAdvertiser? = null
     private var bleScanner: android.bluetooth.le.BluetoothLeScanner? = null
@@ -150,14 +153,14 @@ object BatteryShareEngine {
         bleEnabled = p.getBoolean("ble_enabled", false)
         acquireMulticastLock(app)
 
-        // 电量/充电变化立即上报
+        // 电量/充电变化更新本地缓存，但不每次变化都发包：距上次广播满 5 分钟才允许自动播报
         val br = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action != Intent.ACTION_BATTERY_CHANGED) return
                 val s = readSelfBattery(app)
                 if (s.bat != lastBat || s.chg != lastChg) {
                     lastBat = s.bat; lastChg = s.chg
-                    if (broadcastEnabled) announceNow()
+                    if (broadcastEnabled && System.currentTimeMillis() - lastAnnounceAt >= BatteryLinkProtocol.REFRESH_INTERVAL_MS) announceNow()
                 }
             }
         }
@@ -195,18 +198,26 @@ object BatteryShareEngine {
                         if (!running.get()) break
                     }
                 }
-                if (!receivedAny && sockList.isEmpty()) Thread.sleep(1000)
+                if (!receivedAny && sockList.isEmpty()) { try { Thread.sleep(1000) } catch (_: InterruptedException) { break } }
             }
         }, "zx-battery-lan-listen").apply { isDaemon = true; start() }
 
         heartbeatThread = Thread({
-            Thread.sleep(400)
-            while (running.get()) {
-                if (broadcastEnabled) {
-                    sendToAllBroadcasts(buildSelfAnnounce(app, BatteryLinkProtocol.LAN_MAGIC).toString(), BatteryLinkProtocol.LAN_DISCOVERY_PORT)
-                    sendToAllBroadcasts(buildSelfAnnounce(app, BatteryLinkProtocol.ZX_MAGIC).toString(), BatteryLinkProtocol.ZX_DISCOVERY_PORT)
+            // Android 中任何线程未捕获异常都会杀整个进程：interrupt 唤醒 sleep 时必须捕获并干净退出
+            try {
+                Thread.sleep(400)
+                while (running.get()) {
+                    if (broadcastEnabled) {
+                        lastAnnounceAt = System.currentTimeMillis()
+                        sendToAllBroadcasts(buildSelfAnnounce(app, BatteryLinkProtocol.LAN_MAGIC).toString(), BatteryLinkProtocol.LAN_DISCOVERY_PORT)
+                        sendToAllBroadcasts(buildSelfAnnounce(app, BatteryLinkProtocol.ZX_MAGIC).toString(), BatteryLinkProtocol.ZX_DISCOVERY_PORT)
+                    }
+                    Thread.sleep(BatteryLinkProtocol.REFRESH_INTERVAL_MS)
                 }
-                Thread.sleep(20_000L)
+            } catch (_: InterruptedException) {
+                // 正常 stop() 唤醒退出，不视为错误
+            } catch (_: Exception) {
+                // 防御网络/系统异常不在后台线程裸抛导致进程崩溃
             }
         }, "zx-battery-announce").apply { isDaemon = true; start() }
 
@@ -225,6 +236,7 @@ object BatteryShareEngine {
         stopBle()
         listenThread?.interrupt(); heartbeatThread?.interrupt()
         listenThread = null; heartbeatThread = null
+        peers.clear() // 退出即释放内存中的设备节点，不再在后台保留或展示
     }
 
     fun setBroadcastEnabled(ctx: Context, enabled: Boolean) {
@@ -242,14 +254,17 @@ object BatteryShareEngine {
 
     fun announceNow() {
         val app = appContext ?: return
+        if (!running.get()) return
         Thread {
-            if (!broadcastEnabled) return@Thread
+            if (!running.get() || !broadcastEnabled) return@Thread
+            lastAnnounceAt = System.currentTimeMillis()
             sendToAllBroadcasts(buildSelfAnnounce(app, BatteryLinkProtocol.LAN_MAGIC).toString(), BatteryLinkProtocol.LAN_DISCOVERY_PORT)
             sendToAllBroadcasts(buildSelfAnnounce(app, BatteryLinkProtocol.ZX_MAGIC).toString(), BatteryLinkProtocol.ZX_DISCOVERY_PORT)
         }.apply { isDaemon = true; start() }
     }
 
     fun announceQuery() {
+        if (!running.get()) return
         val app = appContext ?: return
         val id = nodeId(app)
         val h = BatteryLinkProtocol.nodeHash(id)
@@ -400,13 +415,14 @@ object BatteryShareEngine {
     }
 
     fun snapshotJson(ctx: Context): JSONObject {
-        if (!running.get()) start(ctx)
+        // 不隐式 start(ctx)：网页/接口查询不得在后台偷偷拉起电量引擎，只有前台弹窗显式开启时才运行
         val app = ctx.applicationContext
         val s = readSelfBattery(app)
         val now = System.currentTimeMillis()
         return JSONObject().apply {
             put("ok", true)
             put("beta", true)
+            put("engineRunning", running.get())
             put("serverTime", now)
             put("self", JSONObject().apply {
                 val id = nodeId(app)
@@ -415,7 +431,7 @@ object BatteryShareEngine {
                 put("bat", s.bat); put("chg", s.chg); put("ps", s.ps); put("temp", s.temp.toDouble())
             })
             put("peers", JSONArray().apply {
-                onlinePeers().forEach { p ->
+                (if (running.get()) onlinePeers() else emptyList()).forEach { p ->
                     put(JSONObject().apply {
                         put("id", p.nodeId); put("key", p.key); put("hash", p.nodeHash)
                         put("name", p.name); put("model", p.model); put("os", p.os); put("type", p.type)
@@ -463,11 +479,48 @@ object BatteryShareEngine {
                 }
             }
         }
-        // 扫描端
+        // 扫描端：5 分钟周期中的占空比窗口扫描（每 5 分钟只扫 10 秒，其余时间停扫休眠省电），不再连续不断扫描
         run {
             val canScan = if (Build.VERSION.SDK_INT >= 31) hasBlePerm(app, Manifest.permission.BLUETOOTH_SCAN)
             else hasBlePerm(app, Manifest.permission.ACCESS_FINE_LOCATION)
-            if (canScan && scanCallback == null) {
+            if (canScan && bleDutyThread == null) {
+                bleScanKick = true
+                bleDutyThread = Thread({
+                    try {
+                    while (running.get() && bleEnabled) {
+                        // 等满一个 5 分钟周期（或收到手动刷新唤醒）再开下一轮窗口；第一轮立即执行
+                        var remain = if (bleScanKick) { bleScanKick = false; 0L } else BatteryLinkProtocol.REFRESH_INTERVAL_MS - 10_000L
+                        while (remain > 0L && running.get() && bleEnabled) {
+                            if (bleScanKick) { bleScanKick = false; remain = 0L; break }
+                            val step = minOf(500L, remain)
+                            try { Thread.sleep(step) } catch (_: InterruptedException) { remain = 0L; break }
+                            remain -= step
+                        }
+                        if (!running.get() || !bleEnabled) break
+                        runBleScanWindow(app, adapter)
+                        var winLeft = 10_000L
+                        while (winLeft > 0L && running.get() && bleEnabled) {
+                            val step = minOf(500L, winLeft)
+                            try { Thread.sleep(step) } catch (_: InterruptedException) { break }
+                            winLeft -= step
+                        }
+                        stopBleScannerOnly()
+                    }
+                    stopBleScannerOnly()
+                    } catch (_: Exception) {
+                        stopBleScannerOnly()
+                    }
+                }, "zx-battery-ble-duty").apply { isDaemon = true; start() }
+            } else if (canScan && bleDutyThread != null) {
+                bleScanKick = true
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun runBleScanWindow(app: Context, adapter: android.bluetooth.BluetoothAdapter) {
+        run {
+            if (scanCallback == null) {
                 val scanner = adapter.bluetoothLeScanner
                 if (scanner != null) {
                     val filter = ScanFilter.Builder()
@@ -508,15 +561,22 @@ object BatteryShareEngine {
         }
     }
 
+    private fun stopBleScannerOnly() {
+        runCatching {
+            val cb = scanCallback
+            if (bleScanner != null && cb != null) bleScanner?.stopScan(cb)
+        }
+        scanCallback = null; bleScanner = null
+    }
+
     @SuppressLint("MissingPermission")
     fun stopBle() {
+        bleDutyThread?.interrupt()
+        bleDutyThread = null
         runCatching {
             if (bleAdvertiser != null && advCallback != null) bleAdvertiser?.stopAdvertising(advCallback)
         }
         advCallback = null; bleAdvertiser = null
-        runCatching {
-            if (bleScanner != null && scanCallback != null) bleScanner?.stopScan(scanCallback)
-        }
-        scanCallback = null; bleScanner = null
+        stopBleScannerOnly()
     }
 }

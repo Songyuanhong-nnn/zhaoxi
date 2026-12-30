@@ -254,6 +254,8 @@ class MainActivity : ComponentActivity() {
         applyIntent(intent)
         // 邮箱登录 1~2 个月持久保持：安排每 12h 定时保活 + 启动后台静默续期（异常绝不清除本地会话）
         runCatching { com.zhaoxi.app.sync.SessionKeepAlive.schedule(applicationContext) }
+        // 本机 MCP 服务：监听 127.0.0.1 回环端口供同机 Agent 直连，空闲零网络流量
+        runCatching { com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.start(applicationContext) }
         Thread {
             runCatching { kotlinx.coroutines.runBlocking { com.zhaoxi.app.sync.CloudAuth.keepAliveNow(applicationContext) } }
         }.apply { isDaemon = true }.start()
@@ -290,6 +292,20 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     val appDark = com.zhaoxi.app.ui.theme.AppTheme.dark
     androidx.compose.runtime.SideEffect { com.zhaoxi.app.ui.theme.AppTheme.systemDark = systemDark }
     val state = remember { ZhaoxiState(appContext) }
+    val mcpBridge = remember(state) { state.mcpBridge() }
+    DisposableEffect(state, mcpBridge) {
+        com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.attachUiBridge(mcpBridge)
+        onDispose { com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.detachUiBridge(mcpBridge) }
+    }
+    // 开启自动同步时：App 在前台每 60 秒静默拉取一次云端 MCP 新日程（退后台不轮询）
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L)
+            if (com.zhaoxi.app.sync.McpSync.auto(appContext) && com.zhaoxi.app.clue.ZhaoxiNotificationListener.appInForeground) {
+                state.mcpAutoSyncQuiet()
+            }
+        }
+    }
     var onboardingDone by remember { mutableStateOf(com.zhaoxi.app.ui.components.isOnboardingDone(context)) }
     var showPermissionCheck by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf("today") }
@@ -322,6 +338,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     }
     var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var calendarFocus by remember { mutableStateOf<String?>(null) }
+    var smartPlanPreview by remember { mutableStateOf<com.zhaoxi.app.parser.AdaptivePlanner.PlanResult?>(null) }
     var clueConfirmText by remember { mutableStateOf<String?>(null) }
     var clueConfirmSource by remember { mutableStateOf("") }
     var clueHandoffId by remember { mutableStateOf("") }
@@ -485,6 +502,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     state.reload()
+                    if (com.zhaoxi.app.sync.McpSync.auto(context)) state.mcpAutoSyncQuiet()
                     permissionState = readPermissionState(context)
                     aiConfig = AiConfigStore.load(context)
                     foregroundTick += 1
@@ -492,6 +510,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     FocusOverlay.stopMonitor()
                 }
                 Lifecycle.Event.ON_STOP -> {
+                    // 退出/退后台即停止附近电量引擎，释放 socket、BLE、线程与内存节点，不再后台显示或耗电
+                    runCatching { com.zhaoxi.app.battery.BatteryShareEngine.stop(context) }
                     // 强制专注期间离开应用：浮出剩余时间，点一下回到朝夕
                     if (FocusEngine.running && FocusEngine.enforced) {
                         // 全屏拦截 + 白名单：前台不在白名单里的应用会被整屏盖住，只能回来或放弃
@@ -757,6 +777,20 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     if (showClueScanMain) {
         com.zhaoxi.app.ui.screens.ClueImportDialog(state = state, onClose = { showClueScanMain = false })
     }
+    smartPlanPreview?.let { previewRes ->
+        com.zhaoxi.app.ui.screens.SmartPlanDialog(
+            result = previewRes,
+            onApply = { state.applyPlanResult(it) },
+            onUndo = { state.undoLastPlan() },
+            onClose = { applied ->
+                smartPlanPreview = null
+                if (applied) {
+                    banner = "智能排期已应用（可随时手动调整单条任务）"
+                    calendarFocus = LocalDate.now().iso()
+                }
+            }
+        )
+    }
 
     val detailTask = detailTaskId?.let { id -> state.data.tasks.firstOrNull { it.id == id } }
 
@@ -796,9 +830,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onOpenTask = { detailTaskId = it.id },
                     onOpenCapture = { showCapture = true },
                     onSmartPlan = {
-                        val result = state.applyPlan()
-                        banner = result.message
-                        calendarFocus = LocalDate.now().iso()
+                        smartPlanPreview = state.previewPlan()
                     },
                     onOpenHabits = { showHabits = true },
                     onOpenCourses = { showCourses = true },

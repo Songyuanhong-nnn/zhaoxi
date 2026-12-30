@@ -150,7 +150,7 @@ fun ToolsHubDialog(initialTab: Int = 0, onClose: () -> Unit, onBanner: (String) 
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(if (serverOn) "🟢 工具广播服务运行中" else "⚪ 工具广播未开启", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (serverOn) Teal else Ink)
-                            Text("同一服务端口也可给局域网网页端提供附近电量接口", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                            Text("附近电量只在「我的-右上角电池」弹窗打开时工作，退出即停不耗电", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
                         }
                         Switch(
                             checked = serverOn, enabled = !busy,
@@ -160,7 +160,7 @@ fun ToolsHubDialog(initialTab: Int = 0, onClose: () -> Unit, onBanner: (String) 
                                     busy = true
                                     scope.launch {
                                         val p = withContext(Dispatchers.IO) {
-                                            BatteryShareEngine.start(ctx)
+                                            // 工具广播本身不再常驻拉起电量引擎（避免后台耗电）
                                             if (WorldService.isHosting()) WorldService.currentPort() else WorldService.startHost(ctx)
                                         }
                                         ownedByThisDialog = true
@@ -172,6 +172,7 @@ fun ToolsHubDialog(initialTab: Int = 0, onClose: () -> Unit, onBanner: (String) 
                                 } else {
                                     // 只在非小镇开服占用时才关闭 HTTP 服务，避免影响正在一起专注的房间
                                     ownedByThisDialog = false
+                                    BatteryShareEngine.stop(ctx)
                                     BatteryShareEngine.setBroadcastEnabled(ctx, false)
                                     if (!WorldService.isHostingTownRoom()) {
                                         WorldService.stopHost()

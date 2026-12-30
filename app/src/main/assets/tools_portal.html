@@ -429,7 +429,7 @@ canvas{width:100%;height:310px;display:block;background:#F4F8F6;border-radius:16
 
   // ---------- 电量拓扑绘制与上报 ----------
   var batTimer = null, lastBatData = null, batCanvasBound = false;
-  function ensureBatPolling(){ if (!batTimer) batTimer = setInterval(refreshBattery, 3500); }
+  function ensureBatPolling(){ if (!batTimer) batTimer = setInterval(refreshBattery, 300000); }
   function stopBatPolling(){ if (batTimer) { clearInterval(batTimer); batTimer = null; } }
   function refreshBattery(){
     fetch('/api/battery').then(function(r){return r.json()}).then(function(j){
@@ -539,8 +539,7 @@ canvas{width:100%;height:310px;display:block;background:#F4F8F6;border-radius:16
         }
         box.innerHTML = '<span class="muted">✅ 已通过浏览器电池接口自动上报这台设备的电量（' + Math.round(bm.level*100) + '%' + (bm.charging?' · 充电中':'') + '），其他打开此页的设备也会看到你。</span>';
         send();
-        bm.addEventListener('levelchange', send); bm.addEventListener('chargingchange', send);
-        setInterval(send, 20000);
+        setInterval(send, 300000);
       }).catch(function(){ showManual(box); });
     } else showManual(box);
   }
