@@ -211,13 +211,15 @@ fun RhythmScreen(
     var onlineMode by rememberSaveable { mutableStateOf("off") } // off / cloud / lan_host / lan_join
     var onlineRoom by rememberSaveable { mutableStateOf("LOBBY") }
     var onlineLanUrl by rememberSaveable { mutableStateOf("") }
+    var lanSyncError by remember { mutableStateOf("") }
     var onlineHubOpen by remember { mutableStateOf(false) }
     var groupHubOpen by remember { mutableStateOf(false) }
     var tripInlineOpen by remember { mutableStateOf(false) }
     val worldDeviceKey = remember { WorldService.playerKey(context) }
     LaunchedEffect(onlineMode, onlineRoom, onlineLanUrl) {
-        // 局域网服主一旦开服（无论从哪个入口开的），即按服主身份上报自己的坐标/场景并投射小镇场景给网页用户
         var wasHosting = WorldService.isHosting()
+        var emptyStreak = 0
+        var failStreak = 0
         while (true) {
             val hostingNow = WorldService.isHosting()
             if (hostingNow && !wasHosting && onlineMode != "lan_host") {
@@ -225,22 +227,27 @@ fun RhythmScreen(
             }
             wasHosting = hostingNow
             val effMode = if (hostingNow && onlineMode != "lan_join") "lan_host" else onlineMode
-            if (effMode == "off") { peers = emptyList(); delay(1500); continue }
+            if (effMode == "off") {
+                if (peers.isNotEmpty()) peers = emptyList()
+                lanSyncError = ""
+                delay(1500); continue
+            }
             val focusing = FocusEngine.running && !FocusEngine.paused
             val nm = state.data.name.ifBlank { "同学" }
-            // v2.20 卡顿优化：抓取的坐标与世界 JSON 文本在主线程一次性快照，合并/建 JSON/心跳全部放后台线程执行，
-            // 且返回玩家列表内容未变化时不再赋值 mutableState（避免每秒让整张小镇 Canvas 无谓重组）。
             val sc = game.scene.name
             val snapPx = game.px; val snapPy = game.py; val snapFacing = game.facing; val snapMoving = game.moving; val snapEmote = game.emote
             val worldJsonRaw = state.data.worldJson
             val ownedSnap = focus.owned.toList()
             val levelSnap = state.data.focus.level; val minutesSnap = state.data.focus.minutes
-            val next: List<com.zhaoxi.app.world.WorldPeer> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            var beatFailed = false
+            var failMsg = ""
+            val next: List<com.zhaoxi.app.world.WorldPeer> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 when (effMode) {
                     "cloud" -> if (com.zhaoxi.app.sync.CloudAuth.hasSession(context))
-                        com.zhaoxi.app.sync.CloudAuth.townBeat(context, onlineRoom, worldDeviceKey, nm, snapPx, snapPy, snapFacing, snapMoving, snapEmote, "#2F8F83", focusing)
-                    else emptyList()
-                    "lan_host" -> {
+                        runCatching { com.zhaoxi.app.sync.CloudAuth.townBeat(context, onlineRoom, worldDeviceKey, nm, snapPx, snapPy, snapFacing, snapMoving, snapEmote, "#2F8F83", focusing) }
+                            .getOrElse { beatFailed = true; failMsg = it.message ?: "云端网络波动"; peers }
+                    else { beatFailed = true; failMsg = "云端房间需登录朝夕账号"; peers }
+                    "lan_host" -> runCatching {
                         val wObj = com.zhaoxi.app.world.WorldState.fromJson(worldJsonRaw) ?: com.zhaoxi.app.world.WorldState.blank()
                         WorldService.seedLocalWorld(wObj)
                         val farmPlots = runCatching { com.zhaoxi.app.data.TownFarmStore(context).state.plots }.getOrDefault(emptyList())
@@ -266,13 +273,37 @@ fun RhythmScreen(
                         }
                         WorldService.publishHostScene(hs)
                         WorldService.localAvatarBeat(context, worldDeviceKey, nm, snapPx, snapPy, snapFacing, snapMoving, snapEmote, "#2F8F83", focusing, levelSnap, minutesSnap, sc)
-                    }
-                    "lan_join" -> if (onlineLanUrl.isNotBlank()) WorldService.avatarBeat(onlineLanUrl, worldDeviceKey, nm, snapPx, snapPy, snapFacing, snapMoving, snapEmote, "#2F8F83", focusing, levelSnap, minutesSnap, scene = sc).getOrDefault(emptyList()) else emptyList()
+                    }.getOrElse { beatFailed = true; failMsg = it.message ?: "本机广播失败"; peers }
+                    "lan_join" -> if (onlineLanUrl.isNotBlank())
+                        WorldService.avatarBeat(onlineLanUrl, worldDeviceKey, nm, snapPx, snapPy, snapFacing, snapMoving, snapEmote, "#2F8F83", focusing, levelSnap, minutesSnap, scene = sc)
+                            .getOrElse { e -> beatFailed = true; failMsg = e.message ?: "连接服主超时"; peers }
+                    else { beatFailed = true; failMsg = "未填写服主地址"; peers }
                     else -> emptyList()
                 }
             }
-            if (next != peers) peers = next
-            delay(1600)
+            if (beatFailed) {
+                failStreak++
+                // 偶发掉包保留上一次已知玩家位置，连续失败（约 2.5 秒）才清空，防止网络抖动全员闪现消失
+                if (failStreak < 6 && peers.isNotEmpty()) {
+                    lanSyncError = "同步抖动（自动重连中）：$failMsg"
+                } else {
+                    lanSyncError = failMsg
+                    if (failStreak >= 6) peers = emptyList()
+                }
+            } else {
+                failStreak = 0
+                lanSyncError = if (effMode == "lan_join" && onlineLanUrl.isNotBlank()) "" else ""
+                // 非空变空需连续 2 次确认（防单次异常空包把人闪没）
+                if (next.isEmpty() && peers.isNotEmpty()) {
+                    emptyStreak++
+                    if (emptyStreak >= 2) peers = emptyList()
+                } else {
+                    emptyStreak = 0
+                    if (next != peers) peers = next
+                }
+            }
+            // 局域网心跳对齐网页端 500ms 并略快（420ms），云端 900ms 避免 RPC 限频，帧级 lerp 负责把间隔补成 60fps 平滑运动
+            delay(if (effMode == "cloud") 900L else 420L)
         }
     }
     var wlOpen by remember { mutableStateOf(false) }
@@ -395,14 +426,20 @@ fun RhythmScreen(
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (focusMode == "classic") AppLang.t("专注 · 极简计时", "Focus · Simple Timer")
-                        else AppLang.t("专注 · 小镇", "Focus · Town"),
+                        when (focusMode) {
+                            "classic" -> AppLang.t("专注 · 极简计时", "Focus · Simple Timer")
+                            "rocket" -> AppLang.t("专注 · 星舰航程", "Focus · Starship")
+                            else -> AppLang.t("专注 · 小镇", "Focus · Town")
+                        },
                         fontFamily = Sans, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     Text(
-                        (if (focusMode == "classic") AppLang.t("纯圆环计时", "Simple ring timer")
-                         else AppLang.t("小镇实景专注 · 晶石台 · 今日行程氛围", "Town focus, crystal stand & daily itinerary props")),
-                        fontFamily = Sans, fontSize = 11.sp, color = InkSoft
+                        (when (focusMode) {
+                            "classic" -> AppLang.t("纯圆环计时", "Simple ring timer")
+                            "rocket" -> AppLang.t("飞行模式硬守卫 · 真实星图航线", "Airplane guard & astronomy")
+                            else -> AppLang.t("小镇实景专注 · 晶石台 · 今日行程氛围", "Town focus, crystal stand & daily itinerary props")
+                        }),
+                        fontFamily = Sans, fontSize = 11.sp, color = InkSoft, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
                 Row(
@@ -439,7 +476,7 @@ fun RhythmScreen(
                 Modifier.fillMaxWidth().clip(sh).background(PaperDeep).padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                listOf("town" to "🏡 小镇专注", "classic" to "⏱ 极简计时").forEach { (k, label) ->
+                listOf("town" to "🏡 小镇专注", "classic" to "⏱ 极简计时", "rocket" to "🚀 星舰").forEach { (k, label) ->
                     val on = focusMode == k
                     Box(
                         Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp)).background(if (on) InkSolid else Color.Transparent)
@@ -449,13 +486,19 @@ fun RhythmScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(label, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(label, fontFamily = Sans, fontSize = if (label.contains("星舰") || label.contains("小镇") || label.contains("极简")) 11.5.sp else 12.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
             }
         }
 
-        item(key = "englishReadingCorner") {
+        if (focusMode == "rocket") {
+            item(key = "starshipFocus") {
+                com.zhaoxi.app.ui.screens.StarshipFocusPanel(state = state, onBanner = onBanner, modifier = Modifier.fillMaxWidth())
+            }
+        }
+
+        if (focusMode != "rocket") item(key = "englishReadingCorner") {
             val rVer = com.zhaoxi.app.data.ReadingStore.version
             val dayInfo = remember(rVer) { com.zhaoxi.app.data.ReadingStore.day(context) }
             val todayIso = java.time.LocalDate.now().toString()
@@ -514,7 +557,7 @@ fun RhythmScreen(
                     onBanner = onBanner
                 )
             }
-        } else {
+        } else if (focusMode != "rocket") {
 
 
         // ------------------------------------------------ 小窗 / 横屏小镇
@@ -877,7 +920,7 @@ fun RhythmScreen(
     // ------------------------------------------------ 自定义时长
     if (onlineHubOpen) {
         SharedTownHubDialog(
-            state = state, onlineMode = onlineMode, onlineRoom = onlineRoom, onlineLanUrl = onlineLanUrl, peers = peers,
+            state = state, onlineMode = onlineMode, onlineRoom = onlineRoom, onlineLanUrl = onlineLanUrl, peers = peers, lanSyncError = lanSyncError,
             onModeChange = { m, r, u -> onlineMode = m; onlineRoom = r; onlineLanUrl = u },
             onPlayFullscreen = { onlineHubOpen = false; game.joyX = 0f; game.joyY = 0f; game.expanded = true },
             onOpenGroup = { onlineHubOpen = false; groupHubOpen = true },

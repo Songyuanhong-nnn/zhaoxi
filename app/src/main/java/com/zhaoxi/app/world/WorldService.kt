@@ -145,6 +145,7 @@ object WorldService {
         if (socket == null) return 0
         server = socket
         running = true
+        TownDiscovery.startBeacon(port) { runCatching { TaskStore.load(context).name }.getOrDefault("").ifBlank { "朝夕服主" } }
         room.clear()
         seen.clear()
         avatars.clear()
@@ -160,6 +161,7 @@ object WorldService {
     }
 
     fun stopHost() {
+        TownDiscovery.stopBeacon()
         townHostOwned = false
         running = false
         runCatching { server?.close() }
@@ -411,7 +413,7 @@ object WorldService {
         runCatching {
             val base = baseUrl(url)
             fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
-            val q = "id=${enc(id)}&name=${enc(name)}&x=${x.toInt()}&y=${y.toInt()}&dir=$dir&moving=${if (moving) 1 else 0}" +
+            val q = "id=${enc(id)}&name=${enc(name)}&x=${String.format(java.util.Locale.US, "%.1f", x)}&y=${String.format(java.util.Locale.US, "%.1f", y)}&dir=$dir&moving=${if (moving) 1 else 0}" +
                 "&action=${enc(action)}&color=${enc(color)}&focus=${if (focusing) 1 else 0}&level=$level&minutes=$minutes&source=$source&scene=${enc(scene)}"
             val text = get("$base/api/avatar?$q")
             parseAvatarArray(JSONObject(text).optJSONArray("players"), id)
@@ -550,28 +552,11 @@ object WorldService {
         )
     }
 
-    /** 从局域网里扫描同一端口上的 World（限时 1.6 秒）。 */
-    suspend fun scan(port: Int = DEFAULT_PORT): List<String> = withContext(Dispatchers.IO) {
-        val myIp = localIp()
-        val prefix = myIp.substringBeforeLast('.', "")
-        if (prefix.isBlank()) return@withContext emptyList()
-        val hits = mutableListOf<String>()
-        (1..254).map { host ->
-            Thread {
-                val ip = "$prefix.$host"
-                if (ip == myIp) return@Thread
-                runCatching {
-                    val conn = (URL("http://$ip:$port/state").openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 220; readTimeout = 220; requestMethod = "GET"
-                    }
-                    if (conn.responseCode == 200) synchronized(hits) { hits.add("$ip:$port") }
-                    conn.disconnect()
-                }
-            }.apply { isDaemon = true; start() }
-        }
-        val deadline = System.currentTimeMillis() + 1600
-        while (System.currentTimeMillis() < deadline && hits.isEmpty()) Thread.sleep(80)
-        hits.toList()
+    /** 从局域网扫描服主（兼容旧入口：指定单端口范围时走新发现器的多网段 UDP+TCP 联合发现）。 */
+    suspend fun scan(port: Int = DEFAULT_PORT, ctx: Context? = null): List<String> = withContext(Dispatchers.IO) {
+        val cands = TownDiscovery.scanCandidates(ctx, timeoutMs = 3600L)
+        val filtered = if (port == DEFAULT_PORT) cands else cands.filter { it.port == port }
+        filtered.map { it.address }.distinct()
     }
 
     // ------------------------------------------------------------ 浏览器端页面

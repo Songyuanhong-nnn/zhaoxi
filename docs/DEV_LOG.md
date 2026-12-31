@@ -745,3 +745,28 @@
 - x86_64 模拟器包 `zhaoxi-v2.22.0.x86_64.apk`（源 `app-x86_64-release.apk`）：大小 **29,808,830 B**，SHA-256 `5145b17a46bdd3142908d074cefb8668f575a3ade8480a7259ac27d8b233de82`。
 - 签名证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（`apksigner verify --print-certs` 核对，与历史完全一致，覆盖安装保留数据）；APK 内 `AMAP_KEY` 字面量检索 0 命中；本轮改动源码竞品/借鉴关键词扫描 0 命中。
 - Tag：`v2.22.0`；Release：`https://github.com/Songyuanhong-nnn/zhaoxi/releases/tag/v2.22.0`（先传 arm64 再传 x86_64，保证 API 资产列表第一个 `.apk` 为 arm64 主包；完整 commit hash 记录于 GitHub Release 正文与 D 盘全版本迭代日志）。
+
+## v2.23.0（versionCode 311，2026-12-31）
+
+### 用户诉求与拍板记录
+- 本轮用户提供 `自由笔记_3.35.0.apk`（只读分析，未提取任何代码/贴图/字体/数据库文件进项目），希望做航空专注（坐火箭去星球/空间站、银河系地图真实详细、选座位领票、强制开飞行模式关 WiFi 关移动数据、允许蓝牙通信、否则跳伞）并要求照搬番茄航班。同时反馈小镇：手机开服别人点连入连不上、自动找服主搜不到、网页看服主流畅但服主看网页移动卡顿闪现、云端房间也不好用；并要求重构《项目计划书》。
+- 因「照搬番茄航班核心循环」与用户 2026-12-30 自定最高优先级原创铁律冲突，经 `AskUserQuestion` 用户明确拍板四项：① 做**原创星舰航空流程**（功能全保留、环节/名称/文案/美术全自研）；② 航空模式在计划书**写成已实现核心创新**；③ **直接改 Downloads 计划书原件**并红字标改动（原件已先备份至 D 盘 `计划书_修订工作区_20261231/`）；④ 计划书版本基准**统一升至本轮最新发布版**。
+- 系统权限边界如实实现与说明：普通 Android App 无权限直接替用户开飞行模式/关移动数据/关 WiFi（Android 10+ 关 WiFi 也仅能跳系统面板），采用状态读取+广播监听+1秒轮询+跳系统设置+硬门禁+违规宽限伞降实现；移动数据在飞行模式下重开同样判违规；蓝牙开启不判违规。
+
+### 改动清单
+- 新增 Kotlin：`data/astro/AstroCatalog.kt`、`data/astro/StarMapMath.kt`、`rocket/RocketFlightLogic.kt`、`rocket/StarshipEnvMonitor.kt`、`rocket/BluetoothCabinBridge.kt`、`rocket/StarshipLogStore.kt`、`ui/screens/StarshipSkyMap.kt`、`ui/screens/StarshipVoyageView.kt`、`ui/screens/StarshipFocusPanel.kt`、`world/PeerMotionSmoother.kt`、`world/TownDiscovery.kt`；单测 `V2230StarshipAndLanTest.kt`。
+- 修改：`res/xml/network_security_config.xml`（放行局域网明文 HTTP）、`WorldService.kt`（信标启停、浮点坐标、扫描委托新发现器）、`RhythmScreen.kt`（第三标签「星舰」、自适应心跳 420/900ms、失败保留旧玩家与错误状态、显示新专注面板）、`TownGame.kt`（`peerLerp` 移入帧循环按 dt 推进、DrawScope 读取平滑坐标）、`SharedTownHubDialog.kt`（真实端口/多网卡 IP、UDP+多端口扫描列表、点击即连与握手结果、键盘 IME Go 连接）、`ZhaoxiState.kt`（新增 `refundFocusCoins`）、`ProfileScreen.kt`（v2.23.0 更新历史）、`AppCoverBrandV2202Test.kt`（版本断言 311 / 2.23.0）、`build.gradle.kts`、`app.js`（iOS 同步）、`sw.js`、`version.json`（均升至 2.23.0 / 311）。
+- 计划书修订详见 `docs/DEV_LOG.md` 后附计划书节与 D 盘 `计划书_修订工作区_20261231/`（先备份用户手改版原件、只改原文件并红字标出所有改动）。
+
+### 测试与 E2E
+- JVM 单测：清空旧 XML 后全新执行全量 **448 项（60 个测试类），0 failures、0 errors、0 skipped**（新增 `V2230StarshipAndLanTest` 11 组覆盖平滑器帧率无关与传送吸附、UDP 信标协议与多端口候选生成、明文策略配置与源码结构、开普勒轨道近日点/远日点、IAU 银道矩阵验证银心原点投影、正射投影背面不可见、轨道倾角星下点极值、票号格式、网络守卫蓝牙白名单与 10s 宽限恢复/超时状态机、助学金票兜底、遥测第一宇宙速度与对接速度、航海日志编解码往返）。原始 XML 归档 `xml_final`。
+- 模拟器：Android Emulator `Medium_Phone_API_36.0`（API 36 x86_64），正式签名包 `adb install -r` 覆盖安装成功（`versionCode=311, versionName=2.23.0`），签名证书 SHA-256 `{CERT}` 与历史一致。
+- 星舰 E2E 实测（截图在 `_work/v2230/e2e_shots/`）：星舰面板打开与三层星图切换（`s01`–`s03`）；舱位 12A 选择与船票出票（`s05` 文昌 19.61°N,110.95°E）；四项安全确认解锁（`s06`）；未开飞行模式/WiFi 开启时按钮禁用「未达标不可点火」（`s07`）；开飞行模式+关 WiFi+关数据后自检变绿解锁（`s08`）；点火进入「强制航行中」计时与舱位舷窗实景（`f02`）；App 内蓝牙舱内通信面板打开（`s10`）；开启 WiFi 后触发 10 秒红警倒计时并能在 10 秒内关 WiFi 自救恢复（`s11`）；持续违规超时触发返回舱再入/伞降动画与工分扣减（扣除 15 工分记一次中断实拍）及中止结算页（`f03`/`s13`/`f04`）。飞行前自检页另加 1 秒兜底轮询；E2E 过程修复了首次点火误调 `FocusOverlay.startMonitor` 在 App 内自盖遮罩的问题（改为与标准强制专注一致只在 App 内 attach、由 MainActivity ON_STOP 启监控）。
+- 局域网 E2E 实测：本机 App 开服监听真实端口（`8765`），宿主机经 `adb forward` 请求 `/api/ping` 正常并模拟外部网页玩家多次上报坐标，手机 App 同房列表出现外部玩家「小网友」；宿主机用 Python 启动模拟小镇服主（含 `/api/ping`、`/state`、`/api/avatar` 返回「云端小旅人」坐标）并 `adb reverse`，App 连入返回 `✓ 已连入 宿主机测试服主 的小镇（…同房约 1 人）` 且弹窗同房列表实时显示「云端小旅人（网页玩家）坐标 (310, 205)」（`s14_lan_join_success_final.png`）；输入未监听端口 `127.0.0.1:28999` 明确显示 `连接失败：对方拒绝连接：端口未开或服主已停止`（`s15_lan_join_fail_final.png`）。修掉了 E2E 中发现的真实 UI 问题：12 个目的地长列表把主按钮推到下方（已把发射场/时长/主 CTA 上移）与键盘遮挡连入按钮（已加 IME Go 键盘动作）。
+- 测试完成后模拟器已关闭并清理启动器残留（`emulator`、`qemu` 进程数均为 0）。
+
+### 发布产物指纹
+- 版本：`versionName "2.23.0"`，`versionCode 311`（新增星舰核心专注模块，按 SemVer 升次版本）。
+- arm64 主包 `zhaoxi-v2.23.0.apk`：**29,345,424 B**，SHA-256 `d495609498c52a943c5ba526298bbbe28fd413007d7912e6a313a8928ca00e7d`。
+- x86_64 包 `zhaoxi-v2.23.0.x86_64.apk`：**29,907,002 B**，SHA-256 `d13390ce87abab73733603e41ec73666cedcdcbf47bdeeb2251d525dbfedfe4c`。
+- 签名证书 SHA-256：`bcee788b…f8bd`（不变，可覆盖安装）。

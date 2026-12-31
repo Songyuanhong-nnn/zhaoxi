@@ -570,6 +570,12 @@ class ZhaoxiState(private val appContext: Context) {
         return true
     }
 
+    /** 星舰航程船票押金退还（仅退回已收押金，不改 Workshop 计分数值）。 */
+    fun refundFocusCoins(amount: Int) {
+        if (amount <= 0) return
+        commit(data.copy(focus = data.focus.copy(coins = data.focus.coins + amount)))
+    }
+
     fun setFocusWhitelist(packages: Set<String>) {
         commit(data.copy(focusWhitelist = packages))
     }

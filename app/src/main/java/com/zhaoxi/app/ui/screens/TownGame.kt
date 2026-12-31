@@ -357,7 +357,7 @@ class TownGameState {
 
     var trackAngle by mutableFloatStateOf(0f)
 
-    val peerLerp = HashMap<String, Offset>()
+    val peerLerp = HashMap<String, com.zhaoxi.app.world.PeerMotionSmoother.Pose>()
 
     // v2.14.9：真实行程联动场景与行李箱小跟班（高频坐标用普通 var，仅 Canvas 重绘）
 
@@ -978,19 +978,8 @@ fun TownGame(
 
     val sameScenePeers = remember(peers, state.scene) { peers.filter { (it.scene.ifBlank { "TOWN" }) == state.scene.name } }
 
-    val visualPeers = sameScenePeers.map { pr ->
-
-        val k = pr.id.ifBlank { pr.name }
-
-        val cur = state.peerLerp[k] ?: Offset(pr.x, pr.y)
-
-        val nx = cur.x + (pr.x - cur.x) * 0.2f; val ny = cur.y + (pr.y - cur.y) * 0.2f
-
-        state.peerLerp[k] = Offset(nx, ny)
-
-        pr.copy(x = nx, y = ny)
-
-    }
+    // 热区/寻路仍用网络目标位置（稳定），Canvas 画面绘制在 DrawScope 里读取逐帧平滑后的 peerLerp
+    val visualPeers = sameScenePeers
 
     val festivalSpots = if (state.scene == TownScene.TOWN && activeTheme != com.zhaoxi.app.data.TownTheme.NONE) listOf(TownFestivalModels.altarHotspot) else emptyList()
 
@@ -1099,6 +1088,16 @@ fun TownGame(
                 state.tickMs = now / 1_000_000L
 
                 state.frameTick.longValue = now
+
+                // 同服玩家 60fps 逐帧位置平滑（指数阻尼 + 传送距离吸附；清理离开当前场景的 key 防闪现）
+                run {
+                    val ps = peers.filter { (it.scene.ifBlank { "TOWN" }) == state.scene.name }
+                    val targets = HashMap<String, com.zhaoxi.app.world.PeerMotionSmoother.Pose>(ps.size * 2)
+                    for (pr in ps) {
+                        targets[pr.id.ifBlank { pr.name }] = com.zhaoxi.app.world.PeerMotionSmoother.Pose(pr.x, pr.y)
+                    }
+                    com.zhaoxi.app.world.PeerMotionSmoother.advance(state.peerLerp, targets, dt)
+                }
 
                 val wallMs = System.currentTimeMillis()
 
@@ -2270,6 +2269,7 @@ fun TownGame(
             // 在 DrawScope 内读取帧时钟与高频坐标：60fps 只触发本 Canvas 重绘，不触发上层 Composable 重组
 
             val frameNow = state.frameTick.longValue // 纳秒帧时钟，仅用于触发本 Canvas 每帧重绘
+            val drawnPeers = sameScenePeers.map { pr -> val p = state.peerLerp[pr.id.ifBlank { pr.name }]; if (p != null) pr.copy(x = p.x, y = p.y) else pr }
 
             drawScene(
 
@@ -2287,7 +2287,7 @@ fun TownGame(
 
                 wallMs = System.currentTimeMillis(), pal = townPal(skin), camState = state,
 
-                peers = visualPeers, birthdays = activeBdays,
+                peers = drawnPeers, birthdays = activeBdays,
 
                 farmPlots = liveFarm, wideView = wideView, playerAction = state.emote,
 

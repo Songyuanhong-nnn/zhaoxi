@@ -1,0 +1,330 @@
+package com.zhaoxi.app.data.astro
+
+import java.time.LocalDate
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * 星舰航程真实天文数据与轨道计算（纯 Kotlin，无 Android 依赖，JVM 单测可验证数学与物理量级）。
+ * 数据来源（公开权威天文数据，非第三方 App 提取）：
+ * - 行星轨道六根数（J2000 + 世纪变率，1800–2050 AD）：NASA JPL Solar System Dynamics 近似位置表
+ *   https://ssd.jpl.nasa.gov/planets/approx_pos.html
+ * - 恒星/星团 RA、Dec（J2000）与视差距离：SIMBAD / Gaia 公开测距量级（https://simbad.u-strasbg.fr/）
+ * - 太阳距银心约 26,670 光年（8.178 kpc）：GRAVITY Collaboration（A&A 2022, 637 L3）
+ * - 空间站轨道高度与倾角：中国载人航天工程网（https://www.cmse.gov.cn/）与 NASA ISS 公开轨道参数
+ */
+
+data class Vec3(val x: Double, val y: Double, val z: Double) {
+    operator fun minus(o: Vec3) = Vec3(x - o.x, y - o.y, z - o.z)
+    operator fun plus(o: Vec3) = Vec3(x + o.x, y + o.y, z + o.z)
+    operator fun times(s: Double) = Vec3(x * s, y * s, z * s)
+    fun norm(): Double = sqrt(x * x + y * y + z * z)
+    fun dot(o: Vec3) = x * o.x + y * o.y + z * o.z
+}
+
+object AstroCatalog {
+    const val AU_KM = 149_597_870.7
+    const val LY_AU = 63_241.077
+    const val LY_KM = AU_KM * LY_AU
+    const val SOLAR_GALACTIC_R0_LY = 26_670.0
+
+    // ------------------------------------------------------------ 行星开普勒轨道
+
+    data class OrbitElements(
+        val a0: Double, val aDot: Double,
+        val e0: Double, val eDot: Double,
+        val i0: Double, val iDot: Double,
+        val l0: Double, val lDot: Double,       // 平均黄经 L 与每儒略世纪速率（度）
+        val peri0: Double, val periDot: Double, // 近日点黄经 ϖ
+        val node0: Double, val nodeDot: Double  // 升交点黄经 Ω
+    )
+
+    val planetElements: Map<String, OrbitElements> = linkedMapOf(
+        "mercury" to OrbitElements(0.38709927, 0.00000037, 0.20563593, 0.00001906, 7.00497902, -0.00594749, 252.25032350, 149472.67411175, 77.45779628, 0.16047689, 48.33076593, -0.12534081),
+        "venus" to OrbitElements(0.72333566, 0.00000390, 0.00677672, -0.00004107, 3.39467605, -0.00078890, 181.97909950, 58517.81538729, 131.60246718, 0.00268329, 76.67984255, -0.27769418),
+        "earth" to OrbitElements(1.00000261, 0.00000562, 0.01671123, -0.00004392, -0.00001531, -0.01294668, 100.46457166, 35999.37244981, 102.93768193, 0.32327364, 0.0, 0.0),
+        "mars" to OrbitElements(1.52371034, 0.00184739, 0.09339410, 0.00007882, 1.84969142, -0.00813131, -4.55343205, 19140.30268499, -23.94362959, 0.44441088, 49.55953891, -0.29257343),
+        "jupiter" to OrbitElements(5.20288700, -0.00011607, 0.04838624, -0.00013253, 1.30439695, -0.00183714, 34.39644051, 3034.74612775, 14.72847983, 0.21252668, 100.47390909, 0.20469106),
+        "saturn" to OrbitElements(9.53667594, -0.00125060, 0.05386179, -0.00050991, 2.48599187, 0.00193609, 49.95424423, 1222.49362201, 92.59887831, -0.41897216, 113.66242448, -0.28867794),
+        "uranus" to OrbitElements(19.18916464, -0.00196176, 0.04725744, -0.00004397, 0.77263783, -0.00242939, 313.23810451, 428.48202785, 170.95427630, 0.40805281, 74.01692503, 0.04240589),
+        "neptune" to OrbitElements(30.06992276, 0.00026291, 0.00859048, 0.00005105, 1.77004347, 0.00035372, -55.12002969, 218.45945325, 44.96476227, -0.32241464, 131.78422574, -0.00508664)
+    )
+
+    private fun deg2rad(d: Double) = d * PI / 180.0
+
+    /** 牛顿迭代解开普勒方程 M = E - e*sinE（弧度），返回偏近点角 E。 */
+    fun eccentricAnomaly(mRad: Double, e: Double): Double {
+        var m = mRad % (2 * PI)
+        if (m < 0) m += 2 * PI
+        if (m > PI) m -= 2 * PI
+        var eAnom = if (abs(e) < 0.8) m else PI
+        repeat(12) {
+            val f = eAnom - e * sin(eAnom) - m
+            val fp = 1.0 - e * cos(eAnom)
+            eAnom -= f / fp
+        }
+        return eAnom
+    }
+
+    /** 指定日期行星相对太阳的黄道 J2000 直角坐标（单位 AU）。 */
+    fun planetHeliocentricAu(planetKey: String, date: LocalDate): Vec3 {
+        val el = planetElements[planetKey] ?: error("unknown planet $planetKey")
+        val jd = date.toEpochDay() + 2440587.5
+        val t = (jd - 2451545.0) / 36525.0
+        val a = el.a0 + el.aDot * t
+        val e = el.e0 + el.eDot * t
+        val inc = deg2rad(el.i0 + el.iDot * t)
+        val l = el.l0 + el.lDot * t
+        val peri = el.peri0 + el.periDot * t
+        val node = el.node0 + el.nodeDot * t
+        val w = deg2rad(peri - node)       // 近日点幅角 ω = ϖ - Ω
+        val mDeg = l - peri               // 平近点角 M = L - ϖ
+        val ea = eccentricAnomaly(deg2rad(mDeg), e)
+        val xp = a * (cos(ea) - e)
+        val yp = a * sqrt(1.0 - e * e) * sin(ea)
+        // 轨道面 → 黄道 J2000 坐标旋转
+        val cw = cos(w); val sw = sin(w)
+        val co = cos(deg2rad(node)); val so = sin(deg2rad(node))
+        val ci = cos(inc); val si = sin(inc)
+        val x = (cw * co - sw * so * ci) * xp + (-sw * co - cw * so * ci) * yp
+        val y = (cw * so + sw * co * ci) * xp + (-sw * so + cw * co * ci) * yp
+        val z = (sw * si) * xp + (cw * si) * yp
+        return Vec3(x, y, z)
+    }
+
+    fun distanceAu(a: Vec3, b: Vec3): Double = (a - b).norm()
+    fun auToKm(au: Double): Double = au * AU_KM
+
+    // ------------------------------------------------------------ 恒星与深空坐标（银道三维）
+
+    data class CelestialStar(
+        val id: String, val nameZh: String, val nameEn: String,
+        val raHours: Double, val decDeg: Double, val distLy: Double,
+        val spectralType: String, val featureZh: String
+    )
+
+    val nearbyStars: List<CelestialStar> = listOf(
+        CelestialStar("proxima", "比邻星", "Proxima Centauri", 14.4954, -62.6795, 4.2465, "M5.5V 红矮星", "距太阳最近的恒星，属半人马座 α 三星系统，伴有一颗宜居带行星比邻星 b"),
+        CelestialStar("barnard", "巴纳德星", "Barnard's Star", 17.9636, 4.6934, 5.958, "M4V 红矮星", "自行最大的恒星，天球每年移动约 10.3 角秒"),
+        CelestialStar("sirius", "天狼星", "Sirius A", 6.7525, -16.7161, 8.60, "A1V 蓝白主序星", "地球夜空中视星等最亮的恒星（视星等 -1.46），有一颗白矮星伴星"),
+        CelestialStar("epsilon_eridani", "天苑四", "Epsilon Eridani", 3.5487, -9.4583, 10.52, "K2V 橙矮星", "距太阳较近的类太阳年轻恒星，周围有尘埃盘"),
+        CelestialStar("procyon", "南河三", "Procyon A", 7.6550, 5.2250, 11.46, "F5IV-V 黄白星", "小犬座 α，距地球约 11.46 光年"),
+        CelestialStar("altair", "牛郎星（河鼓二）", "Altair", 19.8464, 8.8683, 16.73, "A7V 白色主序星", "天鹰座 α，夏季大三角顶点之一，自转极快呈扁球状"),
+        CelestialStar("vega", "织女星", "Vega", 18.6156, 38.7837, 25.04, "A0V 蓝白主序星", "天琴座 α，约公元前 12000 年曾为北极星，有尘埃碎片盘"),
+        CelestialStar("fomalhaut", "北落师门", "Fomalhaut", 22.9608, -29.6222, 25.13, "A3V 主序星", "南鱼座 α，秋夜南天醒目孤星"),
+        CelestialStar("trappist1", "TRAPPIST-1", "TRAPPIST-1", 23.1138, -5.0419, 40.66, "M8V 超冷红矮星", "已知拥有 7 颗类地尺寸行星环绕的小型红矮星系统，其中 e 位于宜居带"),
+        CelestialStar("polaris", "北极星（勾陈一）", "Polaris", 2.5303, 89.2641, 433.0, "F7Ib 造父变星超巨星", "北天极附近指针星，经典造父变星距离标尺"),
+        CelestialStar("pleiades", "昴宿星团（七姊妹）", "Pleiades M45", 3.7903, 24.1050, 444.0, "疏散星团", "金牛座著名年轻蓝色疏散星团，含亮蓝巨星与反射星云"),
+        CelestialStar("orion_nebula", "猎户座大星云", "Orion Nebula M42", 5.5880, -5.3911, 1344.0, "弥漫发射星云", "距地球最近的大质量恒星诞生区之一，裸眼可见光斑"),
+        CelestialStar("sgr_a", "银心（人马座 A*）", "Sagittarius A*", 17.7611, -29.0078, 26670.0, "超大质量黑洞", "银河系中心引力核心，质量约为太阳的 415 万倍，事件视界望远镜已成像")
+    )
+
+    // IAU J2000 赤道直角坐标 → 银道直角坐标标准旋转矩阵（赤道北银极方向验证单测覆盖）
+    private val eqToGal = arrayOf(
+        doubleArrayOf(-0.0548755604, -0.8734370902, -0.4838350155),
+        doubleArrayOf(0.4941094279, -0.4448296300, 0.7469822445),
+        doubleArrayOf(-0.8676661490, -0.1980763734, 0.4559837762)
+    )
+
+    /** 天球赤道球坐标 (RA 小时, Dec 度, 距离光年) → 相对太阳的银道直角坐标（光年）。 */
+    fun equatorialToGalacticFromSun(raHours: Double, decDeg: Double, distLy: Double): Vec3 {
+        val ra = deg2rad(raHours * 15.0)
+        val dec = deg2rad(decDeg)
+        val ex = cos(dec) * cos(ra)
+        val ey = cos(dec) * sin(ra)
+        val ez = sin(dec)
+        val gx = eqToGal[0][0] * ex + eqToGal[0][1] * ey + eqToGal[0][2] * ez
+        val gy = eqToGal[1][0] * ex + eqToGal[1][1] * ey + eqToGal[1][2] * ez
+        val gz = eqToGal[2][0] * ex + eqToGal[2][1] * ey + eqToGal[2][2] * ez
+        return Vec3(gx * distLy, gy * distLy, gz * distLy)
+    }
+
+    /** 相对银心的银道平面坐标（光年，X/Y 为俯视投影）：太阳位于 X = -R0，银心位于原点。 */
+    fun galacticCenterPlane(star: CelestialStar): Pair<Double, Double> {
+        val rel = equatorialToGalacticFromSun(star.raHours, star.decDeg, star.distLy)
+        // 太阳在银道坐标系中的位置约为 (R0, 0, ~16 ly)；X_gal 指向银心
+        return Pair(rel.x - SOLAR_GALACTIC_R0_LY, rel.y)
+    }
+
+    // ------------------------------------------------------------ 目的地、舱位与发射场
+
+    enum class DestKind { SPACE_STATION, MOON, PLANET, STAR_SYSTEM, GALACTIC_CORE }
+
+    data class Destination(
+        val id: String,
+        val nameZh: String,
+        val subtitleZh: String,
+        val kind: DestKind,
+        val baseDistKm: Double,       // 空间站的近地高度/行星基准距离，动态行星用 planetKey 计算今日距离
+        val distLy: Double,           // 恒星/星系用光年，太阳系/近地用 0 表示由 baseDistKm 折算
+        val planetKey: String? = null, // 行星/卫星对应轨道计算的行星键（动态今日距离）
+        val starRaHours: Double? = null,
+        val starDecDeg: Double? = null,
+        val colorArgb: Long,
+        val ticketDeposit: Int,
+        val minMinutes: Int,
+        val defaultMinutes: Int,
+        val orbitalHeightOrPeriodZh: String,
+        val descriptionZh: String,
+        val sourceUrl: String
+    ) {
+        /** 指定出发日期对应的真实航程距离（km）：行星类按今日真实开普勒位置计算与地球的实时距离。 */
+        fun distanceKmOn(date: LocalDate): Double {
+            if (planetKey != null && planetKey != "moon") {
+                val d = distanceAu(planetHeliocentricAu("earth", date), planetHeliocentricAu(planetKey, date))
+                return auToKm(d)
+            }
+            return baseDistKm
+        }
+
+        fun distanceLabelOn(date: LocalDate): String {
+            val km = distanceKmOn(date)
+            return formatDistanceKm(km)
+        }
+    }
+
+    fun formatDistanceKm(km: Double): String = when {
+        km >= LY_KM * 0.5 -> String.format(java.util.Locale.US, "%.2f 光年", km / LY_KM)
+        km >= AU_KM * 0.15 -> {
+            val au = km / AU_KM
+            if (au >= 10) String.format(java.util.Locale.US, "%.2f AU（约 %.1f 亿 km）", au, km / 1e8)
+            else String.format(java.util.Locale.US, "%.3f AU（约 %.2f 亿 km）", au, km / 1e8)
+        }
+        km >= 100_000_000 -> String.format(java.util.Locale.US, "%.2f 亿 km", km / 1e8)
+        km >= 100_000_000_000.0 -> String.format(java.util.Locale.US, "%.2f 亿 km", km / 1e8)
+        else -> String.format(java.util.Locale.US, "%,.0f km", km)
+    }
+
+    val destinations: List<Destination> = listOf(
+        Destination(
+            "tianhe", "中国空间站 · 天宫", "近地轨道 · 倾角约 41.5°", DestKind.SPACE_STATION,
+            390_000.0 * 1000.0, 0.0, colorArgb = 0xFF4FC3F7L, ticketDeposit = 4, minMinutes = 15, defaultMinutes = 25,
+            orbitalHeightOrPeriodZh = "轨道高度约 390–400 km · 轨道周期约 92 分钟",
+            descriptionZh = "天和核心舱与问天、梦天实验舱构成 T 字基本构型；航程模拟从点火到近地轨道交会对接的全流程。",
+            sourceUrl = "https://www.cmse.gov.cn/"
+        ),
+        Destination(
+            "iss", "国际空间站 ISS", "近地轨道 · 倾角约 51.6°", DestKind.SPACE_STATION,
+            420_000.0 * 1000.0, 0.0, colorArgb = 0xFF90CAF9L, ticketDeposit = 5, minMinutes = 15, defaultMinutes = 25,
+            orbitalHeightOrPeriodZh = "轨道高度约 420 km · 轨道周期约 93 分钟 · 倾角 51.6°",
+            descriptionZh = "桁架式大型在轨实验室，帆板展开跨度约 109 m；交会逼近末段速度降至约 0.2 m/s。",
+            sourceUrl = "https://www.nasa.gov/mission/iss/"
+        ),
+        Destination(
+            "moon_mare", "月球 · 静海着陆区", "地月转移 · 距地球平均 384,400 km", DestKind.MOON,
+            384_400.0 * 1000.0, 0.0, planetKey = "moon", colorArgb = 0xFFD6D9E0L, ticketDeposit = 8, minMinutes = 20, defaultMinutes = 30,
+            orbitalHeightOrPeriodZh = "平均距离 384,400 km（近地点约 363,300 / 远地点约 405,500 km）",
+            descriptionZh = "静海（Mare Tranquillitatis）位于月球正面东侧月海，是人类首次登月着陆区所在地。",
+            sourceUrl = "https://nssdc.gsfc.nasa.gov/planetary/factsheet/moonfact.html"
+        ),
+        Destination(
+            "venus_orbit", "金星 · 云层观测轨道", "内行星 · 今日距离实时计算", DestKind.PLANET,
+            0.0, 0.0, planetKey = "venus", colorArgb = 0xFFE8C97AL, ticketDeposit = 10, minMinutes = 20, defaultMinutes = 30,
+            orbitalHeightOrPeriodZh = "轨道半长轴 0.723 AU · 公转周期 224.7 天 · 浓硫酸云遮盖表面",
+            descriptionZh = "距离按今日真实开普勒行星位置与地球实时距离计算，航线按当前窗口相位绘制。",
+            sourceUrl = "https://ssd.jpl.nasa.gov/planets/approx_pos.html"
+        ),
+        Destination(
+            "mars_utyopia", "火星 · 乌托邦平原", "行星际转移 · 今日距离实时计算", DestKind.PLANET,
+            0.0, 0.0, planetKey = "mars", colorArgb = 0xFFE06A47L, ticketDeposit = 14, minMinutes = 25, defaultMinutes = 35,
+            orbitalHeightOrPeriodZh = "轨道半长轴 1.524 AU · 偏心率 0.0934 · 公转周期 686.98 天",
+            descriptionZh = "乌托邦平原是火星北半球巨大撞击平原，也是祝融号火星车着陆巡视区域；实时距离随日期变化。",
+            sourceUrl = "https://ssd.jpl.nasa.gov/planets/approx_pos.html"
+        ),
+        Destination(
+            "europa", "木卫二 · 冰壳轨道站", "外行星系统 · 今日距离实时计算", DestKind.PLANET,
+            0.0, 0.0, planetKey = "jupiter", colorArgb = 0xFFC7A882L, ticketDeposit = 22, minMinutes = 30, defaultMinutes = 45,
+            orbitalHeightOrPeriodZh = "木星轨道半长轴 5.203 AU · 木卫二绕木星公转周期 3.55 天",
+            descriptionZh = "木卫二冰壳下被认为存在全球性液态海洋，目的地为木星系统外围停泊轨道。",
+            sourceUrl = "https://science.nasa.gov/jupiter/moons/europa/"
+        ),
+        Destination(
+            "saturn_ring", "土星环 · 卡西尼环缝观景站", "外行星 · 冰粒环带观测", DestKind.PLANET,
+            0.0, 0.0, planetKey = "saturn", colorArgb = 0xFFE3C888L, ticketDeposit = 26, minMinutes = 35, defaultMinutes = 50,
+            orbitalHeightOrPeriodZh = "轨道半长轴 9.537 AU · 公转周期 29.46 年 · 主环宽约 7 万 km",
+            descriptionZh = "土星主环主要由水冰颗粒组成，环平面与赤道平行；航线抵达土星环外侧安全观测轨道。",
+            sourceUrl = "https://ssd.jpl.nasa.gov/planets/approx_pos.html"
+        ),
+        Destination(
+            "proxima_b", "比邻星 b · 半人马座星系", "星际跃迁航程 · 4.25 光年", DestKind.STAR_SYSTEM,
+            4.2465 * LY_KM, 4.2465, starRaHours = 14.4954, starDecDeg = -62.6795, colorArgb = 0xFFFF7A59L, ticketDeposit = 36, minMinutes = 35, defaultMinutes = 60,
+            orbitalHeightOrPeriodZh = "距太阳 4.2465 光年 · 宿主为 M5.5V 红矮星 · 行星公转周期约 11.2 天",
+            descriptionZh = "距离、赤经纬坐标均为真实恒星参数；几十分钟专注对应的是星舰时间尺度映射的星际航程模拟。",
+            sourceUrl = "https://simbad.u-strasbg.fr/simbad/sim-basic?Ident=Proxima+Centauri"
+        ),
+        Destination(
+            "sirius_orbital", "天狼星 A · 双星伴飞轨道", "星际航程 · 8.60 光年", DestKind.STAR_SYSTEM,
+            8.6 * LY_KM, 8.6, starRaHours = 6.7525, starDecDeg = -16.7161, colorArgb = 0xFFB3E5FCL, ticketDeposit = 48, minMinutes = 40, defaultMinutes = 75,
+            orbitalHeightOrPeriodZh = "距太阳 8.60 光年 · 视星等 -1.46 · 白矮星伴星天狼 B 轨道周期约 50 年",
+            descriptionZh = "夜空中最亮恒星，蓝白色强光与大质量伴星双星轨道交汇是深空航线的重要航标。",
+            sourceUrl = "https://simbad.u-strasbg.fr/simbad/sim-basic?Ident=Sirius"
+        ),
+        Destination(
+            "vega_ring", "织女星 · 北天航标环", "星际航程 · 25.04 光年", DestKind.STAR_SYSTEM,
+            25.04 * LY_KM, 25.04, starRaHours = 18.6156, starDecDeg = 38.7837, colorArgb = 0xFF9FA8DAL, ticketDeposit = 60, minMinutes = 50, defaultMinutes = 85,
+            orbitalHeightOrPeriodZh = "距太阳 25.04 光年 · 光谱型 A0V · 夏季大三角顶点之一",
+            descriptionZh = "夏夜星空著名蓝白亮星，距离与赤经纬取自真实星表；适合长时段深度专注航行。",
+            sourceUrl = "https://simbad.u-strasbg.fr/simbad/sim-basic?Ident=Vega"
+        ),
+        Destination(
+            "trappist_e", "TRAPPIST-1e · 宜居带红矮星系", "星际航程 · 40.66 光年", DestKind.STAR_SYSTEM,
+            40.66 * LY_KM, 40.66, starRaHours = 23.1138, starDecDeg = -5.0419, colorArgb = 0xFFFF8A65L, ticketDeposit = 80, minMinutes = 60, defaultMinutes = 95,
+            orbitalHeightOrPeriodZh = "距太阳 40.66 光年 · 7 颗岩质行星 · e 星公转周期约 6.1 天",
+            descriptionZh = "宝瓶座方向的超冷红矮星多行星系统；星图在本地恒星罗盘内标注其相对太阳的真实方位。",
+            sourceUrl = "https://exoplanetarchive.ipac.caltech.edu/"
+        ),
+        Destination(
+            "galactic_center", "银河系中心 · 人马座 A* 外围站", "跨银河航程 · 约 26,670 光年", DestKind.GALACTIC_CORE,
+            26_670.0 * LY_KM, 26_670.0, starRaHours = 17.7611, starDecDeg = -29.0078, colorArgb = 0xFFFFD54FL, ticketDeposit = 120, minMinutes = 90, defaultMinutes = 120,
+            orbitalHeightOrPeriodZh = "太阳距银心约 26,670 光年（8.178 kpc）· 黑洞质量约 415 万 M☉",
+            descriptionZh = "沿银道面穿过猎户臂、人马臂直达银核方向的史诗级航线，需要约 2 小时连续深度专注才能走完全程。",
+            sourceUrl = "https://ui.adsabs.harvard.edu/abs/2022A%26A...657L...3G"
+        )
+    )
+
+    fun destination(id: String): Destination = destinations.firstOrNull { it.id == id } ?: destinations.first()
+
+    data class CabinSeat(
+        val id: String, val code: String, val nameZh: String, val descZh: String,
+        val viewKind: ViewKind
+    )
+    enum class ViewKind { COMMAND_DECK, PORT_WINDOW, STARBOARD_WINDOW, QUIET_POD, ENGINE_AFT }
+
+    val cabinSeats: List<CabinSeat> = listOf(
+        CabinSeat("command", "01A", "舰长前舱 · 领航席", "宽幅前视舷窗与全息仪表台，带实时姿态地平仪与航线指示", ViewKind.COMMAND_DECK),
+        CabinSeat("port_a", "12A", "左舷观景舱 · 地球全景窗", "大圆舷窗视角，侧向看助推分离、地球弧线与蓝色大气层", ViewKind.PORT_WINDOW),
+        CabinSeat("starboard_a", "12F", "右舷观景舱 · 深空星野窗", "大圆舷窗视角，巡航时面向深空恒星与行星接近方向", ViewKind.STARBOARD_WINDOW),
+        CabinSeat("quiet_c", "08C", "静音休眠舱 · 柔光静滞舱", "遮光弧顶与椭圆天窗，氛围最安静，适合长时阅读与背诵专注", ViewKind.QUIET_POD),
+        CabinSeat("engine_d", "20D", "尾舱动力观察舱 · 尾焰视角", "面向三台主发动机尾焰与菱形马赫环，点火段视觉最震撼", ViewKind.ENGINE_AFT)
+    )
+
+    data class LaunchSite(val id: String, val nameZh: String, val latDeg: Double, val lonDeg: Double, val noteZh: String)
+
+    val launchSites: List<LaunchSite> = listOf(
+        LaunchSite("wenchang", "文昌航天发射场", 19.614, 110.951, "海南滨海低纬度发射场，借助地球自转线速度，射向东南跨海"),
+        LaunchSite("jiuquan", "酒泉卫星发射中心", 40.960, 100.298, "戈壁发射场，中国载人航天飞船发射母港"),
+        LaunchSite("xichang", "西昌卫星发射中心", 28.246, 102.027, "四川山区发射场，多发高轨地球同步轨道任务"),
+        LaunchSite("taiyuan", "太原卫星发射中心", 38.849, 111.608, "晋西北高原发射场，太阳同步轨道发射常用")
+    )
+
+    /** 船票编号：ZXS-日期紧凑串-6位确定性校验串（纯函数，同输入同输出）。 */
+    fun ticketSerial(destId: String, seatCode: String, date: LocalDate, saltMs: Long): String {
+        val compact = date.toString().replace("-", "")
+        val h = ((destId + "|" + seatCode + "|" + saltMs).hashCode() and 0xFFFFFF)
+        return "ZXS-$compact-" + h.toString(16).uppercase(java.util.Locale.US).padStart(6, '0')
+    }
+
+    // ------------------------------------------------------------ 旋臂模型参数（自绘银河俯视几何）
+
+    /** 银河系俯视对数螺旋旋臂近似：四条主旋臂起始相位角与标注名（按公开银河结构模型量级）。 */
+    val majorArms: List<Triple<String, Double, Int>> = listOf(
+        Triple("英仙臂", 0.15, 0),
+        Triple("人马—船底臂", 1.72, 1),
+        Triple("盾牌—半人马臂", 3.05, 2),
+        Triple("矩尺—外臂", 4.42, 3)
+    )
+}

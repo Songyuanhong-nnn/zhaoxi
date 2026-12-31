@@ -88,6 +88,7 @@ fun SharedTownHubDialog(
     onlineRoom: String,
     onlineLanUrl: String,
     peers: List<WorldPeer>,
+    lanSyncError: String = "",
     onModeChange: (String, String, String) -> Unit,
     onPlayFullscreen: () -> Unit,
     onOpenGroup: () -> Unit,
@@ -100,12 +101,43 @@ fun SharedTownHubDialog(
     var roomInput by remember { mutableStateOf(onlineRoom.ifBlank { "LOBBY" }) }
     var addrInput by remember { mutableStateOf(onlineLanUrl.removePrefix("http://")) }
     var hosting by remember { mutableStateOf(WorldService.isHosting()) }
-    var hostPort by remember { mutableIntStateOf(0) }
-    var lanList by remember { mutableStateOf<List<String>>(emptyList()) }
+    var hostPort by remember { mutableIntStateOf(WorldService.currentPort()) }
+    var lanList by remember { mutableStateOf<List<com.zhaoxi.app.world.TownDiscovery.HostCandidate>>(emptyList()) }
+    var connecting by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
 
-    val hostUrl = "http://${WorldService.localIp().ifBlank { "本机IP" }}:${if (hostPort > 0) hostPort else 8765}/"
+    val hostIp = remember(hosting, hostPort) { WorldService.localIp().ifBlank { "本机IP" } }
+    val hostUrl = "http://$hostIp:${if (hostPort > 0) hostPort else 8765}/"
+
+    // 服主实际端口/运行态轮询同步（修掉重开弹窗时端口回退 8765 显示错误）
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            hosting = WorldService.isHosting()
+            hostPort = WorldService.currentPort()
+            kotlinx.coroutines.delay(1200)
+        }
+    }
+
+    fun connectLan(rawAddr: String) {
+        val clean = rawAddr.trim().trimEnd('/')
+        if (clean.isBlank() || connecting) return
+        connecting = true
+        msg = "正在连接 $clean …"
+        scope.launch {
+            val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { com.zhaoxi.app.world.TownDiscovery.probeHost(clean, timeoutMs = 3200) }
+            }
+            connecting = false
+            res.onSuccess { c ->
+                addrInput = c.address
+                onModeChange("lan_join", "LAN", c.url)
+                msg = "✓ 已连入 ${c.hostName} 的小镇（${c.url} · 同房约 ${c.playerCount} 人）"
+            }.onFailure { e ->
+                msg = "连接失败：${e.message ?: "网络不可达"}"
+            }
+        }
+    }
 
     fun copyText(text: String, label: String) {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -180,22 +212,27 @@ fun SharedTownHubDialog(
                 item(key = "lanHost") {
                     HubCard(title = "🏠 局域网服主（同一 WiFi，网页免登录直接进你的世界）", active = onlineMode == "lan_host") {
                         if (!hosting) {
-                            Text("点一下你的手机就变成服主：生成一个 http://IP:端口 地址。同一 WiFi 的平板、电脑、手机浏览器打开这个网址，**直接在同一张地图上操控自己的小人和你互动**。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                            Text("点一下你的手机就变成服主：生成 http://IP:端口 地址。同一 WiFi 或热点的平板、电脑、手机浏览器/App 都能直接进你的世界。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
                             Spacer(Modifier.height(8.dp))
                             PressBox(onClick = {
                                 val port = WorldService.startHost(ctx, forTown = true)
                                 if (port <= 0) { onBanner("端口被占用，开服失败"); return@PressBox }
                                 hosting = true; hostPort = port
                                 onModeChange("lan_host", "LAN", "")
-                                onBanner("服主已开启：把 $hostUrl 发给同一 WiFi 的同学")
+                                onBanner("服主已开启：${WorldService.localIp()}:$port")
                             }, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(InkSolid).padding(vertical = 11.dp)) {
                                 Text("开启我的服主世界", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Lime)
                             }
                         } else {
-                            Text("服主运行中 · 同一 WiFi 的浏览器打开下面地址直接进入同服：", fontFamily = Sans, fontSize = 11.sp, color = Teal, fontWeight = FontWeight.Bold)
+                            Text("服主运行中 · 端口 $hostPort · 同一 WiFi/热点的浏览器或 App 打开以下地址进服：", fontFamily = Sans, fontSize = 11.sp, color = Teal, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(6.dp))
                             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Paper).padding(12.dp)) {
                                 Text(hostUrl, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            }
+                            val ips = remember(hosting) { com.zhaoxi.app.world.TownDiscovery.localIpv4List() }
+                            if (ips.size > 1) {
+                                Spacer(Modifier.height(6.dp))
+                                Text("本机检测到多个网卡地址（对方与你不在同一网段时可试其他地址）：" + ips.joinToString("  ·  ") { "$it:$hostPort" }, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = InkSoft)
                             }
                             Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -223,32 +260,57 @@ fun SharedTownHubDialog(
                     HubCard(title = "📡 加入别人的局域网服主（App 或电脑 server.mjs 开的房）", active = onlineMode == "lan_join") {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             OutlinedTextField(
-                                value = addrInput, onValueChange = { addrInput = it.take(32) },
+                                value = addrInput, onValueChange = { addrInput = it.take(48) },
                                 modifier = Modifier.weight(1f), singleLine = true,
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Go),
+                                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { connectLan(addrInput) }),
                                 placeholder = { Text("如 192.168.1.5:8765", fontFamily = Sans, fontSize = 11.sp, color = InkFaint) },
                                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink),
                                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper)
                             )
-                            PressBox(onClick = {
-                                if (addrInput.isBlank()) return@PressBox
-                                val u = if (addrInput.startsWith("http")) addrInput else "http://$addrInput"
-                                onModeChange("lan_join", "LAN", u); msg = "正在连接 $u …"
-                            }, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Teal).padding(horizontal = 14.dp, vertical = 13.dp)) {
-                                Text("连入", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            PressBox(onClick = { connectLan(addrInput) }, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (connecting) PaperDeep else Teal).padding(horizontal = 14.dp, vertical = 13.dp)) {
+                                Text(if (connecting) "连接中…" else "连入", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (connecting) InkSoft else Color.White)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (scanning) "正在同一 WiFi 里找服主…" else "自动找附近的服主", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal,
-                                modifier = Modifier.clickable(enabled = !scanning) {
+                            Text(if (scanning) "正在同一网络里找服主（信标+多端口扫描）…" else "🔍 自动找附近的服主", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal,
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable(enabled = !scanning) {
                                     scanning = true
-                                    scope.launch { lanList = WorldService.scan(); scanning = false; if (lanList.isEmpty()) msg = "暂时没搜到局域网服主，确认同一 WiFi 或手动填地址" }
-                                }.padding(vertical = 6.dp))
-                            Spacer(Modifier.width(10.dp))
-                            lanList.forEach { addr ->
-                                Text(addr, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink,
-                                    modifier = Modifier.clip(RoundedCornerShape(50)).background(LimeSoft).clickable { addrInput = addr }.padding(horizontal = 8.dp, vertical = 5.dp))
+                                    scope.launch {
+                                        val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            com.zhaoxi.app.world.TownDiscovery.scanCandidates(ctx, timeoutMs = 3800L)
+                                        }
+                                        scanning = false
+                                        lanList = found
+                                        if (found.isEmpty()) msg = "暂时没搜到附近的服主：请确认双方在同一 WiFi/热点（部分校园网/路由器开启 AP 隔离会互相屏蔽），也可手动输入服主 IP:端口"
+                                        else msg = "找到 ${found.size} 个服主，点下面任意一条直接连入 →"
+                                    }
+                                }.padding(horizontal = 10.dp, vertical = 7.dp))
+                        }
+                        if (lanList.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                lanList.forEach { c ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(LimeSoft)
+                                            .clickable(enabled = !connecting) { addrInput = c.address; connectLan(c.url) }.padding(horizontal = 11.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(c.hostName.ifBlank { "服主世界" } + " · " + c.address, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                            Text("点这条直接连入（${if (c.source == "udp") "信标发现" else "端口扫描"}）", fontFamily = Sans, fontSize = 10.sp, color = Teal)
+                                        }
+                                        Text("连入 ›", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                                    }
+                                }
                             }
+                        }
+                        if (onlineMode == "lan_join" && onlineLanUrl.isNotBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            val liveCol = if (lanSyncError.isNotBlank()) Coral else Teal
+                            Text(if (lanSyncError.isNotBlank()) "⚠ 连接状态：$lanSyncError" else "● 与服主实时同步中（${onlineLanUrl.removePrefix("http://")} · 同房 ${peers.size} 人）",
+                                fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = liveCol)
                         }
                     }
                 }
