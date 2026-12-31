@@ -13,6 +13,31 @@ import kotlin.math.pow
 object RocketFlightLogic {
     const val GRACE_MS = 10_000L
 
+    // 星舰 section 解锁门槛：累计专注 ≥ 60 分钟 且 工分 > 50（可预览但不可出票点火）
+    const val UNLOCK_MIN_FOCUS_MINUTES = 60
+    const val UNLOCK_COIN_THRESHOLD_EXCLUSIVE = 50
+    const val MIN_DURATION_MIN = 15
+    const val MAX_DURATION_MIN = 180
+
+    fun isSectionUnlocked(totalFocusMinutes: Int, coins: Int): Boolean =
+        totalFocusMinutes >= UNLOCK_MIN_FOCUS_MINUTES && coins > UNLOCK_COIN_THRESHOLD_EXCLUSIVE
+
+    fun unlockStatusText(totalFocusMinutes: Int, coins: Int): String {
+        val fOk = totalFocusMinutes >= UNLOCK_MIN_FOCUS_MINUTES
+        val cOk = coins > UNLOCK_COIN_THRESHOLD_EXCLUSIVE
+        return buildString {
+            append(if (fOk) "✓ 累计专注 ${totalFocusMinutes} 分（已达标）" else "累计专注 $totalFocusMinutes/${UNLOCK_MIN_FOCUS_MINUTES} 分钟")
+            append("  ·  ")
+            append(if (cOk) "✓ 工分 $coins（已达标）" else "工分 $coins / 需 >${UNLOCK_COIN_THRESHOLD_EXCLUSIVE}")
+        }
+    }
+
+    /** 自定义专注时长规范化：最小 15 分钟、最大 180 分钟，且必须为 5 的倍数（就近取整）。 */
+    fun normalizeCustomDuration(rawMinutes: Int): Int {
+        val c = rawMinutes.coerceIn(MIN_DURATION_MIN, MAX_DURATION_MIN)
+        return (kotlin.math.round(c / 5.0).toInt() * 5).coerceIn(MIN_DURATION_MIN, MAX_DURATION_MIN)
+    }
+
     /** 强制航行实时采集的四项网络状态；蓝牙只用于舱内通信能力判断，开启绝不判违规。 */
     data class NetworkEnv(
         val airplaneModeOn: Boolean,
@@ -67,8 +92,36 @@ object RocketFlightLogic {
     data class TicketQuote(
         val depositCoins: Int,
         val scholarship: Boolean,
-        val explainZh: String
+        val explainZh: String,
+        val insufficient: Boolean = false
     )
+
+    /**
+     * 按座位标价或用户自定义金额计算押金：默认经济基础座 100 工分、商务舱与观景座更高；
+     * 完成退还、违规伞降不退；工分不足时只有显式勾选助学金才切 0 押金，否则返回 insufficient=true 阻止出票。
+     */
+    fun quoteSeatTicket(
+        seat: AstroCatalog.CabinSeat, userCoins: Int, customDeposit: Int? = null, allowScholarship: Boolean = false
+    ): TicketQuote {
+        val required = (customDeposit ?: seat.priceCoins).coerceIn(0, 5000)
+        val cls = seat.seatClass.labelZh
+        return when {
+            required == 0 -> TicketQuote(0, false, "当前押金 0 工分（自定义免押）：抵达照常退还 0 工分并发放专注奖励。")
+            userCoins >= required -> TicketQuote(
+                required, false,
+                "$cls · ${seat.code} 座位押金 $required 工分：全程抵达全额退还并正常发放专注工分；违规伞降或主动中止押金不退。"
+            )
+            allowScholarship -> TicketQuote(
+                0, true,
+                "已选 0 工分助学金票（本座押金 $required 工分，当前工分 $userCoins 不足时的兜底）：完成航程照常获得专注奖励。"
+            )
+            else -> TicketQuote(
+                required, false,
+                "本座押金 $required 工分，当前工分 $userCoins 不足（还差 ${required - userCoins}）。可换低押金座位、下调自定义押金，或勾选助学金票。",
+                insufficient = true
+            )
+        }
+    }
 
     /** 工分足够付押金则收押金（完成退还、中止没收）；工分不足自动切 0 工分助学金体验票，保证新用户也一定能坐。 */
     fun quoteTicket(dest: AstroCatalog.Destination, userCoins: Int): TicketQuote {
@@ -82,11 +135,23 @@ object RocketFlightLogic {
     // ------------------------------------------------------------ 安全确认清单
 
     val safetyItems: List<Pair<String, String>> = listOf(
-        "belt" to "五点式安全带已扣紧（听见锁扣咔哒声）",
-        "back" to "座椅靠背已调直，头枕贴合颈部",
-        "stow" to "随身物品已收进舱内网袋，双手离开未固定硬物",
-        "press" to "舱门已关闭、舱内增压与供氧指示正常"
+        "suit" to "穿戴舱内宇航服与生命维持背包",
+        "helmet" to "扣合宇航头盔与密封面窗",
+        "belt" to "自动收紧并扣合五点式安全带",
+        "press" to "舱门闭锁旋转密封与增压供氧检查"
     )
+
+    const val SAFETY_STEP_MS = 1200L
+
+    /** 安检自动动画时间轴：0..3 为正在播放第几步，4 表示全部播放完毕；second 为当前步局部进度 0..1。 */
+    fun safetyStepAt(elapsedMs: Long): Pair<Int, Float> {
+        val totalMs = safetyItems.size * SAFETY_STEP_MS
+        if (elapsedMs >= totalMs) return Pair(safetyItems.size, 1f)
+        val e = elapsedMs.coerceAtLeast(0L)
+        val idx = (e / SAFETY_STEP_MS).toInt()
+        val local = (e % SAFETY_STEP_MS).toFloat() / SAFETY_STEP_MS.toFloat()
+        return Pair(idx, local)
+    }
 
     fun safetyReady(doneKeys: Set<String>): Boolean = safetyItems.all { it.first in doneKeys }
 
@@ -105,10 +170,10 @@ object RocketFlightLogic {
     fun phaseOf(p: Float): FlightPhase {
         val v = p.coerceIn(0f, 1f)
         return when {
-            v < 0.08f -> FlightPhase.LIFTOFF
-            v < 0.13f -> FlightPhase.MAX_Q
-            v < 0.18f -> FlightPhase.BOOSTER_SEP
-            v < 0.26f -> FlightPhase.ORBIT_INSERT
+            v < 0.04f -> FlightPhase.LIFTOFF
+            v < 0.09f -> FlightPhase.MAX_Q
+            v < 0.16f -> FlightPhase.BOOSTER_SEP
+            v < 0.25f -> FlightPhase.ORBIT_INSERT
             v < 0.88f -> FlightPhase.CRUISE
             v < 0.96f -> FlightPhase.APPROACH
             else -> FlightPhase.DOCKING
@@ -142,47 +207,47 @@ object RocketFlightLogic {
 
         when (phase) {
             FlightPhase.LIFTOFF -> {
-                val u = (p / 0.08).toDouble()
-                alt = 32.0 * u.pow(1.45)
-                speed = 1.65 * u.pow(1.25)
-                g = 1.0 + 1.2 * u
-                roll = (12f * u.toFloat())
+                val u = (p / 0.04).toDouble().coerceIn(0.0, 1.0)
+                alt = 38.0 * u.pow(1.35)
+                speed = 2.2 * u.pow(1.2)
+                g = 1.0 + 1.3 * u
+                roll = 10f * u.toFloat()
                 covered = alt
             }
             FlightPhase.MAX_Q -> {
-                val u = ((p - 0.08) / 0.05).toDouble()
-                alt = 32.0 + 24.0 * u
-                speed = 1.65 + 1.25 * u
-                g = 3.2 - 0.7 * u
-                roll = (12f + 18f * u).toFloat()
+                val u = ((p - 0.04) / 0.05).toDouble().coerceIn(0.0, 1.0)
+                alt = 38.0 + 30.0 * u
+                speed = 2.2 + 1.6 * u
+                g = 2.3 + 0.7 * u
+                roll = (10f + 16f * u.toFloat())
                 covered = alt
             }
             FlightPhase.BOOSTER_SEP -> {
-                val u = ((p - 0.13) / 0.05).toDouble()
-                alt = 56.0 + 42.0 * u
-                speed = 2.9 + 1.7 * u
-                g = 2.3 + 0.4 * u
-                roll = (30f - 8f * u).toFloat()
+                val u = ((p - 0.09) / 0.07).toDouble().coerceIn(0.0, 1.0)
+                alt = 68.0 + 42.0 * u
+                speed = 3.8 + 1.6 * u
+                g = 3.0 - 0.4 * u
+                roll = (26f - 14f * u.toFloat())
                 covered = alt
             }
             FlightPhase.ORBIT_INSERT -> {
-                val u = ((p - 0.18) / 0.08).toDouble()
-                alt = 98.0 + (orbitAlt - 98.0) * (1.0 - (1.0 - u).pow(1.6))
-                speed = 4.6 + (7.8 - 4.6) * u
-                g = 2.6 - 0.5 * u
-                roll = (22f - 22f * u).toFloat()
+                val u = ((p - 0.16) / 0.09).toDouble().coerceIn(0.0, 1.0)
+                alt = 110.0 + (orbitAlt - 110.0) * (1.0 - (1.0 - u).pow(1.6))
+                speed = 5.4 + (7.8 - 5.4) * u
+                g = 2.6 - 2.58 * u // 末端平滑降至微重力 0.02g，与巡航衔接无跳变
+                roll = (12f * (1f - u.toFloat()))
                 covered = alt + (destKm - alt) * 0.02 * u
             }
             FlightPhase.CRUISE -> {
-                val u = ((p - 0.26) / 0.62).toDouble().coerceIn(0.0, 1.0)
-                // 巡航阶段距离里程从入轨点推进到 86%
+                val u = ((p - 0.25) / 0.63).toDouble().coerceIn(0.0, 1.0)
                 val frac = 0.02 + 0.86 * u
                 covered = destKm * frac
-                alt = orbitAlt + (if (dest.kind == AstroCatalog.DestKind.SPACE_STATION) 0.0 else (frac * 140.0))
-                // 深空模拟等效速度（诚实展示为等效航行速度）
-                speed = if (dest.kind == AstroCatalog.DestKind.SPACE_STATION) 7.8 else 32.0 + (dest.distLy * 2.4).coerceAtMost(300.0)
-                g = 0.02 // 自由落体微重力
-                roll = (4.0 * kotlin.math.sin(p * 40.0)).toFloat()
+                alt = orbitAlt + (if (dest.kind == AstroCatalog.DestKind.SPACE_STATION) 0.0 else ((frac - 0.02) * 140.0))
+                val cruiseSpd = if (dest.kind == AstroCatalog.DestKind.SPACE_STATION) 7.8 else 32.0 + (dest.distLy * 2.4).coerceAtMost(300.0)
+                speed = if (dest.kind == AstroCatalog.DestKind.SPACE_STATION) 7.8 else 7.8 + (cruiseSpd - 7.8) * minOf(1.0, u / 0.05)
+                g = 0.02
+                val rollRamp = ((p - 0.25f) / 0.05f).coerceIn(0f, 1f)
+                roll = (4.0 * kotlin.math.sin(p * 40.0)).toFloat() * rollRamp
             }
             FlightPhase.APPROACH -> {
                 val u = ((p - 0.88) / 0.08).toDouble().coerceIn(0.0, 1.0)

@@ -191,7 +191,7 @@ fun ToolsHubDialog(initialTab: Int = 0, onClose: () -> Unit, onBanner: (String) 
                         Text("🔗 对方浏览器打开以下任一地址即可（首选第一个）：", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink)
                         urls.forEach { (url, tag) ->
                             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(TealSoft).padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text(tag, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
+                                Text(tag, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                                 Text(url, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(9.dp)).background(CardWhite).clickable { copyText("工具广播地址", url) }, contentAlignment = Alignment.Center) {
@@ -212,7 +212,7 @@ fun ToolsHubDialog(initialTab: Int = 0, onClose: () -> Unit, onBanner: (String) 
 
                     // 跨端上线与下载指南
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(VioletSoft).padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("📱💻 PC / MacBook / iPhone 怎么同步用？", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Violet)
+                        Text("📱💻 PC / MacBook / iPhone 怎么同步用？", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.VioletStrong)
                         Text(
                             "• Windows 电脑：直接用 Chrome/Edge 打开上面的网址即可，无需安装；也可在 Releases 下载朝夕桌面版（已内置「跨端工具与电量」页一键唤起）。\n" +
                                 "• MacBook：Safari/Chrome 直接打开本页即可用剪辑；点 Safari「分享 → 添加到程序坞」或 Chrome「安装页面为应用」就能把工具站变成 Mac 上的独立 App。原生 macOS 桌面版可在 Releases 下载（通用 JAR + 双击启动脚本或 macOS DMG 云端构建）。\n" +

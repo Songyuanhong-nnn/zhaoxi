@@ -22,7 +22,8 @@ object DeviceCalendarImportPlan {
 
     data class ImportState(
         val records: Map<String, ImportedRecord> = emptyMap(),
-        val removedKeys: List<String> = emptyList()
+        val removedKeys: List<String> = emptyList(),
+        val removedFingerprints: List<String> = emptyList()
     )
 
     data class PlanResult(
@@ -144,6 +145,13 @@ object DeviceCalendarImportPlan {
 
         for (ev in events) {
             if (ev.eventId > 0 && ev.eventId in selfEventIds) { skippedSelf++; continue }
+            // 朝夕 MCP 自身的 ICS 订阅日历（X-WR-CALNAME: 朝夕日程）或带 MCP UID 标记的事件：
+            // 它们已经由 McpSync 直接同步进朝夕，再从手机日历反向导回会形成第二条不同 id 的日程，必须排除。
+            val calName = ev.calendarName.trim()
+            if (calName == "朝夕日程" || calName.startsWith("朝夕日程(") || ev.description.contains("zhaoxi-mcp-id:")) {
+                skippedSelf++
+                continue
+            }
             val d = runCatching { LocalDate.parse(ev.date) }.getOrNull() ?: continue
             val isSpecial = ev.birthday || ev.anniversary || ev.holiday
             val inWindow = if (isSpecial) {
@@ -261,6 +269,7 @@ object DeviceCalendarImportPlan {
         val nextRecords = prevState.records.toMutableMap()
         val removedList = ArrayList(prevState.removedKeys)
         val removedSet = LinkedHashSet(prevState.removedKeys)
+        val removedFps = ArrayList(prevState.removedFingerprints)
         val existingById = existingTasks.associateBy { it.id }
         val toAdd = ArrayList<TaskItem>()
         val toUpdate = ArrayList<TaskItem>()
@@ -272,13 +281,16 @@ object DeviceCalendarImportPlan {
         for (d in sortedDrafts) {
             val key = d.key
             if (key in removedSet) continue
+            if (ScheduleDedup.isBlockedByFingerprints(d.item, removedFps)) continue
             val prevRec = nextRecords[key]
             if (prevRec != null) {
                 val current = existingById[prevRec.taskId]
                 if (current == null) {
-                    // 用户在朝夕手动删除了这条导入项：记墓碑，永不自动复活
+                    // 用户在朝夕手动删除了这条导入项：记 key 墓碑 + 内容指纹防复活黑名单，换 eventId 也不再复活
                     nextRecords.remove(key)
                     if (removedSet.add(key)) removedList.add(key)
+                    val fp = ScheduleDedup.fingerprintOf(d.item)
+                    if (fp !in removedFps) removedFps.add(fp)
                     continue
                 }
                 if (prevRec.managed) {
@@ -313,7 +325,11 @@ object DeviceCalendarImportPlan {
                         (ex.type == TaskType.ANNIVERSARY || ex.title.contains("生日")) && birthdayPersonKey(ex.title) == d.personKey
                     }
                     d.special -> titlesOverlap(ex.title, d.item.title)
-                    else -> timesClose(ex.time, d.item.time) && titlesOverlap(ex.title, d.item.title)
+                    else -> {
+                        val timeOk = timesClose(ex.time, d.item.time) ||
+                            ((ex.time == null || d.item.time == null) && (ex.source.startsWith("mcp") || ex.source == "clue"))
+                        timeOk && titlesOverlap(ex.title, d.item.title)
+                    }
                 }
             }
             if (dup != null) {
@@ -336,8 +352,9 @@ object DeviceCalendarImportPlan {
 
         // 清理已不在本次窗口且不存在的记录中的多余墓碑长度（控制 prefs 体积，保序保留最新 1500 条）
         while (removedList.size > 1500) removedList.removeAt(0)
+        val cleanFps = removedFps.takeLast(1500).distinct()
 
-        val cleanNext = ImportState(nextRecords, removedList.distinct())
+        val cleanNext = ImportState(nextRecords, removedList.distinct(), cleanFps)
         return PlanResult(
             toAdd = toAdd,
             toUpdate = toUpdate,

@@ -121,7 +121,7 @@ fun FestivalSpotDialog(
                             Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).background(TealSoft)
                                 .clickable { onPartyCheer() }.padding(horizontal = 8.dp, vertical = 11.dp),
                             contentAlignment = Alignment.Center
-                        ) { Text("🎉 一起庆祝", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                        ) { Text("🎉 一起庆祝", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                     }
                     if (onOpenTown != null) {
                         Box(

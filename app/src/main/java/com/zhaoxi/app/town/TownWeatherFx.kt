@@ -50,7 +50,7 @@ object TownWeatherFx {
         v.storm -> "⛈ 雷雨 · 撑伞避雨"
         v.raining && v.foggy -> "🌧🌫 雨雾 · 打伞慢行"
         v.raining -> "🌧 下雨 · 居民打伞"
-        v.foggy -> "🌫 下雾 · 雾气弥漫"
+        v.foggy -> "🌫 薄雾 · 路灯提灯照明"
         v.windLevel >= 3 -> "🌪 狂风 · 强风吹卷"
         v.windLevel == 2 -> "💨 大风 · 风吹落叶"
         v.windLevel == 1 -> "🍃 起风 · 风流线吹拂"

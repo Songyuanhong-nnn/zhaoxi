@@ -343,7 +343,7 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
                                 }, 280L)
                             }.padding(horizontal = 8.dp),
                             contentAlignment = Alignment.Center
-                        ) { Text("模拟高铁票弹窗（虚构脱敏 · 朝夕真实确认窗）", fontFamily = Sans, fontSize = 10.5.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = Teal) }
+                        ) { Text("模拟高铁票弹窗（虚构脱敏 · 朝夕真实确认窗）", fontFamily = Sans, fontSize = 10.5.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                     }
                     Box(
                         Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(10.dp)).background(TealSoft).clickable {
@@ -363,7 +363,7 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
                                 ctx.sendBroadcast(it)
                             }, 280L)
                         }, contentAlignment = Alignment.Center
-                    ) { Text("🧪 模拟标题「出来玩」邮件测试弹窗", fontFamily = Sans, fontSize = 10.5.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = Teal) }
+                    ) { Text("🧪 模拟标题「出来玩」邮件测试弹窗", fontFamily = Sans, fontSize = 10.5.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                     Spacer(Modifier.height(2.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("💰 微信/支付宝消费弹窗确认后写入记账（收款退款广告不算）", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink, modifier = Modifier.weight(1f))

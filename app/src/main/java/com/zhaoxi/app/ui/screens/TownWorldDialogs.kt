@@ -341,7 +341,7 @@ fun FarmMainDialog(
                     Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(TealSoft).clickable {
                         val n = farmStore.waterAll(); ver++; onChanged()
                         msg = if (n > 0) "💧 已给 $n 块地统一浇透水，湿度全部补满！" else "所有在种地块土还湿着或空地未种，无需重复浇水"
-                    }.padding(vertical = 9.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) { Text("💧 全场浇水", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                    }.padding(vertical = 9.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) { Text("💧 全场浇水", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                     Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(AmberSoft).clickable {
                         val n = farmStore.clearAllWeeds(); ver++; onChanged()
                         msg = if (n > 0) "🌿 一次清除 $n 块地的杂草，护理分大丰收！" else "地里现在没有杂草，很干净"
@@ -683,7 +683,7 @@ fun StationTravelDialog(
 
             if (todayTrips.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(TealSoft).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("📋 你今天的行程 / 车次", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    Text("📋 你今天的行程 / 车次", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                     todayTrips.forEach { t ->
                         val en = com.zhaoxi.app.data.ProcessSchedule.endDateTime(t)?.toLocalTime()
                         val st = t.localTime()
@@ -783,7 +783,7 @@ fun StationTravelDialog(
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(TealSoft).clickable { onClose(); onOpenTrip() }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
-                    Text("🧭 排一段真实出行", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    Text("🧭 排一段真实出行", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                 }
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(InkSolid).clickable(onClick = onClose).padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
                     Text("离开车站", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Lime)
@@ -828,7 +828,7 @@ fun LocalTownNpcDialog(
                 when (npc.role) {
                     "farm" -> {
                         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Lime).clickable { onClose(); onOpenFarm() }.padding(11.dp), contentAlignment = Alignment.Center) { Text("🌾 跟我去看 12 块菜畦（种菜/浇水/收获）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OnLime) }
-                        Text("田婶小贴士：种子不用花钱买也能循环——每收一茬自动留 2 粒种；浇水不但加速，当下就能看到芽蹿出来。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft)
+                        Text("田婶小贴士：种子不用花钱买也能循环——每收一茬自动留 2 粒种；浇水不但加速，当下就能看到芽蹿出来。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = com.zhaoxi.app.ui.theme.OnLime)
                     }
                     "bakery" -> {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -839,12 +839,12 @@ fun LocalTownNpcDialog(
                         }
                     }
                     "flower" -> {
-                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(TealSoft).clickable { addBagItem("flower", 1); msg = "送你一朵刚剪的小野花！放在家里或者送朋友都香香的。" }.padding(11.dp), contentAlignment = Alignment.Center) { Text("💐 收下小鹿送的一朵花", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(TealSoft).clickable { addBagItem("flower", 1); msg = "送你一朵刚剪的小野花！放在家里或者送朋友都香香的。" }.padding(11.dp), contentAlignment = Alignment.Center) { Text("💐 收下小鹿送的一朵花", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                     }
                     "station" -> {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(LimeSoft).clickable { onClose(); onOpenStation() }.padding(11.dp), contentAlignment = Alignment.Center) { Text("🎫 旅行明信片", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink) }
-                            Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(TealSoft).clickable { onClose(); onOpenTrip() }.padding(11.dp), contentAlignment = Alignment.Center) { Text("🧭 通勤规划", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(TealSoft).clickable { onClose(); onOpenTrip() }.padding(11.dp), contentAlignment = Alignment.Center) { Text("🧭 通勤规划", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                         }
                     }
                     else -> {

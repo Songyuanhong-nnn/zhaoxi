@@ -802,7 +802,7 @@ private fun HabitEditorSheet(
                     ) {
                         Icon(Icons.Rounded.DeleteOutline, null, tint = Coral, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (confirmDelete) "确认删除？" else "删除", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Coral)
+                        Text(if (confirmDelete) "确认删除？" else "删除", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = com.zhaoxi.app.ui.theme.CoralStrong)
                     }
                 }
                 Box(

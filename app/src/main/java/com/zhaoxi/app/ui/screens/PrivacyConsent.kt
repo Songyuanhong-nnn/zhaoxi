@@ -271,7 +271,7 @@ private fun PrivacyConsentPanel(
             }
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(TealSoft).padding(10.dp), contentAlignment = Alignment.Center) {
                 Text(if (reachedBottom) "✓ 你已滑到本政策末尾" else "—— 请继续向下滑动阅读全部六章条款 ——",
-                    fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
             }
             Spacer(Modifier.height(2.dp))
         }

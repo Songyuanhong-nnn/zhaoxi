@@ -613,6 +613,11 @@ class TownAgents(
     val people: List<Person> = AGENT_DEFS.mapIndexed { i, d -> Person(d, i) }
     private val lastPairTalk = HashMap<String, Long>()
     private var lastTick = 0L
+    // 庆典围观模式（纯内存运行态，不落盘）：居民齐聚广场扇形观赏位看主题烟花
+    var gatheringUntil: Long = 0L
+    var gatheringCenterX: Float = 424f
+    var gatheringCenterY: Float = 196f
+    var gatheringTheme: com.zhaoxi.app.data.TownTheme = com.zhaoxi.app.data.TownTheme.NONE
     private var dirty = false
     private var lastSaveAt = 0L
     /** 小镇背包：itemId -> 数量。 */
@@ -747,11 +752,28 @@ class TownAgents(
         return TownNav.findPath(TownScene.TOWN, p.x, p.y, t.first, t.second)
     }
 
+    /** 开启庆典聚集围观：指定时长内户外清醒居民前往广场扇形错位槽位一起看烟花，并轮流说出节日专属台词。 */
+    fun startCelebrationGathering(nowMs: Long, durationMs: Long, theme: com.zhaoxi.app.data.TownTheme, customLine: String? = null) {
+        if (theme == com.zhaoxi.app.data.TownTheme.NONE) return
+        gatheringUntil = nowMs + durationMs
+        gatheringTheme = theme
+        val spec = FestivalEggCatalog.specFor(theme)
+        val pool = customLine?.let { listOf(it) } ?: (spec?.lines ?: listOf("节日好！一起看烟花！"))
+        for (p in people) {
+            if (p.isAsleep) continue
+            p.queue.clear()
+            val line = pool[p.index % pool.size]
+            p.queue.addLast(TimedLine(nowMs + p.index * 420L, nowMs + 5200L + p.index * 420L, AgentLine(line, line)))
+            p.nextGreetAt = nowMs + 60_000L
+        }
+    }
+
     // ---------------------------------------------------------- 主循环
-    fun tick(nowMs: Long, playerX: Float, playerY: Float, indoor: Boolean, running: Boolean, panicHail: Boolean = false) {
+    fun tick(nowMs: Long, playerX: Float, playerY: Float, indoor: Boolean, running: Boolean, panicHail: Boolean = false, simScheduleMinute: Int? = null) {
         val dt = if (lastTick == 0L) 0f else ((nowMs - lastTick) / 1000f).coerceIn(0f, 0.1f)
         lastTick = nowMs
-        val minute = minuteOfDay(nowMs)
+        // simScheduleMinute 仅用于天气模拟测试覆盖排班分钟（时钟 nowMs/dt 保持真实，避免关闭模拟后 lastTick 错位冻结）
+        val minute = simScheduleMinute ?: minuteOfDay(nowMs)
         for (p in people) {
             // 冰雹天气：居民双手护头惊慌逃窜（沿广场可行走区域高频变向跑动），冰雹停后自动恢复作息
             if (panicHail && !indoor && !p.isAsleep) {
@@ -768,6 +790,42 @@ class TownAgents(
                 p.walking = moved
                 p.arrived = false
                 p.headingToDorm = false
+                continue
+            }
+            // 庆典围观：走向自己的扇形观赏槽位（错位分散不堆叠），到位后安静看烟花并面朝观赏中心
+            if (!indoor && nowMs < gatheringUntil && !p.isAsleep && p.followUntil <= nowMs && !p.headingToDorm) {
+                val slot = TownCrowdControl.gatherSlot(p.index, gatheringCenterX, gatheringCenterY)
+                val gdx = slot.first - p.x; val gdy = slot.second - p.y
+                val gd = kotlin.math.sqrt(gdx * gdx + gdy * gdy)
+                val gStep = (SPEED * 1.35f * dt).coerceAtMost(6f)
+                if (gd > 2.2f && gStep > 0f) {
+                    val mv = kotlin.math.min(gStep, gd)
+                    val ntx = p.x + gdx / gd * mv; val nty = p.y + gdy / gd * mv
+                    if (TownWorldGeometry.walkable(TownScene.TOWN, ntx, nty)) {
+                        p.x = ntx; p.y = nty
+                    } else {
+                        val gx2 = p.x + gdx / gd * mv
+                        if (TownWorldGeometry.walkable(TownScene.TOWN, gx2, p.y)) p.x = gx2
+                        else {
+                            val gy2 = p.y + gdy / gd * mv
+                            if (TownWorldGeometry.walkable(TownScene.TOWN, p.x, gy2)) p.y = gy2
+                        }
+                    }
+                    if (kotlin.math.abs(gdx) > 0.3f) p.facing = if (gdx > 0) 1 else -1
+                    p.walking = true; p.arrived = false
+                } else {
+                    p.walking = false; p.arrived = true
+                    p.facing = if (gatheringCenterX >= p.x) 1 else -1
+                }
+                p.locId = "plaza"
+                p.actZh = "看${FestivalEggCatalog.specFor(gatheringTheme)?.nameZh ?: "节日"}庆典"
+                p.actEn = "watching festival fireworks"
+                p.blockFrom = -3
+                val gh = p.queue.firstOrNull()
+                if (gh != null && nowMs >= gh.at) {
+                    p.queue.removeFirst()
+                    p.bubbleZh = gh.line.zh; p.bubbleEn = gh.line.en; p.bubbleUntil = gh.until
+                }
                 continue
             }
             // 同行：被邀请后跟着玩家走，结束后回到自己的日程
@@ -914,6 +972,34 @@ class TownAgents(
                     p.queue.addLast(TimedLine(nowMs, nowMs + 2300L, warm))
                     p.nextGreetAt = nowMs + 100_000L
                     p.facing = if (gx > 0) 1 else -1
+                }
+            }
+        }
+        // 人群防拥堵：两两身体间距 < 11.5px 时轻推分开（含冰雹乱跑与庆典围观），同时与玩家保持最小身体间距避免叠人
+        if (!indoor) {
+            val posList = people.map { it.x to it.y }
+            val pushes = TownCrowdControl.separationVectors(posList, minDist = 11.5f, maxPush = 1.8f)
+            for (i in people.indices) {
+                val p = people[i]
+                if (p.isAsleep) continue
+                var dx = pushes[i].first
+                var dy = pushes[i].second
+                val pdx = p.x - playerX; val pdy = p.y - playerY
+                val pd = kotlin.math.hypot(pdx, pdy)
+                if (pd < 8.5f && p.followUntil <= nowMs) {
+                    val ux = if (pd > 0.01f) pdx / pd else 1f
+                    val uy = if (pd > 0.01f) pdy / pd else 0f
+                    dx += ux * 1.2f; dy += uy * 1.2f
+                }
+                if (kotlin.math.abs(dx) > 0.01f || kotlin.math.abs(dy) > 0.01f) {
+                    val candX = p.x + dx; val candY = p.y + dy
+                    if (TownWorldGeometry.walkable(TownScene.TOWN, candX, candY)) {
+                        p.x = candX; p.y = candY
+                    } else if (TownWorldGeometry.walkable(TownScene.TOWN, p.x + dx, p.y)) {
+                        p.x += dx
+                    } else if (TownWorldGeometry.walkable(TownScene.TOWN, p.x, p.y + dy)) {
+                        p.y += dy
+                    }
                 }
             }
         }

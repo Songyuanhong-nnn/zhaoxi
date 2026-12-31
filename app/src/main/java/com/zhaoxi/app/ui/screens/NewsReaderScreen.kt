@@ -249,7 +249,7 @@ fun NewsReaderScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                    Text(art.level, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    Text(art.level, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                 }
                 Text(AppLang.t("点高亮生词看中文释义（本篇 ${art.vocab.size} 个重点词）", "Tap a highlighted word for Chinese (${art.vocab.size} key words)"), fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
             }
@@ -388,7 +388,7 @@ fun NewsReaderScreen(
                         ) { Text(opt.take(10), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink) }
                     }
                 }
-                if (quizHint.isNotBlank()) Text(quizHint, fontFamily = Sans, fontSize = 10.sp, color = Teal)
+                if (quizHint.isNotBlank()) Text(quizHint, fontFamily = Sans, fontSize = 10.sp, color = com.zhaoxi.app.ui.theme.TealStrong)
             }
         }
 

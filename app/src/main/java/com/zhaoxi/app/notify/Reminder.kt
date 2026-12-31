@@ -353,6 +353,11 @@ class DailyReminderReceiver : BroadcastReceiver() {
             NotificationHelper.showDailyCheckin(context)
         }
         ReminderScheduler.scheduleDaily(context, data)
+        TodayWidgetProvider.refreshAll(context)
+        com.zhaoxi.app.widget.PetWidgetProvider.refreshAll(context)
+        com.zhaoxi.app.widget.TaskListWidgetProvider.refreshAll(context)
+        com.zhaoxi.app.widget.CheckInWidgetProvider.refreshAll(context)
+        com.zhaoxi.app.widget.DdlWidgetProvider.refreshAll(context)
     }
 }
 
@@ -397,6 +402,9 @@ class BootReceiver : BroadcastReceiver() {
         ReminderScheduler.rescheduleAll(context, data)
         TodayWidgetProvider.refreshAll(context)
         com.zhaoxi.app.widget.PetWidgetProvider.refreshAll(context)
+        com.zhaoxi.app.widget.TaskListWidgetProvider.refreshAll(context)
+        com.zhaoxi.app.widget.CheckInWidgetProvider.refreshAll(context)
+        com.zhaoxi.app.widget.DdlWidgetProvider.refreshAll(context)
         UsageGuard.schedule(context)
     }
 }

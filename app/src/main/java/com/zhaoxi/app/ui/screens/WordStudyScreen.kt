@@ -258,7 +258,7 @@ fun WordStudyScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(AppLang.t("AI 关卡", "AI deck"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Violet)
+                    Text(AppLang.t("AI 关卡", "AI deck"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.VioletStrong)
                 }
             }
         }
@@ -382,7 +382,7 @@ fun WordStudyScreen(
                                             hint = w.take(1) + " " + "_ ".repeat((w.length - 1).coerceAtLeast(0)).trim() + "（${w.length}）"
                                         }
                                     }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                                        Text(AppLang.t("提示首字母", "First letter"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Violet)
+                                        Text(AppLang.t("提示首字母", "First letter"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.VioletStrong)
                                     }
                                     Box(Modifier.height(48.dp).clip(RoundedCornerShape(16.dp)).background(PaperDeep).clickable {
                                         if (result == null) {
@@ -520,7 +520,7 @@ fun WordStudyScreen(
                             }
                             Box(Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(18.dp)).background(CoralSoft).clickable {
                                 state.markWord(c.w, false); fcFlip = false; fcIdx = (fcIdx + 1) % fcList.size
-                            }, contentAlignment = Alignment.Center) { Text(AppLang.t("还不熟", "Not yet"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Coral) }
+                            }, contentAlignment = Alignment.Center) { Text(AppLang.t("还不熟", "Not yet"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.CoralStrong) }
                             Box(Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(18.dp)).background(InkSolid).clickable {
                                 state.markWord(c.w, true); fcFlip = false; fcIdx = (fcIdx + 1) % fcList.size
                             }, contentAlignment = Alignment.Center) { Text(AppLang.t("记住了", "Got it"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Lime) }
@@ -592,7 +592,7 @@ fun WordStudyScreen(
                                     Text(c.pos + " " + c.cn, fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
                                 }
                                 Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable { state.markWord(c.w, true) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                                    Text(AppLang.t("已记住", "Known"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                                    Text(AppLang.t("已记住", "Known"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                                 }
                             }
                         }

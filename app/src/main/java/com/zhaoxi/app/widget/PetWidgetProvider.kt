@@ -20,6 +20,11 @@ class PetWidgetProvider : AppWidgetProvider() {
         appWidgetIds.forEach { update(context, appWidgetManager, it) }
     }
 
+    override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: android.os.Bundle?) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        runCatching { update(context, appWidgetManager, appWidgetId) }
+    }
+
     companion object {
         private val STAGE_EXP = intArrayOf(0, 60, 180, 420, 900)
         private val STAGE_NAMES = arrayOf("蛋壳期", "幼崽", "小少年", "大孩子", "守护者")
@@ -47,6 +52,8 @@ class PetWidgetProvider : AppWidgetProvider() {
             v.setTextViewText(R.id.pet_widget_name, "${pet.name} · ${STAGE_NAMES[stage]}")
             v.setTextViewText(R.id.pet_widget_stage, "${STAGE_EMOJI[stage]}  Lv.${stage + 1}" + if (next != null) " · 成长 $exp/$next" else " · 已满级 $exp")
             v.setTextViewText(R.id.pet_widget_meta, "💰 工分 ${data.focus.coins}  ·  今日待办 $pending 件")
+            val heightDp = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120)
+            v.setViewVisibility(R.id.pet_widget_tip, if (heightDp < 108) android.view.View.GONE else android.view.View.VISIBLE)
             v.setTextViewText(R.id.pet_widget_tip, when {
                 pending > 0 -> "先挑最小的一件开始，小朝陪你专注。"
                 exp < 60 -> "喂喂小朝、摸摸它，成长值会慢慢涨。"
@@ -55,7 +62,8 @@ class PetWidgetProvider : AppWidgetProvider() {
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
-            val pi = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            intent.data = android.net.Uri.parse("zhaoxi://widget/pet/open/$id")
+            val pi = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             v.setOnClickPendingIntent(R.id.pet_widget_root, pi)
             mgr.updateAppWidget(id, v)
         }

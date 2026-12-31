@@ -471,7 +471,11 @@ object ZhaoxiLocalMcp {
                 )
             }
         }
-        return items.distinctBy { "${it.date}|${it.time}|${it.title}" }.take(8)
+        val deduped = ArrayList<TaskItem>()
+        for (it in items) {
+            if (deduped.none { ex -> com.zhaoxi.app.data.ScheduleDedup.sameSlot(ex, it) }) deduped.add(it)
+        }
+        return deduped.take(8)
     }
 
     private fun extractDateFromText(text: String, today: LocalDate): LocalDate? {

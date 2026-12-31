@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.zhaoxi.app.town.TownWeatherFx
+import com.zhaoxi.app.town.TownWeatherSim
 import com.zhaoxi.app.town.TownWeatherVisual
 import kotlin.math.cos
 import kotlin.math.sin
@@ -19,7 +20,13 @@ import kotlin.math.sin
  * - 屏幕空间天景（雨雪冰雹风雾）用真实屏幕坐标绘制，不随镜头世界坐标漂移穿模。
  */
 object TownWeatherView {
+    /** 节日专属天气视觉强度系数：特定节日布置已很丰富，雨雪风雾缩减到 0.22 倍，保证节日物件与活动看得清。 */
+    fun festivalWeatherScale(theme: com.zhaoxi.app.data.TownTheme): Float =
+        if (theme != com.zhaoxi.app.data.TownTheme.NONE) 0.22f else 1f
+
     fun weatherFromContext(ctx: android.content.Context): TownWeatherVisual {
+        // 优先使用模拟测试覆盖（纯内存，adb 广播切换雨/雪/冰雹/大风/雾实测；不设置时走真实天气缓存）
+        TownWeatherSim.overrideVisual?.let { return it }
         val b = runCatching { com.zhaoxi.app.weather.WeatherService.cachedAny(ctx) }.getOrNull() ?: return TownWeatherVisual()
         return TownWeatherFx.from(b.now.code, b.now.text, b.now.wind)
     }
@@ -99,24 +106,26 @@ object TownWeatherView {
     }
 
     /** 屏幕空间风雨雪冰雹雾天景（直接作用于画布像素坐标，下雨下雪冰雹在场景上方飘落，雾为柔和多层渐变漂移）。 */
-    fun drawScreenWeather(scope: DrawScope, visual: TownWeatherVisual, t: Float) {
-        if (!visual.hasAny) return
+    fun drawScreenWeather(scope: DrawScope, visual: TownWeatherVisual, t: Float, intensityScale: Float = 1f) {
+        val scaleK = intensityScale.coerceIn(0f, 1f)
+        if (!visual.hasAny || scaleK <= 0.01f) return
         with(scope) {
             val W = size.width
             val H = size.height
             if (W <= 0f || H <= 0f) return
 
-            // 雾：多层径向渐变软雾团缓慢漂移（无硬边不压字）+ 一层柔和白纱
+            // 雾：调小浓度（薄雾有氛围但不白茫茫），路灯与手提灯周围靠后续暖光弥散层保持清晰；节日再按 intensityScale 缩减
             if (visual.foggy) {
-                drawRect(Color(0x2EEAF0EE))
-                for (k in 0 until 14) {
-                    val cx = ((k * 173f + t * (14f + (k % 3) * 7f)) % (W + 320f)) - 160f
-                    val cy = H * (0.12f + (k % 7) * 0.125f) + sin(t * 0.4f + k) * 14f
-                    val rad = 120f + (k % 4) * 45f
-                    val alpha = 0.34f + (k % 3) * 0.08f
+                if (scaleK >= 0.5f) drawRect(Color(0x14EAF0EE)) else drawRect(Color(0x14EAF0EE).copy(alpha = 0x14f / 255f * scaleK * 2.5f))
+                val fogCount = (10 * scaleK).toInt().coerceAtLeast(2)
+                for (k in 0 until fogCount) {
+                    val cx = ((k * 173f + t * (12f + (k % 3) * 6f)) % (W + 320f)) - 160f
+                    val cy = H * (0.12f + (k % 7) * 0.125f) + sin(t * 0.4f + k) * 12f
+                    val rad = 110f + (k % 4) * 38f
+                    val alpha = (0.15f + (k % 3) * 0.04f) * scaleK
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color(0xF2EEF3F1).copy(alpha = alpha + 0.12f), Color(0x88EAF0EE).copy(alpha = alpha * 0.5f), Color(0x00EAF0EE)),
+                            colors = listOf(Color(0xF2EEF3F1).copy(alpha = alpha + 0.06f), Color(0x88EAF0EE).copy(alpha = alpha * 0.4f), Color(0x00EAF0EE)),
                             center = Offset(cx, cy), radius = rad
                         ),
                         radius = rad, center = Offset(cx, cy)
@@ -126,7 +135,7 @@ object TownWeatherView {
 
             // 风：具象弯曲风流线（半透明浅青白长弧线）+ 旋转落叶/碎纸片卷
             if (visual.windLevel >= 1) {
-                val lines = 7 + visual.windLevel * 4
+                val lines = ((7 + visual.windLevel * 4) * scaleK).toInt().coerceAtLeast(1)
                 for (k in 0 until lines) {
                     val speed = 260f + visual.windLevel * 130f + (k % 4) * 35f
                     val x0 = ((k * 211f + t * speed) % (W + 260f)) - 200f
@@ -135,17 +144,17 @@ object TownWeatherView {
                     val p = Path()
                     p.moveTo(x0, y0)
                     p.cubicTo(x0 + len * 0.3f, y0 - 14f - (k % 3) * 6f, x0 + len * 0.7f, y0 + 12f, x0 + len, y0 - 4f)
-                    drawPath(p, color = Color(0xE8F8FFFF).copy(alpha = 0.30f + visual.windLevel * 0.1f), style = Stroke(width = 1.6f + visual.windLevel * 0.6f, cap = StrokeCap.Round))
+                    drawPath(p, color = Color(0xE8F8FFFF).copy(alpha = (0.30f + visual.windLevel * 0.1f) * scaleK), style = Stroke(width = 1.6f + visual.windLevel * 0.6f, cap = StrokeCap.Round))
                 }
                 // 落叶与纸屑卷着往前跑
                 val leafCols = listOf(Color(0xFF7CB342), Color(0xFFD4A017), Color(0xFFE67E22), Color(0xFFA1887F))
-                val leafCount = 8 + visual.windLevel * 5
+                val leafCount = ((8 + visual.windLevel * 5) * scaleK).toInt()
                 for (k in 0 until leafCount) {
                     val lx = ((k * 149f + t * (220f + visual.windLevel * 110f)) % (W + 120f)) - 60f
                     val ly = H * (0.35f + ((k * 53) % 50) / 100f) + sin(t * 5f + k * 2f) * 24f
                     val r = 4.5f + (k % 3)
                     drawOval(
-                        color = leafCols[k % leafCols.size].copy(alpha = 0.9f),
+                        color = leafCols[k % leafCols.size].copy(alpha = 0.9f * scaleK),
                         topLeft = Offset(lx - r, ly - r * 0.55f),
                         size = Size(r * 2f, r * 1.1f)
                     )
@@ -154,49 +163,53 @@ object TownWeatherView {
 
             // 下雨 / 雷雨：斜线雨丝 + 雷云压顶暗色渐变，雷雨偶发闪电
             if (visual.raining || visual.storm) {
-                drawRect(
-                    brush = Brush.verticalGradient(listOf(Color(0x55223344), Color(0x00000000)), startY = 0f, endY = H * 0.25f),
-                    topLeft = Offset.Zero, size = Size(W, H)
-                )
-                val drops = 110
+                if (scaleK >= 0.5f) {
+                    drawRect(
+                        brush = Brush.verticalGradient(listOf(Color(0x55223344), Color(0x00000000)), startY = 0f, endY = H * 0.25f),
+                        topLeft = Offset.Zero, size = Size(W, H)
+                    )
+                }
+                val drops = (110 * scaleK).toInt().coerceAtLeast(6)
                 val slant = -16f - visual.windLevel * 8f
                 for (k in 0 until drops) {
                     val rx = ((k * 83f + (t * -110f)) % (W + 80f) + (W + 80f)) % (W + 80f) - 40f
                     val ry = (k * 127f + t * (880f + (k % 5) * 50f)) % (H + 100f) - 50f
                     drawLine(
-                        color = Color(0xFF9ED8FF).copy(alpha = 0.58f),
+                        color = Color(0xFF9ED8FF).copy(alpha = 0.58f * scaleK),
                         start = Offset(rx, ry), end = Offset(rx + slant, ry + 22f + (k % 3) * 6f),
                         strokeWidth = 1.8f, cap = StrokeCap.Round
                     )
                 }
-                if (visual.storm && (t * 0.31f) % 1f < 0.045f) {
+                if (scaleK >= 0.5f && visual.storm && (t * 0.31f) % 1f < 0.045f) {
                     drawRect(Color.White.copy(alpha = 0.35f))
                 }
             }
 
             // 下雪：大小错落的雪花缓慢飘落摇摆
             if (visual.snowing) {
-                for (k in 0 until 85) {
+                for (k in 0 until (85 * scaleK).toInt().coerceAtLeast(5)) {
                     val sx = (k * 113f + sin(t * 0.8f + k) * 26f + (t * 16f)) % (W + 40f) - 20f
                     val sy = (k * 157f + t * (65f + (k % 5) * 14f)) % (H + 40f) - 20f
                     val r = 2.4f + (k % 4) * 0.9f
-                    drawCircle(Color(0xFFF8FDFF).copy(alpha = 0.88f), radius = r, center = Offset(sx, sy))
+                    drawCircle(Color(0xFFF8FDFF).copy(alpha = 0.88f * scaleK), radius = r, center = Offset(sx, sy))
                 }
             }
 
             // 下冰雹：密集冰青色冰粒快速斜落 + 地面弹跳扩散环
             if (visual.hailing) {
-                drawRect(
-                    brush = Brush.verticalGradient(listOf(Color(0x443B4F5C), Color(0x00000000)), startY = 0f, endY = H * 0.22f),
-                    topLeft = Offset.Zero, size = Size(W, H)
-                )
-                for (k in 0 until 70) {
+                if (scaleK >= 0.5f) {
+                    drawRect(
+                        brush = Brush.verticalGradient(listOf(Color(0x443B4F5C), Color(0x00000000)), startY = 0f, endY = H * 0.22f),
+                        topLeft = Offset.Zero, size = Size(W, H)
+                    )
+                }
+                for (k in 0 until (70 * scaleK).toInt().coerceAtLeast(6)) {
                     val hx = (k * 97f + t * 90f) % (W + 60f) - 30f
                     val hy = (k * 131f + t * 1650f) % (H + 60f) - 30f
                     drawCircle(Color(0xFFDFF6FF), radius = 4.2f, center = Offset(hx, hy))
                     drawCircle(Color.White, radius = 1.6f, center = Offset(hx - 1f, hy - 1.2f))
                 }
-                for (k in 0 until 18) {
+                for (k in 0 until (18 * scaleK).toInt().coerceAtLeast(2)) {
                     val ph = (t * 2.4f + k * 0.41f) % 1f
                     val bx = (k * 163f) % W
                     val by = H * (0.55f + (k % 6) * 0.07f)

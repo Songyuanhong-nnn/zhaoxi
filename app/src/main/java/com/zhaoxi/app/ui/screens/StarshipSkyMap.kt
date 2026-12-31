@@ -23,6 +23,14 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import com.zhaoxi.app.data.astro.AstroCatalog
 import com.zhaoxi.app.data.astro.StarMapMath
 import java.time.LocalDate
@@ -48,10 +56,37 @@ fun StarshipSkyMap(
     selectedDest: AstroCatalog.Destination,
     onSelectDest: (String) -> Unit,
     modifier: Modifier = Modifier,
-    date: LocalDate = LocalDate.now()
+    date: LocalDate = LocalDate.now(),
+    selectedSite: AstroCatalog.LaunchSite? = null
 ) {
     val density = LocalDensity.current.density
     val hitTargets = remember { mutableMapOf<String, Pair<Offset, Float>>() }
+
+    // 母港切换时地球视角平滑自转到对应发射场经纬度（经度走最短弧插值，不绕远路）
+    val latAnim = remember { androidx.compose.animation.core.Animatable(22f) }
+    val lonAnim = remember { androidx.compose.animation.core.Animatable(108f) }
+    androidx.compose.runtime.LaunchedEffect(selectedSite?.id, mapMode) {
+        if (mapMode == 2 && selectedSite != null) {
+            val targetLon = selectedSite.lonDeg.toFloat()
+            val curLon = lonAnim.value
+            val shortestDiff = ((targetLon - curLon + 540f) % 360f + 360f) % 360f - 180f
+            launch {
+                latAnim.animateTo(selectedSite.latDeg.toFloat(), androidx.compose.animation.core.tween(950, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            }
+            launch {
+                lonAnim.animateTo(curLon + shortestDiff, androidx.compose.animation.core.tween(950, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            }
+        }
+    }
+    var tickMs by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(mapMode) {
+        if (mapMode == 2) {
+            while (true) {
+                kotlinx.coroutines.delay(900L)
+                tickMs = System.currentTimeMillis()
+            }
+        }
+    }
 
     Box(modifier = modifier.background(Brush.radialGradient(listOf(Color(0xFF101D3A), Color(0xFF060A18))), RoundedCornerShape(20.dp))) {
         Canvas(
@@ -81,7 +116,7 @@ fun StarshipSkyMap(
             when (mapMode) {
                 0 -> drawGalaxyMap(density, selectedDest, date, hitTargets, labelPaint, smallPaint)
                 1 -> drawSolarTodayMap(density, selectedDest, date, hitTargets, labelPaint, smallPaint)
-                else -> drawOrbitMap(density, selectedDest, date, hitTargets, labelPaint, smallPaint)
+                else -> drawOrbitMap(density, selectedDest, date, hitTargets, labelPaint, smallPaint, selectedSite, latAnim.value.toDouble(), lonAnim.value.toDouble(), tickMs)
             }
         }
     }
@@ -362,17 +397,17 @@ private val simplifiedContinents: List<List<Pair<Double, Double>>> = listOf(
 
 private fun DrawScope.drawOrbitMap(
     density: Float, selected: AstroCatalog.Destination, date: LocalDate,
-    hits: MutableMap<String, Pair<Offset, Float>>, labelPaint: Paint, smallPaint: Paint
+    hits: MutableMap<String, Pair<Offset, Float>>, labelPaint: Paint, smallPaint: Paint,
+    selectedSite: AstroCatalog.LaunchSite? = null, clat: Double = 22.0, clon: Double = 108.0, tickMs: Long = System.currentTimeMillis()
 ) {
     val center = Offset(size.width * 0.48f, size.height * 0.52f)
     val rEarth = min(size.width, size.height) * 0.27f
-    val clat = 22.0; val clon = 108.0 // 面向中国与西太平洋
 
     text("近地轨道 · 球面正射投影与真实轨道倾角", 12.dp.toPx(), 18.dp.toPx(), labelPaint, colorInt = 0xFFE3F2FD.toInt())
     text("地球昼夜晨昏按当前太阳直射点近似 · 轨道后半圈自动半透遮挡", 12.dp.toPx(), 34.dp.toPx(), smallPaint)
 
     // 先画轨道后半圈（在地球后面）
-    val nowMs = System.currentTimeMillis()
+    val nowMs = tickMs
     val stations = listOf(
         Triple("tianhe", "天宫 41.5°", 41.5),
         Triple("iss", "ISS 51.6°", 51.6)
@@ -438,13 +473,21 @@ private fun DrawScope.drawOrbitMap(
     val nightDirX = -cos(decl * PI / 180.0).toFloat() * 0.45f
     drawCircle(Brush.radialGradient(listOf(Color(0x8810182E), Color(0x0010182E)), Offset(center.x + rEarth * nightDirX, center.y + rEarth * 0.1f), rEarth * 1.2f), rEarth, center)
 
-    // 发射场标注（真实经纬度投影）
+    // 发射场标注（真实经纬度投影；选中母港画脉冲瞄准环与高亮连线）
+    val pulseT = ((tickMs / 1000.0) % 1.6) / 1.6
     for (site in AstroCatalog.launchSites) {
         val (x, y, vis) = StarMapMath.orthographicProject(site.latDeg, site.lonDeg, clat, clon)
         if (vis) {
             val p = Offset(center.x + (x * rEarth).toFloat(), center.y + (y * rEarth).toFloat())
-            drawCircle(Color(0xFFFFB74D), 3.5f * density, p)
-            text(site.nameZh.take(2), p.x + 5f, p.y - 5f, smallPaint, colorInt = 0xFFFFCC80.toInt())
+            val isSelSite = site.id == selectedSite?.id
+            if (isSelSite) {
+                drawCircle(Color(0xFFFFD54F).copy(alpha = (0.75 * (1.0 - pulseT)).toFloat()), (6.0 + pulseT * 22.0).toFloat() * density * 0.5f, p, style = Stroke(width = 2f))
+                drawCircle(Color(0xFFFFD54F), 7f * density * 0.7f, p, style = Stroke(width = 1.8f * density))
+                // 发射方位瞄准短线（自母港向外伸出）
+                drawLine(Color(0xFFFFE082), p, Offset(p.x + 16f * density * 0.5f, p.y - 14f * density * 0.5f), strokeWidth = 2f)
+            }
+            drawCircle(if (isSelSite) Color(0xFFFFD54F) else Color(0xFFFFB74D), (if (isSelSite) 4.2f else 3.2f) * density, p)
+            text(site.nameZh.take(2), p.x + 6f, p.y - 6f, smallPaint, colorInt = if (isSelSite) 0xFFFFE082.toInt() else 0xFFFFCC80.toInt())
         }
     }
 
@@ -474,6 +517,96 @@ private fun DrawScope.drawOrbitMap(
 
     // 底部信息卡
     drawRoundRect(Color(0xC4101E3C), topLeft = Offset(10.dp.toPx(), size.height - 62.dp.toPx()), size = Size(size.width - 20.dp.toPx(), 52.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()))
-    text("目的地：" + selected.nameZh, 18.dp.toPx(), size.height - 40.dp.toPx(), labelPaint, colorInt = 0xFFFFFFFF.toInt())
-    text(selected.orbitalHeightOrPeriodZh + " · 点轨道星标选择", 18.dp.toPx(), size.height - 23.dp.toPx(), smallPaint, colorInt = 0xFF9CE8D5.toInt())
+    text("目的地：" + selected.nameZh + (selectedSite?.let { " ｜ 母港：" + it.nameZh.take(2) } ?: ""), 18.dp.toPx(), size.height - 40.dp.toPx(), labelPaint, colorInt = 0xFFFFFFFF.toInt())
+    text(selected.orbitalHeightOrPeriodZh + " · 点轨道星标选目的地", 18.dp.toPx(), size.height - 23.dp.toPx(), smallPaint, colorInt = 0xFF9CE8D5.toInt())
+}
+
+/**
+ * 母港定位小地球（嵌在发射母港选择区上方）：
+ * 点击不同发射场，地球正射投影平滑自转到该母港上空居中，并显示脉冲信标、发射方位箭头与母港坐标卡片。
+ */
+@androidx.compose.runtime.Composable
+fun LaunchSiteGlobePreview(site: AstroCatalog.LaunchSite, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current.density
+    val latAnim = remember { androidx.compose.animation.core.Animatable(site.latDeg.toFloat()) }
+    val lonAnim = remember { androidx.compose.animation.core.Animatable(site.lonDeg.toFloat()) }
+    androidx.compose.runtime.LaunchedEffect(site.id) {
+        val curLon = lonAnim.value
+        val targetLon = site.lonDeg.toFloat()
+        val diff = ((targetLon - curLon + 540f) % 360f + 360f) % 360f - 180f
+        launch { latAnim.animateTo(site.latDeg.toFloat(), androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+        launch { lonAnim.animateTo(curLon + diff, androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    }
+    var pulseTick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0L) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(80L)
+            pulseTick = System.currentTimeMillis()
+        }
+    }
+
+    androidx.compose.foundation.layout.Row(
+        modifier = modifier.background(Brush.linearGradient(listOf(Color(0xFF0E1B36), Color(0xFF15294F))), RoundedCornerShape(16.dp)),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+    ) {
+        Canvas(Modifier.size(width = 142.dp, height = 136.dp)) {
+            val w = size.width; val h = size.height
+            val center = Offset(w * 0.5f, h * 0.5f)
+            val rEarth = min(w, h) * 0.38f
+            val clat = latAnim.value.toDouble()
+            val clon = lonAnim.value.toDouble()
+            drawCircle(Color(0x4438BDF8), rEarth + 8.dp.toPx() * 0.5f, center)
+            drawCircle(Brush.radialGradient(listOf(Color(0xFF2E8BE6), Color(0xFF154C8A), Color(0xFF0A2342)), Offset(center.x - rEarth * 0.3f, center.y - rEarth * 0.3f), rEarth * 1.4f), rEarth, center)
+            // 经纬网格
+            for (lat in listOf(-60.0, -30.0, 0.0, 30.0, 60.0)) {
+                var prev: Offset? = null
+                for (lon in -180..180 step 5) {
+                    val (x, y, vis) = StarMapMath.orthographicProject(lat, lon.toDouble(), clat, clon)
+                    if (vis) {
+                        val p = Offset(center.x + (x * rEarth).toFloat(), center.y + (y * rEarth).toFloat())
+                        if (prev != null) drawLine(Color(0x445EA8E8), prev!!, p, strokeWidth = 0.8f)
+                        prev = p
+                    } else prev = null
+                }
+            }
+            // 大陆轮廓（经纬折线，背面点跳过并断线防横穿地球）
+            for (poly in simplifiedContinents) {
+                var prev: Offset? = null
+                for ((lon, lat) in poly) {
+                    val (x, y, vis) = StarMapMath.orthographicProject(lat, lon, clat, clon)
+                    if (vis) {
+                        val p = Offset(center.x + (x * rEarth).toFloat(), center.y + (y * rEarth).toFloat())
+                        if (prev != null) drawLine(Color(0xFF5AA469), prev!!, p, strokeWidth = 2.6f)
+                        prev = p
+                    } else prev = null
+                }
+            }
+            // 中心十字准星
+            drawLine(Color(0x66FFD54F), Offset(center.x - 9.dp.toPx(), center.y), Offset(center.x + 9.dp.toPx(), center.y), strokeWidth = 1.2f)
+            drawLine(Color(0x66FFD54F), Offset(center.x, center.y - 9.dp.toPx()), Offset(center.x, center.y + 9.dp.toPx()), strokeWidth = 1.2f)
+            // 四个母港标注 + 选中母港信标
+            val pulse = ((pulseTick % 1500L) / 1500f)
+            for (s in AstroCatalog.launchSites) {
+                val (x, y, vis) = StarMapMath.orthographicProject(s.latDeg, s.lonDeg, clat, clon)
+                if (vis) {
+                    val p = Offset(center.x + (x * rEarth).toFloat(), center.y + (y * rEarth).toFloat())
+                    val sel = s.id == site.id
+                    if (sel) {
+                        drawCircle(Color(0xFFFFD54F).copy(alpha = 0.85f * (1f - pulse)), (5f + pulse * 22f) * density, p, style = Stroke(width = 2f))
+                        drawCircle(Color(0xFFFFD54F), rEarth * 0.11f, p, style = Stroke(width = 1.6f))
+                    }
+                    drawCircle(if (sel) Color(0xFFFFD54F) else Color(0xB3FFB74D), (if (sel) 3.8f else 2.4f) * density, p)
+                }
+            }
+        }
+        androidx.compose.foundation.layout.Column(
+            Modifier.weight(1f).padding(end = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)
+        ) {
+            com.zhaoxi.app.ui.components.Text("🛰 母港定位地球 · 自转对准上空", fontFamily = com.zhaoxi.app.ui.theme.Sans, fontSize = 10.sp, color = Color(0xFF80DEEA))
+            com.zhaoxi.app.ui.components.Text(site.nameZh, fontFamily = com.zhaoxi.app.ui.theme.Display, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Color(0xFFFFE082), maxLines = 1)
+            com.zhaoxi.app.ui.components.Text(String.format(java.util.Locale.US, "%.3f°N · %.3f°E", site.latDeg, site.lonDeg), fontFamily = com.zhaoxi.app.ui.theme.Sans, fontSize = 10.sp, color = Color(0xFFE3F2FD))
+            com.zhaoxi.app.ui.components.Text(site.noteZh, fontFamily = com.zhaoxi.app.ui.theme.Sans, fontSize = 10.sp, lineHeight = 14.sp, color = Color(0xFFCFD8DC), maxLines = 3)
+        }
+    }
 }

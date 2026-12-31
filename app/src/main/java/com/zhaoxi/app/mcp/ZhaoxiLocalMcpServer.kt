@@ -332,31 +332,24 @@ object ZhaoxiLocalMcpServer {
 
     private fun fallbackAddDedup(ctx: Context, items: List<TaskItem>): Pair<List<TaskItem>, List<TaskItem>> {
         val data = TaskStore.load(ctx)
-        val existingKeys = data.tasks.filter { !it.done }.map { dedupKey(it) }.toMutableSet()
-        val batchSeen = mutableSetOf<String>()
-        val added = ArrayList<TaskItem>()
-        val skipped = ArrayList<TaskItem>()
+        val (added, skipped) = computeDedup(data.tasks, items)
         val now = System.currentTimeMillis()
-        for (it in items) {
-            val k = dedupKey(it)
-            if (k in existingKeys || k in batchSeen) { skipped.add(it); continue }
-            batchSeen.add(k)
-            added.add(it.copy(id = if (data.tasks.any { t -> t.id == it.id }) it.id + "_" + now else it.id, updatedAt = now))
+        if (added.isNotEmpty()) {
+            val stamped = added.map { it.copy(updatedAt = now) }
+            TaskStore.save(ctx, data.copy(tasks = data.tasks + stamped))
+            return stamped to skipped
         }
-        if (added.isNotEmpty()) TaskStore.save(ctx, data.copy(tasks = data.tasks + added))
         return added to skipped
     }
 
-    private fun dedupKey(t: TaskItem): String = "${t.date}|${t.time ?: ""}|${t.title.trim()}"
-
-    /** 供 ZhaoxiState 在主线程复用的纯函数式原子去重（避免 UI 与兜底重复逻辑不一致）。 */
+    /** 供 ZhaoxiState 在主线程复用的纯函数式原子去重（与云端合并、日历导入共用 ScheduleDedup 内容槽位判重）。 */
     fun computeDedup(existing: List<TaskItem>, incoming: List<TaskItem>): Pair<List<TaskItem>, List<TaskItem>> {
-        val keys = existing.filter { !it.done }.map { dedupKey(it) }.toMutableSet()
+        val pool = existing.filter { !it.done }.toMutableList()
         val added = ArrayList<TaskItem>()
         val skipped = ArrayList<TaskItem>()
         for (it in incoming) {
-            val k = dedupKey(it)
-            if (k in keys) skipped.add(it) else { keys.add(k); added.add(it) }
+            if (pool.any { ex -> com.zhaoxi.app.data.ScheduleDedup.sameSlot(ex, it) }) skipped.add(it)
+            else { pool.add(it); added.add(it) }
         }
         return added to skipped
     }

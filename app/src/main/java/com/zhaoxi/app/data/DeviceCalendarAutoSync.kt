@@ -53,7 +53,13 @@ object DeviceCalendarAutoSync {
                 val s = arr.optString(i, "")
                 if (s.isNotBlank()) removed.add(s)
             }
-            DeviceCalendarImportPlan.ImportState(recs, removed)
+            val fpArr = root.optJSONArray("removedFp") ?: JSONArray()
+            val removedFps = ArrayList<String>()
+            for (i in 0 until fpArr.length()) {
+                val s = fpArr.optString(i, "")
+                if (s.isNotBlank()) removedFps.add(s)
+            }
+            DeviceCalendarImportPlan.ImportState(recs, removed, removedFps)
         }.getOrElse { DeviceCalendarImportPlan.ImportState() }
     }
 
@@ -64,12 +70,33 @@ object DeviceCalendarAutoSync {
         }
         val arr = JSONArray()
         st.removedKeys.takeLast(1500).forEach { arr.put(it) }
-        val root = JSONObject().put("records", recObj).put("removed", arr)
+        val fpArr = JSONArray()
+        st.removedFingerprints.takeLast(1500).forEach { fpArr.put(it) }
+        val root = JSONObject().put("records", recObj).put("removed", arr).put("removedFp", fpArr)
         prefs(ctx).edit()
             .putString(KEY_STATE, root.toString())
             .putLong(KEY_LAST_RUN, System.currentTimeMillis())
             .putString(KEY_SUMMARY, summary)
             .apply()
+    }
+
+    fun isDeviceCalendarTask(task: TaskItem): Boolean =
+        task.source == DeviceCalendarImportPlan.SOURCE_DEVICE || task.id.startsWith("dc_")
+
+    /**
+     * 用户在朝夕删除一条手机日历导入日程时立即写入持久防复活黑名单（不等下次同步才发现缺失）。
+     * 同时记录映射 key 与内容指纹：即使手机云端重建日历事件换了新 eventId，相同日程也不会再被读回朝夕。
+     */
+    @Synchronized
+    fun recordManualDeletion(ctx: Context, task: TaskItem) {
+        if (!isDeviceCalendarTask(task)) return
+        val st = loadState(ctx)
+        val keysToRemove = st.records.filterValues { it.taskId == task.id }.keys
+        val nextRecords = st.records.filterKeys { it !in keysToRemove }
+        val nextRemovedKeys = (st.removedKeys + keysToRemove).distinct().takeLast(1500)
+        val fp = ScheduleDedup.fingerprintOf(task)
+        val nextFps = (st.removedFingerprints + fp).distinct().takeLast(1500)
+        saveState(ctx, DeviceCalendarImportPlan.ImportState(nextRecords, nextRemovedKeys, nextFps), lastSummary(ctx))
     }
 
     /**
@@ -130,7 +157,7 @@ object DeviceCalendarAutoSync {
                     val target = dd.remappedTaskIds[r.taskId]
                     if (target != null) r.copy(taskId = target) else r
                 })
-                val cleanedNextState = DeviceCalendarImportPlan.ImportState(remappedRecords, planResult.nextState.removedKeys)
+                val cleanedNextState = DeviceCalendarImportPlan.ImportState(remappedRecords, planResult.nextState.removedKeys, planResult.nextState.removedFingerprints)
                 val summary = if (planResult.toAdd.isEmpty() && planResult.toUpdate.isEmpty()) {
                     "手机日历已同步：普通日程、生日、纪念日与公共节假日均已是最新（无新增变化）"
                 } else {

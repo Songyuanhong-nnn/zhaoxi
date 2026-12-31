@@ -267,7 +267,7 @@ fun AccountManagerDialog(
                                             )
                                         }
                                     } else {
-                                        Text(emoji.ifBlank { (name.firstOrNull() ?: '朝').toString() }, fontSize = 24.sp, color = Teal)
+                                        Text(emoji.ifBlank { (name.firstOrNull() ?: '朝').toString() }, fontSize = 24.sp, color = com.zhaoxi.app.ui.theme.TealStrong)
                                     }
                                 }
                                 Spacer(Modifier.width(10.dp))
@@ -325,7 +325,7 @@ fun AccountManagerDialog(
                                         msg = r.message; busy = false
                                     }
                                 }, contentAlignment = Alignment.Center
-                            ) { Text("立即全量同步（拉取合并 + 上传）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                            ) { Text("立即全量同步（拉取合并 + 上传）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                         }
 
                         Spacer(Modifier.height(12.dp))
@@ -379,10 +379,10 @@ fun AccountManagerDialog(
 
                         Spacer(Modifier.height(10.dp))
                         Box(
-                            Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0xFFFFE9E5)).clickable {
+                            Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(21.dp)).background(com.zhaoxi.app.ui.theme.CoralSoft).clickable {
                                 scope.launch { CloudAuth.signOut(ctx); CloudAuth.setSkipped(ctx, true); loggedIn = false; msg = "已退出当前设备登录"; CloudSyncBus.notifyChanged("已退出登录") }
                             }, contentAlignment = Alignment.Center
-                        ) { Text("退出当前设备登录（不影响其他设备）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Coral) }
+                        ) { Text("退出当前设备登录（不影响其他设备）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.CoralStrong) }
                     }
                     if (msg.isNotBlank()) {
                         Spacer(Modifier.height(10.dp))

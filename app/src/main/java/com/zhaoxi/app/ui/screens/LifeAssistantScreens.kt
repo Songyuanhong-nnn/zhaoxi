@@ -569,7 +569,7 @@ fun BillImportButton(state: ZhaoxiState) {
     }
     Column {
         Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable { csvPicker.launch(arrayOf("*/*", "text/csv", "text/comma-separated-values")) }.padding(horizontal = 11.dp, vertical = 7.dp)) {
-            Text("📥 导入微信 / 支付宝账单 CSV", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+            Text("📥 导入微信 / 支付宝账单 CSV", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
         }
         if (msg.isNotBlank()) { Spacer(Modifier.height(5.dp)); Text(msg, fontFamily = Sans, fontSize = 10.5.sp, color = Teal) }
     }
@@ -675,7 +675,7 @@ fun TaskCommuteInlineCard(task: TaskItem, onAddTasks: (List<TaskItem>) -> Unit) 
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TealSoft.copy(alpha = 0.45f)).border(1.dp, Teal.copy(alpha = 0.3f), RoundedCornerShape(20.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("🧭 出发与路程安排", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-            Text(if (busy) "算路中…" else "算高德路况", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal,
+            Text(if (busy) "算路中…" else "算高德路况", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong,
                 modifier = Modifier.clickable(enabled = !busy) {
                     busy = true
                     scope.launch {
@@ -713,7 +713,7 @@ fun TaskCommuteInlineCard(task: TaskItem, onAddTasks: (List<TaskItem>) -> Unit) 
                 Text("高德 Key 教程", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
             }
         }
-        if (planMsg.isNotBlank()) Text(planMsg, fontFamily = Sans, fontSize = 10.sp, color = Teal)
+        if (planMsg.isNotBlank()) Text(planMsg, fontFamily = Sans, fontSize = 10.sp, color = com.zhaoxi.app.ui.theme.TealStrong)
     }
     if (showGuide) AmapGuideDialog(onClose = { showGuide = false }, onKeySaved = { origin = origin })
 }
@@ -751,7 +751,7 @@ fun AssistantToolsCard(state: ZhaoxiState) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(AppLang.t("小秘书 · 协作与日程工具", "Assistant & collaboration"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.weight(1f))
-            Text("导入账单 CSV", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable { csvPicker.launch(arrayOf("*/*")) }.padding(horizontal = 9.dp, vertical = 5.dp))
+            Text("导入账单 CSV", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong, modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable { csvPicker.launch(arrayOf("*/*")) }.padding(horizontal = 9.dp, vertical = 5.dp))
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

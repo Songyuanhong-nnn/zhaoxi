@@ -225,7 +225,7 @@ private fun PermissionRow(
                 Text(grantedLabel, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
             }
         } else {
-            Box(Modifier.clip(RoundedCornerShape(50)).background(Coral).clickable(onClick = onAction).padding(horizontal = 12.dp, vertical = 7.dp)) {
+            Box(Modifier.clip(RoundedCornerShape(50)).background(com.zhaoxi.app.ui.theme.CoralBtn).clickable(onClick = onAction).padding(horizontal = 12.dp, vertical = 7.dp)) {
                 Text(AppLang.t("去开启", "Open"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
         }

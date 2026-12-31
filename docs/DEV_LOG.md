@@ -140,7 +140,7 @@
 
 - 最终交付包（待推 GitHub Release `v2.17.0`）：
 
-  - Android arm64：`software/朝夕-Zhaoxi-Android-v2.17.0.apk`（versionCode 302，32.72 MB，SHA-256 `b4d735197821b80bd0a5c401fb0aee66494a242896e7d22e4181de83ba684a5d`，证书 SHA-256 `bcee788b…f8bd` 不变，APK 二进制检索高德 Key 命中 0）。
+  - Android arm64：`software/朝夕-Zhaoxi-Android-v2.17.0.apk`（versionCode 302，32.72 MB，SHA-256 `b4d735197821b80bd0a5c401fb0aee66494a242896e7d22e4181de83ba684a5d`，证书 SHA-256 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd` 不变，APK 二进制检索高德 Key 命中 0）。
 
   - Windows 单文件安装器 `朝夕-Zhaoxi-Setup-v2.17.0.exe`（135.58 MB，已跑 `--silent` 静默安装实测成功，释放 351 载荷文件、`Zhaoxi.exe` 就位）。
 
@@ -180,7 +180,7 @@
 
 - 修复：新增 `gracefulCloseUnconsumedBody(sock, inp, req)`，在正常返回路径 `client.use` 关闭前先 `sock.shutdownOutput()`（让响应字节后紧跟正常 FIN），再对含请求体的 POST 以 `soTimeout=300ms`、上限 4MB 短暂排空剩余请求体后由 `use{}` 关闭；`HttpParseException` 分支亦先 `shutdownOutput()`。既不改变正常传输吞吐，也避免 4xx 响应被 RST 吞掉。
 
-- 回归验证：`testDebugUnitTest assembleRelease --offline`（JDK 21.0.13）执行通过，XML 汇总 **389 tests / 0 failures / 0 errors / 0 skipped**。修复后重新构建的 arm64 Release APK 为 34,307,892 B，SHA-256（第二轮含班级泛化正则构建）`9f36c03af3aec8a393f9a76d3995a11b30fd7f4cef4b1f7d96aaf121addefee1`，签名证书 SHA-256 `bcee788b…f8bd` 未变，APK 内高德 Key 检索 0 命中。
+- 回归验证：`testDebugUnitTest assembleRelease --offline`（JDK 21.0.13）执行通过，XML 汇总 **389 tests / 0 failures / 0 errors / 0 skipped**。修复后重新构建的 arm64 Release APK 为 34,307,892 B，SHA-256（第二轮含班级泛化正则构建）`9f36c03af3aec8a393f9a76d3995a11b30fd7f4cef4b1f7d96aaf121addefee1`，签名证书 SHA-256 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd` 未变，APK 内高德 Key 检索 0 命中。
 
 
 
@@ -338,7 +338,7 @@
 
 - 单元测试：`@Test` 方法总数保持 **389 项**不变，新增断言合入 `V2170FeaturesTest`、`AdaptivePlannerTest`、`V2152FeaturesTest` 现有测试方法（含旧智能排期断言与新边界兼容通过、MCP 全链路、标签与热区间距、电量在线窗口 > 刷新周期、无 `sceneFade` 残留源码断言）；`V2152FeaturesTest` 旧 `townBootReady` 源码字符串断言同步更新为新平滑入场标识。全量 `testDebugUnitTest assembleRelease --offline`（JDK 21.0.13）通过，XML 汇总 389/0/0/0。
 
-- 版本：`versionCode 303` / `versionName "2.18.0"`；`docs/webapp/version.json` 与 `LanToolsAndBatteryEndpoints` 版本串同步。arm64 Release APK 签名证书 SHA-256 `bcee788b…f8bd` 未变（可覆盖安装保留数据），APK 内高德 Key 检索 0 命中。
+- 版本：`versionCode 303` / `versionName "2.18.0"`；`docs/webapp/version.json` 与 `LanToolsAndBatteryEndpoints` 版本串同步。arm64 Release APK 签名证书 SHA-256 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd` 未变（可覆盖安装保留数据），APK 内高德 Key 检索 0 命中。
 
 
 
@@ -492,7 +492,7 @@
 
 - `versionCode 305` / `versionName "2.20.0"`；MCP serverInfo、健康端点、LanTools 版本串、`docs/webapp/version.json`、SW 缓存 `zhaoxi-web-v2.20.0` 同步。
 
-- 最终签名 arm64 APK `34,395,532` 字节，SHA-256 `11cad774098ddc48af79a66b64f3ffc768cc6e1e69ec1dd34d4b82727606846c`；x86_64 `34,957,110` 字节，SHA-256 `209d0758beecca2c9418639425d498ec9d81d95e5018180e23d9eb52337db644`。签名证书保持 `bcee788b…f8bd` 不变。
+- 最终签名 arm64 APK `34,395,532` 字节，SHA-256 `11cad774098ddc48af79a66b64f3ffc768cc6e1e69ec1dd34d4b82727606846c`；x86_64 `34,957,110` 字节，SHA-256 `209d0758beecca2c9418639425d498ec9d81d95e5018180e23d9eb52337db644`。签名证书保持 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd` 不变。
 
 
 
@@ -666,7 +666,7 @@
 
 ### 产物指纹（签名正式包）
 
-- 签名证书 SHA-256：`bcee788b…f8bd`（与历史版本完全一致，可覆盖安装；`apksigner verify --print-certs` 实测核对）。
+- 签名证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与历史版本完全一致，可覆盖安装；`apksigner verify --print-certs` 实测核对）。
 
 - arm64 主包 `zhaoxi-v2.21.0.apk`（源自 `app-arm64-v8a-release.apk`）：大小 **29,181,440 B**，SHA-256 `32b81088aec986249c0bcd37d1de5cdae1a0bd75e7957feb40e3a385e373e77c`（因删掉 4 个噪声音频，体积较 v2.20.2 减少约 4.36 MB）。
 
@@ -698,7 +698,7 @@
 
 ### 测试与实测（如实记录）
 - **JVM 单测**：先移出旧 XML 目录，全量新跑 **423 tests / 0 failures / 0 errors / 0 skipped**（57 个 XML，mtime 3 秒新鲜，归档 `07_.../v2.21.1/报告与说明文档/单测XML_v2211/`）。过程修正测试内跨年日期窗口样例与转义字符串断言，业务代码仅补了 `anniversar` 复数兼容与 1 行 `meta` 声明。
-- **模拟器 E2E**（Medium_Phone_API_36.0，x86_64 签名正式包覆盖安装，证书 `bcee788b…f8bd` 不变）：
+- **模拟器 E2E**（Medium_Phone_API_36.0，x86_64 签名正式包覆盖安装，证书 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd` 不变）：
   - 模拟器原本无任何日历账户，用单字符串 `adb shell content insert`（`caller_is_syncadapter`）建 `account_type=LOCAL` 本地日历（`_id=1`），插入「展厅布置时段（今日时段）/给爷爷打电话问候（明日 20:00 单点）/元旦（明日全天节假日）/爷爷生日/相识五周年纪念日」并经系统 `Instances` 查询确认展开。
   - 实测通过：今日日程直接出现 `展厅布置时段` 正式卡片，标 `📅 手机日历 · 已自动并入` 且右侧为进程「自动结束」（无勾选框）；设置弹窗显示自动导入「已开启」并手动强制同步出摘要；1月1日议程显示 `共 5 项`，`元旦` 任务卡仅 1 条（去重生效），滚屏核对 `🎆 元旦 · 新年许愿、辞旧迎新`、`💞 纪念日 · 值得记住的一天`、`🎂 生日 · 生日快乐` 徽标与 `全天 · 任务事项 / 纪念日事项` 渲染清晰（截图 `V2211_jan1_scrolled_tasks_visible.png`）；「物件导览 ›」弹窗列出红灯笼架/福字斗方/舞狮头/夜空烟花 4 件物品并跳转到专注小镇成功（小镇新年 `新年福灯架` 模型与新年快乐横幅在画面中正常显示）；专注「今天专注做什么」弹窗对当前全部为固定进程的今天正确显示「待办里只有会议/考试/固定日程或为空」，点随机回落「自由专注」不崩（证明进程不会混入抽签池）。
   - 测试结束后模拟器已全部关闭（`emulator.exe=0`、`qemu-system-x86_64.exe=0`）。
@@ -760,7 +760,7 @@
 
 ### 测试与 E2E
 - JVM 单测：清空旧 XML 后全新执行全量 **448 项（60 个测试类），0 failures、0 errors、0 skipped**（新增 `V2230StarshipAndLanTest` 11 组覆盖平滑器帧率无关与传送吸附、UDP 信标协议与多端口候选生成、明文策略配置与源码结构、开普勒轨道近日点/远日点、IAU 银道矩阵验证银心原点投影、正射投影背面不可见、轨道倾角星下点极值、票号格式、网络守卫蓝牙白名单与 10s 宽限恢复/超时状态机、助学金票兜底、遥测第一宇宙速度与对接速度、航海日志编解码往返）。原始 XML 归档 `xml_final`。
-- 模拟器：Android Emulator `Medium_Phone_API_36.0`（API 36 x86_64），正式签名包 `adb install -r` 覆盖安装成功（`versionCode=311, versionName=2.23.0`），签名证书 SHA-256 `{CERT}` 与历史一致。
+- 模拟器：Android Emulator `Medium_Phone_API_36.0`（API 36 x86_64），正式签名包 `adb install -r` 覆盖安装成功（`versionCode=311, versionName=2.23.0`），签名证书 SHA-256 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd` 与历史一致。
 - 星舰 E2E 实测（截图在 `_work/v2230/e2e_shots/`）：星舰面板打开与三层星图切换（`s01`–`s03`）；舱位 12A 选择与船票出票（`s05` 文昌 19.61°N,110.95°E）；四项安全确认解锁（`s06`）；未开飞行模式/WiFi 开启时按钮禁用「未达标不可点火」（`s07`）；开飞行模式+关 WiFi+关数据后自检变绿解锁（`s08`）；点火进入「强制航行中」计时与舱位舷窗实景（`f02`）；App 内蓝牙舱内通信面板打开（`s10`）；开启 WiFi 后触发 10 秒红警倒计时并能在 10 秒内关 WiFi 自救恢复（`s11`）；持续违规超时触发返回舱再入/伞降动画与工分扣减（扣除 15 工分记一次中断实拍）及中止结算页（`f03`/`s13`/`f04`）。飞行前自检页另加 1 秒兜底轮询；E2E 过程修复了首次点火误调 `FocusOverlay.startMonitor` 在 App 内自盖遮罩的问题（改为与标准强制专注一致只在 App 内 attach、由 MainActivity ON_STOP 启监控）。
 - 局域网 E2E 实测：本机 App 开服监听真实端口（`8765`），宿主机经 `adb forward` 请求 `/api/ping` 正常并模拟外部网页玩家多次上报坐标，手机 App 同房列表出现外部玩家「小网友」；宿主机用 Python 启动模拟小镇服主（含 `/api/ping`、`/state`、`/api/avatar` 返回「云端小旅人」坐标）并 `adb reverse`，App 连入返回 `✓ 已连入 宿主机测试服主 的小镇（…同房约 1 人）` 且弹窗同房列表实时显示「云端小旅人（网页玩家）坐标 (310, 205)」（`s14_lan_join_success_final.png`）；输入未监听端口 `127.0.0.1:28999` 明确显示 `连接失败：对方拒绝连接：端口未开或服主已停止`（`s15_lan_join_fail_final.png`）。修掉了 E2E 中发现的真实 UI 问题：12 个目的地长列表把主按钮推到下方（已把发射场/时长/主 CTA 上移）与键盘遮挡连入按钮（已加 IME Go 键盘动作）。
 - 测试完成后模拟器已关闭并清理启动器残留（`emulator`、`qemu` 进程数均为 0）。
@@ -769,4 +769,61 @@
 - 版本：`versionName "2.23.0"`，`versionCode 311`（新增星舰核心专注模块，按 SemVer 升次版本）。
 - arm64 主包 `zhaoxi-v2.23.0.apk`：**29,345,424 B**，SHA-256 `d495609498c52a943c5ba526298bbbe28fd413007d7912e6a313a8928ca00e7d`。
 - x86_64 包 `zhaoxi-v2.23.0.x86_64.apk`：**29,907,002 B**，SHA-256 `d13390ce87abab73733603e41ec73666cedcdcbf47bdeeb2251d525dbfedfe4c`。
-- 签名证书 SHA-256：`bcee788b…f8bd`（不变，可覆盖安装）。
+- 签名证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（不变，可覆盖安装）。
+
+## v2.24.0（versionCode 312，2027-01-01）
+
+### 用户诉求与拍板/边界
+- 合并本轮 v2.24.0 前半段诉求与后续追加的五组新诉求一次性发布：① 蓝牙不方便；星舰安检（系安全带/戴头盔/穿宇航服）改动画不打钩（自检保留）、船票从上往下打印滑动动画、高度等更新数字渐隐不闪眼、火箭飞行和解体不要一阵一阵、降落伞动画补上、母港选择地球转到对应位置动画、选目的地放大穿云到地表动画、目的地列表展开收起、时长自定义 5 的倍数支持直接填写最小 15 min、选舱位改具体座位俯视图（商务/经济、押金 100 工分基准不同位置不同价可设置）、日志改名「星舰航空日志」优先最新 5 条、火箭自选、星舰 section 需专注满 60 min 且工分 >50 可预览不可用。② 适用人群重复两个窗口去重并支持伸展收起。③ 小镇特定节日天气缩减、看得清节日事项画面简洁；非横屏（竖屏）只能移动不能交互、横屏才可互动（按 bug 修复竖屏热区可交互）。④ 手机日历载入日程删除二次确认且不再读取相同已删事件。⑤ 重要 bug：手机 Agent 经 MCP 记录事件在本地与手机日历重复建两份。
+- 「押金 100 工分、位置不同价、可设置」落地口径：经济标准座标价 100 工分起（100/110/120），商务舱 160/168/180，另有自定义押金输入（0–2000）与 100/150/200 快捷档；完成退还、违规/中止不退；工分不足默认 `insufficient` 拦截，用户显式勾选才用 0 押金助学金票；旧 `quoteTicket` 保留兼容历史测试，UI 走 `quoteSeatTicket`。
+- 数据来源与参考链接（可直达核验）：NASA JPL Solar System Dynamics 行星近似轨道根数 https://ssd.jpl.nasa.gov/planets/approx_pos.html ；W3C《Web Content Accessibility Guidelines (WCAG) 2.1 — Contrast (Minimum)》（Michael Cooper 等 W3C 编辑组，https://www.w3.org/TR/WCAG21/#contrast-minimum ，W3C 标准无 DOI 提供官方 URL）；中国载人航天工程网 https://www.cmse.gov.cn/ 。
+
+### 云数据库用量（只读核查）
+- `workbuddy_cloudservice_db_exec_sql`（read 模式，applicationId `wbapp_g9yriTgGrA7Jtb3x2ceIq6`）实测：全库约 **13 MB**、活跃连接 10、运行中查询 1；最大表 `user_sync_snapshots` 2 行约 1.76 MB。
+- 版本互传走纯本地自研 ZXPKG 协议（协议串 `zx-pkg-handoff/1`、HTTP 端口 `48741–48750`、UDP 组播 `239.255.74.23:48742`、API 前缀 `/api/zxpkg/v1`），四重校验（包名一致、versionCode 非降级、签名证书 SHA-256 一致、文件 SHA-256 一致，另验 ABI）后走系统安装器；引擎源码不含云数据库/云函数/Supabase 调用（单测断言）。
+
+### 主要改动与根因记录
+- **星舰模块**：新增 `StarshipPreFlightViews.kt`（星图+火箭自选+母港地球+时长输入+列表展开收起+5 条航空日志折叠、穿云过渡 `CloudDiveTransitionView`、座位俯视图 `SeatTopViewCanvas`、打印机船票 `StageTicketView`）、`StarshipSafetyAnimView.kt`（四段自动穿戴动画 `SafetyAnimCanvas` 与图形符号节点 `SafetyStepSymbolCanvas`）；重写 `StarshipFocusPanel.kt`、`StarshipVoyageView.kt`、`BluetoothCabinBridge.kt`，扩充 `AstroCatalog.kt`（18 席 + 4 火箭型号）与 `RocketFlightLogic.kt`。
+- **关键修复根因**：
+  1. `withFrameMillis` 回调单位是**毫秒**，原代码按纳秒 `/ 1_000_000` 导致安检时钟几乎不走（停在第 1 步 0/4）、尾焰摆动 `animTimeSec` 冻结、伞降 `accMs` 整数除法恒 0——统一按毫秒差值累加并加回归单测禁 `1_000_000`。
+  2. `StarshipVoyageCanvas` 内 `LaunchedEffect(Unit)` 捕获初始 `progress`/`paused` 参数值（Compose stale capture）导致 Canvas 火箭一直停在点火初值不分离——改 `rememberUpdatedState`。
+  3. 遥测 `Crossfade` 每帧目标都在变导致淡入永走不完、文字卡在半透明残影——改 1.5 秒节流 `dispTel` 配 0.45 秒 Crossfade（留约 1 秒全不透明稳定期）；进度百分比直接由 `FocusEngine.remainSec` 计算（原先误用离地高度除总航程恒 0%）。
+  4. 相位时间窗前移（助推器分离 `p=0.09`、抛整流罩 `p=0.125`）与 `phaseOf` 边界同步且遥测分段在边界连续衔接；禁用按钮改消费式点击防穿透并显示内联常驻原因。
+  5. 蓝牙旧 `connect` 关掉 `serverSocket` 后 `listening` 仍 true 导致永久不再监听——修复并重连自动恢复，支持附近扫描与耳机/手表过滤。
+- **日程/日历去重防复活**：新增 `data/ScheduleDedup.kt`；`McpSync.mergeDetailed`（跨 id 同槽合并 + `droppedIds` 写墓碑回传服务器清理，推送条件用 `pendingServerCleanup` 避免空 PUT）与 `timeEnd`→`endTime` 兼容、`normalizeItem`；`ZhaoxiLocalMcpServer.computeDedup` 内容槽位判重；`DeviceCalendarImportPlan` 新增 `removedFingerprints` 与自有 ICS 订阅源排除；`DeviceCalendarAutoSync.recordManualDeletion` 即时持久化墓碑+指纹；`ZhaoxiState` 各删除入口接入；`CalendarSync.endMillis` 用 `ProcessSchedule.endDateTime`；旁目录 `zhaoxi-mcp/server.js` 增加幂等 upsert/mergePayload/启动去重/ICS 标记（该目录不在本 git 仓库内，已完整归档至 D 盘 `07_现存过程文件归档副本/v2.24.0/脚本与补丁/zhaoxi-mcp-server/`）。
+- **人群 / 小镇 / 深色 / 小组件 / 互传**：`ProfileScreen` 人群合并单个可折叠卡片（去掉重复块并同步更新 v2.24.0 更新日志说明）；`TownWeatherView.festivalWeatherScale = 0.22` 与 `drawScreenWeather(intensityScale)`；`TownGame` 竖屏统一 `spots` 命中池、`walkToHotspot` 可达落脚点、进入目标半径提前触发与卡住兜底、天气轮询模拟态 0.9 秒/平时 5 秒、`simScheduleMinute=630` 仅模拟期按白天排班（不动真实时钟 `nowMs/dt`）；`Theme.kt` 新增 `TealStrong`/`CoralStrong`/`VioletStrong`/`AmberStrong`/`TealBtn`/`CoralBtn`/`InkInverse` 并全 UI 替换低对比文字（含 8 个带 `assume-unchanged` 的文件单独解除标记并确认 diff 仅颜色行）；小组件 `widget_*.xml` 与 5 个 Provider、`Reminder.kt` 修复；新增 `PackageHandoffLogic/Engine/Dialog` 接入 `NearbySharePane` 第三标签与 `UpdateSheet`。
+
+### 深色模式对比度记录（WCAG 2.1 相对亮度计算，均 ≥ 4.5:1）
+- `TealStrong`：浅 `#0A6E5C` / `TealSoft #DFF5EE` = **5.42:1**，深 `#3AD7B8` / `#11332D` = **7.55:1**（原 `Teal` 在 TealSoft 上对比不足）。
+- `CoralStrong`：浅 `#B82E16` / `CoralSoft #FFE8E0` = **5.19:1**，深 `#FF9B85` / `#3D241E` = **6.99:1**。
+- `VioletStrong`（新）：浅 `#4A3FD6` / `VioletSoft #ECE9FF` = **5.94:1**，深 `#C9C4FF` / `#272544` = **8.94:1**（替换原 `Violet` 3.63 / 3.96:1 低对比）。
+- `AmberStrong`（新）：浅 `#8A5300` / `AmberSoft #FFF1D6` = **5.67:1**，深 `#FFD166` / `#3B2D16` = **9.26:1**（替换原 `Amber` 浅底 2.07:1 低对比）。
+- `TealBtn` `#0B7D6A` 白字 **5.05:1**、`CoralBtn` `#C93B22` 白字 **5.08:1**（固定深色实心按钮深浅模式通用）。
+- `OnLime #14231D` / `Lime #DDF26B` = **13.19:1**（替换 `Lime` 底上的 `Ink`/`InkSoft`/`InkSolid`）；`InkInverse #F1EFE5` 用于 `InkSolid` 深底固定浅字。
+- 深色 `InkFaint #83918B` / `CardWhite #1A2420` = **4.85:1**、深色 `InkSoft #B6C2BC` / `#1A2420` > **8:1**，均达 AA。语法级括号配对扫描 UI 软底文字色共替换数十处（含 VioletSoft 8 处、TealSoft 10 处、AmberSoft 等）。
+
+### 测试与模拟器 E2E（真实记录覆盖与未覆盖项）
+- **JVM 单测**：全量全新 `testDebugUnitTest`（日志 `_work/test_v2240_final8.log`）**62 类 469 项，0 failures / 0 errors / 0 skipped**（新增 `V2240FeaturesTest`、`V2240Round2FeaturesTest`，并随需求更新 `AppCoverBrandV2202Test` 版本号断言与 `V2230StarshipAndLanTest` 座位数断言为 ≥18 且含商务/100 工分经济座）。62 份 XML 已归档 `_work/v2240/xml_final`。
+- **Node MCP 测试**：`zhaoxi-mcp` 原有 `test.js` 32 项全过；新增 `test_dedup.js`（连续重试与跨工具写入幂等、`PUT` 跨 id 合并并生成 `deleted` 墓碑、ICS 排除标记）通过（日志 `_work/v2240/mcp_server_tests.log`）。
+- **模拟器环境**：`Medium_Phone_API_36.0`（API 36 x86_64，1080×2400，420dpi）。为在非 root production 模拟器注入星舰解锁/锁定的 `focus` 门槛数值，使用同 release 签名的临时 `debuggable=true`（关 R8）测试包经 `run-as` 写 SharedPreferences 后立刻 `adb install -r` 换回正式非调试包（已断言正式包 `run-as` 被拒），所有功能验证均在正式非调试包上进行。测试完成后已执行 `adb emu kill` 关闭模拟器并确认 `qemu-system` 进程退出。
+- **最终包与测试通过证据汇总（截图均在 `_work/v2240/e2e_shots/`）**：
+  - **星舰全流程（前序收口报告）**：未解锁预览横幅（12/60、>50）与船票预览「预览样票」小徽章、禁用出票点击不穿透且内联原因提示；俯视座位图 Canvas 点击商务 02F 成功；解锁后瑶光型号、酒泉母港地球自转（`40.960°N`）、时长直输 `18→20` 与 `6→15`、列表展开点选自动收起、`05C` 100 工分船票打印（中途与完成双截图）；四段自动安检完成无 `✓`（`f02`）；自检违规拦截与合规放行（`f03`）；点火进航行与蓝牙一键面板（`s21`）。注：中途个别旧 JSON 脚本断言曾因「用字符串匹配数字 pidof」「屏外列表项断言」报错，已用后续修正脚本复核通过，此处以实际通过的报告与截图为准。
+  - **最终包火箭连续飞行分离与伞降（`e2e_last_check.json` 与最终 `FP8` 前构建同代码，仅文案未变；最终包已重核安装 SHA）**：原速飞行至 124 秒（`pidof` 数字确认存活 `18834`），上升、助推器分离初/中、整流罩段相邻阶段场景像素差 **8.48% / 13.08% / 12.52% / 11.54%**；实拍 `k03`–`k06` 显示助推器向外分离下沉、尾焰明亮、遥测 `4.12 km/s`/`76.5 km`/`2.9 g` 等全不透明清晰、进度 `9%`→`12%`；违规超时后完整降落伞动画并到「返回舱已伞降安全着陆」结算页（伞降关键帧 `f11_parachute_full_seq_05`/`07` 等），航空日志含 `已伞降` 且默认 ≤5 条。注：`e2e_last_check` 跑在 `rememberUpdatedState` 与 `pctFade` 修复后的同源码构建上；最终两次仅源码改动了 `pctFade`/`rememberUpdatedState` 落盘核对并跑过 469 单测与 `assembleRelease`。
+  - **小镇天气模拟与节日彩蛋（`e2e_final_2_town.json`）**：元旦新年主题下广播雨/雪/冰雹/大风/雾相对模拟清朗基线像素差 **8.6% / 7.59% / 8.16% / 7.1% / 84.96%**（互不相同），放大图 `zoom_crops/w01` 可见蓝伞与雨丝、`w02` 雪天装备、`w03` 冰雹、`w04` 风线、`w05` 雾灯与手提灯弥散；节日时天气胶囊隐藏画面简洁；点守岁跨年胶囊触发 10 秒倒数与烟花盛典（`w08`–`w11`）。
+  - **最终正式包全绿收口报告（`e2e_release_final_allgreen.json`，7/7 PASS，直接跑在 `FP8` 同源正式包安装实例上）**：MCP 3 次不同措辞写入只 1 条；`endTime=17:30` 进程保留不重复；真实手机日历插入新唯一事件同步入朝夕仅 1 条，删除弹二次确认，取消保留，确认后删除且再同步**不复活**、手机日历原事件保留（过程中还意外证实持久指纹黑名单跨进程重启拦截旧同名事件复活）；适用人群设置页在屏标题计数恰为 1 且展开/收起正常；版本互传本地 HTTP 拉取完整安装包 **30,022,026 B** 与最终 x86 APK SHA-256 完全一致；小组件实时预览页正常打开（`ag03`）。
+  - **深色模式与竖屏双点验证**：深色今日/日历/专注/我的采样平均亮度 **38.8 / 37.0 / 41.6 / 67.8** 全深底（`g13`–`g16`），长辈深色亦验证恢复；竖屏点公告栏自动走过去弹出「小镇新闻」并在按「合上报纸」关闭后弹窗确实消失（`g08`，第一处交互与弹窗关闭均 PASS；另在 `w06`/`t07` 与 `e2e_final_2_town` 第 4 项、`e2e_last_check` 第 2 项多次复测 PASS）。合并脚本中后续点第二处坐标 `(252,1182)` 未弹新窗的截图 `w07`/`g09` 经肉眼复核为前序模态「小镇新闻」报纸弹窗未关闭遮挡所致（模态弹窗外点击不关闭弹窗属预期），不作为竖屏交互缺陷；点空地仅移动属设计预期，竖屏 HUD 另有右下「互动」键。
+- **未覆盖与边界（如实说明）**：
+  1. 模拟器 Pixel Launcher 长按拖拽自动添加桌面小组件未稳定落位，未宣称桌面手动拖拽实测通过；已做 App 内实时预览页与 `RemoteViews` 单测覆盖。
+  2. 模拟器无蓝牙射频，双机蓝牙射频互发未实测；连接状态机与外设过滤有单测，面板 UI 已在模拟器截图验证。
+  3. 线上 `zhaoxi-mcp.app.workbuddy.host` 旧实例未重发（避免清空容器 `data/state.json` 线上数据）；服务端幂等代码已备好并测试，App 端去重已在正式包实测独立生效。
+
+### 发布产物指纹
+- 版本：`versionName "2.24.0"`，`versionCode 312`（新增星舰重做与版本互传模块按 SemVer 升 minor）。
+- arm64 主包 `zhaoxi-v2.24.0.apk`（源 `app-arm64-v8a-release.apk`）：**29,460,448 B**，SHA-256 `11199af50e2be5c733f8e3f94b52803232c0100cb51f813e9c31b78b4a21f53b`（`AMAP_KEY` 命中 0）。
+- x86_64 包 `zhaoxi-v2.24.0.x86_64.apk`（源 `app-x86_64-release.apk`）：**30,022,026 B**，SHA-256 `afeb767187fdc6cf9796127864b4c80ea213fbe065084add3ad04081dd2b2757`（`AMAP_KEY` 命中 0）。
+- 签名证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与 v2.23.0 归档 APK 经 `apksigner` 比对完全一致）。
+- Tag：`v2.24.0`；Release：`https://github.com/Songyuanhong-nnn/zhaoxi/releases/tag/v2.24.0`（draft → arm64 先传 → x86_64 → 发布，确保 `releases/latest` 第一个 `.apk` 为 arm64；完整 commit hash 见 Release 正文与 D 盘全版本迭代日志）。
+
+### 项目计划书与企业微信交付
+- 原件 `C:/Users/13951/Downloads/赛题1-序光年-项目计划书.docx` 已按三大创新点原位红字修订（22,580 字符、红字标记 446 处、Version 2.23.0、含标题/作者/DOI 参考文献），用户手改原稿备份在 D 盘 `计划书_修订工作区_20261231/`。
+- 已通过企业微信机器人私发到授权人本人（docx 文件 + 修订要点 Markdown），两次 `wecom-cli message aibot send` 均退出码 0 成功（发送遵守 `wecomcli-shared` 身份与隐私约束，未对外暴露内部 ID）。

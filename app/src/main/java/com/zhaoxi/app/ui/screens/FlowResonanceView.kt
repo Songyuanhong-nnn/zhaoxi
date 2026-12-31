@@ -834,7 +834,7 @@ fun FlowResonanceView(
                                 onClick = { convertNotesToTasks(selShard.notes) },
                                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(TealSoft).padding(vertical = 8.dp)
                             ) {
-                                Text(AppLang.t("把这批杂念转为今日待办", "Convert these notes to today's tasks"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                                Text(AppLang.t("把这批杂念转为今日待办", "Convert these notes to today's tasks"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                             }
                         }
                     }
@@ -1076,7 +1076,7 @@ fun TownFocusFusionPanel(
                 }
                 if (shards.isNotEmpty()) {
                     PressBox(onClick = { shelfOpen = true }, modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Text("晶石 ${shards.size}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                        Text("晶石 ${shards.size}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                     }
                 }
             }
@@ -1159,7 +1159,7 @@ fun TownFocusFusionPanel(
                 PressBox(
                     onClick = { FocusEngine.markSelfReturn(); onBanner("已拉回来！第 ${FocusEngine.selfReturns} 次自己找回状态（不扣分）") },
                     modifier = Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(TealSoft)
-                ) { Text("走神了，拉回来", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                ) { Text("走神了，拉回来", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                 Text("已自己拉回来 ${FocusEngine.selfReturns} 次（自察回神不扣分）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
                 Text("放弃这次（不结算工分）", fontFamily = Sans, fontSize = 11.sp, color = Coral, modifier = Modifier.align(Alignment.CenterHorizontally).clickable { onAbandonRequest() }.padding(6.dp))
             }

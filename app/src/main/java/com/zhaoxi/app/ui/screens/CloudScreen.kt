@@ -228,7 +228,7 @@ fun CloudScreen(
                         Text("· $title：$desc", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = Ink, modifier = Modifier.padding(top = 4.dp))
                     }
                     Spacer(Modifier.height(7.dp))
-                    Text("体验账号照常可用：" + com.zhaoxi.app.sync.GuestPolicy.allowedFeatures.joinToString("；"), fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = Teal)
+                    Text("体验账号照常可用：" + com.zhaoxi.app.sync.GuestPolicy.allowedFeatures.joinToString("；"), fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = com.zhaoxi.app.ui.theme.TealStrong)
                 }
                 // 登录 / 注册切换
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(PaperDeep).padding(3.dp)) {
@@ -392,7 +392,7 @@ fun CloudScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(40.dp).clip(CircleShape).background(TealSoft), contentAlignment = Alignment.Center) {
-                            Text("☁", fontFamily = Display, fontSize = 20.sp, color = Teal)
+                            Text("☁", fontFamily = Display, fontSize = 20.sp, color = com.zhaoxi.app.ui.theme.TealStrong)
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
@@ -408,7 +408,7 @@ fun CloudScreen(
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Box(Modifier.weight(1.4f).clip(RoundedCornerShape(12.dp)).background(TealSoft).clickable { onOpenAccountManager() }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                            Text("多设备与全量同步", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                            Text("多设备与全量同步", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                         }
                         Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(PaperDeep).clickable { onOpenFeedback() }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                             Text("问题反馈", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)

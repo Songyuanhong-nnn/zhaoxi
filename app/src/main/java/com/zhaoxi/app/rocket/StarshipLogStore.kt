@@ -2,7 +2,7 @@ package com.zhaoxi.app.rocket
 
 import android.content.Context
 
-/** 星舰航海日志本机持久化（只存本机 SharedPreferences，不上传任何云端）。 */
+/** 星舰航空日志本机持久化（只存本机 SharedPreferences，不上传任何云端）。 */
 object StarshipLogStore {
     private const val PREFS = "zhaoxi_starship_logs"
     private const val KEY_ITEMS = "items_v1"

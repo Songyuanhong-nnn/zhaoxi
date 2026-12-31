@@ -197,7 +197,7 @@ fun RichDiaryScreen(
                         Box(
                             Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable(onClick = onClose)
                                 .padding(horizontal = 10.dp, vertical = 7.dp).padding(end = 4.dp)
-                        ) { Text("回月历", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                        ) { Text("回月历", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                         Spacer(Modifier.width(6.dp))
                     }
                     Row(

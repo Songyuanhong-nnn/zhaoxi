@@ -261,13 +261,13 @@ fun NearbySharePane(
     LazyColumn(modifier.fillMaxWidth().background(Paper), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(PaperDeep).padding(4.dp)) {
-                listOf("📤 发送" to 0, "📥 接收" to 1).forEach { (label, idx) ->
+                listOf("📤 发送" to 0, "📥 接收" to 1, "📦 版本互传" to 2).forEach { (label, idx) ->
                     val on = subTab == idx
                     Box(
                         Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) InkSolid else Color.Transparent)
                             .clickable { subTab = idx }.padding(vertical = 9.dp),
                         contentAlignment = Alignment.Center
-                    ) { Text(label, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink) }
+                    ) { Text(label, fontFamily = Sans, fontSize = if (label.contains("版本互传")) 11.5.sp else 12.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink, maxLines = 1) }
                 }
             }
         }
@@ -444,7 +444,7 @@ fun NearbySharePane(
                     }
                 }
             }
-        } else {
+        } else if (subTab == 1) {
             item {
                 val shape = RoundedCornerShape(22.dp)
                 val receiveOn = NearbyShareManager.receiveEnabled(ctx)
@@ -486,6 +486,13 @@ fun NearbySharePane(
             }
         }
 
+        if (subTab == 2) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                    PackageHandoffContent(onBanner = onBanner)
+                }
+            }
+        } else {
         // ---------------- 传输记录（实时进度 + 速率 + 取消） ----------------
         val dirItemsNow = itemsNow.filter { it.dir == (if (subTab == 0) NearbyCore.Dir.SEND else NearbyCore.Dir.RECEIVE) }
         item {
@@ -512,6 +519,8 @@ fun NearbySharePane(
             }
         }
         item { Spacer(Modifier.height(14.dp)) }
+        }
+
     }
 
     // 目录授权前置说明确认框：点按钮不直接弹系统窗口，用户看清目标路径并点「前往选择目录」后才打开
@@ -761,11 +770,11 @@ private fun NearbyItemRow(item: NearbyCore.Item, onCancel: () -> Unit, onOpen: (
             Spacer(Modifier.width(6.dp))
             if (active) {
                 Box(Modifier.clip(RoundedCornerShape(50)).background(CoralSoft).clickable(onClick = onCancel).padding(horizontal = 9.dp, vertical = 5.dp)) {
-                    Text("取消", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Coral)
+                    Text("取消", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.CoralStrong)
                 }
             } else if (item.status == NearbyCore.Status.DONE && item.dir == NearbyCore.Dir.RECEIVE) {
                 Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable(onClick = onOpen).padding(horizontal = 10.dp, vertical = 5.dp)) {
-                    Text("打开", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    Text("打开", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                 }
             }
         }
@@ -819,7 +828,7 @@ private fun NearbyPromptDialog(prompt: NearbyCore.Prompt, queuedCount: Int, onAn
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(CoralSoft).clickable { onAnswer(emptySet(), false) }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
-                    Text("拒绝", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Coral)
+                    Text("拒绝", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.CoralStrong)
                 }
                 Box(Modifier.weight(1.4f).clip(RoundedCornerShape(50)).background(InkSolid).clickable(enabled = selected.isNotEmpty()) { onAnswer(selected.toSet(), false) }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
                     Text("接收${if (selected.size < prompt.files.size) "所选" else ""}", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (selected.isNotEmpty()) Lime else InkFaint)
@@ -940,7 +949,7 @@ private fun LinkShareDialog(ctx: Context, onDismiss: () -> Unit, onBanner: (Stri
                         cm.setPrimaryClip(android.content.ClipData.newPlainText("zhaoxi_share_link", activeUrl))
                         onBanner("下载链接已复制")
                     }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) { Text("复制链接", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink) }
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Teal).clickable {
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(com.zhaoxi.app.ui.theme.TealBtn).clickable {
                         runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "同一 Wi-Fi 下点链接下载文件：$activeUrl") }, "发送链接").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) { Text("发送链接", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White) }
                 }
@@ -950,7 +959,7 @@ private fun LinkShareDialog(ctx: Context, onDismiss: () -> Unit, onBanner: (Stri
                     if (sid != null) core.stopShareLink(sid)
                     activeUrl = ""
                     onBanner("链接分享已停止")
-                }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) { Text("停止分享", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Coral) }
+                }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) { Text("停止分享", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.CoralStrong) }
             }
             Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(InkSolid).clickable(onClick = onDismiss).padding(vertical = 10.dp), contentAlignment = Alignment.Center) { Text("完成", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime) }

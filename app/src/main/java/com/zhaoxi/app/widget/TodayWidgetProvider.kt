@@ -34,6 +34,11 @@ class TodayWidgetProvider : AppWidgetProvider() {
         appWidgetIds.forEach { runCatching { updateOne(context, appWidgetManager, it) } }
     }
 
+    override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: android.os.Bundle?) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        runCatching { updateOne(context, appWidgetManager, appWidgetId) }
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         val widgetId = intent.getIntExtra(EXTRA_WIDGET_ID, 0)
@@ -143,6 +148,19 @@ class TodayWidgetProvider : AppWidgetProvider() {
         private val PALETTE_HEX = listOf("#0E9B82", "#FF6B4A", "#6C63FF", "#E89A1C", "#2F6FED", "#D65DB1", "#3B7A57")
         private fun themeColor(pi: Int): Int = Color.parseColor(PALETTE_HEX[pi.coerceIn(0, PALETTE_HEX.size - 1)])
 
+        /** 按 WCAG 相对亮度计算给定实色底配深墨 INK 与白字的对比度，返回更高者（全部 7 色对比度 ≥ 4.3:1）。 */
+        private fun contrastInkForHex(hex: String): Int {
+            val h = hex.removePrefix("#")
+            val r = Integer.parseInt(h.substring(0, 2), 16) / 255.0
+            val g = Integer.parseInt(h.substring(2, 4), 16) / 255.0
+            val b = Integer.parseInt(h.substring(4, 6), 16) / 255.0
+            fun lin(c: Double) = if (c <= 0.03928) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+            val lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+            fun cr(l1: Double, l2: Double) = (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
+            val inkLum = 0.0155
+            return if (cr(lum, inkLum) >= cr(lum, 1.0)) INK else Color.WHITE
+        }
+
         fun refreshAll(context: Context) {
             runCatching {
                 val manager = AppWidgetManager.getInstance(context) ?: return
@@ -211,14 +229,15 @@ class TodayWidgetProvider : AppWidgetProvider() {
             }
 
             val activeHabit: Habit = data.habits.firstOrNull { it.id == data.activeHabitId } ?: habits.first()
+            val habitPi = paletteIndex(activeHabit.colorHex)
+            val onThemeFg = contrastInkForHex(PALETTE_HEX[habitPi])
 
-            // 左上角：只显示当前习惯一个分栏 + 左右箭头切换
+            // 左上角：只显示当前习惯一个分栏 + 左右箭头切换（按色板亮度自动选深墨或白字，避免黄底白字看不清）
             rv.setViewVisibility(R.id.widget_habit_bar, View.VISIBLE)
             rv.setTextViewText(R.id.widget_tab_0, activeHabit.name)
-            val tabBg = resId(context, "widget_tab_active_p${paletteIndex(activeHabit.colorHex)}")
+            val tabBg = resId(context, "widget_tab_active_p${habitPi}")
             rv.setInt(R.id.widget_tab_0, "setBackgroundResource", if (tabBg != 0) tabBg else R.drawable.widget_tab_active)
-            // 主题色底配白字，任何配色下对比度都够
-            rv.setTextColor(R.id.widget_tab_0, Color.WHITE)
+            rv.setTextColor(R.id.widget_tab_0, onThemeFg)
             rv.setOnClickPendingIntent(R.id.widget_tab_0, openApp(context, "habits", 9004))
             val multi = habits.size > 1
             rv.setViewVisibility(R.id.widget_tab_prev, if (multi) View.VISIBLE else View.GONE)
@@ -267,8 +286,8 @@ class TodayWidgetProvider : AppWidgetProvider() {
                 }
                 rv.setInt(cell, "setBackgroundResource", bg)
                 val color = when {
-                    checked -> INK
-                    isSelected -> Color.WHITE
+                    checked -> onThemeFg
+                    isSelected -> onThemeFg
                     isToday -> Color.WHITE
                     future -> PAPER_DIM
                     date.dayOfWeek.value >= 6 -> themeColor(pi)
@@ -334,6 +353,7 @@ class TodayWidgetProvider : AppWidgetProvider() {
         ): PendingIntent {
             val intent = Intent(context, TodayWidgetProvider::class.java).apply {
                 this.action = action
+                this.data = android.net.Uri.parse("zhaoxi://widget/habit/$widgetId/$action/${dateIso ?: ""}/$step")
                 putExtra(EXTRA_WIDGET_ID, widgetId)
                 if (habitId != null) putExtra(EXTRA_HABIT_ID, habitId)
                 if (dateIso != null) putExtra(EXTRA_DATE, dateIso)

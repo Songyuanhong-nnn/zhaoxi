@@ -189,7 +189,7 @@ fun ClassicFocusView(
                         Text(if (paused) "继续专注" else "暂停一下", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (paused) Lime else Ink)
                     }
                     PressBox(onClick = onAbandonClick, modifier = Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(16.dp)).background(CoralSoft)) {
-                        Text("放弃本次", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Coral)
+                        Text("放弃本次", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.CoralStrong)
                     }
                 }
                 Spacer(Modifier.height(8.dp))

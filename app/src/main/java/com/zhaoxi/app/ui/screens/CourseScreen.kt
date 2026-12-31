@@ -516,7 +516,7 @@ fun CourseScreen(
                 ) {
                     Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(9.dp))
-                    Text("正在本机离线识别（超长图自动分片、PDF 逐页渲染），请稍候…", fontFamily = Sans, fontSize = 11.5.sp, color = Violet)
+                    Text("正在本机离线识别（超长图自动分片、PDF 逐页渲染），请稍候…", fontFamily = Sans, fontSize = 11.5.sp, color = com.zhaoxi.app.ui.theme.VioletStrong)
                 }
             }
         }
@@ -756,7 +756,7 @@ fun CourseScreen(
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(TealSoft).padding(9.dp)) {
                         Text("准考证考试按「从几点到几点」作为进程写入日历：到点自动结束，不做勾选。旅游/出差/会议/考试等行程类也一样；只有任务、作业、工作类可手动勾选。上班族还可在「作息」标签导入工作时间表。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.5.sp, color = Ink)
                         Spacer(Modifier.height(5.dp))
-                        Text("去智能拆解任务 / 进程 ›", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal,
+                        Text("去智能拆解任务 / 进程 ›", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong,
                             modifier = Modifier.clickable { examPreviewOpen = false; onOpenCapture() }.padding(vertical = 2.dp))
                     }
                     androidx.compose.foundation.lazy.LazyColumn(
@@ -930,7 +930,7 @@ fun CourseScreen(
                             textDialogKind = null
                             handleRecognizedText(pasteText, emptyList(), kind, fromLong = false)
                         }.padding(horizontal = 12.dp, vertical = 9.dp)
-                    ) { Text("本地解析", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                    ) { Text("本地解析", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                     Box(
                         Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable(enabled = !aiCourseBusy) {
                             val t = pasteText
@@ -1382,7 +1382,7 @@ private fun ExamEditor(
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("OCR 提取内容请核对；缺时间可点下方时段一键填", fontFamily = Sans, fontSize = 10.5.sp, color = Violet)
+                        Text("OCR 提取内容请核对；缺时间可点下方时段一键填", fontFamily = Sans, fontSize = 10.5.sp, color = com.zhaoxi.app.ui.theme.VioletStrong)
                     }
                     Spacer(Modifier.height(9.dp))
                 }
@@ -1420,7 +1420,7 @@ private fun ExamEditor(
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(TealSoft).padding(horizontal = 10.dp, vertical = 7.dp)) {
                     Text(
                         "考试时间预览：" + com.zhaoxi.app.data.ExamTimeText.spoken(TimeInputFormat.toHmOrBlank(startTime).ifBlank { startTime.trim() }, TimeInputFormat.toHmOrBlank(endTime).ifBlank { endTime.trim() }),
-                        fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal
+                        fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong
                     )
                 }
                 Spacer(Modifier.height(9.dp))

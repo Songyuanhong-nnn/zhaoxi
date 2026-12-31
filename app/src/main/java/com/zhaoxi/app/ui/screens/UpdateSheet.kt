@@ -85,6 +85,7 @@ fun UpdateSheet(
     val downloading = progress in 0f..99.9f
     val sizeText = if (release.apkSize > 0) String.format(Locale.US, "%.1f MB", release.apkSize / 1048576.0) else "APK"
     var isError by remember { mutableStateOf(false) }
+    var showPkgHandoff by remember { mutableStateOf(false) }
     fun locError(e: Throwable?): String = when (e) {
         is com.zhaoxi.app.update.UpdateException -> AppLang.t(e.zh, e.en)
         else -> (e?.message ?: AppLang.t("请检查网络后重试", "Check your connection and try again")) +
@@ -222,6 +223,23 @@ fun UpdateSheet(
                 )
                 Spacer(Modifier.height(10.dp))
             }
+            // 下载不了最新版时的备选通道：从附近装了高版本的朝夕手机通过 WiFi/热点/蓝牙互传安装包（不经云端）
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isError) com.zhaoxi.app.ui.theme.TealBtn else PaperDeep)
+                    .clickable { showPkgHandoff = true }
+                    .padding(horizontal = 13.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    AppLang.t("📦 下载慢或下不了？从附近高版本手机互传安装包 ›", "📦 Slow or failed download? Get APK from a nearby newer device ›"),
+                    fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    color = if (isError) Color.White else  com.zhaoxi.app.ui.theme.TealStrong
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             if (progress >= 0f) {
                 LinearProgressIndicator(
                     progress = { (progress.coerceIn(0f, 100f)) / 100f },
@@ -272,6 +290,10 @@ fun UpdateSheet(
                 }
             }
         }
+    }
+
+    if (showPkgHandoff) {
+        PackageHandoffDialog(onClose = { showPkgHandoff = false }, onBanner = onBanner)
     }
 }
 

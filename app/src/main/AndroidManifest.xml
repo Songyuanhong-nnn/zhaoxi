@@ -221,6 +221,12 @@
                 </intent-filter>
             </service>
         <receiver android:name=".sync.SessionKeepAliveReceiver" android:exported="false" />
+        <!-- 小镇天气天景 E2E 模拟测试开关：仅改内存视觉显示，不写盘不污染真实天气缓存，重启自动恢复 -->
+        <receiver android:name=".town.TownWeatherSimReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="com.zhaoxi.app.debug.TOWN_WEATHER_SIM" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

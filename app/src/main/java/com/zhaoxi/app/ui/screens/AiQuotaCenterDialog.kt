@@ -133,11 +133,11 @@ fun AiQuotaCenterDialog(
                         Text("✨ AI 智能拆解 · 今日", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
                         Text(
                             if (q == null) "加载中…" else if (!q.loggedIn) "未登录" else "免费剩 ${q.parseFreeLeft}/${q.parseLimit} 次",
-                            fontFamily = Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Teal
+                            fontFamily = Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong
                         )
                     }
                     if (q != null && q.loggedIn) {
-                        Text("已登录账号：" + com.zhaoxi.app.sync.CloudAuth.email(ctx).ifBlank { "朝夕账号" }, fontFamily = Sans, fontSize = 10.sp, color = Teal, fontWeight = FontWeight.Bold)
+                        Text("已登录账号：" + com.zhaoxi.app.sync.CloudAuth.email(ctx).ifBlank { "朝夕账号" }, fontFamily = Sans, fontSize = 10.sp, color = com.zhaoxi.app.ui.theme.TealStrong, fontWeight = FontWeight.Bold)
                         Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
                             Box(Modifier.fillMaxWidth((q.parseFreeLeft.toFloat() / q.parseLimit.coerceAtLeast(1)).coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(Teal))
                         }
@@ -156,7 +156,7 @@ fun AiQuotaCenterDialog(
                         Text("📷 低置信 OCR AI 复核 · 本月", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
                         Text(
                             if (q == null) "加载中…" else if (!q.loggedIn) "未登录" else "免费剩 ${q.ocrFreeLeft}/${q.ocrLimit} 次",
-                            fontFamily = Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Amber
+                            fontFamily = Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.AmberStrong
                         )
                     }
                     if (q != null && q.loggedIn) {

@@ -78,8 +78,12 @@ object CalendarSync {
 
     private fun startMillis(t: TaskItem): Long = zonedMillis(t.localDate(), t.localTime() ?: LocalTime.of(9, 0))
 
-    private fun endMillis(t: TaskItem): Long =
-        zonedMillis(t.localDate(), t.localTime()?.plusMinutes(60) ?: LocalTime.of(9, 45))
+    private fun endMillis(t: TaskItem): Long {
+        val endDt = com.zhaoxi.app.data.ProcessSchedule.endDateTime(t)
+        if (endDt != null) return java.time.LocalDateTime.of(endDt.toLocalDate(), endDt.toLocalTime())
+            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        return zonedMillis(t.localDate(), t.localTime()?.plusMinutes(60) ?: LocalTime.of(9, 45))
+    }
 
     private fun eventExists(ctx: Context, id: Long): Boolean {
         if (id <= 0) return false

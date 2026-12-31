@@ -294,7 +294,7 @@ private fun FoodPickerDialog(onClose: () -> Unit) {
                                     val kw = URLEncoder.encode(current ?: "", "UTF-8")
                                     ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://uri.amap.com/search?keyword=$kw")))
                                 }.padding(horizontal = 12.dp, vertical = 7.dp)) {
-                                    Text("🧭 地图导航去这家", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                                    Text("🧭 地图导航去这家", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                                 }
                             }
                             Spacer(Modifier.height(10.dp))
@@ -332,7 +332,7 @@ private fun FoodPickerDialog(onClose: () -> Unit) {
                             shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f),
                             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite, cursorColor = Teal)
                         )
-                        Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Teal).clickable { addWish(input) }.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Box(Modifier.clip(RoundedCornerShape(14.dp)).background(com.zhaoxi.app.ui.theme.TealBtn).clickable { addWish(input) }.padding(horizontal = 14.dp, vertical = 12.dp)) {
                             Text(AppLang.t("添加", "Add"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                     }

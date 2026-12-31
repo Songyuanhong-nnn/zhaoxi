@@ -154,7 +154,9 @@ class V2230StarshipAndLanTest {
         assertTrue(s1.startsWith("ZXS-20261231-") && s1.length == 19)
         assertEquals(s1, AstroCatalog.ticketSerial("mars_utyopia", "12A", d, 123456L))
         assertTrue(AstroCatalog.destinations.size >= 12)
-        assertEquals(5, AstroCatalog.cabinSeats.size)
+        assertTrue("座位俯视图应有商务与经济足够座位，当前 ${AstroCatalog.cabinSeats.size}", AstroCatalog.cabinSeats.size >= 18)
+        assertTrue(AstroCatalog.cabinSeats.any { it.seatClass == AstroCatalog.SeatClass.BUSINESS })
+        assertTrue(AstroCatalog.cabinSeats.any { it.seatClass == AstroCatalog.SeatClass.ECONOMY && it.priceCoins == 100 })
         assertTrue(AstroCatalog.destinations.any { it.id == "tianhe" } && AstroCatalog.destinations.any { it.id == "galactic_center" })
         for (dest in AstroCatalog.destinations) {
             assertTrue(dest.ticketDeposit >= 0)

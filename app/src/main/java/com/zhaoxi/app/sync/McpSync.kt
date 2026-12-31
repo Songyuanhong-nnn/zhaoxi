@@ -2,6 +2,7 @@ package com.zhaoxi.app.sync
 
 import android.content.Context
 import com.zhaoxi.app.data.TaskItem
+import com.zhaoxi.app.data.ProcessSchedule
 import com.zhaoxi.app.data.TaskStore
 import com.zhaoxi.app.data.TaskType
 import org.json.JSONArray
@@ -108,41 +109,100 @@ object McpSync {
         put("itemKind", t.itemKind)
     }
 
-    fun taskFromJson(o: JSONObject): TaskItem = TaskItem(
-        id = o.optString("id", TaskStore.newId()),
-        title = o.optString("title", "未命名事项"),
-        type = TaskType.fromName(o.optString("type", "TASK")),
-        date = o.optString("date", LocalDate.now().toString()).take(10),
-        time = o.optString("time", "").takeIf { it.isNotBlank() && it != "null" },
-        important = o.optBoolean("important", false),
-        isDeadline = o.optBoolean("isDeadline", false),
-        done = o.optBoolean("done", false),
-        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-        remindMinutes = o.optInt("remindMinutes", 30),
-        note = o.optString("note", ""),
-        source = o.optString("source", "mcp"),
-        updatedAt = o.optLong("updatedAt", 0L),
-        advanceRemindMins = o.optString("advanceRemindMins", "").split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..10080 }.distinct().sorted(),
-        memoryPhoto = o.optString("memoryPhoto", ""),
-        endTime = if (o.has("endTime") && !o.isNull("endTime")) o.optString("endTime").trim().takeIf { it.isNotBlank() } else null,
-        itemKind = o.optString("itemKind", "")
-    )
+    fun taskFromJson(o: JSONObject): TaskItem {
+        val rawTime = o.optString("time", "").takeIf { it.isNotBlank() && it != "null" }
+        val normTime = ProcessSchedule.normalizeHm(rawTime) ?: rawTime?.let { s ->
+            Regex("(\\d{1,2})\\s*[:点时]\\s*(\\d{1,2})?").find(s)?.let { m ->
+                val hh = m.groupValues[1].toIntOrNull(); val mm = m.groupValues[2].ifBlank { "0" }.toIntOrNull()
+                if (hh != null && mm != null && hh in 0..23 && mm in 0..59) "%02d:%02d".format(hh, mm) else null
+            }
+        }
+        val endRaw = when {
+            o.has("endTime") && !o.isNull("endTime") -> o.optString("endTime").trim()
+            o.has("timeEnd") && !o.isNull("timeEnd") -> o.optString("timeEnd").trim()
+            else -> ""
+        }
+        val note = o.optString("note", "")
+        val resolvedEnd = ProcessSchedule.normalizeHm(endRaw) ?: Regex("(\\d{1,2}:\\d{2})\\s*[–\\-~—]\\s*(\\d{1,2}:\\d{2})").find(note)?.let {
+            ProcessSchedule.normalizeHm(it.groupValues[2])
+        }
+        val kindRaw = o.optString("itemKind", "")
+        val baseItem = TaskItem(
+            id = o.optString("id", TaskStore.newId()),
+            title = o.optString("title", "未命名事项"),
+            type = TaskType.fromName(o.optString("type", "TASK")),
+            date = o.optString("date", LocalDate.now().toString()).take(10),
+            time = normTime,
+            important = o.optBoolean("important", false),
+            isDeadline = o.optBoolean("isDeadline", false),
+            done = o.optBoolean("done", false),
+            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+            remindMinutes = o.optInt("remindMinutes", 30),
+            note = note,
+            source = o.optString("source", "mcp"),
+            updatedAt = o.optLong("updatedAt", 0L),
+            advanceRemindMins = o.optString("advanceRemindMins", "").split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..10080 }.distinct().sorted(),
+            memoryPhoto = o.optString("memoryPhoto", ""),
+            endTime = resolvedEnd,
+            itemKind = kindRaw
+        )
+        return ProcessSchedule.normalizeItem(baseItem)
+    }
 
     fun tasksToArray(list: List<TaskItem>): JSONArray = JSONArray().apply { list.forEach { put(taskToJson(it)) } }
 
-    /** 对自测 / 单测暴露：把两份任务按 id + updatedAt 合并。 */
-    fun mergeById(local: List<TaskItem>, remote: JSONArray, deleted: Map<String, Long>): List<TaskItem> {
+    /** 对自测 / 单测暴露：把两份任务按 id + updatedAt 合并，并额外按内容槽位折叠不同 id 的重复日程。 */
+    fun mergeById(local: List<TaskItem>, remote: JSONArray, deleted: Map<String, Long>): List<TaskItem> =
+        mergeDetailed(local, remote, deleted).merged
+
+    data class MergeDetail(val merged: List<TaskItem>, val droppedIds: Set<String>)
+
+    /**
+     * 除按 id 合并外，再做一层内容级幂等：
+     * 同日期 + 清洗标题重叠 + 时间相容的两条未完成事项（例如本机 MCP 写的 mcp_xxx 与云端 MCP 写的 t-xxx），
+     * 只保留一条（优先保留本地已有 id 以避免闹钟/组件键抖动；若远端 updatedAt 明显更新则吸收其字段内容到保留项）。
+     */
+    fun mergeDetailed(local: List<TaskItem>, remote: JSONArray, deleted: Map<String, Long>): MergeDetail {
         val map = LinkedHashMap<String, TaskItem>()
         local.forEach { map[it.id] = it }
         deleted.forEach { (id, ts) -> val cur = map[id]; if (cur != null && ts > cur.updatedAt) map.remove(id) }
+        val droppedIds = LinkedHashSet<String>()
+        val remoteList = ArrayList<TaskItem>()
         for (i in 0 until remote.length()) {
             val o = remote.optJSONObject(i) ?: continue
             val rt = taskFromJson(o)
             val d = deleted[rt.id]
             if (d != null && d > rt.updatedAt) continue
-            val cur = map[rt.id]
-            if (cur == null) map[rt.id] = rt else if (rt.updatedAt > cur.updatedAt) map[rt.id] = rt
+            remoteList.add(rt)
         }
-        return map.values.toList()
+        for (rt in remoteList) {
+            val cur = map[rt.id]
+            if (cur != null) {
+                if (rt.updatedAt > cur.updatedAt) map[rt.id] = rt
+                continue
+            }
+            // 跨 id 内容去重：与本地已有（或已并入的远端）未完成同槽事项合并
+            val sameSlotKey = map.entries.firstOrNull { (_, ex) -> ex.id != rt.id && !ex.done && !rt.done && com.zhaoxi.app.data.ScheduleDedup.sameSlot(ex, rt) }?.key
+            if (sameSlotKey != null) {
+                val keep = map[sameSlotKey]!!
+                if (rt.updatedAt > keep.updatedAt) {
+                    // 吸收远端较新的修改到本地保留 id 上
+                    map[sameSlotKey] = rt.copy(id = keep.id, createdAt = keep.createdAt, source = keep.source)
+                }
+                droppedIds.add(rt.id)
+                continue
+            }
+            map[rt.id] = rt
+        }
+        // 若本地自身已经存在跨 id 重复（历史版本残留），也折叠一次
+        val finalList = ArrayList<TaskItem>()
+        for (t in map.values) {
+            if (!t.done && finalList.any { !it.done && com.zhaoxi.app.data.ScheduleDedup.sameSlot(it, t) }) {
+                droppedIds.add(t.id)
+                continue
+            }
+            finalList.add(t)
+        }
+        return MergeDetail(finalList, droppedIds)
     }
 }

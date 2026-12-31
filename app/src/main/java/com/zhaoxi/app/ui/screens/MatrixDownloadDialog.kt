@@ -236,7 +236,7 @@ fun MatrixDownloadDialog(onClose: () -> Unit) {
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(VioletSoft)
                         .clickable { openUrl(releasesPage) }, contentAlignment = Alignment.Center
                 ) {
-                    Text("打开 Releases", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Violet)
+                    Text("打开 Releases", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.VioletStrong)
                 }
                 Box(
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(AmberSoft)

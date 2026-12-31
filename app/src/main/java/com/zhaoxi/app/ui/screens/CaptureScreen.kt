@@ -450,7 +450,7 @@ fun CaptureScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("📋 剪贴板像日程：${clipStr.take(16)}…", fontFamily = Sans, fontSize = 10.5.sp, color = Ink, modifier = Modifier.weight(1f), maxLines = 1)
-                            Text("一键导入", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clickable {
+                            Text("一键导入", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong, modifier = Modifier.clickable {
                                 text = clipStr.take(240); clipDismissed = true
                             }.padding(horizontal = 6.dp, vertical = 4.dp))
                             Text("×", fontFamily = Sans, fontSize = 13.sp, color = InkFaint, modifier = Modifier.clickable { clipDismissed = true }.padding(4.dp))
@@ -499,13 +499,13 @@ fun CaptureScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("任务 / 进程 / 准考证，怎么分？", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-                        Text("去扫准考证 ›", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal,
+                        Text("去扫准考证 ›", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(CardWhite).clickable(onClick = onOpenCourses).padding(horizontal = 10.dp, vertical = 6.dp))
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(com.zhaoxi.app.data.ProcessSchedule.KIND_GUIDE_SHORT, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = Ink)
                     Spacer(Modifier.height(4.dp))
-                    Text("本页「开始拆解」处理文字里的任务和进程；准考证照片 / PDF 请到「课表考试」扫描。", fontFamily = Sans, fontSize = 10.sp, color = Teal, fontWeight = FontWeight.Medium)
+                    Text("本页「开始拆解」处理文字里的任务和进程；准考证照片 / PDF 请到「课表考试」扫描。", fontFamily = Sans, fontSize = 10.sp, color = com.zhaoxi.app.ui.theme.TealStrong, fontWeight = FontWeight.Medium)
                 }
 
                 AnimatedVisibility(

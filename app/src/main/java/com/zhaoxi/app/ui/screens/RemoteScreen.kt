@@ -457,7 +457,7 @@ private fun ControllerPane(
                     Spacer(Modifier.width(7.dp))
                     Text(
                         AppLang.t("被控端还没开启「无障碍服务」，翻页和点击暂时不会生效：到被控端「手机远控 → 被控端」点「去开启无障碍服务」。", "Accessibility is off on the controlled phone, so flips and taps won't take effect yet: enable it under Phone remote → Be controlled there."),
-                        fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = Coral, modifier = Modifier.weight(1f)
+                        fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = com.zhaoxi.app.ui.theme.CoralStrong, modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -892,7 +892,7 @@ private fun TargetPane(onBanner: (String) -> Unit, modifier: Modifier = Modifier
                         Modifier.clip(RoundedCornerShape(50)).background(CoralSoft).clickable { RemoteControlService.stop(context) }
                             .padding(horizontal = 14.dp, vertical = 9.dp)
                     ) {
-                        Text(AppLang.t("停止", "Stop"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Coral)
+                        Text(AppLang.t("停止", "Stop"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.CoralStrong)
                     }
                 }
                 Spacer(Modifier.height(6.dp))

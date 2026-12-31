@@ -136,7 +136,7 @@ fun CourseAgendaCard(
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
                 Box(Modifier.clip(RoundedCornerShape(50)).background(VioletSoft).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                    Text(AppLang.t("课表", "Class"), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Violet)
+                    Text(AppLang.t("课表", "Class"), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.VioletStrong)
                 }
                 if (kind != null) {
                     Spacer(Modifier.height(4.dp))

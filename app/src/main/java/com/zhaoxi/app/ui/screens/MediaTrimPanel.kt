@@ -174,11 +174,11 @@ fun MediaTrimPanel(onBanner: (String) -> Unit = {}) {
             Box(
                 Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(VioletSoft)
                     .clickable(enabled = !busy && !preparing) { audioPicker.launch("audio/*") }, contentAlignment = Alignment.Center
-            ) { Text("🎵 选音频", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Violet) }
+            ) { Text("🎵 选音频", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.VioletStrong) }
             Box(
                 Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(TealSoft)
                     .clickable(enabled = !busy && !preparing) { videoPicker.launch("video/*") }, contentAlignment = Alignment.Center
-            ) { Text("🎬 选视频", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal) }
+            ) { Text("🎬 选视频", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
         }
 
         if (preparing) {
@@ -210,8 +210,8 @@ fun MediaTrimPanel(onBanner: (String) -> Unit = {}) {
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("-5s", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TealSoft).clickable(enabled = !busy) { adjustField(true, -5) }.padding(horizontal = 12.dp, vertical = 6.dp))
-                            Text("+5s", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TealSoft).clickable(enabled = !busy) { adjustField(true, 5) }.padding(horizontal = 12.dp, vertical = 6.dp))
+                            Text("-5s", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TealSoft).clickable(enabled = !busy) { adjustField(true, -5) }.padding(horizontal = 12.dp, vertical = 6.dp))
+                            Text("+5s", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TealSoft).clickable(enabled = !busy) { adjustField(true, 5) }.padding(horizontal = 12.dp, vertical = 6.dp))
                         }
                     }
                     Column(Modifier.weight(1f)) {
@@ -229,8 +229,8 @@ fun MediaTrimPanel(onBanner: (String) -> Unit = {}) {
                                 )
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("-5s", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TealSoft).clickable(enabled = !busy) { adjustField(false, -5) }.padding(horizontal = 12.dp, vertical = 6.dp))
-                            Text("+5s", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TealSoft).clickable(enabled = !busy) { adjustField(false, 5) }.padding(horizontal = 12.dp, vertical = 6.dp))
+                            Text("-5s", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TealSoft).clickable(enabled = !busy) { adjustField(false, -5) }.padding(horizontal = 12.dp, vertical = 6.dp))
+                            Text("+5s", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TealSoft).clickable(enabled = !busy) { adjustField(false, 5) }.padding(horizontal = 12.dp, vertical = 6.dp))
                         }
                     }
                 }
@@ -306,13 +306,13 @@ fun MediaTrimPanel(onBanner: (String) -> Unit = {}) {
 
         report?.let { r ->
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(TealSoft).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("✅ 剪辑完成 · ${r.method}", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                Text("✅ 剪辑完成 · ${r.method}", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                 Text("成片时长：${MediaTrimmer.formatDurationMs(r.outputDurationMs, true)}（起 ${MediaTrimmer.formatDurationMs(r.actualStartMs)} – 止 ${MediaTrimmer.formatDurationMs(r.actualEndMs)}）", fontFamily = Sans, fontSize = 10.5.sp, color = Ink)
                 if (r.hasVideo && r.width > 0) Text("画面与帧率：${r.width}×${r.height} · ${if (r.fpsLabel.isNotBlank()) r.fpsLabel else "原帧率保持"}（未重编码）", fontFamily = Sans, fontSize = 10.sp, color = Ink)
                 if (r.sampleRateHz > 0) Text("音频参数：${r.sampleRateHz} Hz · ${r.channels} 声道 · 码率约 ${r.bitrateKbps} kbps", fontFamily = Sans, fontSize = 10.sp, color = Ink)
                 Text("大小：${"%.2f".format(r.inputBytes / 1048576.0)} MB → ${"%.2f".format(r.outputBytes / 1048576.0)} MB · ${r.codecLabel}", fontFamily = Sans, fontSize = 10.sp, color = Ink)
                 Text(r.note, fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 14.sp, color = InkSoft)
-                Text(savedLocationMsg, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = Teal)
+                Text(savedLocationMsg, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = com.zhaoxi.app.ui.theme.TealStrong)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val of = outputFile
                     Box(

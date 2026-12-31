@@ -36,6 +36,7 @@ class ZhaoxiState(private val appContext: Context) {
     var data by mutableStateOf(TaskStore.load(appContext))
         private set
     @Volatile private var suppressDirty = false
+    @Volatile private var pendingServerCleanup = false
 
     init {
         ReminderScheduler.rescheduleAll(appContext, data)
@@ -46,7 +47,8 @@ class ZhaoxiState(private val appContext: Context) {
                 runCatching {
                     applyRemote(McpSync.request(appContext, "GET"))
                     val dirty = McpSync.dirtyIds(appContext)
-                    if (dirty.isNotEmpty()) {
+                    if (dirty.isNotEmpty() || pendingServerCleanup) {
+                        pendingServerCleanup = false
                         val remote = McpSync.request(appContext, "PUT", pushBody(true))
                         applyRemote(remote)
                         McpSync.clearDirty(appContext, dirty)
@@ -140,6 +142,9 @@ class ZhaoxiState(private val appContext: Context) {
     fun addTasksReplacing(removeIds: Collection<String>, items: List<TaskItem>) {
         if (removeIds.isEmpty() && items.isEmpty()) return
         val now = System.currentTimeMillis()
+        val rmSet = removeIds.toSet()
+        data.tasks.filter { it.id in rmSet && com.zhaoxi.app.data.DeviceCalendarAutoSync.isDeviceCalendarTask(it) }
+            .forEach { com.zhaoxi.app.data.DeviceCalendarAutoSync.recordManualDeletion(appContext, it) }
         removeIds.forEach { McpSync.rememberDeleted(appContext, it, now) }
         val rm = removeIds.toSet()
         val kept = data.tasks.filterNot { it.id in rm }
@@ -180,6 +185,8 @@ class ZhaoxiState(private val appContext: Context) {
     }
 
     fun deleteTask(id: String) {
+        data.tasks.firstOrNull { it.id == id && com.zhaoxi.app.data.DeviceCalendarAutoSync.isDeviceCalendarTask(it) }
+            ?.let { com.zhaoxi.app.data.DeviceCalendarAutoSync.recordManualDeletion(appContext, it) }
         McpSync.rememberDeleted(appContext, id, System.currentTimeMillis())
         commit(data.copy(tasks = data.tasks.filterNot { it.id == id }))
     }
@@ -207,7 +214,14 @@ class ZhaoxiState(private val appContext: Context) {
             McpSync.rememberDeleted(appContext, k, ts)
         }
         val remoteArr = remote.optJSONArray("tasks") ?: org.json.JSONArray()
-        val merged = McpSync.mergeById(data.tasks, remoteArr, delMap)
+        val detail = McpSync.mergeDetailed(data.tasks, remoteArr, delMap)
+        val nowMs = System.currentTimeMillis()
+        // 被内容级去重折叠掉的重复 id（无论本机还是远端产生）写入删除墓碑，下一次 PUT 同步到服务器一并清理
+        if (detail.droppedIds.isNotEmpty()) {
+            detail.droppedIds.forEach { id -> if (id !in delMap || nowMs > (delMap[id] ?: 0L)) McpSync.rememberDeleted(appContext, id, nowMs) }
+            pendingServerCleanup = true
+        }
+        val merged = detail.merged.map { com.zhaoxi.app.data.ProcessSchedule.normalizeItem(it) }
         if (merged.size != data.tasks.size || merged.indices.any { merged[it] != data.tasks[it] }) {
             suppressDirty = true
             try { commit(data.copy(tasks = merged)) } finally { suppressDirty = false }
@@ -231,7 +245,8 @@ class ZhaoxiState(private val appContext: Context) {
         val remote = McpSync.request(appContext, "GET")
         applyRemote(remote)
         val dirty = McpSync.dirtyIds(appContext)
-        if (dirty.isNotEmpty()) {
+        if (dirty.isNotEmpty() || pendingServerCleanup) {
+            pendingServerCleanup = false
             val r2 = McpSync.request(appContext, "PUT", pushBody(true))
             applyRemote(r2); McpSync.clearDirty(appContext, dirty); McpSync.clearDeleted(appContext)
         }

@@ -56,7 +56,7 @@ fun DayPropDialog(
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(TealSoft).padding(12.dp)) {
                 Text("来自你今天的安排：${prop.taskTitle}", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.height(3.dp))
-                Text(if (prop.isProcess) "时间段：${prop.timeLabel} · 到点自动结束，不用手动勾选" else "事项时间：${prop.timeLabel} · 任务/作业类仍由你做完后手动勾选", fontFamily = Sans, fontSize = 11.sp, color = Teal)
+                Text(if (prop.isProcess) "时间段：${prop.timeLabel} · 到点自动结束，不用手动勾选" else "事项时间：${prop.timeLabel} · 任务/作业类仍由你做完后手动勾选", fontFamily = Sans, fontSize = 11.sp, color = com.zhaoxi.app.ui.theme.TealStrong)
             }
             if (prop.immersiveKind != null) {
                 Text("想沉浸一下也可以点下面，车厢/舷窗窗外会按现在真实时间显示白天或夜晚。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
@@ -73,7 +73,7 @@ fun DayPropDialog(
                         Modifier.weight(1.2f).heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).background(TealSoft)
                             .clickable { onClose(); onOpenTrip() }.padding(horizontal = 8.dp, vertical = 11.dp),
                         contentAlignment = Alignment.Center
-                    ) { Text("去排程与准备", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal, textAlign = TextAlign.Center) }
+                    ) { Text("去排程与准备", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong, textAlign = TextAlign.Center) }
                 }
                 Box(
                     Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep)

@@ -190,7 +190,7 @@ fun ClueConfirmDialog(
                 Text("📬 发现行程线索", fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
                 if (sourceLabel.isNotBlank()) {
                     Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        Text(sourceLabel.take(10), fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                        Text(sourceLabel.take(10), fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                     }
                 }
                 Spacer(Modifier.width(6.dp))
@@ -224,7 +224,7 @@ fun ClueConfirmDialog(
 
                 if (vagueTitle) {
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(TealSoft).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Text("原标题「${mailTitle.ifBlank { "无" }}」看不出具体安排，已按正文内容拆解事项与标题。", fontFamily = Sans, fontSize = 10.5.sp, color = Teal)
+                        Text("原标题「${mailTitle.ifBlank { "无" }}」看不出具体安排，已按正文内容拆解事项与标题。", fontFamily = Sans, fontSize = 10.5.sp, color = com.zhaoxi.app.ui.theme.TealStrong)
                     }
                 }
 

@@ -92,7 +92,7 @@ fun SmartPlanDialog(
                         }
                         if (result.untimedMoved > 0) {
                             Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).padding(horizontal = 9.dp, vertical = 4.dp)) {
-                                Text("未定时补排 ${result.untimedMoved} 项", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
+                                Text("未定时补排 ${result.untimedMoved} 项", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                             }
                         }
                         if (result.extraTasks.isNotEmpty()) {

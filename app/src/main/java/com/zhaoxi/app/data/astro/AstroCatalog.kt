@@ -288,19 +288,58 @@ object AstroCatalog {
 
     fun destination(id: String): Destination = destinations.firstOrNull { it.id == id } ?: destinations.first()
 
+    /** 舱位等级：商务舱（前排独立宽座）与经济舱（后舱全景舷窗四联座）。 */
+    enum class SeatClass(val labelZh: String) { BUSINESS("商务舱"), ECONOMY("经济舱") }
+
     data class CabinSeat(
         val id: String, val code: String, val nameZh: String, val descZh: String,
-        val viewKind: ViewKind
+        val viewKind: ViewKind,
+        val seatClass: SeatClass = SeatClass.ECONOMY,
+        val priceCoins: Int = 100,       // 该座位标价押金（工分）：不同位置价格不同，经济基础座 100 工分
+        val gridRow: Int = 0,            // 所属舱段内排号（0 起）
+        val gridCol: Int = 0             // 列号：商务舱 0..1（左右独立宽座），经济舱 0..3（A C 过道 D F）
     )
     enum class ViewKind { COMMAND_DECK, PORT_WINDOW, STARBOARD_WINDOW, QUIET_POD, ENGINE_AFT }
 
+    /** 共 18 席：商务舱 3 排×2 座（01–03 排）+ 经济舱 3 排×4 座（05–07 排），供舱位俯视图点选。 */
     val cabinSeats: List<CabinSeat> = listOf(
-        CabinSeat("command", "01A", "舰长前舱 · 领航席", "宽幅前视舷窗与全息仪表台，带实时姿态地平仪与航线指示", ViewKind.COMMAND_DECK),
-        CabinSeat("port_a", "12A", "左舷观景舱 · 地球全景窗", "大圆舷窗视角，侧向看助推分离、地球弧线与蓝色大气层", ViewKind.PORT_WINDOW),
-        CabinSeat("starboard_a", "12F", "右舷观景舱 · 深空星野窗", "大圆舷窗视角，巡航时面向深空恒星与行星接近方向", ViewKind.STARBOARD_WINDOW),
-        CabinSeat("quiet_c", "08C", "静音休眠舱 · 柔光静滞舱", "遮光弧顶与椭圆天窗，氛围最安静，适合长时阅读与背诵专注", ViewKind.QUIET_POD),
-        CabinSeat("engine_d", "20D", "尾舱动力观察舱 · 尾焰视角", "面向三台主发动机尾焰与菱形马赫环，点火段视觉最震撼", ViewKind.ENGINE_AFT)
+        // 商务舱（独立宽座）
+        CabinSeat("command", "01A", "舰长领航商务舱 · 01A", "前舱宽幅前视舷窗与全息仪表台，商务宽座带腿托与按摩支撑", ViewKind.COMMAND_DECK, SeatClass.BUSINESS, 180, 0, 0),
+        CabinSeat("biz_01f", "01F", "舰长领航商务舱 · 01F", "前舱右侧独立宽座，正对航线全息投影，头等视角看点火升空", ViewKind.COMMAND_DECK, SeatClass.BUSINESS, 180, 0, 1),
+        CabinSeat("quiet_c", "02A", "静音商务舱 · 柔光静滞 02A", "遮光弧顶与椭圆天窗、独立降噪静滞区，适合长时深度阅读", ViewKind.QUIET_POD, SeatClass.BUSINESS, 168, 1, 0),
+        CabinSeat("biz_02f", "02F", "静音商务舱 · 星幕静卧 02F", "商务宽座配星幕顶灯与头枕侧翼，微重力巡航最放松", ViewKind.QUIET_POD, SeatClass.BUSINESS, 168, 1, 1),
+        CabinSeat("biz_03a", "03A", "左舷观景商务舱 · 03A", "商务舱独享大圆舷窗，近距离看地球弧线与助推分离", ViewKind.PORT_WINDOW, SeatClass.BUSINESS, 160, 2, 0),
+        CabinSeat("biz_03f", "03F", "右舷观景商务舱 · 03F", "商务舱大圆舷窗面向深空恒星方向，商务级静音腿托", ViewKind.STARBOARD_WINDOW, SeatClass.BUSINESS, 160, 2, 1),
+        // 经济舱（四联座：0=A 左窗 1=C 左中 2=D 右中 3=F 右窗）
+        CabinSeat("port_a", "05A", "经济舱左舷观景座 · 05A", "经济舱靠窗位，大圆舷窗看蓝色大气层与地球弧线", ViewKind.PORT_WINDOW, SeatClass.ECONOMY, 110, 0, 0),
+        CabinSeat("e_05c", "05C", "经济舱标准座 · 05C", "经济舱标准航座（基础押金 100 工分），视野均衡适合专注", ViewKind.QUIET_POD, SeatClass.ECONOMY, 100, 0, 1),
+        CabinSeat("e_05d", "05D", "经济舱中道宽座 · 05D", "经济舱中排座（押金 100 工分），前视航电信息屏视角", ViewKind.COMMAND_DECK, SeatClass.ECONOMY, 100, 0, 2),
+        CabinSeat("starboard_a", "05F", "经济舱右舷观景座 · 05F", "经济舱靠窗位，巡航时面向深空恒星与行星接近方向", ViewKind.STARBOARD_WINDOW, SeatClass.ECONOMY, 110, 0, 3),
+        CabinSeat("e_06a", "06A", "经济舱左舷观景座 · 06A", "靠窗看左舷发射塔架与海面航迹，押金 110 工分", ViewKind.PORT_WINDOW, SeatClass.ECONOMY, 110, 1, 0),
+        CabinSeat("e_06c", "06C", "经济舱标准座 · 06C", "经济舱标准航座（押金 100 工分），安静居中不受打扰", ViewKind.QUIET_POD, SeatClass.ECONOMY, 100, 1, 1),
+        CabinSeat("e_06d", "06D", "经济舱中道座 · 06D", "经济舱标准航座（押金 100 工分），带个人航迹小屏", ViewKind.COMMAND_DECK, SeatClass.ECONOMY, 100, 1, 2),
+        CabinSeat("e_06f", "06F", "经济舱右舷观景座 · 06F", "靠窗看右舷星空与月球轨道方向，押金 110 工分", ViewKind.STARBOARD_WINDOW, SeatClass.ECONOMY, 110, 1, 3),
+        CabinSeat("e_07a", "07A", "经济舱左舷观景座 · 07A", "尾段左舷窗位，后段可看分离助推器远去（押金 110 工分）", ViewKind.PORT_WINDOW, SeatClass.ECONOMY, 110, 2, 0),
+        CabinSeat("e_07c", "07C", "经济舱静音座 · 07C", "经济舱标准航座（押金 100 工分），近静音舱段", ViewKind.QUIET_POD, SeatClass.ECONOMY, 100, 2, 1),
+        CabinSeat("engine_d", "07D", "尾舱动力观察座 · 07D", "面向尾部发动机组视角，点火段看马赫环与尾焰喷射最震撼", ViewKind.ENGINE_AFT, SeatClass.ECONOMY, 120, 2, 2),
+        CabinSeat("e_07f", "07F", "经济舱右舷观景座 · 07F", "尾段右舷窗位，视角开阔（押金 110 工分）", ViewKind.STARBOARD_WINDOW, SeatClass.ECONOMY, 110, 2, 3)
     )
+
+    /** 自研原创星舰/运载火箭型号（仅改变外观构型与尾焰配色，不影响票价或物理规则）。 */
+    data class RocketModel(
+        val id: String, val nameZh: String, val shortName: String, val taglineZh: String,
+        val bodyColorArgb: Long, val accentColorArgb: Long, val plumeColorArgb: Long,
+        val boosterCount: Int, val engineCount: Int, val lengthRatio: Float, val gridFins: Boolean
+    )
+
+    val rocketModels: List<RocketModel> = listOf(
+        RocketModel("chixiao", "赤霄 · 重型双助推火箭", "赤霄", "白身朱纹双助推 · 五机并联橙金尾焰", 0xFFF8FAFCL, 0xFFE53935L, 0xFFFF7043L, 2, 5, 1.0f, true),
+        RocketModel("qingluan", "青鸾 · 银翼单芯星舰", "青鸾", "银灰金属流线箭体 · 无助推干净剪影", 0xFFCFD8DCL, 0xFF37474FL, 0xFF4FC3F7L, 0, 3, 1.14f, true),
+        RocketModel("yaoguang", "瑶光 · 深空四助推巡天箭", "瑶光", "靛蓝金环四助推 · 高推重比远深空构型", 0xFFF1F5F9L, 0xFF2563EBL, 0xFF818CF8L, 4, 3, 1.06f, false),
+        RocketModel("liuying", "流萤 · 轻型快响轨道器", "流萤", "翠绿腰线短粗灵巧箭体 · 单喷管聚能尾焰", 0xFFFFFFFFL, 0xFF10B981L, 0xFFFFCA28L, 2, 1, 0.88f, false)
+    )
+
+    fun rocketModel(id: String): RocketModel = rocketModels.firstOrNull { it.id == id } ?: rocketModels.first()
 
     data class LaunchSite(val id: String, val nameZh: String, val latDeg: Double, val lonDeg: Double, val noteZh: String)
 

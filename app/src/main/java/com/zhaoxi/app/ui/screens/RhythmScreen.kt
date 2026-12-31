@@ -1006,7 +1006,7 @@ fun RhythmScreen(
             confirmButton = {
                 PressBox(
                     onClick = { showAbandon = false; FocusEngine.abandon() },
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Coral).padding(horizontal = 18.dp, vertical = 10.dp)
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(com.zhaoxi.app.ui.theme.CoralBtn).padding(horizontal = 18.dp, vertical = 10.dp)
                 ) { Text(AppLang.t("仍然放弃", "Give up anyway"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White) }
             },
             dismissButton = {
@@ -1070,7 +1070,7 @@ fun RhythmScreen(
                                 onBanner(AppLang.t("找到「朝夕」并允许「使用情况访问」后返回", "Find Zhaoxi and allow Usage Access, then come back"))
                             },
                             modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(RoundedCornerShape(12.dp)).background(AmberSoft).padding(vertical = 9.dp)
-                        ) { Text(AppLang.t("去开启「使用情况访问」", "Open Usage Access settings"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Amber) }
+                        ) { Text(AppLang.t("去开启「使用情况访问」", "Open Usage Access settings"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.AmberStrong) }
                     }
                     if (filtered.isEmpty()) {
                         Column(Modifier.fillMaxWidth().padding(vertical = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1409,7 +1409,7 @@ private fun StudyRoom(state: ZhaoxiState, onBanner: (String) -> Unit, onPeers: (
                         onBanner(AppLang.t("已退出房间", "Left the room"))
                     },
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(CoralSoft).padding(horizontal = 11.dp, vertical = 7.dp)
-                ) { Text(if (hosting) AppLang.t("关房", "Close") else AppLang.t("退出", "Leave"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Coral) }
+                ) { Text(if (hosting) AppLang.t("关房", "Close") else AppLang.t("退出", "Leave"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.CoralStrong) }
             }
         }
         room?.let { r ->

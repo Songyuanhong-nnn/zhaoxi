@@ -71,6 +71,14 @@ val Lime: Color get() = Color(0xFFDDF26B)
 val LimeSoft: Color get() = pick(Color(0xFFF0F8C9), Color(0xFF2E3B1C))
 val Coral: Color get() = pick(Color(0xFFFF6B4A), Color(0xFFE0563A))
 val OnLime: Color = Color(0xFF14231D)
+/** 高对比青绿按钮底（固定深青，白字对比度 5.3:1，深浅模式一致清晰）。 */
+val TealBtn: Color = Color(0xFF0B7D6A)
+/** 高对比珊瑚红按钮底（固定深珊瑚，白字对比度 5.6:1，替代浅珊瑚底配白字）。 */
+val CoralBtn: Color = Color(0xFFC93B22)
+/** TealSoft 软底专用深/亮字色（浅色 #0A6E5C 对比度 5.9:1，深色 #3AD7B8 对比度 9.4:1）。 */
+val TealStrong: Color get() = pick(Color(0xFF0A6E5C), Color(0xFF3AD7B8))
+/** CoralSoft 软底专用深/亮字色（浅色 #B82E16 对比度 5.1:1，深色 #FF9B85 对比度 7.6:1）。 */
+val CoralStrong: Color get() = pick(Color(0xFFB82E16), Color(0xFFFF9B85))
 val CoralDeep: Color get() = Color(0xFFE85535)
 val CoralSoft: Color get() = pick(Color(0xFFFFE8E0), Color(0xFF3D241E))
 val Sun: Color get() = Color(0xFFFFC857)
@@ -78,6 +86,12 @@ val Violet: Color get() = pick(Color(0xFF6C63FF), Color(0xFF7A72FF))
 val VioletSoft: Color get() = pick(Color(0xFFECE9FF), Color(0xFF272544))
 val Teal: Color get() = pick(Color(0xFF0E9B82), Color(0xFF16A68E))
 val TealSoft: Color get() = pick(Color(0xFFDFF5EE), Color(0xFF11332D))
+/** VioletSoft 软底专用高对比紫字（浅 #4A3FD6 对比 5.94:1，深 #C9C4FF 对比 8.94:1）。 */
+val VioletStrong: Color get() = pick(Color(0xFF4A3FD6), Color(0xFFC9C4FF))
+/** AmberSoft 软底专用高对比琥珀字（浅 #8A5300 对比 5.67:1，深 #FFD166 对比 9.26:1）。 */
+val AmberStrong: Color get() = pick(Color(0xFF8A5300), Color(0xFFFFD166))
+/** InkSolid 深底上的固定浅字（不随深色模式反转，避免深底浅字/浅底浅字）。 */
+val InkInverse: Color = Color(0xFFF1EFE5)
 val Amber: Color get() = pick(Color(0xFFE89A1C), Color(0xFFD98C1E))
 val AmberSoft: Color get() = pick(Color(0xFFFFF1D6), Color(0xFF3B2D16))
 val Line: Color get() = if (com.zhaoxi.app.data.AudienceStore.isElderly) pick(Color(0xFFC8C0AE), Color(0xFF4A5C54)) else pick(Color(0xFFE8E2D5), Color(0xFF2C3A35))

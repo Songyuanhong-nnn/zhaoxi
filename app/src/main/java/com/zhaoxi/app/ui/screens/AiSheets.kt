@@ -539,7 +539,7 @@ fun AiAssistantSheet(
                     error != null -> Column(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CoralSoft.copy(alpha = 0.7f)).padding(16.dp)
                     ) {
-                        Text("这次没有成功", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Coral)
+                        Text("这次没有成功", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.CoralStrong)
                         Spacer(Modifier.height(5.dp))
                         Text(error!!, fontFamily = Sans, fontSize = 12.sp, lineHeight = 19.sp, color = Ink)
                         Spacer(Modifier.height(10.dp))

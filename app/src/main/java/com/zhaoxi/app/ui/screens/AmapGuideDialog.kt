@@ -191,7 +191,7 @@ fun AmapGuideDialog(onClose: () -> Unit, onKeySaved: (String) -> Unit = {}) {
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("服务平台    [ Web服务  ▼ ]", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
                             Spacer(Modifier.width(6.dp))
-                            Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Lime).padding(horizontal = 6.dp, vertical = 2.dp)) { Text("← 选这个！", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                            Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Lime).padding(horizontal = 6.dp, vertical = 2.dp)) { Text("← 选这个！", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.OnLime) }
                         }
                         Text("IP 白名单   [ （留空）             ]", fontFamily = Sans, fontSize = 11.sp, color = InkSoft, modifier = Modifier.padding(top = 4.dp))
                         Spacer(Modifier.height(6.dp))
@@ -287,13 +287,13 @@ private fun GuideStepCard(num: Int, title: String, done: Boolean, onToggle: () -
 
 @Composable
 private fun FakeConsoleBox(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFF4F6FA)).border(1.dp, Color(0xFFD5DDE8), RoundedCornerShape(12.dp)).padding(10.dp)) { content() }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(12.dp)).padding(10.dp)) { content() }
 }
 
 @Composable
 private fun FakeButton(label: String, blue: Boolean) {
     Box(Modifier.clip(RoundedCornerShape(6.dp)).background(if (blue) Color(0xFF2F6BFF) else PaperDeep).padding(horizontal = 10.dp, vertical = 5.dp)) {
-        Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (blue) Color.White else Ink)
     }
 }
 
@@ -304,8 +304,8 @@ private fun GuideLinkBtn(label: String, url: String, open: (String) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("🔗", fontFamily = Sans, fontSize = 13.sp)
             Spacer(Modifier.width(6.dp))
-            Text(label, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.weight(1f))
-            Text("↗", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Teal)
+            Text(label, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong, modifier = Modifier.weight(1f))
+            Text("↗", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
         }
     }
 }

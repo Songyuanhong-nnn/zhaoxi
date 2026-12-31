@@ -435,7 +435,7 @@ fun TodayScreen(
                                 Box(
                                     Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable(onClick = onOpenCalendar)
                                         .padding(horizontal = 11.dp, vertical = 7.dp)
-                                ) { Text("全部日程 ›", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                                ) { Text("全部日程 ›", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                             }
 
                             if (memorialTitles.isNotEmpty()) {
@@ -583,7 +583,7 @@ fun TodayScreen(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(TealSoft)
                                     .clickable(onClick = onOpenNews).padding(vertical = 9.dp),
                                 contentAlignment = Alignment.Center
-                            ) { Text("去阅读角读一篇 ›", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                            ) { Text("去阅读角读一篇 ›", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                         }
                     }
 
@@ -615,7 +615,7 @@ fun TodayScreen(
                             }
                             Box(
                                 Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable(onClick = onOpenClueScan).padding(horizontal = 12.dp, vertical = 8.dp)
-                            ) { Text("扫描 ›", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                            ) { Text("扫描 ›", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                         }
                     }
 
@@ -1117,7 +1117,7 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
                                         com.zhaoxi.app.weather.WeatherService.saveCityInfo(context, ci, manual = true)
                                         showCityPicker = false; failed = false; retry++
                                     }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                                    Text(dt.name, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = Teal)
+                                    Text(dt.name, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = com.zhaoxi.app.ui.theme.TealStrong)
                                 }
                             }
                         }
@@ -1752,7 +1752,7 @@ private fun HighlightSlotCard(
                                 }
                                 } else {
                                     Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                                        Text(if (tk.done) "已自动结束" else "到点自动结束，无需勾选", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+                                        Text(if (tk.done) "已自动结束" else "到点自动结束，无需勾选", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                                     }
                                 }
                                 Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenTaskDetail(tk) }.padding(horizontal = 11.dp, vertical = 6.dp)) {

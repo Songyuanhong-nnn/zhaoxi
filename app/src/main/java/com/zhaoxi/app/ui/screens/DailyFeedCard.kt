@@ -129,7 +129,7 @@ fun DailyFeedCard(profile: Profile) {
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).padding(horizontal = 7.dp, vertical = 2.dp)) {
-                            Text(it.tagLabel.take(8), fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Teal)
+                            Text(it.tagLabel.take(8), fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                         }
                         Spacer(Modifier.width(6.dp))
                         Text(it.source, fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)

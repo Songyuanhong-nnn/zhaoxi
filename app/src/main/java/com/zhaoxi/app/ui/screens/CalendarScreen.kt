@@ -432,7 +432,7 @@ fun CalendarScreen(
                                 Box(
                                     modifier = Modifier.clip(RoundedCornerShape(50)).background(TealSoft).clickable(onClick = onOpenCapture)
                                         .padding(horizontal = 11.dp, vertical = 5.dp)
-                                ) { Text("＋ 拆解", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                                ) { Text("＋ 拆解", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                                 Row(
                                     modifier = Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable(onClick = onSmartPlan)
                                         .padding(horizontal = 11.dp, vertical = 5.dp),
@@ -686,7 +686,7 @@ fun CalendarScreen(
                 Box(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(TealSoft).clickable {
                     showCalSyncSettings = false; showClueDialog = true
                 }, contentAlignment = Alignment.Center) {
-                    Text("短信 / 通知行程线索（本地读取，确认后载入）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    Text("短信 / 通知行程线索（本地读取，确认后载入）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                 }
             }
         }

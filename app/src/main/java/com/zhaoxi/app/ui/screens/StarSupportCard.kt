@@ -154,7 +154,7 @@ fun StarSupportCard(state: ZhaoxiState, onBanner: (String) -> Unit) {
             Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(TealSoft).clickable {
                 openUrl("https://github.com/settings/tokens/new?scopes=public_repo&description=Zhaoxi-Star-Verify-Only")
             }.padding(horizontal = 8.dp, vertical = 8.dp)) {
-                Text("① 去建临时 Token（已预选权限）", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal, maxLines = 1)
+                Text("① 去建临时 Token（已预选权限）", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong, maxLines = 1)
             }
             Box(Modifier.clip(RoundedCornerShape(12.dp)).background(PaperDeep).clickable { openUrl("https://github.com/settings/tokens") }.padding(horizontal = 8.dp, vertical = 8.dp)) {
                 Text("撤销 Token", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
@@ -212,7 +212,7 @@ fun StarSupportCard(state: ZhaoxiState, onBanner: (String) -> Unit) {
                     }
                 }
             }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                Text("已核验 @${r.login} · 点此重试写入工分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal)
+                Text("已核验 @${r.login} · 点此重试写入工分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
             }
         }
         Text("防刷边界：公开查询任何人都能查，所以领奖励不走公开查询；Token 核验由 GitHub 官方接口确认身份，再由云端对 GitHub 数字 ID 与朝夕账号各去重一次。严格意义上的商业化防伪造（如现金返利）还需自建 GitHub OAuth 后端签名发奖，本 App 工分仅用于小镇道具与打卡。", fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 14.sp, color = InkFaint)

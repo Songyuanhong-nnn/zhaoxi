@@ -9,4 +9,5 @@
     <TextView android:id="@+id/ddl_row_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FF14231D" android:textSize="10sp" android:paddingVertical="2dp"/>
     <TextView android:id="@+id/ddl_row_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FF14231D" android:textSize="10sp" android:paddingVertical="2dp"/>
     <TextView android:id="@+id/ddl_row_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FF14231D" android:textSize="10sp" android:paddingVertical="2dp"/>
+    <TextView android:id="@+id/ddl_more" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textSize="10sp" android:textStyle="bold" android:textColor="#FF3D5A4E" android:visibility="gone"/>
 </LinearLayout>

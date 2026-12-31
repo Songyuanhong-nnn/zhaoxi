@@ -236,13 +236,13 @@ fun SharedTownHubDialog(
                             }
                             Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(TealSoft).clickable { copyText(hostUrl, "townUrl") }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) { Text("复制地址", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                                Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(TealSoft).clickable { copyText(hostUrl, "townUrl") }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) { Text("复制地址", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                                 Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(LimeSoft).clickable {
                                     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hostUrl))) }
                                 }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) { Text("本机浏览器试试", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink) }
                                 Box(Modifier.clip(RoundedCornerShape(12.dp)).background(CoralSoft).clickable {
                                     WorldService.stopHost(); hosting = false; onModeChange("off", onlineRoom, ""); onBanner("服主已关闭")
-                                }.padding(horizontal = 12.dp, vertical = 9.dp), contentAlignment = Alignment.Center) { Text("关服", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Coral) }
+                                }.padding(horizontal = 12.dp, vertical = 9.dp), contentAlignment = Alignment.Center) { Text("关服", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.CoralStrong) }
                             }
                             Spacer(Modifier.height(6.dp))
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).clickable {
@@ -321,7 +321,7 @@ fun SharedTownHubDialog(
                         HubCard(title = "同房玩家 · 实时坐标（不是固定站位）", active = false) {
                             peers.take(12).forEach { p ->
                                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(28.dp).clip(CircleShape).background(TealSoft), contentAlignment = Alignment.Center) { Text(p.name.take(1), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                                    Box(Modifier.size(28.dp).clip(CircleShape).background(TealSoft), contentAlignment = Alignment.Center) { Text(p.name.take(1), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                                     Spacer(Modifier.width(8.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(p.name + if (p.source == "web") "（网页玩家）" else "", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
@@ -339,7 +339,7 @@ fun SharedTownHubDialog(
                         Text("刚才今日页那排「小秘书/小组好友」入口已经收进各自场景：好友和小组看板归到同服与协作这里；会议识别在拆解页；调休平移在日历页；账单导入在记账里。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft)
                         Spacer(Modifier.height(8.dp))
                         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(TealSoft).clickable { onOpenGroup() }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                            Text("打开好友码与小组共享任务", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal)
+                            Text("打开好友码与小组共享任务", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                         }
                     }
                 }

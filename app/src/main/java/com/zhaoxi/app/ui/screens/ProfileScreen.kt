@@ -434,7 +434,7 @@ fun ProfileScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(TealSoft), contentAlignment = Alignment.Center) {
-                    Text("☁", fontFamily = Display, fontSize = 18.sp, color = Teal)
+                    Text("☁", fontFamily = Display, fontSize = 18.sp, color = com.zhaoxi.app.ui.theme.TealStrong)
                 }
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) {
@@ -831,87 +831,73 @@ fun ProfileScreen(
                             }
                         }
                     )
-                    // 使用人群与界面：按人群整套联动字号、对比度、首页模块与触控目标（含老年人界面）
-                    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                        Text("使用人群与界面", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Text("按使用人群整套切换界面与首页模块；切换后仍可单独微调字体大小", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
-                        Spacer(Modifier.height(8.dp))
-                        com.zhaoxi.app.data.AudienceCatalog.all.forEach { spec ->
-                            val selA = com.zhaoxi.app.data.AudienceStore.current == spec.id
-                            val bgA by androidx.compose.animation.animateColorAsState(
-                                if (selA) com.zhaoxi.app.ui.theme.TealSoft else PaperDeep,
-                                androidx.compose.animation.core.tween(240), label = "audBg"
-                            )
-                            Row(
-                                Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(RoundedCornerShape(16.dp)).background(bgA)
-                                    .border(if (selA) 1.5.dp else 1.dp, if (selA) com.zhaoxi.app.ui.theme.Teal else Line, RoundedCornerShape(16.dp))
-                                    .clickable {
-                                        if (!selA) {
-                                            com.zhaoxi.app.data.AudienceStore.apply(context, spec.id)
-                                            onBanner("已切换到「${spec.title}」界面，字号、对比度与首页模块已同步适配")
-                                        }
-                                    }.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                    // 使用人群与界面（去重单入口 + 可伸展/收起折叠面板）
+                    var audienceExpanded by remember { mutableStateOf(false) }
+                    val currentAudience = com.zhaoxi.app.data.AudienceCatalog.all.firstOrNull { it.id == com.zhaoxi.app.data.AudienceStore.current }
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(18.dp)).background(Paper).padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { audienceExpanded = !audienceExpanded }.padding(vertical = 8.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("使用人群与界面", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Text(
+                                    if (currentAudience != null) "当前：${currentAudience.emoji} ${currentAudience.title} · 点此行伸展/收起" else "点此行伸展/收起切换人群界面",
+                                    fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft
+                                )
+                            }
+                            Box(
+                                Modifier.clip(RoundedCornerShape(50)).background(if (audienceExpanded) com.zhaoxi.app.ui.theme.TealSoft else PaperDeep)
+                                    .padding(horizontal = 11.dp, vertical = 6.dp)
                             ) {
-                                Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(CardWhite), contentAlignment = Alignment.Center) {
-                                    Text(spec.emoji, fontSize = 22.sp)
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(spec.title, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                        if (selA) {
-                                            Spacer(Modifier.width(6.dp))
-                                            Box(Modifier.clip(RoundedCornerShape(50)).background(com.zhaoxi.app.ui.theme.Teal).padding(horizontal = 7.dp, vertical = 2.dp)) {
-                                                Text("当前使用", fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                            }
-                                        }
-                                    }
-                                    Text(spec.subtitle, fontFamily = Sans, fontSize = 11.sp, lineHeight = 15.sp, color = InkSoft, modifier = Modifier.padding(top = 2.dp))
-                                    Text(spec.highlights, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = if (selA) com.zhaoxi.app.ui.theme.Teal else InkFaint, modifier = Modifier.padding(top = 2.dp))
-                                }
+                                Text(if (audienceExpanded) "收起 ∧" else "展开 ∨", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                             }
                         }
-                    }
-                    // 使用人群与界面：按人群整套联动字号、对比度、首页模块与触控目标（含老年人界面）
-                    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                        Text("使用人群与界面", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Text("按使用人群整套切换界面与首页模块；切换后仍可单独微调字体大小", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
-                        Spacer(Modifier.height(8.dp))
-                        com.zhaoxi.app.data.AudienceCatalog.all.forEach { spec ->
-                            val selA = com.zhaoxi.app.data.AudienceStore.current == spec.id
-                            val bgA by androidx.compose.animation.animateColorAsState(
-                                if (selA) com.zhaoxi.app.ui.theme.TealSoft else PaperDeep,
-                                androidx.compose.animation.core.tween(240), label = "audBg"
-                            )
-                            Row(
-                                Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(RoundedCornerShape(16.dp)).background(bgA)
-                                    .border(if (selA) 1.5.dp else 1.dp, if (selA) com.zhaoxi.app.ui.theme.Teal else Line, RoundedCornerShape(16.dp))
-                                    .clickable {
-                                        if (!selA) {
-                                            com.zhaoxi.app.data.AudienceStore.apply(context, spec.id)
-                                            onBanner("已切换到「${spec.title}」界面，字号、对比度与首页模块已同步适配")
-                                        }
-                                    }.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(CardWhite), contentAlignment = Alignment.Center) {
-                                    Text(spec.emoji, fontSize = 22.sp)
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(spec.title, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                        if (selA) {
-                                            Spacer(Modifier.width(6.dp))
-                                            Box(Modifier.clip(RoundedCornerShape(50)).background(com.zhaoxi.app.ui.theme.Teal).padding(horizontal = 7.dp, vertical = 2.dp)) {
-                                                Text("当前使用", fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = audienceExpanded,
+                            enter = androidx.compose.animation.expandVertically(animationSpec = androidx.compose.animation.core.tween(260)) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)),
+                            exit = androidx.compose.animation.shrinkVertically(animationSpec = androidx.compose.animation.core.tween(220)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160))
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                                Text("按使用人群整套切换界面与首页模块；切换后仍可单独微调字体大小", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft, modifier = Modifier.padding(bottom = 8.dp, start = 4.dp))
+                            com.zhaoxi.app.data.AudienceCatalog.all.forEach { spec ->
+                                val selA = com.zhaoxi.app.data.AudienceStore.current == spec.id
+                                val bgA by androidx.compose.animation.animateColorAsState(
+                                    if (selA) com.zhaoxi.app.ui.theme.TealSoft else PaperDeep,
+                                    androidx.compose.animation.core.tween(240), label = "audBg"
+                                )
+                                Row(
+                                    Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(RoundedCornerShape(16.dp)).background(bgA)
+                                        .border(if (selA) 1.5.dp else 1.dp, if (selA) com.zhaoxi.app.ui.theme.Teal else Line, RoundedCornerShape(16.dp))
+                                        .clickable {
+                                            if (!selA) {
+                                                com.zhaoxi.app.data.AudienceStore.apply(context, spec.id)
+                                                onBanner("已切换到「${spec.title}」界面，字号、对比度与首页模块已同步适配")
+                                            }
+                                        }.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(CardWhite), contentAlignment = Alignment.Center) {
+                                        Text(spec.emoji, fontSize = 22.sp)
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(spec.title, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                            if (selA) {
+                                                Spacer(Modifier.width(6.dp))
+                                                Box(Modifier.clip(RoundedCornerShape(50)).background(com.zhaoxi.app.ui.theme.Teal).padding(horizontal = 7.dp, vertical = 2.dp)) {
+                                                    Text("当前使用", fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                                }
                                             }
                                         }
+                                        Text(spec.subtitle, fontFamily = Sans, fontSize = 11.sp, lineHeight = 15.sp, color = InkSoft, modifier = Modifier.padding(top = 2.dp))
+                                        Text(spec.highlights, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = if (selA) com.zhaoxi.app.ui.theme.TealStrong else InkFaint, modifier = Modifier.padding(top = 2.dp))
                                     }
-                                    Text(spec.subtitle, fontFamily = Sans, fontSize = 11.sp, lineHeight = 15.sp, color = InkSoft, modifier = Modifier.padding(top = 2.dp))
-                                    Text(spec.highlights, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = if (selA) com.zhaoxi.app.ui.theme.Teal else InkFaint, modifier = Modifier.padding(top = 2.dp))
                                 }
+                            }
                             }
                         }
                     }
@@ -1244,7 +1230,7 @@ fun ProfileScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(Icons.Rounded.Coffee, null, tint = Coral, modifier = Modifier.size(12.dp))
-                                Text("一杯咖啡", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Coral)
+                                Text("一杯咖啡", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.CoralStrong)
                             }
                         }
                     )
@@ -1272,6 +1258,7 @@ fun ProfileScreen(
     if (showWhatsNew) {
         val notes = listOf(
             "v2.22.0" to "英语阅读改为系统按有效前台时长、阅读覆盖与理解自测自动判定完成（后台暂停计时，无手动打卡）；日历与今日同一节日/生日只显示一次（物件导览内嵌到节日卡片上）；小镇烟花天景归入建筑后层修复与框穿模、移除中央许愿池、节日标题移出画面中央；接入现实天气具象化（下雨打伞、下雪穿厚呼白气、冰雹护头逃跑、大风流线落叶、多层软雾）与居民行为；模拟测试弹窗全部改为纯虚构脱敏数据并直接弹朝夕自家确认窗；新增微信/支付宝消费线索识别（过滤广告收款退款），经确认弹窗后记入记账。",
+            "v2.24.0" to "①星舰航程全面重做：火箭型号自选（赤霄/青鸾/瑶光/流萤不同构型）、母港地球自转定位动画、目的地穿云放大过渡、目的地列表展开收起、时长 5 的倍数且可直接输入（最小 15 分钟）、座位改俯视图点选（商务舱/经济舱不同标价、默认 100 工分起可自定义押金）、船票从上方出票口向下滑动打印动画、安检改穿宇航服/戴头盔/系安全带/舱门增压自动动画（不打钩、飞行自检保留）、航行数字渐隐式更新、火箭分离连续平滑动画、降落伞两段充气与海面溅落完整动画、日志改名「星舰航空日志」默认只展最新 5 条；需累计专注满 60 分钟且工分 >50 解锁，未解锁可预览地图/座位/打印动画但不可出票点火；舱内蓝牙改一键准备扫描、自动监听与断线重连、过滤耳机手表。②根治手机 Agent 经 MCP 重复建日程：云端与本地 MCP 内容级幂等去重、不同 id 同槽合并回写墓碑、排除自有 ICS 订阅日历回灌；手机日历导入日程删除必须二次确认，确认后写入持久防复活黑名单（换 eventId 也不再读回）。③适用人群重复窗口合并为一个可伸展收起的折叠面板。④小镇：特定节日时屏幕雨雪风雾缩减到 0.22 倍并收起叠层天气胶囊，画面简洁看得清节日内容；修复竖屏点按热区只移动不互动（统一热区池、可达落脚点与到达/近距兜底自动触发）。⑤修复桌面小组件字色/行高/刷新与深色模式全软件对比度；新增版本互传升级（WiFi/热点/蓝牙零云耗）。",
             "v2.23.0" to "①新增原创星舰航程强制专注（专注页第三标签「星舰」）：真实银河系旋臂与近邻 45 光年罗盘、今日 JPL 行星位置与距离航线、近地轨道倾角星图，可选 12 个真实目的地（天宫/ISS/月球/火星/比邻星/银心等），选舱位（5 种不同实景视角）、领船票（工分押金或助学金票）、系好安全带四步安检、飞行模式+关闭 WiFi+关闭移动数据硬自检（蓝牙可做舱内通信）、点火进入强制专注，违规超 10 秒触发返回舱伞降中止，抵达退还押金并记航海日志。②修复局域网互传：网络安全配置原只放行模拟器 10.0.2.2 导致真机小镇开服/附近互传/MCP/工具广播 HTTP 全被拦截；新增 UDP 信标与多网段多端口扫描、显示真实端口与多网卡 IP、点服主条目直接连接并显示握手结果与失败原因。③同房玩家位置改为每帧指数阻尼平滑插值、局域网心跳提速、防掉包清空与传送吸附，修复手机看网页小人卡顿闪现。",
             "v2.22.0" to "①英语阅读按有效阅读时长、滚动覆盖与理解自测自动判定完成情况，无需手动点打卡。②小镇烟花纳入深度排序不再与框穿模，删除中央许愿池，节日标题移入左上角不再居中突兀，公共节假日做成小镇特色物件实体并保留今日/日历入口去重（同一节日只显示一条）。③模拟弹窗全面脱敏（不出现真实姓名、证件、账号、座位隐私），模拟高铁票等改弹朝夕自家风格弹窗；新增微信、支付宝消费金额弹窗识别，经用户确认后记入记账本并防重复入账。④小镇天气具象化与 NPC 反应：下雨打伞、下雪打伞加穿厚、冰雹四散逃跑、大风风线与落叶、浓雾能见度渐变。⑤全局切换与文字弹出动画、所有弹窗窗口缩放淡入退场动画补齐；修复华为等机型今日页右上角完成率与「今日目标」大字挤压溢出；新增使用人群界面（长辈关怀/老年人、通用、学生、职场、青少年简明）与 145% 特大字；未登录默认进入本地体验账号（带体验编号，本地功能免费可用，云端同步/排行/云 AI 免费额度/云端同服等受限并清晰提示，登录即可解锁）；官网下载按钮改为实时解析 GitHub 最新真实安装包资产，修复旧链接 404。",
             "v2.22.0" to "①英语阅读按有效阅读时长、滚动覆盖与理解自测自动判定完成情况，无需手动点打卡。②小镇烟花纳入深度排序不再与框穿模，删除中央许愿池，节日标题移入左上角不再居中突兀，公共节假日做成小镇特色物件实体并保留今日/日历入口去重（同一节日只显示一条）。③模拟弹窗全面脱敏（不出现真实姓名、证件、账号、座位隐私），模拟高铁票等改弹朝夕自家风格弹窗；新增微信、支付宝消费金额弹窗识别，经用户确认后记入记账本并防重复入账。④小镇天气具象化与 NPC 反应：下雨打伞、下雪打伞加穿厚、冰雹四散逃跑、大风风线与落叶、浓雾能见度渐变。⑤全局切换与文字弹出动画、所有弹窗窗口缩放淡入退场动画补齐；修复华为等机型今日页右上角完成率与「今日目标」大字挤压溢出；新增使用人群界面（长辈关怀/老年人、通用、学生、职场、青少年简明）与 145% 特大字；未登录默认进入本地体验账号（带体验编号，本地功能免费可用，云端同步/排行/云 AI 免费额度/云端同服等受限并清晰提示，登录即可解锁）；官网下载按钮改为实时解析 GitHub 最新真实安装包资产，修复旧链接 404。",
@@ -1414,7 +1401,7 @@ fun ProfileScreen(
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(TealSoft.copy(alpha = 0.45f)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(if (localOn && com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.isRunning()) "✅ 本机直连 MCP 运行中（推荐）" else "本机直连 MCP", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal)
+                                Text(if (localOn && com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.isRunning()) "✅ 本机直连 MCP 运行中（推荐）" else "本机直连 MCP", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                                 Text("同一台手机上直接写入，不用联网、零延迟落盘", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
                             }
                             androidx.compose.material3.Switch(
@@ -1581,7 +1568,7 @@ fun ProfileScreen(
                     }, contentAlignment = Alignment.Center) { Text("恢复字母头像", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkSoft) }
                     Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(TealSoft).clickable {
                         showAvatarPicker = false; showNameDialog = true
-                    }, contentAlignment = Alignment.Center) { Text("修改昵称 ✎", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal) }
+                    }, contentAlignment = Alignment.Center) { Text("修改昵称 ✎", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                 }
             }
         }
@@ -1673,7 +1660,7 @@ fun ProfileScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 "此操作不可撤销。建议先「一键导出数据」留一份备份。",
-                                fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = Coral
+                                fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = com.zhaoxi.app.ui.theme.CoralStrong
                             )
                         }
                     }
@@ -1702,7 +1689,7 @@ fun ProfileScreen(
             confirmButton = {
                 if (confirmStep == 1) {
                     Box(
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Coral).clickable {
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(com.zhaoxi.app.ui.theme.CoralBtn).clickable {
                             confirmStep = 2
                         }.padding(horizontal = 18.dp, vertical = 10.dp)
                     ) { Text("继续", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
