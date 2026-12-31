@@ -121,10 +121,16 @@ object DeviceCalendarAutoSync {
                 for (a in planResult.toAdd) {
                     if (a.id !in existingIds) merged.add(a)
                 }
-                val applied = updatedMap.size + (merged.size - latest.size)
+                val dd = DeviceCalendarImportPlan.pruneManagedDuplicates(merged)
+                val applied = updatedMap.size + (merged.size - latest.size) + dd.removedCount
                 if (applied > 0) {
-                    state.replaceTasks(merged)
+                    state.replaceTasks(dd.tasks)
                 }
+                val remappedRecords = HashMap(planResult.nextState.records.mapValues { (_, r) ->
+                    val target = dd.remappedTaskIds[r.taskId]
+                    if (target != null) r.copy(taskId = target) else r
+                })
+                val cleanedNextState = DeviceCalendarImportPlan.ImportState(remappedRecords, planResult.nextState.removedKeys)
                 val summary = if (planResult.toAdd.isEmpty() && planResult.toUpdate.isEmpty()) {
                     "手机日历已同步：普通日程、生日、纪念日与公共节假日均已是最新（无新增变化）"
                 } else {
@@ -134,7 +140,7 @@ object DeviceCalendarAutoSync {
                     if (planResult.toUpdate.isNotEmpty()) parts.add("更新 ${planResult.toUpdate.size}")
                     "已从手机日历同步到朝夕正式日程：${parts.joinToString("，")}"
                 }
-                saveState(appCtx, planResult.nextState, summary)
+                saveState(appCtx, cleanedNextState, summary)
                 summary
             }
         }

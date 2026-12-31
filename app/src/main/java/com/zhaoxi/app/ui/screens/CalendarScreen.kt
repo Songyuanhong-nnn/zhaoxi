@@ -109,6 +109,8 @@ import java.time.YearMonth
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.min
 import com.zhaoxi.app.ui.theme.InkSolid
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 
 @Composable
 fun CalendarScreen(
@@ -318,7 +320,8 @@ fun CalendarScreen(
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
                 val forward = targetState > initialState
-                (fadeIn(tween(110))) togetherWith (fadeOut(tween(90)))
+                (fadeIn(tween(240)) + slideInHorizontally(tween(270)) { if (forward) it / 8 else -it / 8 } + scaleIn(tween(260), initialScale = 0.985f)) togetherWith
+                    (fadeOut(tween(160)) + slideOutHorizontally(tween(190)) { if (forward) -it / 10 else it / 10 })
             },
             label = "calendarSub"
         ) { page ->
@@ -445,7 +448,7 @@ fun CalendarScreen(
                         }
                     }
 
-                    if (selectedBuiltins.isNotEmpty()) {
+                    if (!autoImportOn && selectedBuiltins.isNotEmpty()) {
                         item(key = "builtin_holiday_strip") {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 selectedBuiltins.forEach { h ->
@@ -469,7 +472,7 @@ fun CalendarScreen(
                         }
                     }
 
-                    if (selectedTotal == 0 && selectedBuiltins.isEmpty()) {
+                    if (selectedTotal == 0 && (autoImportOn || selectedBuiltins.isEmpty())) {
                         item(key = "emptyAgenda") {
                             Column(
                                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
@@ -484,7 +487,7 @@ fun CalendarScreen(
                         }
                     } else {
                         val bdays = deviceEvents.filter { it.birthday }
-                        if (bdays.isNotEmpty()) {
+                        if (!autoImportOn && bdays.isNotEmpty()) {
                             item(key = "bday_strip") {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     bdays.forEach { ev ->
@@ -520,6 +523,12 @@ fun CalendarScreen(
                                     onClick = { onOpenTask(task) },
                                     onToggle = { state.toggleTask(task.id) },
                                     onToggleImportant = { onToggleImportant(task.id) },
+                                    onOpenFestivalItems = run {
+                                        val def = com.zhaoxi.app.data.HolidayExperience.matchByTitle(task.title) ?: selectedBuiltins.firstOrNull()?.def
+                                        if (def != null && (task.source == "festival" || task.source == "device_calendar" || !task.isProcessItem)) {
+                                            { festivalGuideItem = com.zhaoxi.app.data.BuiltinHoliday(def, selectedDate) }
+                                        } else null
+                                    },
                                     modifier = Modifier.animateItem(
                                         fadeInSpec = tween(220),
                                         placementSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
@@ -625,7 +634,7 @@ fun CalendarScreen(
             festivalName = h.def.name,
             dateText = "${h.date} · " + (if (h.date == today) "就是今天！" else "节日当天小镇布置"),
             customTip = "${h.def.tip}。节日当天小镇广场会布置下面对应的物品与实体，进小镇即可近距离感受节日。",
-            items = com.zhaoxi.app.data.HolidayExperience.townItemsForTheme(h.def.theme ?: com.zhaoxi.app.data.TownTheme.NONE),
+            items = com.zhaoxi.app.data.HolidayExperience.townItemsForDef(h.def),
             linkedTasks = selectedTasks.filter { it.date == h.date.toString() },
             onOpenTown = { festivalGuideItem = null; onOpenTown() },
             onClose = { festivalGuideItem = null }

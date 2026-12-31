@@ -171,11 +171,13 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import com.zhaoxi.app.ui.theme.InkSolid
+import com.zhaoxi.app.ui.components.sectionTransition
 
 class MainActivity : ComponentActivity() {
  
     internal val pendingOpen = mutableStateOf<String?>(null)
     internal val pendingText = mutableStateOf<String?>(null)
+    internal val pendingExpenseDraft = mutableStateOf<com.zhaoxi.app.clue.ExpenseClueParser.ExpenseDraft?>(null)
 
     /** v2.5：支持系统分享（ACTION_SEND）与深链 zhaoxi://capture?text=… 把文本送进拆解页。 */
     private fun applyIntent(intent: Intent?) {
@@ -236,6 +238,16 @@ class MainActivity : ComponentActivity() {
             val ct = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_TEXT).orEmpty()
             com.zhaoxi.app.clue.ClueHandoff.latestIntentId = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_ID).orEmpty()
             if (ct.isNotBlank()) { open = "clue"; text = ct }
+        } else if (intent.action == com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_EXPENSE_CONFIRM) {
+            val amt = intent.getDoubleExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_AMOUNT, -1.0)
+            if (amt > 0.0 && amt.isFinite()) {
+                pendingExpenseDraft.value = com.zhaoxi.app.clue.ExpenseClueParser.ExpenseDraft(
+                    amount = amt,
+                    merchant = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MERCHANT).orEmpty(),
+                    category = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_CATEGORY).orEmpty(),
+                    sourceLabel = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SOURCE).orEmpty()
+                )
+            }
         } else if (intent.action == Intent.ACTION_VIEW) {
             val data = intent.data
             if (data != null && (data.scheme == "zhaoxi" || data.host == "capture")) {
@@ -287,7 +299,7 @@ class MainActivity : ComponentActivity() {
 private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String?>, textRequest: androidx.compose.runtime.MutableState<String?>) {
     val context = LocalContext.current
     val appContext = context.applicationContext
-    remember { AppLang.init(appContext); com.zhaoxi.app.ui.theme.AppTheme.load(appContext); true }
+    remember { AppLang.init(appContext); com.zhaoxi.app.ui.theme.AppTheme.load(appContext); com.zhaoxi.app.data.AudienceStore.load(appContext); true }
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     val appDark = com.zhaoxi.app.ui.theme.AppTheme.dark
     androidx.compose.runtime.SideEffect { com.zhaoxi.app.ui.theme.AppTheme.systemDark = systemDark }
@@ -342,6 +354,22 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     var clueConfirmText by remember { mutableStateOf<String?>(null) }
     var clueConfirmSource by remember { mutableStateOf("") }
     var clueHandoffId by remember { mutableStateOf("") }
+    var expenseDraft by remember { mutableStateOf<com.zhaoxi.app.clue.ExpenseClueParser.ExpenseDraft?>(null) }
+    var expenseSim by remember { mutableStateOf(false) }
+    LaunchedEffect(context) {
+        val act = context as? MainActivity ?: return@LaunchedEffect
+        while (true) {
+            val d = act.pendingExpenseDraft.value
+            if (d != null) {
+                if (expenseDraft == null && clueConfirmText == null) {
+                    expenseDraft = d
+                    expenseSim = false
+                }
+                act.pendingExpenseDraft.value = null
+            }
+            kotlinx.coroutines.delay(200L)
+        }
+    }
     var showImapFromClue by remember { mutableStateOf(false) }
     var showClueScanMain by remember { mutableStateOf(false) }
 
@@ -376,6 +404,32 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
         )
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
+    // 消费线索前台广播：App 在前台时立即弹出朝夕自家「消费线索确认」弹窗（与真实后台点开通知的弹窗完全相同）
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val expReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                val i = intent ?: return
+                val amt = i.getDoubleExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_AMOUNT, -1.0)
+                if (amt <= 0.0 || !amt.isFinite()) return
+                if (expenseDraft == null && clueConfirmText == null) {
+                    expenseDraft = com.zhaoxi.app.clue.ExpenseClueParser.ExpenseDraft(
+                        amount = amt,
+                        merchant = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MERCHANT).orEmpty(),
+                        category = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_CATEGORY).orEmpty(),
+                        sourceLabel = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SOURCE).orEmpty()
+                    )
+                    expenseSim = i.getBooleanExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SIM, false)
+                }
+            }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            context, expReceiver,
+            android.content.IntentFilter(com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_EXPENSE_LIVE),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose { runCatching { context.unregisterReceiver(expReceiver) } }
     }
 
     var todayFocusDate by remember { mutableStateOf<String?>(null) }
@@ -788,6 +842,19 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             onOpenImapSettings = { showImapFromClue = true }
         )
     }
+    expenseDraft?.takeIf { clueConfirmText == null }?.let { d ->
+        com.zhaoxi.app.ui.screens.ExpenseConfirmDialog(
+            draft = d,
+            sourceLabel = if (expenseSim) "朝夕模拟" else d.sourceLabel,
+            isSimulation = expenseSim,
+            onDismiss = { expenseDraft = null },
+            onConfirm = { amt, merchant, cat, dateIso ->
+                state.addLedger(dateIso, amt, cat, note = merchant)
+                expenseDraft = null
+                banner = "已记入记账：$cat ¥" + "%.2f".format(amt) + "（" + merchant + "）"
+            }
+        )
+    }
     if (showImapFromClue) {
         com.zhaoxi.app.ui.screens.ImapSettingsDialog(onClose = { showImapFromClue = false })
     }
@@ -818,8 +885,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             scaleX = 0.972f + 0.028f * gateAlpha
             scaleY = 0.972f + 0.028f * gateAlpha
         }) {
-        // 性能优化：Tab 直接切换，避免过渡期间同时组合并绘制两棵大页面树造成卡顿掉帧
-        Box(modifier = Modifier.fillMaxSize()) {
+        // 单页面树过渡：Tab 切换只组合一棵页面树，用绘制层动画平滑衔接（不同时组合两棵大页面树，也不生硬直跳）
+        Box(modifier = Modifier.fillMaxSize().sectionTransition(tab)) {
             when (tab) {
                 "today" -> TodayScreen(
                     state = state,
@@ -1309,7 +1376,12 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         )
     }
 
-    if (showPermissionCheck) {
+    AnimatedVisibility(
+        visible = showPermissionCheck,
+        modifier = Modifier.fillMaxSize(),
+        enter = slideInVertically(tween(320)) { it } + fadeIn(tween(220)),
+        exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(200))
+    ) {
         // v2.7.9 配置向导：识别机型 → 跳对应系统页 / 应用内页 + 悬浮引导卡
         SetupGuideScreen(
             onClose = {
@@ -1443,6 +1515,7 @@ private fun BottomDock(
     onCapture: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val elderly = com.zhaoxi.app.data.AudienceStore.isElderly
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -1453,7 +1526,7 @@ private fun BottomDock(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(72.dp)
+                .height(if (elderly) 88.dp else 72.dp)
                 .shadow(18.dp, shape, clip = false, ambientColor = Ink.copy(alpha = 0.14f), spotColor = Ink.copy(alpha = 0.18f))
                 .clip(shape)
                 .background(CardWhite)
@@ -1479,7 +1552,7 @@ private fun BottomDock(
             Box(
                 modifier = Modifier
                     .tourAnchor("capture")
-                    .size(56.dp)
+                    .size(if (elderly) 62.dp else 56.dp)
                     .shadow(12.dp, CircleShape, clip = false, ambientColor = Coral.copy(alpha = 0.38f), spotColor = Coral.copy(alpha = 0.45f))
                     .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(Color(0xFFFF8A62), Coral)))
@@ -1489,7 +1562,7 @@ private fun BottomDock(
                 Icon(Icons.Rounded.Add, contentDescription = "智能拆解", tint = Color.White, modifier = Modifier.size(28.dp))
             }
             Spacer(Modifier.height(2.dp))
-            Text(AppLang.t("拆解", "Capture"), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+            Text(AppLang.t("拆解", "Capture"), fontFamily = Sans, fontSize = if (elderly) 12.sp else 10.sp, fontWeight = FontWeight.Bold, color = InkSoft)
         }
     }
 }
@@ -1504,23 +1577,24 @@ private fun DockItem(
     modifier: Modifier = Modifier
 ) {
     val pill by animateColorAsState(if (selected) Lime else Color.Transparent, tween(220), label = "dockPill")
-    val tint by animateColorAsState(if (selected) InkSolid else InkFaint, tween(220), label = "dockTint")
+    val elderlyDock = com.zhaoxi.app.data.AudienceStore.isElderly
+    val tint by animateColorAsState(if (selected) InkSolid else if (elderlyDock) InkSoft else InkFaint, tween(220), label = "dockTint")
     Column(
         modifier = modifier.fillMaxHeight().clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Box(
-            modifier = Modifier.width(44.dp).height(28.dp).clip(RoundedCornerShape(50)).background(pill),
+            modifier = Modifier.width(if (elderlyDock) 56.dp else 44.dp).height(if (elderlyDock) 34.dp else 28.dp).clip(RoundedCornerShape(50)).background(pill),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(if (elderlyDock) 25.dp else 20.dp))
         }
         Spacer(Modifier.height(4.dp))
         Text(
             label,
             fontFamily = Sans,
-            fontSize = 10.sp,
+            fontSize = if (elderlyDock) 13.5.sp else 10.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) InkSolid else InkFaint
         )

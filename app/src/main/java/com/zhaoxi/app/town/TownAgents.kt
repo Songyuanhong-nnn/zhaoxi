@@ -748,11 +748,28 @@ class TownAgents(
     }
 
     // ---------------------------------------------------------- 主循环
-    fun tick(nowMs: Long, playerX: Float, playerY: Float, indoor: Boolean, running: Boolean) {
+    fun tick(nowMs: Long, playerX: Float, playerY: Float, indoor: Boolean, running: Boolean, panicHail: Boolean = false) {
         val dt = if (lastTick == 0L) 0f else ((nowMs - lastTick) / 1000f).coerceIn(0f, 0.1f)
         lastTick = nowMs
         val minute = minuteOfDay(nowMs)
         for (p in people) {
+            // 冰雹天气：居民双手护头惊慌逃窜（沿广场可行走区域高频变向跑动），冰雹停后自动恢复作息
+            if (panicHail && !indoor && !p.isAsleep) {
+                val dirPair = TownWeatherFx.hailFleeVector(p.index, nowMs)
+                val runStep = (SPEED * 2.7f * dt).coerceAtMost(14f)
+                val nx = p.x + dirPair.first * runStep
+                val ny = p.y + dirPair.second * runStep
+                var moved = false
+                if (TownWorldGeometry.walkable(TownScene.TOWN, nx, ny)) { p.x = nx; p.y = ny; moved = true }
+                else if (TownWorldGeometry.walkable(TownScene.TOWN, p.x + dirPair.second * runStep, p.y - dirPair.first * runStep)) {
+                    p.x += dirPair.second * runStep; p.y -= dirPair.first * runStep; moved = true
+                }
+                p.facing = if (dirPair.first >= 0f) 1 else -1
+                p.walking = moved
+                p.arrived = false
+                p.headingToDorm = false
+                continue
+            }
             // 同行：被邀请后跟着玩家走，结束后回到自己的日程
             if (p.followUntil > 0L) {
                 if (indoor || nowMs >= p.followUntil) {

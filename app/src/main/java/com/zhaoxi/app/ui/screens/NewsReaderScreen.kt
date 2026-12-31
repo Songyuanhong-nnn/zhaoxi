@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -120,7 +121,62 @@ fun NewsReaderScreen(
     LaunchedEffect(scroll.value, scroll.maxValue, art.id) {
         if (scroll.maxValue > 0 && scroll.value >= scroll.maxValue - 24) scrolledEnd = true
     }
-    // 不再自动打卡：由用户在下方主动点击「记录一次阅读」，按自己的频率累计
+    // v2.22.0：英语阅读由系统自己判断完成情况（有效前台时长 + 最大阅读覆盖 + 理解核验），无手动打卡按钮
+    var activeSeconds by remember(art.id) { mutableIntStateOf(0) }
+    var maxScrollFraction by remember(art.id) { mutableStateOf(0f) }
+    var quizPassed by remember(art.id) { mutableStateOf(false) }
+    var quizSeed by remember(art.id) { mutableIntStateOf(0) }
+    var quizHint by remember(art.id) { mutableStateOf("") }
+    var recordedThisSession by remember(art.id) { mutableStateOf(false) }
+    var resumed by remember { mutableStateOf(true) }
+
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            when (ev) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> resumed = true
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE, androidx.lifecycle.Lifecycle.Event.ON_STOP -> resumed = false
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    LaunchedEffect(art.id, resumed) {
+        while (true) {
+            kotlinx.coroutines.delay(1000L)
+            if (resumed) activeSeconds += 1
+        }
+    }
+
+    LaunchedEffect(scroll.value, scroll.maxValue, art.id) {
+        val frac = if (scroll.maxValue <= 0) 1f else (scroll.value.toFloat() / scroll.maxValue).coerceIn(0f, 1f)
+        if (frac > maxScrollFraction) maxScrollFraction = frac
+    }
+
+    val totalWords = remember(art.id) { art.paras.sumOf { it.en.split(Regex("[^A-Za-z]+")).count { w -> w.isNotBlank() } } }
+    val judgeRes = com.zhaoxi.app.data.EnglishReadingJudge.evaluate(
+        com.zhaoxi.app.data.EnglishReadingJudge.JudgeInput(activeSeconds, maxScrollFraction, looked.size, quizPassed),
+        totalWords
+    )
+    val quizQuestion = remember(art.id, quizSeed) {
+        com.zhaoxi.app.data.EnglishReadingJudge.buildQuiz(art.vocab.map { it.w to it.cn }, (art.id.hashCode() + quizSeed * 97))
+    }
+
+    LaunchedEffect(judgeRes.completed, art.id, recordedThisSession) {
+        if (judgeRes.completed && !recordedThisSession) {
+            recordedThisSession = true
+            val (recorded, coins) = ReadingStore.recordAutoJudgedSession(ctx, state, art.id)
+            if (recorded) {
+                val todayD = java.time.LocalDate.now()
+                val engTask = com.zhaoxi.app.data.EnglishReadingJudge.matchEnglishTask(state.data.tasks, todayD)
+                if (engTask != null && !engTask.done) state.toggleTask(engTask.id)
+                Sfx.play(ctx, "coin")
+                onBanner(AppLang.t("✓ 系统自动判定英语阅读完成（有效阅读 ${activeSeconds}s · 理解核验通过）" + (if (coins > 0) " · +$coins 工分" else "") + (if (engTask != null) " · 已同步勾掉「${engTask.title}」" else ""), "Reading auto-verified"))
+            }
+        }
+    }
 
     fun pickWord(raw: String) {
         val info = NewsStore.lookup(ctx, raw, art)
@@ -280,31 +336,60 @@ fun NewsReaderScreen(
             }
         }
 
-        // 手动按频次记录（不自动开启专注、不强制滑到底）
+        // 系统自动判定进度卡（没有手动打卡按钮）：有效时长、阅读覆盖、理解核验三项达标自动记录并同步今日英语任务
         Spacer(Modifier.height(8.dp))
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(AppLang.t("今日已记录阅读 ${day.newsCount} 次", "Recorded ${day.newsCount} sessions today"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (day.newsCount > 0) Teal else Ink, modifier = Modifier.weight(1f))
-                Text(if (lookedN > 0) "已查 $lookedN 词" else "按自己的节奏来", fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
+                Text(if (judgeRes.completed) "✓ 系统已自动判定完成本次阅读" else "自动判断完成情况（无需手动打卡）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (judgeRes.completed) Teal else Ink, modifier = Modifier.weight(1f))
+                Text("今日已完成 ${day.newsCount} 次", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
             }
+            Text(
+                (if (judgeRes.durationOk) "✓" else "○") + " 有效阅读 ${activeSeconds}s / ${judgeRes.requiredSeconds}s" + (if (!resumed) "（后台暂停）" else "") +
+                "   " + (if (judgeRes.progressOk) "✓" else "○") + " 覆盖 ${(maxScrollFraction * 100).toInt()}% / 85%",
+                fontFamily = Sans, fontSize = 10.5.sp, color = if (judgeRes.durationOk && judgeRes.progressOk) Teal else InkSoft
+            )
+            Text(
+                (if (judgeRes.understandingOk) "✓ 理解核验已通过" else "○ 理解核验未完成：答对下方自测题，或查满 3 个生词"),
+                fontFamily = Sans, fontSize = 10.5.sp, color = if (judgeRes.understandingOk) Teal else InkSoft
+            )
+        }
+
+        if (!quizPassed && quizQuestion != null) {
             Spacer(Modifier.height(8.dp))
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(InkSolid)
-                    .clickable {
-                        val beforeCount = ReadingStore.day(ctx).newsCount
-                        val coins = ReadingStore.recordNewsSession(ctx, state)
-                        Sfx.play(ctx, "coin")
-                        val eng = state.data.tasks.firstOrNull {
-                            !it.done && it.date == java.time.LocalDate.now().toString() &&
-                                listOf("英语", "单词", "阅读", "背单词").any { k -> it.title.contains(k) }
-                        }
-                        if (beforeCount == 0 && eng != null) state.toggleTask(eng.id)
-                        onBanner(AppLang.t("已记录本次阅读（今日第 ${beforeCount + 1} 次）" + (if (coins > 0) " · +$coins 工分" else ""), "Session ${beforeCount + 1} recorded" + (if (coins > 0) " · +$coins coins" else "")))
-                    }.padding(vertical = 11.dp),
-                contentAlignment = Alignment.Center
-            ) { Text("✓ 我读完了一次 · 记录本次阅读", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Lime) }
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(TealSoft).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("快速自测 · 文中单词「${quizQuestion.word}」的中文意思是？", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    quizQuestion.options.take(2).forEach { opt ->
+                        Box(
+                            Modifier.weight(1f).heightIn(min = 38.dp).clip(RoundedCornerShape(10.dp)).background(CardWhite)
+                                .clickable {
+                                    if (com.zhaoxi.app.data.EnglishReadingJudge.isQuizAnswerCorrect(quizQuestion, opt)) { quizPassed = true; quizHint = "答对了！理解核验通过" }
+                                    else { quizHint = "还不对，回原文结合语境再看看（也可再查几个生词）"; quizSeed += 1 }
+                                }.padding(horizontal = 8.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) { Text(opt.take(10), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink) }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    quizQuestion.options.drop(2).take(2).forEach { opt ->
+                        Box(
+                            Modifier.weight(1f).heightIn(min = 38.dp).clip(RoundedCornerShape(10.dp)).background(CardWhite)
+                                .clickable {
+                                    if (com.zhaoxi.app.data.EnglishReadingJudge.isQuizAnswerCorrect(quizQuestion, opt)) { quizPassed = true; quizHint = "答对了！理解核验通过" }
+                                    else { quizHint = "还不对，回原文结合语境再看看（也可再查几个生词）"; quizSeed += 1 }
+                                }.padding(horizontal = 8.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) { Text(opt.take(10), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink) }
+                    }
+                }
+                if (quizHint.isNotBlank()) Text(quizHint, fontFamily = Sans, fontSize = 10.sp, color = Teal)
+            }
         }
 
         // 上/下一篇
@@ -315,7 +400,7 @@ fun NewsReaderScreen(
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) { Text(AppLang.t("‹ 上一篇", "‹ Prev"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink) }
             Text(
-                AppLang.t("读几次记几次，不自动开启专注", "Record at your own pace, no auto-focus"),
+                AppLang.t("读到达标自动判定 · 不自动开启专注", "Auto-judged on completion · no auto-focus"),
                 fontFamily = Sans, fontSize = 9.sp, color = InkFaint,
                 modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )

@@ -115,6 +115,7 @@ import com.zhaoxi.app.ai.PdfImport
 import com.zhaoxi.app.parser.CourseTextParser
 import com.zhaoxi.app.parser.JwcColumnParser
 import com.zhaoxi.app.parser.TimeInputFormat
+import com.zhaoxi.app.ui.components.sectionTransition
 
 /**
  * 课表与准考证：
@@ -475,7 +476,7 @@ fun CourseScreen(
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(Paper).blockTouches(),
+        modifier = modifier.fillMaxSize().background(Paper).blockTouches().sectionTransition(tab),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

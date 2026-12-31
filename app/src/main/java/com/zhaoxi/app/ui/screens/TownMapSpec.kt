@@ -30,7 +30,6 @@ object TownMapSpec {
         Hotspot("cafe_buy", 118f, 242f, 17f, "买外带咖啡", "Buy coffee"),
         Hotspot("cat", 132f, 236f, 18f, "摸摸小猫", "Pet the cat"),
         Hotspot("veggie", 458f, 272f, 18f, "在菜畦摘菜", "Pick vegetables"),
-        Hotspot("fountain", 256f, 186f, 20f, "在喷泉许愿", "Wish at fountain"),
         Hotspot("arcade", 318f, 236f, 26f, "进入游戏厅", "Enter Arcade"),
         Hotspot("market_veg", 158f, 258f, 20f, "菜摊 · 买时令菜", "Veg stall"),
         Hotspot("market_store", 444f, 210f, 20f, "粮肉铺 · 买食材", "Grocery stall"),

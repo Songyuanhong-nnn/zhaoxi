@@ -3,16 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>已合并到产品主页 · 朝夕 Zhaoxi</title>
-<meta http-equiv="refresh" content="0; url=./apple.html">
-<link rel="canonical" href="./apple.html">
-<style>body{margin:0;background:#F7F4EC;color:#14231D;font-family:"Microsoft YaHei",sans-serif;display:grid;place-items:center;min-height:100vh;text-align:center}a{color:#0E9B82;font-weight:700}</style>
+<title>安装与下载 · 朝夕 Zhaoxi</title>
+<style>body{margin:0;background:#F7F4EC;color:#14231D;font-family:"Microsoft YaHei",sans-serif;display:grid;place-items:center;min-height:100vh;text-align:center}a{color:#0E9B82;font-weight:700;display:block;margin:10px 0}</style>
 </head>
 <body>
 <div>
-<p>正在前往朝夕苹果设备（iPhone / iPad）下载与安装指南…</p>
-<p><a href="./apple.html">如果没有自动跳转，点这里 →</a></p>
+<p>正在按你的设备类型打开对应的安装页…</p>
+<a id="apkLink" href="https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest" data-zx-dl="apk">直接下载最新 Android APK →</a>
+<a href="./apple.html">iPhone / iPad 安装指南 →</a>
+<a href="./index.html">回到产品主页 →</a>
 </div>
-<script>location.replace("./apple.html");</script>
+<script>
+(function(){
+  var ua=navigator.userAgent||''; var iPad=/Macintosh/.test(ua)&&(navigator.maxTouchPoints||0)>1;
+  var ios=/iPhone|iPad|iPod/.test(ua)||iPad;
+  var target=ios?'./apple.html':'./index.html';
+  location.replace(target);
+})();
+</script>
+<script src="download-links.js"></script>
 </body>
 </html>

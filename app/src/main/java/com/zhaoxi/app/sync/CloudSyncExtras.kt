@@ -337,7 +337,7 @@ object CloudSyncExtras {
     fun setAutoSyncEnabled(ctx: Context, enabled: Boolean) { prefs(ctx).edit().putBoolean(K_AUTO_SYNC, enabled).apply() }
 
     suspend fun fullSyncNow(ctx: Context, state: ZhaoxiState, force: Boolean = true): CloudSyncResult = withContext(Dispatchers.IO) {
-        if (!CloudAuth.hasSession(ctx)) return@withContext CloudSyncResult(false, "请先登录邮箱账号后再同步")
+        if (!CloudAuth.hasSession(ctx)) return@withContext CloudSyncResult(false, "当前为体验账号，云端同步受限，请先登录朝夕账号后再同步")
         syncMutex.withLock {
             val lastAt = prefs(ctx).getLong(K_LAST_FULL_SYNC, 0L)
             if (!force && System.currentTimeMillis() - lastAt < 90_000L) return@withContext CloudSyncResult(true, "刚刚已同步过")

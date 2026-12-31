@@ -234,6 +234,33 @@ object ReadingStore {
         return coins
     }
 
+    /**
+     * 系统自动判定通过的阅读记录（v2.22.0）：同一日期同一篇文章只记录一次，切换文章再切回不会重复加次数。
+     * 今日首次完成给 +5 工分，后续新完成的不同篇目每篇 +2（每日最多前 3 篇给奖励）；news_count 按真实完成篇数累计。
+     */
+    fun recordAutoJudgedSession(ctx: Context, state: ZhaoxiState, articleId: String): Pair<Boolean, Int> {
+        val today = LocalDate.now().toString()
+        val p = prefs(ctx)
+        if (p.getString("auto_session_date", "") != today) {
+            p.edit().putString("auto_session_date", today).putStringSet("auto_session_ids", emptySet()).apply()
+        }
+        val doneIds = HashSet(p.getStringSet("auto_session_ids", emptySet()) ?: emptySet())
+        if (articleId in doneIds) return false to 0
+        doneIds.add(articleId)
+        val d = day(ctx)
+        val firstToday = d.newsCount == 0
+        val coins = when { firstToday -> 5; doneIds.size <= 3 -> 2; else -> 0 }
+        val nextCount = d.newsCount + 1
+        p.edit()
+            .putStringSet("auto_session_ids", doneIds)
+            .putInt("news", 1)
+            .putInt("news_count", nextCount)
+            .apply()
+        if (coins > 0) state.addTownCoins(coins)
+        version++
+        return true to coins
+    }
+
     /** 读完并查过至少一个生词 → 自动打卡 +5；今天已打卡返回 false。 */
     fun autoNewsCheckin(ctx: Context, state: ZhaoxiState): Boolean {
         val d = day(ctx)

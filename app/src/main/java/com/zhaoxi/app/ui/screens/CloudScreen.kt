@@ -193,7 +193,7 @@ fun CloudScreen(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (loggedIn) AppLang.t("朝夕账号", "Zhaoxi account") else AppLang.t("登录朝夕账号", "Sign in to Zhaoxi"),
+                    if (loggedIn) AppLang.t("朝夕账号", "Zhaoxi account") else AppLang.t("体验账号 · 登录解锁云端", "Experience account · Sign in for cloud"),
                     fontFamily = Sans, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink
                 )
                 Text(
@@ -209,6 +209,27 @@ fun CloudScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (!loggedIn) {
+                // 体验账号身份卡与云端功能受限清单（未登录时默认以体验账号在本机运行）
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                        .background(TealSoft.copy(alpha = 0.5f)).border(1.dp, Teal.copy(alpha = 0.3f), RoundedCornerShape(22.dp)).padding(14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(38.dp).clip(CircleShape).background(CardWhite), contentAlignment = Alignment.Center) { Text("🍃", fontSize = 20.sp) }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(AppLang.t("当前为体验账号（本地模式）", "Experience account (local mode)"), fontFamily = Sans, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            Text("体验编号 ${com.zhaoxi.app.sync.GuestAccount.guestCode(ctx)} · 不写入云端身份", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("以下云端功能对体验账号受限，登录朝夕账号后解锁：", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    com.zhaoxi.app.sync.GuestPolicy.restrictedFeatures.forEach { (title, desc) ->
+                        Text("· $title：$desc", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = Ink, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    Spacer(Modifier.height(7.dp))
+                    Text("体验账号照常可用：" + com.zhaoxi.app.sync.GuestPolicy.allowedFeatures.joinToString("；"), fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = Teal)
+                }
                 // 登录 / 注册切换
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(PaperDeep).padding(3.dp)) {
                     listOf(AppLang.t("登录", "Sign in"), AppLang.t("注册", "Register"), AppLang.t("找回密码", "Reset")).forEachIndexed { i, label ->
@@ -350,13 +371,20 @@ fun CloudScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            AppLang.t("先离线使用（稍后可在「我的 → 朝夕账号」登录）", "Use offline for now (sign in later in Me → Account)"),
+                            AppLang.t("以体验账号继续（云端功能受限，本地功能免费）", "Continue as guest (cloud features restricted)"),
                             fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSoft
                         )
                     }
                 }
                 // 未登录也能先查公开 Star 名单与做本人 Token 核验；真正发工分仍需登录后防重。
                 StarSupportCard(state = state, onBanner = onBanner)
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(20.dp)).padding(12.dp)
+                ) {
+                    Text("🔒 工分榜 / 使用时长榜（体验账号未参与）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Spacer(Modifier.height(4.dp))
+                    Text("体验账号不上传成绩、也不展示个人云端排名；登录朝夕账号后即可查看实时榜单并自动上榜。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                }
             } else {
                 // 账号卡
                 Column(

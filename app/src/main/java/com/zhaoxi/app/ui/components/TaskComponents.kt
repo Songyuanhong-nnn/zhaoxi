@@ -104,7 +104,8 @@ fun TaskCard(
     onClick: () -> Unit,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
-    onToggleImportant: (() -> Unit)? = null
+    onToggleImportant: (() -> Unit)? = null,
+    onOpenFestivalItems: (() -> Unit)? = null
 ) {
     val ctx = LocalContext.current
     val typeColor = task.type.color()
@@ -116,6 +117,7 @@ fun TaskCard(
         label = "checkScale"
     )
     val iconBg by animateColorAsState(if (task.done) PaperDeep else task.type.softColor(), tween(260), label = "iconBg")
+    val elderlyCard = com.zhaoxi.app.data.AudienceStore.isElderly
 
     Box(
         modifier = modifier
@@ -125,12 +127,12 @@ fun TaskCard(
             .background(bg)
             .border(1.dp, if (task.done) LineSoft else Line.copy(alpha = 0.72f), shape)
             .clickable(onClick = onClick)
-            .padding(start = 13.dp, end = 10.dp, top = 13.dp, bottom = 13.dp)
+            .padding(start = if (elderlyCard) 14.dp else 13.dp, end = if (elderlyCard) 12.dp else 10.dp, top = if (elderlyCard) 18.dp else 13.dp, bottom = if (elderlyCard) 18.dp else 13.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(if (elderlyCard) 52.dp else 46.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(iconBg),
                 contentAlignment = Alignment.Center
@@ -152,8 +154,8 @@ fun TaskCard(
                 Text(
                     text = task.title,
                     fontFamily = Sans,
-                    fontSize = 15.5.sp,
-                    lineHeight = 21.sp,
+                    fontSize = if (elderlyCard) 18.sp else 15.5.sp,
+                    lineHeight = if (elderlyCard) 25.sp else 21.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (task.done) InkFaint else Ink,
                     textDecoration = if (task.done && !task.isProcessItem) TextDecoration.LineThrough else TextDecoration.None,
@@ -169,16 +171,29 @@ fun TaskCard(
                     }
                 }
                 val festBadge = com.zhaoxi.app.data.HolidayExperience.badgeForTask(task)
-                if (festBadge != null) {
+                if (festBadge != null || onOpenFestivalItems != null) {
                     Spacer(Modifier.height(4.dp))
-                    Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(if (festBadge.startsWith("📅")) PaperDeep else com.zhaoxi.app.ui.theme.TealSoft)
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            festBadge, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold,
-                            color = if (festBadge.startsWith("📅")) InkSoft else com.zhaoxi.app.ui.theme.Teal, maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (festBadge != null) {
+                            Box(
+                                Modifier.clip(RoundedCornerShape(50)).background(if (festBadge.startsWith("📅")) PaperDeep else com.zhaoxi.app.ui.theme.TealSoft)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    festBadge, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold,
+                                    color = if (festBadge.startsWith("📅")) InkSoft else com.zhaoxi.app.ui.theme.Teal, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (onOpenFestivalItems != null) {
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                Modifier.clip(RoundedCornerShape(50)).background(com.zhaoxi.app.ui.theme.TealSoft)
+                                    .clickable { onOpenFestivalItems() }.padding(horizontal = 7.dp, vertical = 3.dp)
+                            ) {
+                                Text("物件 ›", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.Teal)
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(5.dp))
@@ -189,7 +204,7 @@ fun TaskCard(
                     Text(
                         if (task.needsTime) AppLang.t("待补时间", "Time TBD") else AppLang.t(task.timeLabel(), task.timeLabel()),
                         fontFamily = Sans,
-                        fontSize = 11.5.sp,
+                        fontSize = if (elderlyCard) 13.sp else 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (task.needsTime) Coral else metaColor
                     )
@@ -214,7 +229,7 @@ fun TaskCard(
                     Text(
                         metaText,
                         fontFamily = Sans,
-                        fontSize = 11.5.sp,
+                        fontSize = if (elderlyCard) 13.sp else 11.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = if (task.done) InkFaint else InkSoft,
                         maxLines = 1,
@@ -240,12 +255,12 @@ fun TaskCard(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 3.dp)) {
                     Icon(Icons.Rounded.Schedule, null, tint = if (task.done) InkFaint else typeColor, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.height(3.dp))
-                    Text(if (task.done) "已结束" else "自动结束", fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (task.done) InkFaint else typeColor)
+                    Text(if (task.done) "已结束" else "自动结束", fontFamily = Sans, fontSize = if (elderlyCard) 11.sp else 9.sp, fontWeight = FontWeight.Bold, color = if (task.done) InkFaint else typeColor)
                 }
             } else {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(if (elderlyCard) 48.dp else 40.dp)
                     .clip(CircleShape)
                     .clickable {
                         // v2.7.2：标记完成 / 取消都补上提示音（之前完成事项没有音效）
@@ -256,7 +271,7 @@ fun TaskCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(if (elderlyCard) 32.dp else 26.dp)
                         .scale(1f + 0.06f * checkScale)
                         .clip(CircleShape)
                         .background(if (task.done) typeColor else Color.Transparent)

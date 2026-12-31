@@ -86,7 +86,7 @@ object TownHolidayCompanions {
                         // 红菱形福字牌（中心）
                         pathTri(lx, ly - 34f, lx - 7f, ly - 26f, lx + 7f, ly - 26f, Color(0xFFB71C1C))
                         pathTri(lx, ly - 18f, lx - 7f, ly - 26f, lx + 7f, ly - 26f, Color(0xFFC62828))
-                        pill("福", lx, ly - 22f, 6f, Color(0xFFC62828), Color(0xFFFFE27A), bold = true)
+                        T("福", lx, ly - 23f, 6.2f, Color(0xFFFFE27A), bold = true)
                         tag("新年福灯架", lx, ly + 22f, 6f)
                     }
                 }
@@ -126,7 +126,7 @@ object TownHolidayCompanions {
                         O(jx, jy - 5f, 6f, 5f, Color(0xFFA97148))
                         R(jx - 4f, jy - 12.5f, 8f, 4f, Color(0xFFB03A2E))
                         line(jx - 5f, jy - 8.5f, jx + 5f, jy - 8.5f, Color(0xFFFFD86B), 1.2f)
-                        pill("酒", jx, jy - 1f, 5.2f, Color(0xFFF5E1B8), Color(0xFF6D3B1E), bold = true)
+                        T("酒", jx, jy - 0.5f, 5.2f, Color(0xFFFFF4D6), bold = true)
                         tag("菊花酒", jx, jy + 14f, 5.6f)
                     }
                 }
@@ -150,7 +150,7 @@ object TownHolidayCompanions {
                         O(fx, fy + 4f, 14f, 3.5f, Color(0x3318281C))
                         R(fx - 12f, fy - 38f, 2f, 42f, Color(0xFF7D5A3C))
                         pathTri(fx - 10f, fy - 38f, fx + 10f, fy - 33f, fx - 10f, fy - 26f, Color(0xFFD63A2F))
-                        pill("登高", fx - 2f, fy - 31f, 4.8f, Color(0xFFD63A2F), Color(0xFFFFE27A), bold = true)
+                        T("登高", fx - 3f, fy - 30.5f, 3.8f, Color(0xFFFFE27A), bold = true)
                         // 香囊小桌与茱萸枝
                         R(fx - 12f, fy - 4f, 28f, 6f, Color(0xFFB98A55))
                         O(fx - 4f, fy - 5f, 5f, 3.5f, Color(0xFFE8566B))

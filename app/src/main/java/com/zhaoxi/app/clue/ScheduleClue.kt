@@ -147,6 +147,16 @@ object ScheduleClue {
 
     private val EN_MONTHS = mapOf("jan" to 1, "feb" to 2, "mar" to 3, "apr" to 4, "may" to 5, "jun" to 6, "jul" to 7, "aug" to 8, "sep" to 9, "oct" to 10, "nov" to 11, "dec" to 12)
 
+    /** 行程线索类型与进程归一：标题清洗后常丢失「车次/航班」上下文，这里按完整原文兜底为 TRIP 进程。 */
+    private fun finalizeClueTask(t: TaskItem, clean: String): TaskItem {
+        val trainHit = TRAIN_NO.containsMatchIn(clean) && listOf("列车", "车次", "火车", "高铁", "动车", "车站", "发车", "检票", "铁路", "12306").any { it in clean }
+        val flightRe = Regex("""(?<![A-Z])(?:CA|MU|CZ|MF|HU|ZH|3U|KN|SC|GS|TV|HO|FM)\d{3,4}(?![0-9A-Z])""")
+        val flightHit = listOf("机票", "登机口", "航班号").any { it in clean } || "航班" in clean ||
+            ((flightRe.containsMatchIn(clean)) && ("Flight" in clean || "航空" in clean || "起飞" in clean || clean.contains("Booking", true)))
+        val typed = if (trainHit || flightHit) t.copy(type = com.zhaoxi.app.data.TaskType.TRIP) else t
+        return com.zhaoxi.app.data.ProcessSchedule.normalizeItem(typed)
+    }
+
     /** 先走 SmartParser，未识别出日期/时间时再用正则兜底中英文日期（如 2026-12-30 / 12月30日 / Dec 30 14:30）。 */
     fun parseBest(raw: String, today: LocalDate = LocalDate.now()): TaskItem? {
         val clean = raw.replace(Regex("""[\r\n]+"""), " ").replace(Regex("""\s{2,}"""), " ").trim().take(180)
@@ -181,24 +191,30 @@ object ScheduleClue {
             val useDate = date != null && (bestDateMissing || !best.explicitDate || best.localDate() != date)
             val useTime = timeStr != null && best.time == null
             if (useDate || useTime) {
-                return best.copy(
-                    time = if (useTime) timeStr else best.time,
-                    date = if (useDate) date.toString() else best.date,
-                    explicitDate = best.explicitDate || useDate
+                return finalizeClueTask(
+                    best.copy(
+                        time = if (useTime) timeStr else best.time,
+                        date = if (useDate) date.toString() else best.date,
+                        explicitDate = best.explicitDate || useDate
+                    ),
+                    clean
                 )
             }
-            return best
+            return finalizeClueTask(best, clean)
         }
         if (date == null && timeStr == null) return null
         val niceTitle = clean.replace(Regex("""【[^】]+】"""), "").replace("已出票成功", "").replace("购票成功", "").trim().take(20)
-        return TaskItem(
-            id = com.zhaoxi.app.data.TaskStore.newId("c"),
-            title = niceTitle.ifBlank { "行程线索" },
-            type = com.zhaoxi.app.data.TaskType.TASK,
-            date = (date ?: today).toString(),
-            time = timeStr,
-            source = "clue_local",
-            explicitDate = date != null
+        return finalizeClueTask(
+            TaskItem(
+                id = com.zhaoxi.app.data.TaskStore.newId("c"),
+                title = niceTitle.ifBlank { "行程线索" },
+                type = com.zhaoxi.app.data.TaskType.TASK,
+                date = (date ?: today).toString(),
+                time = timeStr,
+                source = "clue_local",
+                explicitDate = date != null
+            ),
+            clean
         )
     }
 }

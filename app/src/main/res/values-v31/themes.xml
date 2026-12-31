@@ -11,5 +11,8 @@
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:fontFamily">sans</item>
+        <item name="android:dialogTheme">@style/ZhaoxiAlertDialogTheme</item>
+        <item name="android:dialogTheme">@style/ZhaoxiAlertDialogTheme</item>
+        <item name="android:dialogTheme">@style/ZhaoxiAlertDialogTheme</item>
     </style>
 </resources>

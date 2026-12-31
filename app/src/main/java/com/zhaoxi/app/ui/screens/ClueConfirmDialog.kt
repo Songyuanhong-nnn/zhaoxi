@@ -114,7 +114,7 @@ fun ClueConfirmDialog(
             if (fromMulti.isNotEmpty()) fromMulti.map { it.task }
             else listOfNotNull(ScheduleClue.parseBest(body.ifBlank { rawClue }, LocalDate.now()))
         }
-        items = local
+        items = local.map { com.zhaoxi.app.data.ProcessSchedule.normalizeItem(it) }
         checkedIds = local.map { it.id }.toSet()
         aiUsed = false
         statusText = if (origin.isNotBlank()) "已用本地免费智能拆解（正文来源：$origin）" else "已用本地免费智能拆解"
@@ -134,7 +134,7 @@ fun ClueConfirmDialog(
         val res = if (isMail) AiQuotaClient.aiClueParse(ctx, tTitle, tBody, todayIso)
             else AiQuotaClient.aiClueParse(ctx, titleOverride ?: "通知行程线索", currentBody.ifBlank { rawClue }, todayIso)
         res.onSuccess { (list, quota) ->
-            items = list.map { it.copy(id = com.zhaoxi.app.data.TaskStore.newId("c")) }
+            items = list.map { com.zhaoxi.app.data.ProcessSchedule.normalizeItem(it.copy(id = com.zhaoxi.app.data.TaskStore.newId("c"))) }
             checkedIds = items.map { it.id }.toSet()
             aiUsed = true
             statusText = if (quota.usedOwnApi) "已用你配置的自有 AI（${quota.ownApiModel}）生成 ${list.size} 条安排 · 本次消耗你自己的 API 额度，未用免费次数" else "已用 AI 智能拆解生成 ${list.size} 条安排（今日免费剩余 ${quota.parseFreeLeft} 次，加油余额 ${quota.parseExtraLeft}）"
@@ -257,11 +257,16 @@ fun ClueConfirmDialog(
                                 Text(t.title.take(22), fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.width(6.dp))
                                 Box(Modifier.clip(RoundedCornerShape(50)).background(CardWhite).padding(horizontal = 7.dp, vertical = 2.dp)) {
-                                    Text(t.type.label, fontFamily = Sans, fontSize = 9.sp, color = Teal, fontWeight = FontWeight.Bold)
+                                    Text(if (t.isProcessItem) "进程" else t.type.label, fontFamily = Sans, fontSize = 9.sp, color = Teal, fontWeight = FontWeight.Bold)
                                 }
                             }
+                            val timePart = if (t.isProcessItem) {
+                                (com.zhaoxi.app.data.ProcessSchedule.timeRangeLabelOrNull(t) ?: "${t.time ?: "时间待定"}") + " · 到点自动结束"
+                            } else {
+                                t.time ?: "时间待定"
+                            }
                             Text(
-                                "${t.date.ifBlank { todayIso }} ${t.time ?: "时间待定"}" + (if (t.place.isNotBlank()) " · ${t.place}" else "") + (if (dup) " · 日程已有同名" else ""),
+                                "${t.date.ifBlank { todayIso }} $timePart" + (if (t.place.isNotBlank()) " · ${t.place}" else "") + (if (dup) " · 日程已有同名" else ""),
                                 fontFamily = Sans, fontSize = 11.sp,
                                 color = if (t.time == null && !dup) Amber else InkSoft
                             )
@@ -280,7 +285,7 @@ fun ClueConfirmDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         val ownNow = remember { AiQuotaClient.hasOwnApi(ctx) }
-                        Text(if (aiBusy) "AI 拆解中…" else if (ownNow) "✨ AI 拆解（自有 API 不扣次数）" else "✨ AI 智能拆解（每日免费 2 次）", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.Bold, color = if (aiBusy) InkSoft else Lime)
+                        Text(if (aiBusy) "AI 拆解中…" else if (ownNow) "✨ AI 拆解（自有 API 不扣次数）" else if (!CloudAuth.hasSession(ctx)) "✨ AI 拆解（体验账号需登录解锁）" else "✨ AI 智能拆解（每日免费 2 次）", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.Bold, color = if (aiBusy) InkSoft else Lime)
                     }
                     if (isMail) {
                         Box(
@@ -307,10 +312,12 @@ fun ClueConfirmDialog(
                         .background(if (selectedCount > 0) InkSolid else PaperDeep)
                         .clickable(enabled = selectedCount > 0) {
                             val chosen = items.filter { it.id in checkedIds }.map { t ->
-                                t.copy(
-                                    date = t.date.ifBlank { todayIso },
-                                    source = if (aiUsed || t.source == "clue_ai") "clue_ai" else "clue_local",
-                                    id = com.zhaoxi.app.data.TaskStore.newId("c")
+                                com.zhaoxi.app.data.ProcessSchedule.normalizeItem(
+                                    t.copy(
+                                        date = t.date.ifBlank { todayIso },
+                                        source = if (aiUsed || t.source == "clue_ai") "clue_ai" else "clue_local",
+                                        id = com.zhaoxi.app.data.TaskStore.newId("c")
+                                    )
                                 )
                             }
                             val dedup = chosen.filterNot { c -> existingTasks.any { !it.done && it.title == c.title && it.date == c.date } }

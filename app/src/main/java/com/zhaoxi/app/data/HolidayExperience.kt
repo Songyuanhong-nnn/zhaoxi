@@ -56,7 +56,7 @@ object HolidayExperience {
         HolidayFeatureDef("laba", "腊八节", "🥣", "喝腊八粥、迎年味", listOf("腊八粥锅", "腊八蒜坛"), TownTheme.LABA),
         HolidayFeatureDef("winter_solstice", "冬至", "🥟", "吃饺子汤圆、数九消寒", listOf("饺子汤圆桌", "暖冬汤锅"), TownTheme.WINTER_SOLSTICE),
         HolidayFeatureDef("xiaonian", "小年", "🧨", "掸尘扫房、吃灶糖", listOf("灯笼糖瓜架", "年货篮"), TownTheme.XIAONIAN),
-        HolidayFeatureDef("teachers_day", "教师节", "📚", "尊师重教、献花寄语", listOf("书卷花束", "感恩贺卡摊"))
+        HolidayFeatureDef("teachers_day", "教师节", "📚", "尊师重教、献花寄语", listOf("书卷花束", "感恩贺卡摊"), TownTheme.TEACHERS_DAY)
     )
 
     private val BY_KEY: Map<String, HolidayFeatureDef> = FEATURES.associateBy { it.key }
@@ -170,7 +170,11 @@ object HolidayExperience {
     /** 小镇导览里可点去查看的物品实体坐标（与画布模型绘制坐标一致，避开主展台正中心碰撞点）。 */
     fun townItemsForTheme(theme: TownTheme): List<FestivalTownItem> {
         val def = matchByTheme(theme) ?: return emptyList()
-        return when (theme) {
+        return townItemsForDef(def)
+    }
+
+    fun townItemsForDef(def: HolidayFeatureDef): List<FestivalTownItem> {
+        return when (def.theme) {
             TownTheme.CHRISTMAS -> listOf(
                 FestivalTownItem("🎄", "圣诞树", 412f, 204f, "挂满彩灯与树顶星，树下堆着礼盒"),
                 FestivalTownItem("🎁", "树下礼物盒", 400f, 206f, "红蓝丝带礼盒，适合交换心意"),

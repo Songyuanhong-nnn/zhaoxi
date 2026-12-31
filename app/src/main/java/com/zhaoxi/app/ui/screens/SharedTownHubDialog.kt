@@ -159,7 +159,7 @@ fun SharedTownHubDialog(
                             )
                             PressBox(onClick = {
                                 val r = roomInput.ifBlank { "LOBBY" }
-                                if (!CloudAuth.hasSession(ctx)) { msg = "云端同服需要先登录朝夕账号（用来把小人绑到你的身份，防止冒充别人）。点下方「登录」即可，30 秒搞定。" }
+                                if (!CloudAuth.hasSession(ctx)) { msg = "当前为体验账号，不参与云端同服（云端房间需把小人绑定到登录身份防冒充）。可点下方「登录」解锁，或直接选局域网同服（不经云端）。若需云端同服也可登录朝夕账号后 30 秒开启。" }
                                 else { onModeChange("cloud", r, ""); msg = "已切到云端房间 $r，世界里的其他玩家正在向你靠近" }
                             }, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(InkSolid).padding(horizontal = 16.dp, vertical = 13.dp)) {
                                 Text("进入", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)

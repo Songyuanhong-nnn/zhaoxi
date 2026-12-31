@@ -39,8 +39,55 @@ object DeviceCalendarImportPlan {
         val item: TaskItem,
         val sig: String,
         val special: Boolean,
-        val specialRank: Int
+        val specialRank: Int,
+        val holidayKey: String? = null,
+        val personKey: String? = null
     )
+
+    data class DedupResult(val tasks: List<TaskItem>, val removedCount: Int, val remappedTaskIds: Map<String, String>)
+
+    private fun birthdayPersonKey(title: String): String =
+        title.replace(" ", "").replace("生日快乐", "").replace("生日", "").replace("寿星", "").trim()
+
+    /** 特殊事项（节假日/生日/纪念日）身份去重键：同日期 + 同节日 key / 同寿星 / 同纪念日标题，绝不受 00:00 或全天时间差影响。 */
+    private fun specialGroupOf(t: TaskItem): String? {
+        if (t.source !in listOf(SOURCE_DEVICE, SOURCE_FESTIVAL)) return null
+        if (!t.done) {
+            val hk = HolidayExperience.matchByTitle(t.title)?.key
+            if (t.source == SOURCE_FESTIVAL || (hk != null && t.title.length <= 14)) {
+                return if (hk != null) "H|${t.date}|$hk" else "H|${t.date}|${cleanTitle(t.title)}"
+            }
+        }
+        if (t.type == TaskType.ANNIVERSARY && t.title.contains("生日")) {
+            return "B|${t.date}|${birthdayPersonKey(t.title)}"
+        }
+        if (t.type == TaskType.ANNIVERSARY) {
+            return "A|${t.date}|${cleanTitle(t.title)}"
+        }
+        return null
+    }
+
+    /** 清理已在库里存在的托管来源重复节日/生日/纪念日（绝不动用户手动录入的条目），并返回 删除ID -> 保留ID 映射供同步记录重定向。 */
+    fun pruneManagedDuplicates(existing: List<TaskItem>): DedupResult {
+        val groups = LinkedHashMap<String, MutableList<TaskItem>>()
+        val passThrough = ArrayList<TaskItem>()
+        for (t in existing) {
+            val gk = specialGroupOf(t)
+            if (gk == null) passThrough.add(t) else groups.getOrPut(gk) { ArrayList() }.add(t)
+        }
+        val removed = HashMap<String, String>()
+        val result = ArrayList<TaskItem>()
+        for (t in passThrough) result.add(t)
+        for ((_, list) in groups) {
+            if (list.size == 1) { result.add(list[0]); continue }
+            val sorted = list.sortedWith(compareBy({ it.done }, { if (it.source == SOURCE_FESTIVAL) 0 else 1 }, { it.createdAt }))
+            val keep = sorted[0]
+            result.add(keep)
+            for (i in 1 until sorted.size) removed[sorted[i].id] = keep.id
+        }
+        val ordered = existing.mapNotNull { orig -> result.firstOrNull { it.id == orig.id } }
+        return DedupResult(ordered, removed.size, removed)
+    }
 
     fun deterministicId(key: String): String {
         val bytes = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
@@ -181,7 +228,9 @@ object DeviceCalendarImportPlan {
             val key = if (ev.eventId > 0) "sys:${ev.eventId}:${ev.date}" else "sysx:${ev.date}|$titleClean|${ev.time.orEmpty()}"
             if (draftKeys.add(key)) {
                 val rank = when { ev.birthday -> 0; ev.anniversary -> 1; ev.holiday -> 2; else -> 3 }
-                drafts.add(Draft(key, item, sigOf(item), isSpecial, rank))
+                val hk = if (ev.holiday) HolidayExperience.matchByTitle(title)?.key else null
+                val pk = if (ev.birthday) birthdayPersonKey(title) else null
+                drafts.add(Draft(key, item, sigOf(item), isSpecial, rank, hk, pk))
             }
         }
 
@@ -205,7 +254,7 @@ object DeviceCalendarImportPlan {
                 explicitDate = true
             )
             draftKeys.add(key)
-            drafts.add(Draft(key, item, sigOf(item), true, 2))
+            drafts.add(Draft(key, item, sigOf(item), true, 2, holidayKey = b.def.key))
         }
 
         val sortedDrafts = drafts.sortedWith(compareBy({ it.item.date }, { it.specialRank }, { it.item.time ?: "99:99" }, { it.key }))
@@ -253,7 +302,19 @@ object DeviceCalendarImportPlan {
 
             // 未记录过的新草稿：先与现有/本次新增的同槽事项去重挂接
             val dup = activePool.firstOrNull { ex ->
-                ex.date == d.item.date && timesClose(ex.time, d.item.time) && titlesOverlap(ex.title, d.item.title)
+                if (ex.date != d.item.date) return@firstOrNull false
+                when {
+                    d.holidayKey != null -> {
+                        val exHk = HolidayExperience.matchByTitle(ex.title)?.key
+                        val exIsHolidayish = ex.source in listOf(SOURCE_DEVICE, SOURCE_FESTIVAL) || (ex.time == null && !ex.isProcessItem && ex.title.length <= 14)
+                        exIsHolidayish && exHk == d.holidayKey
+                    }
+                    d.personKey != null -> {
+                        (ex.type == TaskType.ANNIVERSARY || ex.title.contains("生日")) && birthdayPersonKey(ex.title) == d.personKey
+                    }
+                    d.special -> titlesOverlap(ex.title, d.item.title)
+                    else -> timesClose(ex.time, d.item.time) && titlesOverlap(ex.title, d.item.title)
+                }
             }
             if (dup != null) {
                 // 若 dup 是本次刚生成的草稿，则更新 records 指向 dup 的确定性 ID；若是用户原有任务则 managed=false 不覆盖其内容

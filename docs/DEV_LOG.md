@@ -708,3 +708,40 @@
 - x86_64 `zhaoxi-v2.21.1.x86_64.apk`：**29,775,786 B**，SHA-256 `677247fbe432c9d3ffdc833bacda5a996c3d6982d09f0f67e5e9f13987ee9873`。
 - 按 SemVer 升修订号至 `2.21.1`（versionCode 309）：现有日历同步、线索过滤与节日体验模块的功能完善与缺陷修复，数据结构向后兼容。计划书「文档修订历史」页仍以正文基准 v2.17.0 为准未改动。
 
+## v2.22.0（versionCode 310，2026-12-31）
+
+### 用户原始诉求与范围
+本轮由两批用户消息合并交付：
+- 第一批（前 7 点直接做，第 7 点只读）：① 英语阅读完成情况自己判断；② 小镇烟花和框穿模、公共节假日做成 items 放进小镇；③ 同一个节日任务进程和安排显示两遍需去重；④ 模拟弹窗不透露用户任何个人信息、其他默认模拟处也不要有个人信息，弹窗检测增加微信/支付宝消费金额、像任务进程一样经用户确认后记到记账、模拟时弹朝夕自己的弹窗；⑤ 天气具象化与 NPC 表示（下雨打伞、下雪打伞穿厚、冰雹到处逃窜、刮大风具象化、下雾具象化等）；⑥ 删小镇中间许愿池（占位置）、节日 title 居中不协调；⑦ 只读看云端服务器反馈功能里有没有用户反馈，列出经同意再弄，没有就跳过。
+- 第二批（追加 5 点直接做）：① 所有切换都必须有动画过渡（包括但不限于字体跳出来、弹窗等）；② 华为手机今日 Section 右上角完成率显示「今日目标」四个大字并超出可视范围；③ 人群设置广泛一点、设置不同使用人群界面（主要是老年人界面）；④ 官网下载 APK 跳转 404；⑤ 默认不登录时有体验账号，不参与云端一些功能、很多功能受限。
+
+### 刻意边界（未做）
+- **云端反馈**：通过只读数据库查询「朝夕账号与排行」（applicationId `wbapp_g9yriTgGrA7Jtb3x2ceIq6`）`feedback` 表：`total = 0, open_count = 0`，无任何用户反馈，按「没有就跳过」未做任何写操作或代码处理。
+- 专注融合创新预案书（`deliverables/专注创新预案_20261230/`，封窑成器等 5 个选择题）与「朝夕」副标题选词仍待用户拍板，本轮未写代码、未改计划书封面（计划书正文维持 v2.17.0）。
+- 苹果原生 IPA workflow 继续暂停（`ios.yml` 仅保留 `workflow_dispatch`），未主动构建/上传 IPA/DMG；仅保持 `ios/Zhaoxi/Web/` 静态文件与 `docs/webapp/` 同步，苹果用户走已上线免签名网页版。
+- 天气 NPC 反应：模拟器 E2E 当时当地真实天气为「雾」，小镇雾团/白纱/标签已实机截图验证；下雨打伞、下雪穿厚打伞、冰雹逃跑与大风风线由纯逻辑单测覆盖判定与映射，未在模拟器伪造天气逐一套截图。新增人群/体验账号部分数据模型文案以中文呈现（英文词条未全量补录），英文模式下 `AppText` 未命中词条时回退中文原文，不影响功能逻辑。
+
+### 改动清单（关键文件）
+- 新增：`data/EnglishReadingJudge.kt`、`clue/ExpenseClueParser.kt`、`town/TownWeatherFx.kt`、`ui/screens/TownWeatherView.kt`、`ui/screens/ExpenseConfirmDialog.kt`、`ui/theme/Motion.kt`、`ui/components/SectionTransition.kt`、`data/AudienceMode.kt`、`sync/GuestAccount.kt`、`docs/download-links.js`（及 `docs/webapp/download-links.js`、`ios/Zhaoxi/Web/download-links.js`）；单测 `V2220FeaturesTest.kt`、`V2220MotionAudienceGuestTest.kt`。
+- 修改：`ReadingStore`、`NewsReaderScreen`、`RhythmScreen`、`DeviceCalendarImportPlan`、`DeviceCalendarAutoSync`、`TaskComponents`（任务卡节日入口 + 长辈适配）、`CalendarScreen`、`TodayScreen`（删重复节日块 + 目标卡溢出修复 + 长辈布局）、`TownMapSpec`、`TownWorldGeometry`（删 fountain 碰撞/模型点）、`TownGame`（烟花移 `add(1f)`、删中央节日横幅改左上、接入天气绘制与冰雹逃跑）、`TownAgents`（NPC 天气装备参数接线）、`HolidayExperience`、`ZhaoxiNotificationListener`、`MainActivity`、`ClueImportDialog`、`ClueConfirmDialog`（模拟脱敏、自家窗、车次/航班进程预览与 AI 按钮体验账号文案）、`ScheduleClue`（车次/航班原文特征归 `TRIP` + `ProcessSchedule.normalizeItem`）、`AppText`（文字跳动）、`Theme`（长辈高对比色）、`ProfileScreen`（人群选择卡 + 145% 字档 + 体验账号卡 + v2.22.0 更新历史）、`CloudScreen`、`AccountFeedbackScreens`、`CaptureScreen`、`SharedTownHubDialog`、`CloudSyncExtras`、`AiQuotaClient`、`res/values/themes.xml`、`res/values-v31/themes.xml`、`res/anim/zx_dialog_enter.xml`、`res/anim/zx_dialog_exit.xml`、官网与网页版安装页、`version.json`/`sw.js`/`apple.html`/`ProfileScreen` 历史版本号至 `2.22.0` / `310`。
+- 提交前全量扫描 `git ls-files -v` 的 `assume-unchanged`（`h` 标记）文件并逐个比对 `hash-object` 与索引哈希，抓出并补入被隐藏的 `TownWorldGeometry.kt`（v2.21.1 漏 `CalendarSync.kt` 同类隐患已闭环排查）；本轮涉及文件已单独清除 `assume-unchanged` 并白名单暂存，未使用 `git add .`。
+
+### 测试与 E2E
+- 全新 JVM 单测：清空 `app/build/test-results/testDebugUnitTest` 后完整运行 `testDebugUnitTest`，59 个测试类、**437 项 tests、0 failures、0 errors、0 skipped**（XML 快照归档 `_work/v2210/xml_final_437`）。官方下载资产挑选纯函数另经 Node 实测断言通过（非 x86 APK 优先、x86_64 区分、exe/dmg 回退、空表回退 null）。
+- 模拟器：Android Emulator `Medium_Phone_API_36.0`（API 36，x86_64，1080×2400），正式签名包 `app-x86_64-release.apk` 用 `adb install -r` 覆盖安装 v2.21.1 成功（数据保留，`versionName=2.22.0, versionCode=310`）。
+- E2E 实测结果与截图（均存 `_work/v2210/e2e_shots/`，已同步归档 D 盘）：
+  - 华为 360dp 宽 + 系统字体 1.3 倍：`e01_huawei_360dp_font130.png`，「今日目标」标签 bounds `(673,453,893,575)` 完整在白卡内，大号 `100%` 与进度条正常无溢出。
+  - 体验账号：`e02_guest_cloud_screen.png`（体验编号 `ZX-…`、四项云端受限清单与可用清单）、`e03_guest_leaderboard_lock.png`（「工分榜 / 使用时长榜（体验账号未参与）」锁榜提示）断言全过；`CaptureScreen` 顶部实时显示「体验账号：云端免费 AI 额度需登录解锁 · 本地拆解免费」。
+  - 人群与老年人界面：在「我的 → 设置 → 使用人群与界面」点选「长辈关怀（老年人）」（`e04_persona_elderly_selected.png`），今日页 `e05_elderly_today.png` 周概览收起、今日安排保留、字号 135%、墨色高对比、副说明两行无孤字；切回「通用大众」周概览恢复（断言通过）。
+  - 模拟脱敏与消费入账：`e07` 初次实测发现模拟高铁票预览徽标为「任务」→ 追根修复 `ScheduleClue` 类型硬编码后在最终构建复测通过，`f01_train_process_preview.png` 显示「进程」徽标、`14:30–16:30 · 到点自动结束`、虚构南京南→上海虹桥，不含真实姓名/手机号/学校。微信 ¥23.50 与支付宝 ¥46.00 分别弹朝夕自家消费确认窗（`e08`、`e09`），确认后账本汇总 `当月支出 ¥69.50`，明细页 `f02_ledger_detail_rows.png` 明确列出「交通 · 虚构演示地铁乘车码 ¥46.00」与「餐饮 · 示例咖啡书屋 ¥23.50」（当天 2 笔 · 合计 ¥69.50）。
+  - 小镇：`e11_town_fog_weather.png` 显示无中央许愿池、左上角标题与「下雾 · 雾气弥漫」标签、多层漂移雾团与白纱。
+  - 英语阅读：`e12_english_auto_judge.png` 显示「自动判断完成情况（无需手动打卡）」与有效阅读、覆盖、理解核验三维度卡及快速自测题，无手动打卡按钮。
+  - 注：最后一处文案微调（体验账号下 `ClueConfirmDialog` AI 按钮显示「体验账号需登录解锁」）在最终包构建中由编译与 437 项单测覆盖，未再单独截图；其余核心链路截图均对应最终逻辑。
+- 测试后模拟器已执行关闭流程并核对进程数为 0。
+
+### 发布产物指纹（最终发布包）
+- 版本：`versionName "2.22.0"`，`versionCode 310`（跨轮合并了功能新增与行为调整，按 SemVer 升 minor；承接 v2.21.1 (309)）。
+- arm64 主包 `zhaoxi-v2.22.0.apk`（源 `app-arm64-v8a-release.apk`）：大小 **29,247,252 B**，SHA-256 `b06a154e906d32e803d11055add940288c777858e669fd6d92891e53a7b17a4c`。
+- x86_64 模拟器包 `zhaoxi-v2.22.0.x86_64.apk`（源 `app-x86_64-release.apk`）：大小 **29,808,830 B**，SHA-256 `5145b17a46bdd3142908d074cefb8668f575a3ade8480a7259ac27d8b233de82`。
+- 签名证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（`apksigner verify --print-certs` 核对，与历史完全一致，覆盖安装保留数据）；APK 内 `AMAP_KEY` 字面量检索 0 命中；本轮改动源码竞品/借鉴关键词扫描 0 命中。
+- Tag：`v2.22.0`；Release：`https://github.com/Songyuanhong-nnn/zhaoxi/releases/tag/v2.22.0`（先传 arm64 再传 x86_64，保证 API 资产列表第一个 `.apk` 为 arm64 主包；完整 commit hash 记录于 GitHub Release 正文与 D 盘全版本迭代日志）。

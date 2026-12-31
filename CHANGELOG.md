@@ -2,6 +2,25 @@
 
 本项目遵循语义化版本；所有日期为本地日期（UTC+8）。
 
+## [v2.22.0] · 2026-12-31
+
+- **英语阅读完成情况由系统自己判断**：新增 `EnglishReadingJudge` 纯逻辑判定器与 `ReadingStore.recordAutoJudgedSession`；阅读角移除手动打卡按钮，改为实时「自动判断完成情况」卡（有效前台阅读时长、最大滚动覆盖 ≥85%、理解核验：答对文中单词自测题或查生词 ≥3），后台暂停计时；三条件达标自动记录本次阅读、发放工分并同步勾掉今日未完成的英语任务（幂等防重复）。
+- **小镇节日、烟花、许愿池与标题**：
+  - 烟花发射与绘制移入 `add(1f)` 深度排序层参与前后遮挡，不再与建筑/框穿模；节日物品实体与公共节假日物品接入 `HolidayExperience.townItemsForDef` 与地图实体。
+  - 删除小镇正中央许愿池（`TownMapSpec` 热区、碰撞圆盆、`TownWorldGeometry` 模型点与水盆碰撞、交互分支一并清理）；节日标题不再以居中大胶囊压在画面正中，改移左上角 HUD；福字模型文字修正避免符号占位。
+- **同一节日任务/进程/安排不重复显示**：`DeviceCalendarImportPlan.dedupeBySpecialIdentity` 按内置节日身份合并系统节假日日历项、内置兜底节日与任务列表里的重复项，并返回 `replacedIds` 清理此前已生成的托管重复项；任务卡提供「物件 ›」直达节日物品导览，日历页与今日页去掉重复的横条/生日提示块。
+- **模拟弹窗全面脱敏、改弹朝夕自家确认窗与微信/支付宝消费入账**：
+  - 模拟高铁票（星港南/云州东或南京南/上海虹桥纯虚构脱敏车次文本，不含真实姓名、手机号、学校或常住信息）、邮件与消费模拟全部使用虚构脱敏数据，统一弹 `ClueConfirmDialog` / `ExpenseConfirmDialog`（`AnimatedAppDialog` 自家窗），先关闭列表弹窗再弹确认避免遮挡。
+  - 新增 `ExpenseClueParser`：只处理微信、支付宝包名的支付支出通知，排除退款、收款到账、红包、理财收益与广告营销；经通知监听或前台广播弹出「消费线索确认」窗，用户点「确认记入记账」才 `state.addLedger` 写入账本（支持金额编辑、商户与分类，按 `last_expense_keys` 防重复入账）。
+  - **车次/航班线索统一按进程归一**：修复 `ScheduleClue.parseBest` 将强行程线索硬编码为 `TaskType.TASK` 的问题——按完整原文识别车次号+列车语境与航班特征归 `TRIP` 并经 `ProcessSchedule.normalizeItem` 归一；`ClueConfirmDialog` 预览徽标明确显示「进程」与 `HH:mm–HH:mm · 到点自动结束`，AI 拆解结果同样过 `normalizeItem`。
+- **天气具象化与 NPC 对应反应**：新增 `TownWeatherFx`（纯逻辑映射雨/雪/冰雹/大风/雾）与 `TownWeatherView`（屏幕空间天景绘制 + NPC 装备绘制）：下雨打伞、下雪打伞且加厚衣、冰雹四散逃跑（`hailFleeVector`）、大风弯曲风流线配落叶碎纸卷、浓雾多层径向软雾团漂移加白纱，并在 HUD 显示天气标签。
+- **全局切换、文字与弹窗动画过渡**：新增 `MotionSpec` 与 `Modifier.sectionTransition`（单页面树绘制层淡入+横推+微缩放，不同时组合两棵重型页面树）；主 Tab、专注模式、课表/考试/作息、日历子页与全屏浮层切换全部加过渡；`AppText` 在文字内容变化时播放阻尼弹簧「跳出来」动画（只在 graphicsLayer 绘制阶段读取动画值，不引起每帧重组）；弹窗 `zx_dialog_enter/exit.xml` 升级为缩放弹出+轻上移+淡入淡出，补齐 `values-v31/themes.xml` 漏掉的 `android:dialogTheme` 与透明窗口背景（修复 Android 12+ 弹窗不走自定义窗口动画与白底闪框）。
+- **华为等机型今日页「今日目标/完成率」大字溢出修复**：天气主行左栏改 `weight(1.15f)` 约束固有宽度、emoji 固定尺寸容器，右侧 `goalSlot` 改小标签「今日目标」+ 大数字（无任务时 `—`）+ 进度条 + 允许两行省略的子说明，移除 `softWrap = false + TextOverflow.Clip` 外溢组合；签到按钮改 `heightIn/widthIn` 弹性尺寸、顶栏改 `heightIn(min = …)`。
+- **使用人群设置与老年人界面**：新增 `AudienceCatalog` / `AudienceStore`（通用大众、长辈关怀（老年人）、学生备考、职场办公、青少年简明），切换时整套联动 `UiFontScale`（长辈 1.35，另新增 145% 手动特大字档）、首页推荐模块（长辈精简为天气进度与今日安排）、全局高对比墨色/浅字与边框加深（`Theme.kt`）、任务卡加大内边距/标题字号/勾选触控圈与底栏加高加大图标；在「我的 → 设置 → 使用人群与界面」可视化选择并带颜色过渡动画，切换后仍可单独微调字号。
+- **未登录默认体验账号，云端功能受限**：新增 `GuestAccount` / `GuestPolicy`（本机持久化 `ZX-XXXXXXXX` 体验编号，绝不作为云端身份令牌）；未登录时「我的」账号卡、云中心顶部与身份卡、排行榜占位卡、账号与多设备管理、行程线索 AI 按钮、共享小镇云端同服提示、云同步失败提示与云端免费额度提示全部明确标识体验账号身份与受限边界；本地日程/进程/账本/日历导入、本地规则拆解、专注小镇、自有 API Key 与局域网同服/远控照常免费可用，登录正式账号即解锁云端功能。
+- **官网下载 APK 404 修复**：根因为 `docs/index.html` 硬编码已失效的 `releases/download/v2.15.2/zhaoxi-v2.15.0.apk`（实测 HTTP 404），`docs/webapp/install.html` 硬编码 `v2.7.2` 资产，`docs/install.html` 无条件把安卓用户跳去苹果页。新增 `docs/download-links.js`（同步 `docs/webapp/` 与 iOS Web 镜像）：从 GitHub Releases API 解析真实存在的 `browser_download_url`（arm64 主包与 x86_64 分开，桌面 exe/dmg 取最近发布真实存在的资产），带 sessionStorage 缓存与 6 秒超时回退；所有静态 `href` 兜底为 `/releases/latest` 或 `/releases` 网页（HTTP 200），脚本失效或资产未发布时绝不指向拼出来的文件名。`docs/apple.html` 安卓按钮版本文案不一致一并修正。
+- **测试与验证**：清空旧 XML 后全新执行全量 JVM 单测 **437 项（59 个测试类）0 失败 0 错误 0 跳过**；模拟器 API 36 x86_64 正式签名包覆盖安装 E2E 实测通过（详见 `docs/DEV_LOG.md` v2.22.0 节）。
+
 ## [v2.21.1] · 2026-12-31
 
 - **手机日历普通日程、生日、纪念日、公共节假日自动进入朝夕正式任务/进程**：

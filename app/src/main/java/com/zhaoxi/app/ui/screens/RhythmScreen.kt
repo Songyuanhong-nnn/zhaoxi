@@ -18,6 +18,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -84,6 +85,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.sqrt
+import com.zhaoxi.app.ui.components.sectionTransition
 
 private data class AppEntry(val pkg: String, val label: String, val icon: ImageBitmap?)
 
@@ -385,7 +387,7 @@ fun RhythmScreen(
 
     val focusShardsList = remember(state.data.focus.shards) { com.zhaoxi.app.focus.SpectrumShard.decodeList(state.data.focus.shards) }
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(Paper),
+        modifier = modifier.fillMaxSize().background(Paper).sectionTransition(focusMode),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -458,25 +460,14 @@ fun RhythmScreen(
             val dayInfo = remember(rVer) { com.zhaoxi.app.data.ReadingStore.day(context) }
             val todayIso = java.time.LocalDate.now().toString()
             val englishTask = remember(state.data.tasks, todayIso) {
-                state.data.tasks.firstOrNull { !it.done && it.date == todayIso && listOf("英语", "单词", "阅读", "背诵", "背单词").any { k -> it.title.contains(k) } }
-            }
-            // 英语阅读打卡完成后自动勾掉今日绑定的英语任务（每天同步一次，不反复开关）
-            LaunchedEffect(rVer) {
-                if (dayInfo.news && englishTask != null) {
-                    val p = context.getSharedPreferences("zhaoxi_reading_sync", Context.MODE_PRIVATE)
-                    val key = "done_$todayIso"
-                    if (!p.getBoolean(key, false)) {
-                        p.edit().putBoolean(key, true).apply()
-                        state.toggleTask(englishTask.id)
-                    }
-                }
+                com.zhaoxi.app.data.EnglishReadingJudge.matchEnglishTask(state.data.tasks, java.time.LocalDate.now())
             }
             val shape = RoundedCornerShape(20.dp)
             Column(Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line, shape).padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("📖 英语阅读与背诵", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Text("今日已读 ${dayInfo.newsCount} 次 · 按你的频率记录（不自动开启专注）", fontFamily = Sans, fontSize = 10.5.sp, color = if (dayInfo.newsCount > 0) Teal else InkSoft)
+                        Text(if (dayInfo.news) "今日已完成英语阅读 ${dayInfo.newsCount} 次 · 由系统按阅读行为判定" else "完成情况由系统按阅读时长、覆盖与自测自动判断", fontFamily = Sans, fontSize = 10.5.sp, color = if (dayInfo.newsCount > 0) Teal else InkSoft)
                     }
                     if (englishTask != null) {
                         Text(englishTask.title.take(8), fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 1)
@@ -661,7 +652,7 @@ fun RhythmScreen(
                 Spacer(Modifier.height(8.dp))
                 AnimatedContent(
                     targetState = manualTab,
-                    transitionSpec = { (fadeIn(tween(180)) + slideInHorizontally(tween(210)) { it / 10 }) togetherWith fadeOut(tween(120)) },
+                    transitionSpec = { (fadeIn(tween(220)) + slideInHorizontally(tween(250)) { it / 8 } + scaleIn(tween(250), initialScale = 0.98f)) togetherWith (fadeOut(tween(150)) + scaleOut(tween(170), targetScale = 1.01f)) },
                     label = "mergedTownManual"
                 ) { tab ->
                     when (tab) {

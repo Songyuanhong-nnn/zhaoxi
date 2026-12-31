@@ -24,6 +24,13 @@ class ZhaoxiNotificationListener : NotificationListenerService() {
         const val EXTRA_CLUE_SOURCE_LABEL = "clue_source_label"
         const val EXTRA_CLUE_ID = "clue_handoff_id"
         const val EXTRA_NOTIFICATION_KEY = "clue_notification_key"
+        const val ACTION_EXPENSE_CONFIRM = "com.zhaoxi.app.action.EXPENSE_CONFIRM"
+        const val ACTION_EXPENSE_LIVE = "com.zhaoxi.app.action.EXPENSE_LIVE"
+        const val EXTRA_EXP_AMOUNT = "exp_amount"
+        const val EXTRA_EXP_MERCHANT = "exp_merchant"
+        const val EXTRA_EXP_CATEGORY = "exp_category"
+        const val EXTRA_EXP_SOURCE = "exp_source"
+        const val EXTRA_EXP_SIM = "exp_sim"
         private val tracker = ClueNotificationTracker()
         @Volatile var appInForeground: Boolean = false
     }
@@ -65,6 +72,21 @@ class ZhaoxiNotificationListener : NotificationListenerService() {
             val bigText = extras.getCharSequence("android.bigText")?.toString().orEmpty()
             val ticker = info.notification.tickerText?.toString().orEmpty()
             val msgs = extractMessages(extras)
+
+            // 微信 / 支付宝 消费支付线索：识别实际支出金额，用户确认后才写入记账；广告、收款、退款由解析器排除
+            if (prefs.getBoolean("expense_clue_enabled", true) && ExpenseClueParser.isExpenseSource(info.packageName)) {
+                val expDraft = ExpenseClueParser.parse(info.packageName, title, bigText.ifBlank { text }, ticker)
+                if (expDraft != null) {
+                    val expHash = ClueNotificationTracker.hashOf(info.key + "|" + expDraft.amount + "|" + expDraft.merchant)
+                    val recent = HashSet(prefs.getStringSet("exp_recent_sigs", emptySet()) ?: emptySet())
+                    if (!tracker.onPosted(info.key, expHash) || expHash in recent) return
+                    if (recent.size >= 40) recent.remove(recent.first())
+                    recent.add(expHash)
+                    prefs.edit().putStringSet("exp_recent_sigs", recent).apply()
+                    emitExpense(draft = expDraft, srcLabel = expDraft.sourceLabel, infoKey = info.key, notifId = info.key.hashCode(), sim = false)
+                    return
+                }
+            }
 
             val isMail = EmailClueHelper.isMailPackage(info.packageName)
             val combined: String
@@ -136,6 +158,49 @@ class ZhaoxiNotificationListener : NotificationListenerService() {
                 .build()
             runCatching { NotificationManagerCompat.from(this).notify(notifId, notif) }
         }
+    }
+
+    private fun emitExpense(draft: ExpenseClueParser.ExpenseDraft, srcLabel: String, infoKey: String, notifId: Int, sim: Boolean) {
+        fun fillIntent(i: Intent) {
+            i.putExtra(EXTRA_EXP_AMOUNT, draft.amount)
+            i.putExtra(EXTRA_EXP_MERCHANT, draft.merchant)
+            i.putExtra(EXTRA_EXP_CATEGORY, draft.category)
+            i.putExtra(EXTRA_EXP_SOURCE, srcLabel)
+            i.putExtra(EXTRA_EXP_SIM, sim)
+            i.putExtra(EXTRA_NOTIFICATION_KEY, infoKey)
+        }
+
+        // 模拟演示或 App 正在前台：直接发内部广播弹朝夕自家确认弹窗
+        if (sim || appInForeground) {
+            val live = Intent(ACTION_EXPENSE_LIVE).apply {
+                setPackage(packageName)
+                fillIntent(this)
+            }
+            runCatching { sendBroadcast(live) }
+            return
+        }
+
+        val appIntent = Intent(this, Class.forName("com.zhaoxi.app.MainActivity")).apply {
+            action = ACTION_EXPENSE_CONFIRM
+            fillIntent(this)
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val pi = PendingIntent.getActivity(
+            this, notifId, appIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val bodyPreview = "${draft.merchant} · ¥%.2f · 分类建议：${draft.category}".format(draft.amount)
+        val notif = NotificationCompat.Builder(this, "zhaoxi_reminders")
+            .setSmallIcon(com.zhaoxi.app.R.mipmap.ic_launcher)
+            .setContentTitle("💰 消费线索 · $srcLabel")
+            .setContentText(bodyPreview.take(60))
+            .setStyle(NotificationCompat.BigTextStyle().bigText("识别到一笔消费支出：$bodyPreview\n\n点我打开朝夕确认窗，核对金额与分类后再决定是否记入记账。"))
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(pi)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        runCatching { NotificationManagerCompat.from(this).notify(notifId, notif) }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {

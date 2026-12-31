@@ -364,6 +364,7 @@ class TownGameState {
     var lifeScenes: List<com.zhaoxi.app.town.TownLifeScene> = emptyList()
 
     var dayProps: List<com.zhaoxi.app.town.TownDayAmbienceProp> = emptyList()
+    var weatherVisual: com.zhaoxi.app.town.TownWeatherVisual = com.zhaoxi.app.town.TownWeatherVisual()
 
     var lifeSessionKind: String = ""
 
@@ -1005,6 +1006,14 @@ fun TownGame(
         runCatching { com.zhaoxi.app.town.TownDayAmbience.detectToday(tasks, java.time.LocalDate.parse(todayIsoStr)) }.getOrDefault(emptyList())
     }
     state.dayProps = dayProps
+    val weatherVisual by androidx.compose.runtime.produceState(initialValue = com.zhaoxi.app.ui.screens.TownWeatherView.weatherFromContext(wetCtx), wetCtx) {
+        while (true) {
+            value = com.zhaoxi.app.ui.screens.TownWeatherView.weatherFromContext(wetCtx)
+            kotlinx.coroutines.delay(45_000L)
+        }
+    }
+    state.weatherVisual = weatherVisual
+    val weatherTag = com.zhaoxi.app.town.TownWeatherFx.weatherTag(weatherVisual)
     val dayPropHotspots = if (state.scene == TownScene.TOWN) dayProps.map { com.zhaoxi.app.ui.screens.TownDayAmbienceView.hotspotOf(it) } else emptyList()
 
     val lifeHotspots = if (state.scene == TownScene.TOWN) lifeScenes.map { it.hotspot } else emptyList()
@@ -1143,7 +1152,7 @@ fun TownGame(
 
                     state.moving = true
 
-                    agents.tick(wallMs, state.px, state.py, false, running)
+                    agents.tick(wallMs, state.px, state.py, false, running, panicHail = weatherVisual.hailing)
 
                     return@withFrameNanos
 
@@ -1277,7 +1286,7 @@ fun TownGame(
 
                 // 居民按真实时钟生活：日程 → 行走 → 偶遇聊天 → 气泡
 
-                agents.tick(wallMs, state.px, state.py, state.scene != TownScene.TOWN, running)
+                agents.tick(wallMs, state.px, state.py, state.scene != TownScene.TOWN, running, panicHail = weatherVisual.hailing)
 
                 if (now - lastPulse > 280_000_000L) {
 
@@ -2024,19 +2033,7 @@ fun TownGame(
 
             "windmill" -> state.say(AppLang.t("风车吱呀吱呀转个不停，站在坡上能看见整座朝夕镇、镜湖与大片农田。", "The windmill turns over fields and lake — you can see the whole town."))
 
-            "fountain" -> {
-
-                spawnEffect("wish", h.x, h.y, "🪙", "心愿入水", 0xFF4DD0E1)
-
-                state.say(listOf(
-
-                AppLang.t("你往喷泉里许了个愿，水花溅起一颗小水珠落在手背上。", "You wish at the fountain; a droplet lands on the back of your hand."),
-
-                AppLang.t("喷泉的水雾里隐约有一道小彩虹，愿望应该听见了。", "A tiny rainbow hides in the mist — the wish probably heard you.")
-
-            ).random())
-
-            }
+            // 「fountain」中央许愿池已删除，不再提供互动
 
             "bench" -> {
 
@@ -2385,7 +2382,7 @@ fun TownGame(
 
                         " · " + (minuteNow / 60).toString().padStart(2, '0') + ":" + (minuteNow % 60).toString().padStart(2, '0') + " " + periodLabel(minuteNow)
 
-                    } else "") + if (landscape) " · " + AppLang.t("横屏漫游", "Landscape mode") else "",
+                    } else "") + (if (state.scene == TownScene.TOWN && activeTheme != com.zhaoxi.app.data.TownTheme.NONE) " · " + (com.zhaoxi.app.data.TownFestival.label(activeTheme)?.first ?: "") else "") + if (landscape) " · " + AppLang.t("横屏漫游", "Landscape mode") else "",
 
                 fontFamily = Sans, fontSize = 10.sp, color = Color.White.copy(alpha = 0.88f)
 
@@ -2408,7 +2405,16 @@ fun TownGame(
                 Text(if (state.santaHat) "🎄 已戴圣诞帽" else "🎄 戴圣诞帽", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
             }
         }
-        // 室内常驻「返回小镇」按钮：防止用户误入室内后不知道如何退出
+        // 天气具象化状态胶囊（非按钮纯提示，与左上信息栏并排协调）
+        if (weatherTag.isNotBlank() && state.scene == TownScene.TOWN) {
+            val wTop = if (activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS) 64.dp else 35.dp
+            Row(
+                Modifier.align(Alignment.TopStart).padding(start = if (landscape) 14.dp else 8.dp, top = if (landscape) wTop + 8.dp else wTop)
+                    .clip(RoundedCornerShape(50)).background(Color(0xDD173B31)).padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) { Text(weatherTag, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Lime) }
+        }
+// 室内常驻「返回小镇」按钮：防止用户误入室内后不知道如何退出
 
         if (state.scene != TownScene.TOWN) {
 
@@ -4099,39 +4105,9 @@ private fun DrawScope.drawOutdoorTownScene(
 
 
 
-    // 喷泉（三层水花弧线）
+// 原中央许愿池已按用户要求彻底移除：不画水池模型、不画文字标签、无碰撞体，广场中间恢复干净空地
 
-    add(193f) {
-
-        with(env) {
-
-            O(256f, 190f, 16f, 6.5f, Color(0xFF9A9484)); O(256f, 188f, 13.5f, 4.8f, Color(0xFFBFE3F2))
-
-            R(253.5f, 178f, 5f, 8f, Color(0xFFB8B2A0)); O(256f, 178f, 5.5f, 2.2f, Color(0xFFD6F0FA))
-
-            for (k in 0..5) {
-
-                val ph = ((t * 0.75f + k / 6f) % 1f)
-
-                val side = if (k % 2 == 0) 1f else -1f
-
-                val x = 256f + side * (3f + ph * (5f + (k % 3) * 3f))
-
-                val y = 176f - 12f * sin(ph * 3.14f) + ph * ph * 7f
-
-                C(x, y, 1.5f - ph * 0.7f, Color(0xFFCFEFFA).copy(alpha = 0.95f * (1f - ph)))
-
-            }
-
-            C(256f, 170f, 2.2f, Color(0xFFE6F7FD).copy(alpha = 0.85f))
-
-        }
-
-    }
-
-
-
-    // 花圃与小菜畦（补齐原先只有热区没有画面的菜畦）
+        // 花圃与小菜畦（补齐原先只有热区没有画面的菜畦）
 
     add(260f) {
 
@@ -4842,6 +4818,10 @@ private fun DrawScope.drawOutdoorTownScene(
                 chibi(p.x, p.y, p.facing, p.walking, t, p.index.toFloat(), Color(d.shirt), Color(d.pants), Color(d.skin), Color(d.hair),
 
                     strawHat = d.hat, santaHat = npcSantaHat && !p.isAsleep)
+                val wv = camState?.weatherVisual ?: com.zhaoxi.app.town.TownWeatherVisual()
+                val wBob = if (p.walking || wv.hailing) abs(sin(t * 10f + p.index)) * 1.5f else sin(t * 2.2f + p.index) * 0.32f
+                com.zhaoxi.app.ui.screens.TownWeatherView.drawNpcGear(env, p.x, p.y - wBob, p.facing, p.index, p.index.toFloat(), wv, t)
+                val gearLift = if (wv.umbrellaFor(p.index) || wv.snowing || wv.hailing) 19f else 0f
 
                 val asleep = p.isAsleep
 
@@ -4851,13 +4831,13 @@ private fun DrawScope.drawOutdoorTownScene(
 
                 val nameLabel = AppLang.t(d.zh, d.en) + if (lv >= 2) " " + "♥".repeat(lv - 1) else ""
 
-                if (!asleep || nearMe) pill(nameLabel, p.x, p.y - 31f, 6.4f, Color(0xF20B1F20), Color(0xFFFFF4C9), bold = true)
+                if (!asleep || nearMe) pill(nameLabel, p.x, p.y - 31f - gearLift, 6.4f, Color(0xF20B1F20), Color(0xFFFFF4C9), bold = true)
 
                 else T("z z", p.x, p.y - 28f, 6.2f, Color(0xFFFFF6D6), bold = true)
 
                 val bub = agents.activeBubble(p, wallMs)
 
-                if (bub != null) pill(AppLang.t(bub.zh, bub.en).take(14), p.x, p.y - 42f, 6.6f, Color(0xFAF7F4EC), Color(0xFF14231D), bold = true)
+                if (bub != null) pill(AppLang.t(bub.zh, bub.en).take(14), p.x, p.y - 42f - gearLift, 6.6f, Color(0xFAF7F4EC), Color(0xFF14231D), bold = true)
 
                 if (nearId == "agent:" + d.id) {
 
@@ -5237,6 +5217,117 @@ private fun DrawScope.drawOutdoorTownScene(
 
     // 执行排序绘制
 
+    // 节日天空与烟花放入排序队列最底层 sortY=1f（在房屋窗框、灯杆与人物之前绘制），修复烟花与框穿模
+    add(1f) {
+        drawExtraFestivalSky(env, theme, t)
+        com.zhaoxi.app.ui.screens.TownFestivalModels.drawSky(env, theme, t)
+        with(env) {
+        // 节日特效与顶部节庆横幅
+
+        // 顶部中央大红节日横幅已移除，节日名称显示在左上角信息栏
+
+        when (theme) {
+
+            com.zhaoxi.app.data.TownTheme.LUNAR_NEW_YEAR, com.zhaoxi.app.data.TownTheme.NEW_YEAR -> {
+
+                for (f in 0..3) {
+
+                    val ph = ((t * 0.32f + f * 0.25f) % 1f)
+
+                    val fx = 110f + f * 290f; val fy = 42f + (f % 2) * 12f
+
+                    if (ph < 0.75f) for (k in 0..11) {
+
+                        val a = k * 0.523f; val rr = ph * 34f
+
+                        C(fx + cos(a) * rr, fy + sin(a) * rr, 2.2f * (1f - ph), listOf(Color(0xFFFFD86B), Color(0xFFFF8A6E), Color(0xFF67E8F9), Color(0xFFF2B8E8))[k % 4])
+
+                    }
+
+                }
+
+            }
+
+            com.zhaoxi.app.data.TownTheme.CHRISTMAS -> {
+
+                for (k in 0..28) {
+
+                    val sx2 = (k * 53f + t * 7f) % TOWN_W; val sy2 = (k * 31f + t * 12f) % TOWN_H
+
+                    C(sx2, sy2, 1.4f, Color.White.copy(alpha = 0.85f))
+
+                }
+
+                // 圣诞顶灯串
+
+                for (k in 0..18) {
+
+                    val a = 0.84f + 0.12f * sin(t * 1.0f + k * 0.35f)
+
+                    C(120f + k * 14f, 144f + sin(k * 0.5f) * 2f, 1.6f, listOf(Color(0xFFFF5D73), Color(0xFFFFD86B), Color(0xFF6EDB8B), Color(0xFF4CC9F0))[k % 4].copy(alpha = a))
+
+                }
+
+            }
+
+            com.zhaoxi.app.data.TownTheme.NATIONAL_DAY -> {
+
+                for (k in 0..10) {
+
+                    C(80f + k * 110f, 20f + sin(t + k) * 4f, 1.8f, Color(0xFFFFD86B).copy(alpha = 0.5f + 0.5f * sin(t * 3f + k)))
+
+                }
+
+            }
+
+            com.zhaoxi.app.data.TownTheme.HALLOWEEN -> {
+
+                for (k in 0..6) {
+
+                    val bx = 100f + ((t * 22f + k * 150f) % 900f); val by = 70f + sin(t * 3f + k) * 14f
+
+                    pathTri(bx - 4f, by - 2f, bx, by, bx - 2f, by + 2f, Color(0xFF2B2118))
+
+                    pathTri(bx + 4f, by - 2f, bx, by, bx + 2f, by + 2f, Color(0xFF2B2118))
+
+                }
+
+                val gx = 292f + sin(t * 0.9f) * 8f; val gy = 162f + sin(t * 2.2f) * 4f
+
+                O(gx, gy, 5f, 6f, Color(0xF2F7F2E7)); C(gx - 1.6f, gy - 1f, 1f, Color(0xFF2B2118)); C(gx + 1.6f, gy - 1f, 1f, Color(0xFF2B2118))
+
+            }
+
+            com.zhaoxi.app.data.TownTheme.VALENTINE -> {
+
+                for (k in 0..18) {
+
+                    val hx = (k * 67f + sin(t + k) * 12f) % TOWN_W; val hy = TOWN_H - ((t * 16f + k * 41f) % TOWN_H)
+
+                    heart(hx, hy, 2.8f, Color(0xFFFF8FB3).copy(alpha = 0.8f))
+
+                }
+
+                listOf(334f to 156f, 342f to 150f, 326f to 150f).forEachIndexed { i, (hx, hy) ->
+
+                    heart(hx, hy + sin(t * 2f + i) * 2f, 5f, listOf(Color(0xFFFF6B8B), Color(0xFFFFB3C7), Color(0xFFE83A5F))[i])
+
+                }
+
+            }
+
+            else -> {}
+
+        }
+
+
+
+        drawExtraFestivalSky(env, theme, t)
+
+        TownFestivalModels.drawSky(env, theme, t)
+        }
+    }
+
     sorted.sortedBy { it.first }.forEach { it.second() }
 
 
@@ -5363,115 +5454,7 @@ private fun DrawScope.drawOutdoorTownScene(
 
 
 
-        // 节日特效与顶部节庆横幅
-
-        if (theme != com.zhaoxi.app.data.TownTheme.NONE) {
-
-            val bannerText = com.zhaoxi.app.data.TownParty.festivalGreetingTag(theme)?.first ?: ""
-
-            pill(bannerText, 256f, 136f, 7.4f, Color(0xF2B62A42), Color(0xFFFFF7C8), bold = true)
-
-        }
-
-        when (theme) {
-
-            com.zhaoxi.app.data.TownTheme.LUNAR_NEW_YEAR, com.zhaoxi.app.data.TownTheme.NEW_YEAR -> {
-
-                for (f in 0..3) {
-
-                    val ph = ((t * 0.32f + f * 0.25f) % 1f)
-
-                    val fx = 110f + f * 290f; val fy = 42f + (f % 2) * 12f
-
-                    if (ph < 0.75f) for (k in 0..11) {
-
-                        val a = k * 0.523f; val rr = ph * 34f
-
-                        C(fx + cos(a) * rr, fy + sin(a) * rr, 2.2f * (1f - ph), listOf(Color(0xFFFFD86B), Color(0xFFFF8A6E), Color(0xFF67E8F9), Color(0xFFF2B8E8))[k % 4])
-
-                    }
-
-                }
-
-            }
-
-            com.zhaoxi.app.data.TownTheme.CHRISTMAS -> {
-
-                for (k in 0..28) {
-
-                    val sx2 = (k * 53f + t * 7f) % TOWN_W; val sy2 = (k * 31f + t * 12f) % TOWN_H
-
-                    C(sx2, sy2, 1.4f, Color.White.copy(alpha = 0.85f))
-
-                }
-
-                // 圣诞顶灯串
-
-                for (k in 0..18) {
-
-                    val a = 0.84f + 0.12f * sin(t * 1.0f + k * 0.35f)
-
-                    C(120f + k * 14f, 144f + sin(k * 0.5f) * 2f, 1.6f, listOf(Color(0xFFFF5D73), Color(0xFFFFD86B), Color(0xFF6EDB8B), Color(0xFF4CC9F0))[k % 4].copy(alpha = a))
-
-                }
-
-            }
-
-            com.zhaoxi.app.data.TownTheme.NATIONAL_DAY -> {
-
-                for (k in 0..10) {
-
-                    C(80f + k * 110f, 20f + sin(t + k) * 4f, 1.8f, Color(0xFFFFD86B).copy(alpha = 0.5f + 0.5f * sin(t * 3f + k)))
-
-                }
-
-            }
-
-            com.zhaoxi.app.data.TownTheme.HALLOWEEN -> {
-
-                for (k in 0..6) {
-
-                    val bx = 100f + ((t * 22f + k * 150f) % 900f); val by = 70f + sin(t * 3f + k) * 14f
-
-                    pathTri(bx - 4f, by - 2f, bx, by, bx - 2f, by + 2f, Color(0xFF2B2118))
-
-                    pathTri(bx + 4f, by - 2f, bx, by, bx + 2f, by + 2f, Color(0xFF2B2118))
-
-                }
-
-                val gx = 292f + sin(t * 0.9f) * 8f; val gy = 162f + sin(t * 2.2f) * 4f
-
-                O(gx, gy, 5f, 6f, Color(0xF2F7F2E7)); C(gx - 1.6f, gy - 1f, 1f, Color(0xFF2B2118)); C(gx + 1.6f, gy - 1f, 1f, Color(0xFF2B2118))
-
-            }
-
-            com.zhaoxi.app.data.TownTheme.VALENTINE -> {
-
-                for (k in 0..18) {
-
-                    val hx = (k * 67f + sin(t + k) * 12f) % TOWN_W; val hy = TOWN_H - ((t * 16f + k * 41f) % TOWN_H)
-
-                    heart(hx, hy, 2.8f, Color(0xFFFF8FB3).copy(alpha = 0.8f))
-
-                }
-
-                listOf(334f to 156f, 342f to 150f, 326f to 150f).forEachIndexed { i, (hx, hy) ->
-
-                    heart(hx, hy + sin(t * 2f + i) * 2f, 5f, listOf(Color(0xFFFF6B8B), Color(0xFFFFB3C7), Color(0xFFE83A5F))[i])
-
-                }
-
-            }
-
-            else -> {}
-
-        }
-
-
-
-        drawExtraFestivalSky(env, theme, t)
-
-        TownFestivalModels.drawSky(env, theme, t)
+// 天景烟花已移至排序队列早层绘制
 
 
 
@@ -5581,7 +5564,11 @@ private fun DrawScope.drawOutdoorTownScene(
 
     }
 
+
+    // 真实天气具象化屏幕层：雨雪冰雹风雾（画在画布上方、Compose HUD 按钮之下，不遮按钮）
+    com.zhaoxi.app.ui.screens.TownWeatherView.drawScreenWeather(this@drawOutdoorTownScene, camState?.weatherVisual ?: com.zhaoxi.app.town.TownWeatherVisual(), t)
 }
+
 
 
 

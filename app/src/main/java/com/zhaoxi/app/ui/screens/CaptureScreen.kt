@@ -470,7 +470,7 @@ fun CaptureScreen(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 if (aiQuota?.loggedIn == true) "✨ 今日免费 AI 拆解剩 ${aiQuota?.parseFreeLeft}/${aiQuota?.parseLimit} 次 · 加油余额 ${aiQuota?.parseExtraLeft}"
-                                else "✨ 云端 AI：每日免费 2 次拆解 · 每月免费 4 次 OCR 复核",
+                                else "✨ 体验账号：云端免费 AI 额度需登录解锁 · 本地拆解免费",
                                 fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (aiQuota?.loggedIn == true) Teal else Ink
                             )
                             Text(

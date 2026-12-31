@@ -163,6 +163,7 @@ fun TodayScreen(
 ) {
     val today = remember { LocalDate.now() }
     val todayIso = today.iso()
+    val elderlyUi = com.zhaoxi.app.data.AudienceStore.isElderly
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val tasks = state.data.tasks
     val checkins = state.data.checkins
@@ -284,9 +285,10 @@ fun TodayScreen(
             runCatching { com.zhaoxi.app.data.DeviceCalendar.eventsOn(ctx, selectedDate).filter { it.birthday }.map { it.personName.ifBlank { it.title } } }.getOrDefault(emptyList())
         }
     }
+    // 已在下方正式任务卡展示的生日/纪念日不再单独显示一遍；只提示尚未进入朝夕任务列表的系统生日
     val memorialTitles = remember(selectedTasks, deviceBirthdays) {
-        val fromTasks = selectedTasks.filter { com.zhaoxi.app.data.TodayHighlightPicker.isBirthdayOrMemorial(it.title) }.map { it.title }
-        (deviceBirthdays.map { "${it} 生日" } + fromTasks).distinct()
+        val shownPersons = selectedTasks.map { it.title.replace(" ", "").removeSuffix("生日").removeSuffix("生日快乐") }.toSet()
+        deviceBirthdays.map { it.replace(" ", "") }.filter { p -> p !in shownPersons && shownPersons.none { s -> s.contains(p) } }.map { "${it} 生日" }.distinct()
     }
             val homeVersion = com.zhaoxi.app.data.HomeLayoutStore.version.intValue
     val enabledModules = remember(homeVersion) { com.zhaoxi.app.data.HomeLayoutStore.enabled(ctx) }
@@ -299,7 +301,7 @@ fun TodayScreen(
     ) {
         item(key = "topbar") {
             Row(
-                modifier = Modifier.fillMaxWidth().statusBarsPadding().height(56.dp),
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = if (elderlyUi) 68.dp else 58.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Image(
@@ -362,20 +364,25 @@ fun TodayScreen(
                                 refreshTick = weatherRefreshTick,
                                 goalSlot = {
                                     Column(
-                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardWhite).padding(horizontal = 10.dp, vertical = 9.dp),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardWhite).padding(horizontal = 9.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(
-                                            if (totalToday == 0) "今日目标" else "$percent%",
-                                            fontFamily = Display, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink,
-                                            maxLines = 1, softWrap = false, overflow = TextOverflow.Clip
+                                            "今日目标",
+                                            fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = InkSoft,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            if (totalToday == 0) "—" else "$percent%",
+                                            fontFamily = Display, fontSize = if (elderlyUi) 23.sp else 20.sp, fontWeight = FontWeight.Bold, color = Ink,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis
                                         )
                                         Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
                                             Box(Modifier.fillMaxWidth(animatedProgress.coerceIn(0f, 1f)).height(5.dp).clip(RoundedCornerShape(50)).background(Teal))
                                         }
                                         Text(
-                                            if (totalToday == 0) "完成率 — · 连续 $streak 天" else "完成 $doneToday/$totalToday · 连续 $streak 天",
-                                            fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
+                                            if (totalToday == 0) "暂无任务\n连续 $streak 天" else if (elderlyUi) "完成 $doneToday/$totalToday\n连续 $streak 天" else "完成 $doneToday/$totalToday · 连续 $streak 天",
+                                            fontFamily = Sans, fontSize = 10.sp, lineHeight = 13.sp, color = InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -387,7 +394,7 @@ fun TodayScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("今日进度 $doneToday/$totalToday · 连续签到 $streak 天", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+                                    Text("今日进度 $doneToday/$totalToday · 连续签到 $streak 天", fontFamily = Sans, fontSize = if (elderlyUi) 12.sp else 10.5.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Spacer(Modifier.height(4.dp))
                                     Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(CardWhite)) {
                                         Box(Modifier.fillMaxWidth(animatedProgress.coerceIn(0f, 1f)).height(4.dp).clip(RoundedCornerShape(50)).background(Teal))
@@ -395,8 +402,8 @@ fun TodayScreen(
                                 }
                                 Spacer(Modifier.width(10.dp))
                                 Box(
-                                    Modifier.height(32.dp).width(82.dp).clip(RoundedCornerShape(50)).background(if (checked) CardWhite else InkSolid)
-                                        .clickable(enabled = !checked, onClick = onCheckIn),
+                                    Modifier.heightIn(min = if (elderlyUi) 44.dp else 36.dp).widthIn(min = if (elderlyUi) 98.dp else 88.dp).clip(RoundedCornerShape(50)).background(if (checked) CardWhite else InkSolid)
+                                        .clickable(enabled = !checked, onClick = onCheckIn).padding(horizontal = 10.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(if (checked) "✓ 已签到" else "今日签到", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (checked) Teal else Lime, maxLines = 1)
@@ -422,7 +429,7 @@ fun TodayScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     if (selectedIso == todayIso) "今日安排" else selectedDate.longLabel(today),
-                                    fontFamily = Sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink,
+                                    fontFamily = Sans, fontSize = if (elderlyUi) 23.sp else 20.sp, fontWeight = FontWeight.Bold, color = Ink,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Box(
@@ -756,6 +763,7 @@ private fun TodayNewsCard(onOpen: () -> Unit, modifier: Modifier = Modifier, com
 
 @Composable
 private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Boolean = false, refreshTick: Int = 0, goalSlot: (@Composable () -> Unit)? = null) {
+    val elderlyUi = com.zhaoxi.app.data.AudienceStore.isElderly
     val context = androidx.compose.ui.platform.LocalContext.current
     var bundle by remember { mutableStateOf(com.zhaoxi.app.weather.WeatherService.cachedAny(context)) }
     var loading by remember { mutableStateOf(false) }
@@ -837,15 +845,18 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
                         .padding(horizontal = 13.dp, vertical = 13.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(b.now.icon, fontSize = 42.sp)
-                        Spacer(Modifier.width(9.dp))
-                        Column {
-                            Text("${b.now.temp}°", fontFamily = Display, fontSize = 36.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Box(Modifier.size(if (elderlyUi) 40.dp else 44.dp), contentAlignment = Alignment.Center) {
+                            Text(b.now.icon, fontSize = if (elderlyUi) 28.sp else 32.sp, maxLines = 1)
+                        }
+                        Spacer(Modifier.width(7.dp))
+                        Column(Modifier.weight(1.15f)) {
+                            Text("${b.now.temp}°", fontFamily = Display, fontSize = if (elderlyUi) 28.sp else 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${AppLang.tr(b.now.text)} · ${AppLang.tr(b.city)}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("体感 ${b.now.feels}° · ${b.today.min}°/${b.today.max}° · 换城市", fontFamily = Sans, fontSize = 9.5.sp, color = Teal,
+                                maxLines = 2, lineHeight = 12.sp, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.clickable { showCityPicker = true }.padding(top = 2.dp))
                         }
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(8.dp))
                         Box(Modifier.weight(1f)) { goalSlot.invoke() }
                     }
                 }

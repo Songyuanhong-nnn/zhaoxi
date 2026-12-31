@@ -75,6 +75,24 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
 
     var notifEnabled by remember { mutableStateOf(cluePrefs.getBoolean("notif_clue_enabled", false)) }
     var imapOpen by remember { mutableStateOf(false) }
+    var expEnabled by remember { mutableStateOf(cluePrefs.getBoolean("expense_clue_enabled", true)) }
+
+    fun sendSimExpense(pkg: String, title: String, body: String) {
+        val draft = com.zhaoxi.app.clue.ExpenseClueParser.parse(pkg, title, body)
+        if (draft == null) return
+        onClose()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            val i = android.content.Intent(com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_EXPENSE_LIVE).apply {
+                setPackage(ctx.packageName)
+                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_AMOUNT, draft.amount)
+                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MERCHANT, draft.merchant)
+                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_CATEGORY, draft.category)
+                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SOURCE, draft.sourceLabel)
+                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SIM, true)
+            }
+            ctx.sendBroadcast(i)
+        }, 280L)
+    }
     var pasteTitle by remember { mutableStateOf("") }
     var pasteBody by remember { mutableStateOf("") }
     var aiBusy by remember { mutableStateOf(false) }
@@ -307,21 +325,25 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
                             )
                         }
                     }
-                    Text("支持 QQ邮箱、网易邮箱大师、Gmail、Outlook 等邮件 App，以及 12306、航司、酒店、微信/QQ 通知：只要通知栏弹出且含「日期/时间 + 行程/出票/入住/会议关键词」，App 在前台会立即弹窗向你确认，后台则发通知提醒，确认后才加入日程。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkSoft)
+                    Text("行程线索：识别邮件、12306、航司、酒店与会议等真实安排，广告与新闻资讯推送已自动拦截；确认后才写入日程。消费线索：微信/支付宝的消费支付通知识别金额后弹窗让你确认记入记账（收款、退款、红包与营销自动排除）。模拟演示全部使用虚构脱敏数据，不含你的真实姓名、手机号、学校或常住城市。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkSoft)
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(
                             Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(10.dp)).background(TealSoft).clickable {
-                                val demo = "【测试行程】您预订的高铁 G123 已出票成功，2026-12-30 14:30 从淮安东出发，请提前 40 分钟到站检票。"
-                                val it = android.content.Intent(com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_CLUE_LIVE).apply {
-                                    setPackage(ctx.packageName)
-                                    putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_TEXT, demo)
-                                    putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_SOURCE_LABEL, "邮件 · 测试来源")
-                                }
-                                ctx.sendBroadcast(it)
-                                msg = "已发出一条测试线索广播：请关闭本窗口或直接在上方查看「发现行程」确认弹窗"
+                                // 纯虚构脱敏 + 动态明天日期（不写真实城市淮安东/姓名等）；先关闭本列表弹窗再弹朝夕自家真实确认窗，避免被盖住
+                                val tmr = java.time.LocalDate.now().plusDays(1).toString()
+                                val demo = "【12306】您预订的 $tmr G123次列车已出票成功，14:30 从南京南站发车至上海虹桥站，请提前到站检票。"
+                                onClose()
+                                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                                    val it = android.content.Intent(com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_CLUE_LIVE).apply {
+                                        setPackage(ctx.packageName)
+                                        putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_TEXT, demo)
+                                        putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_SOURCE_LABEL, "通知 · 12306 模拟演示")
+                                    }
+                                    ctx.sendBroadcast(it)
+                                }, 280L)
                             }.padding(horizontal = 8.dp),
                             contentAlignment = Alignment.Center
-                        ) { Text("发一条测试线索看弹窗", fontFamily = Sans, fontSize = 10.5.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = Teal) }
+                        ) { Text("模拟高铁票弹窗（虚构脱敏 · 朝夕真实确认窗）", fontFamily = Sans, fontSize = 10.5.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = Teal) }
                     }
                     Box(
                         Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(10.dp)).background(TealSoft).clickable {
@@ -330,16 +352,38 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
                                 ctx, key, "出来玩", "小林你好！这周六（1月2日）晚上19:00我们在新街口海底捞聚餐，吃完去万达影城看20:40那场的《星河漫游》，座位2号厅5排8座，别迟到哈～",
                                 "小林 <lin@example.com>", "邮件 · QQ邮箱"
                             )
-                            val it = android.content.Intent(com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_CLUE_LIVE).apply {
-                                setPackage(ctx.packageName)
-                                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_TEXT, "出来玩\n小林你好！这周六晚上19:00我们在新街口海底捞聚餐…")
-                                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_SOURCE_LABEL, "邮件 · QQ邮箱")
-                                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_ID, key)
-                            }
-                            ctx.sendBroadcast(it)
-                            msg = "已模拟发送标题为「出来玩」的邮件线索：正文里有聚餐与电影细节，可直接查看弹出的智能拆解结果"
+                            onClose()
+                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                                val it = android.content.Intent(com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_CLUE_LIVE).apply {
+                                    setPackage(ctx.packageName)
+                                    putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_TEXT, "出来玩\n小林你好！这周六晚上19:00我们在新街口海底捞聚餐…")
+                                    putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_SOURCE_LABEL, "邮件 · QQ邮箱（模拟）")
+                                    putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_ID, key)
+                                }
+                                ctx.sendBroadcast(it)
+                            }, 280L)
                         }, contentAlignment = Alignment.Center
                     ) { Text("🧪 模拟标题「出来玩」邮件测试弹窗", fontFamily = Sans, fontSize = 10.5.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = Teal) }
+                    Spacer(Modifier.height(2.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("💰 微信/支付宝消费弹窗确认后写入记账（收款退款广告不算）", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink, modifier = Modifier.weight(1f))
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).background(if (expEnabled) InkSolid else PaperDeep)
+                                .clickable { expEnabled = !expEnabled; cluePrefs.edit().putBoolean("expense_clue_enabled", expEnabled).apply() }.padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) { Text(if (expEnabled) "已开启" else "已关闭", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (expEnabled) Lime else InkSoft) }
+                    }
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(PaperDeep).clickable {
+                            sendSimExpense("com.tencent.mm", "微信支付凭证", "收款方：示例咖啡书屋\n支付金额：¥23.50\n（虚构脱敏演示数据）")
+                        }.padding(horizontal = 8.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) { Text("模拟微信消费 ¥23.50 确认入账弹窗", fontFamily = Sans, fontSize = 10.5.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = Ink) }
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(PaperDeep).clickable {
+                            sendSimExpense("com.eg.android.AlipayGphone", "支付宝支出通知", "支出 ¥46.00\n商户：虚构演示地铁乘车码\n支付成功（虚构脱敏演示数据）")
+                        }.padding(horizontal = 8.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) { Text("模拟支付宝消费 ¥46.00 确认入账弹窗", fontFamily = Sans, fontSize = 10.5.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = Ink) }
                     Text(
                         if (notifGranted) "通知使用权：已授权" else "通知使用权：未授权（点右上角「去授权」跳系统开关）",
                         fontFamily = Sans, fontSize = 10.sp, color = if (notifGranted) Teal else InkFaint,

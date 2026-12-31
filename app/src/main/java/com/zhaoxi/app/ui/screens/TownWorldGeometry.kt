@@ -30,7 +30,6 @@ object TownWorldGeometry {
         h.id == "canteen" -> Offset(238f, 239f)
         h.id == "dorm" -> Offset(396f, 239f)
         h.id == "veggie" -> Offset(452f, 290f)
-        h.id == "fountain" -> Offset(256f, 204f)
         h.id == "pick_mush" -> Offset(182f, 166f)
         h.id == "pick_flower" -> Offset(300f, 176f)
         h.id == "lumber" -> Offset(262f, 112f)
@@ -90,7 +89,6 @@ object TownWorldGeometry {
             if (x < 10f || x > TOWN_W - 10f || y < 42f || y > TOWN_H - 8f) false
             else if (x in 895f..934f && y in 338f..366f) true // 镜湖木栈桥桥面可站
             else if (TownMapSpec.waters.any { w -> val dx = (x - w.x) / (w.rx + 3f); val dy = (y - w.y) / (w.ry + 3f); dx * dx + dy * dy < 1f }) false
-            else if (run { val dx = (x - 256f) / 15f; val dy = (y - 187f) / 8f; dx * dx + dy * dy < 1f }) false // 喷泉石盆
             else if (x in 45f..123f && y in 242f..299f) false
             else if (x in 196f..280f && y in 242f..299f) false
             else if (x in 357f..435f && y in 242f..299f) false

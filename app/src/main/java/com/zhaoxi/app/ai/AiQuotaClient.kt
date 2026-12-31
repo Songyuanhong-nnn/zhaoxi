@@ -191,7 +191,7 @@ object AiQuotaClient {
             throw AiQuotaException("rpc_error", msg)
         }
         if (obj.optString("code") == "login_required") {
-            throw AiQuotaException("login_required", obj.optString("message", "请先登录朝夕账号"))
+            throw AiQuotaException("login_required", obj.optString("message", "当前为体验账号，云端免费额度受限；请登录朝夕账号或配置自有 API Key"))
         }
         return obj
     }
@@ -204,7 +204,7 @@ object AiQuotaClient {
             if (e.code != "login_required") throw e
         }
         val refreshed = runCatching { CloudAuth.forceRefreshSession(ctx) }.getOrDefault(false)
-        if (!refreshed && !CloudAuth.hasSession(ctx)) throw AiQuotaException("login_required", "请先登录朝夕账号")
+        if (!refreshed && !CloudAuth.hasSession(ctx)) throw AiQuotaException("login_required", "当前为体验账号，云端免费额度受限；请登录朝夕账号或配置自有 API Key")
         return callRpc(ctx, name, body)
     }
 

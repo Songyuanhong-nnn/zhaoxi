@@ -238,9 +238,9 @@ fun AccountManagerDialog(
                 Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                     if (!loggedIn) {
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(16.dp)) {
-                            Text("当前未登录云端账号", fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            Text("当前为体验账号（未登录云端）", fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
                             Spacer(Modifier.height(6.dp))
-                            Text("同一个邮箱账号可以同时登录多台安卓手机、平板和电脑。登录后昵称、头像、偏好与日程数据自动跨设备合并同步，也可以在这里查看并下线其他设备。", fontFamily = Sans, fontSize = 12.sp, color = InkSoft)
+                            Text("体验账号的昵称、头像与数据只保存在本机，不参与跨设备云同步、云端设备管理与排行榜等云端功能。登录同一个邮箱账号后，即可同时登录多台手机、平板和电脑并开启合并同步与设备管理。", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = InkSoft)
                             Spacer(Modifier.height(12.dp))
                             Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(InkSolid).clickable { onClose(); onOpenLogin() }, contentAlignment = Alignment.Center) {
                                 Text("去登录 / 注册邮箱账号", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Lime)
