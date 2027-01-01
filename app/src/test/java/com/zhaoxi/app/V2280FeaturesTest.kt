@@ -463,12 +463,17 @@ class V2280FeaturesTest {
         assertEquals(10, data.dashedLinePolys.size)
         assertTrue(com.zhaoxi.app.rocket.ChinaStandardMapData.nanshaReefs.size >= 10)
 
+        // 用户最终澄清：地图是「近地轨道」球面地球仪与下方「发射母港」小地球一共两个地球，复原地球仪并在两颗球上画真实中国版图
         val sky = mainSrc("ui/screens/StarshipSkyMap.kt")
-        assertTrue(sky.contains("drawStandardChinaMap") && sky.contains("南沙群岛") && sky.contains("曾母暗沙") && sky.contains("钓鱼岛") && sky.contains("台湾岛"))
+        assertTrue(sky.contains("drawGlobeLandmasses") && sky.contains("南沙群岛") && sky.contains("台"))
+        assertTrue(sky.contains("orthographicProject") && sky.contains("clipPath") && sky.contains("chinaFill"))
+        assertTrue(sky.split("drawGlobeLandmasses(globeShapes").size - 1 >= 2) // 近地大地球仪与母港小地球两处均调用
+        assertFalse("扁平中国地图页已撤除", sky.contains("drawStandardChinaMap"))
         val pre = mainSrc("ui/screens/StarshipPreFlightViews.kt")
-        assertTrue(pre.contains("3 to \"中国地图\""))
+        assertTrue(pre.contains("0 to \"🌌 银河系图\"") && pre.contains("2 to \"🛰 近地轨道\""))
+        assertTrue(pre.contains("LaunchSiteGlobePreview(site = site"))
         val panel = mainSrc("ui/screens/StarshipFocusPanel.kt")
-        assertTrue(panel.contains("var mapMode by rememberSaveable { mutableIntStateOf(3) }"))
+        assertTrue(panel.contains("var mapMode by rememberSaveable { mutableIntStateOf(2) }") && panel.contains("mapMode !in listOf(0, 1, 2)"))
     }
 
 }

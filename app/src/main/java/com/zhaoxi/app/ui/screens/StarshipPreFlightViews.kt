@@ -186,7 +186,7 @@ internal fun StageMapView(
 
         // 星图切换
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(StarUi.Subtle).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            listOf(3 to "中国地图", 2 to "近地轨道", 1 to "行星", 0 to "银河").forEach { (m, label) ->
+            listOf(0 to "🌌 银河系图", 1 to "🪐 今日行星", 2 to "🛰 近地轨道").forEach { (m, label) ->
                 val on = mapMode == m
                 Box(
                     Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (on) InkSolid else Color.Transparent).clickable { onMapMode(m) }.padding(vertical = 8.dp),
@@ -203,7 +203,7 @@ internal fun StageMapView(
             selectedSite = site, modifier = Modifier.fillMaxWidth().height(285.dp),
             onSelectSite = onSelectSite
         )
-        Text("标准中国地图完整含台湾岛、海南岛、钓鱼岛与南海诸岛（右侧附图含南沙群岛与南海断续线）；点发射场可切换母港。", fontFamily = Sans, fontSize = 10.sp, color = StarUi.InkFaint)
+        Text("提示：近地轨道地球仪与下方母港小地球均绘制真实陆地与标准中国疆域（含台湾岛与南沙群岛）；点轨道星标选目的地。", fontFamily = Sans, fontSize = 10.sp, color = StarUi.InkFaint)
 
         // 发射母港（含随动小地球）
         Text("发射母港（切换后地球自动转向对应位置）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)

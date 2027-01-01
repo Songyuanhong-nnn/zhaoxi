@@ -1154,3 +1154,21 @@ Android 16（API 36）模拟器**正式非调试签名包**实测 6/6 模块全�
 - 每晚 23:00 实际上传未在模拟器跨到真实 23:00 整点等待（测试执行于晚间 18–20 点且模拟器已按时关机）；23 点窗口边界（22:59/23:00/23:59/00:30）、当天只传一次、3 分钟失败节流与「无自动每分钟上传」源码约束均有 JVM 单测严格覆盖。
 - akams 加速通道已实测节点可用（206 APK MIME）与单测拼接/ZIP 校验，针对 v2.28.0 已发布资产的完整包端到端中转下载 SHA-256 比对在 Release 发布后补做并记录。
 - 官网 Blob 下载为内存组装安装包（约 31 MB），弱网中断需重试；github.akams.cn 节点池为第三方公益加速节点，速度随节点波动，故默认保留直连优先自动回退与附近伙伴互传两条备选通道。
+
+## 2027-01-01（v2.28.1 / versionCode 319）后台自动更新与两颗球面地球真实中国疆域复原
+
+### 用户诉求来源
+1. 用户提出「添加一个后台更新的功能」：实现应用后台自动检查并下载新版本安装包、完成后通知用户一键安装的系统级后台更新；
+2. 用户指出对上一轮「加中国地图」的位置理解错了：要改的是「近地轨道这个部分」的球面地球仪本身，以及下面「发射母港」的小地球（一共两颗球面地球），完全复原地球仪原貌，把两颗球上的中国地图画得真实完整像雄鸡、完整含台湾和南沙群岛，而不是另加一个扁平中国地图页。
+
+### 实现与关键细节
+- **后台自动更新**：零新增外部依赖（系统原生 `JobScheduler` + `JobService`），`JOB_ID=318100`，`setPeriodic(24h)` + `setPersisted(true)` + `NETWORK_TYPE_UNMETERED` + 30 分钟线性退避。`MainActivity` 启动与 `BootReceiver`（含 `MY_PACKAGE_REPLACED` 覆盖安装）自动 `ensureScheduled` 重注册，`Manifest` 注册服务（`BIND_JOB_SERVICE`）。`runOnce` 做 4 小时自动节流（手动开启开关时 `force=true` 立即执行）→ `checkAsync` → `Available` 时调 `downloadApk`（直连 + akams 回退、PK 头 + 大小 + SHA-256 校验）→ 记录 `ready_tag`/`ready_path` → 发渠道 `zhaoxi_app_updates` 通知（`contentIntent` 与 `addAction("立即安装")` 均指向 `FileProvider` 的 `ACTION_VIEW` 安装 Intent，`FLAG_IMMUTABLE`），通知不含仓库 URL。设置页「数据与更新」卡新增开关与状态行，已就绪时点行直接 `installApk`。
+- **两颗地球复原与真实填充**：撤扁平「中国地图」标签与 `drawStandardChinaMap`，恢复三项标签（银河系图/今日行星/近地轨道），默认 `mapMode=2` 并将持久化遗留 3 纠正回 2。`buildGlobeLandShapes` 剔除包住中国的旧粗「亚欧非」块（`simplifiedContinents.drop(1)` 仅画非洲/美洲/澳洲/格陵兰暗绿底色），叠加 `china_standard_map.json` 全部 34 省精细环（含台湾省 13 环含本岛澎湖钓鱼岛方向、海南省 129 岛礁环）亮绿 `0xFF4CC273` 填充 + `0xFF8CF5B2` 海岸描边（`drawSpherePoly` 经 `orthographicProject` + 地球圆 `clipPath` 裁剪、背面断开闭合子路径防横穿）；南海位置画 `nanshaReefs` 亮点群并标「南沙群岛」「中国」「台湾」。上方大地球半径 `min(w*0.44,h*0.36)` 放大、轨道倍数微调 1.22/1.32/1.44/1.56，首次视角固定 28°N,110°E（不被默认文昌 19.6°N 拉偏），去掉挤在一团的 4 个母港小地名；下方 `LaunchSiteGlobePreview` 保持原版深蓝卡片版式（左小地球右信息卡），半径放大至 0.43 倍，与上方共用同一 `drawGlobeLandmasses`。
+
+### 测试记录
+- 单元测试：清空旧 XML 后全新跑 `testDebugUnitTest assembleRelease` 结果 **69 类、541 项测试，0 failures / 0 errors / 0 skipped**（新增 `V2281BackgroundUpdateTest` 3 项，更新 `V2280FeaturesTest` 地图断言为复原两颗地球仪结构断言；总测试数较 v2.28.0 的 538 增 3 为 541）。
+- 最终正式包指纹（未临时改动版本号的正式 Release 包）：
+  - arm64 `app-arm64-v8a-release.apk`（Release 资产名 `zhaoxi-v2.28.1.apk`）：**31,510,169 B**，SHA-256 `8e2fe18b4f4ca396632b7e3643646a91bd44f55c8cd60693e3a8e4e71cc1b631`。
+  - x86_64 `app-x86_64-release.apk`（Release 资产名 `zhaoxi-v2.28.1.x86_64.apk`）：**32,071,747 B**，SHA-256 `0f21f2dfe927eacd03c7c07a9892ebdcffb2f5d5243c1078283510ed70dee419`。
+  - 证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与历史一致）。版本同步 `build.gradle.kts` 319/2.28.1、`ProfileScreen` 日志 map 加 v2.28.1、`AppCoverBrandV2202Test`、三份 `app.js` 的 `APP_VERSION='2.28.1'`（docs 与 iOS 字节一致）、两处 `sw.js` 与 `version.json`。
+- E2E（模拟器实机验证两颗地球截图与后台自动更新闭环）结果与 GitHub Release 发布信息在下方发布追加节记录。

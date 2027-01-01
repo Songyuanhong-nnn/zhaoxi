@@ -406,5 +406,6 @@ class BootReceiver : BroadcastReceiver() {
         com.zhaoxi.app.widget.CheckInWidgetProvider.refreshAll(context)
         com.zhaoxi.app.widget.DdlWidgetProvider.refreshAll(context)
         UsageGuard.schedule(context)
+        runCatching { com.zhaoxi.app.update.BackgroundUpdateScheduler.ensureScheduled(context) }
     }
 }

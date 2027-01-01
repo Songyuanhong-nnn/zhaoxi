@@ -561,6 +561,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         }
     }
 
+    LaunchedEffect(Unit) { runCatching { com.zhaoxi.app.update.BackgroundUpdateScheduler.ensureScheduled(context) } }
+
     // 启动后自动检查 GitHub Releases；每次回到前台若距上次检查满 6 小时则再次静默检查。
     // 发现新版本才弹层；网络失败不打断当前操作，可随时在「我的 → 检查更新」手动重试。
     LaunchedEffect(showSplash, foregroundTick) {

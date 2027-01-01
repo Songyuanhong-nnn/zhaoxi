@@ -113,7 +113,8 @@ fun StarshipFocusPanel(
     val today = LocalDate.now()
 
     var stage by rememberSaveable { mutableStateOf("map") }
-    var mapMode by rememberSaveable { mutableIntStateOf(3) }
+    var mapMode by rememberSaveable { mutableIntStateOf(2) }
+        LaunchedEffect(Unit) { if (mapMode !in listOf(0, 1, 2)) mapMode = 2 }
     var destId by rememberSaveable { mutableStateOf("tianhe") }
     var seatId by rememberSaveable { mutableStateOf("e_05c") }
     var siteId by rememberSaveable { mutableStateOf("wenchang") }
