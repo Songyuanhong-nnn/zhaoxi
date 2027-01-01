@@ -608,6 +608,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     LaunchedEffect(FocusEngine.result) {
         val r = FocusEngine.consumeResult() ?: return@LaunchedEffect
         FocusOverlay.hide()
+        if (r.silent) return@LaunchedEffect
         val coins = state.finishFocus(if (r.abandoned) 0 else r.minutes, r.abandoned, r.enforced)
         if (!r.abandoned && r.minutes > 0) {
             com.zhaoxi.app.focus.GameHallRecords.recordFocus(context, r.minutes)
@@ -752,8 +753,9 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         }
     }
 
-    fun handleCommit(items: List<TaskItem>, removeIds: List<String> = emptyList()) {
-        if (items.isNotEmpty() || removeIds.isNotEmpty()) state.addTasksReplacing(removeIds, items)
+    fun handleCommit(items: List<TaskItem>, removeIds: List<String> = emptyList(), forceKeepIds: Set<String> = emptySet()) {
+        if (items.isNotEmpty() || removeIds.isNotEmpty()) state.addTasksReplacing(removeIds, items, forceKeepIds)
+        val skippedDupCount = state.lastSkippedDuplicateCount
         showCapture = false
         captureSeed = ""
         val todayIso = LocalDate.now().iso()
@@ -773,7 +775,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             tab = "calendar"
         }
         val parts = mutableListOf<String>()
-        if (items.isNotEmpty()) parts.add("已添加 ${items.size} 项")
+        if (items.isNotEmpty()) parts.add("已添加 ${items.size - skippedDupCount} 项")
+        if (skippedDupCount > 0) parts.add("已自动跳过 $skippedDupCount 项重复任务")
         if (removeIds.isNotEmpty()) parts.add("替换/清理旧项 ${removeIds.size} 项")
         banner = (if (parts.isEmpty()) "已处理日程" else parts.joinToString(" · ")) + "（已定位到 ${if (targetDate == todayIso) "今天" else targetDate}）"
     }
@@ -861,6 +864,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             onDismiss = { expenseDraft = null },
             onConfirm = { amt, merchant, cat, dateIso, dirOpt, monthlyRemind, monthlyDayOpt ->
                 if (dirOpt == "income") {
+                    var reminderAdded = false
                     state.addLedger(dateIso, amt, "收入", note = merchant, direction = "income")
                     if (monthlyRemind) {
                         val remindDay = com.zhaoxi.app.clue.BankNoticeParser.nextMonthlyDate(LocalDate.parse(dateIso), monthlyDayOpt)
@@ -874,9 +878,9 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                             remindMinutes = 0,
                             note = "按每月 ${monthlyDayOpt} 日打款规律生成（下次打款日 $remindDay）"
                         )
-                        state.addTasks(listOf(com.zhaoxi.app.data.ProcessSchedule.normalizeItem(t)))
+                        reminderAdded = state.addTasks(listOf(com.zhaoxi.app.data.ProcessSchedule.normalizeItem(t))) > 0
                     }
-                    banner = "已记入收入账本 +¥" + "%.2f".format(amt) + (if (monthlyRemind) "，已添加每月 $monthlyDayOpt 日打款核对提醒" else "")
+                    banner = "已记入收入账本 +¥" + "%.2f".format(amt) + (if (monthlyRemind) (if (reminderAdded) "，已添加每月 $monthlyDayOpt 日打款核对提醒" else "，该日打款核对提醒已存在（未重复添加）") else "")
                 } else {
                     state.addLedger(dateIso, amt, cat, note = merchant)
                     banner = "已记入记账：$cat ¥" + "%.2f".format(amt) + "（" + merchant + "）"
@@ -1056,7 +1060,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                 aiConfig = aiConfig,
                 onOpenAiConfig = { showAiConfig = true },
                 onClose = { showCapture = false; captureSeed = "" },
-                onCommit = { toAdd, toRemove -> handleCommit(toAdd, toRemove) },
+                onCommit = { toAdd, toRemove, keepIds -> handleCommit(toAdd, toRemove, keepIds) },
                 existingTasks = state.data.tasks,
                 onOpenCloudLogin = { showCloud = true },
                 onOpenCourses = { coursesInitialTab = 1; showCourses = true }

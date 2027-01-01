@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /** 一次专注结束后的结算事件，由 MainActivity 统一落库，避免界面重建丢失。 */
-data class FocusResult(val minutes: Int, val enforced: Boolean, val abandoned: Boolean)
+data class FocusResult(val minutes: Int, val enforced: Boolean, val abandoned: Boolean, val silent: Boolean = false)
 
 /** 会话结束摘要：保留给心流晶谱结算卡读取（不被 consumeResult 消费掉）。 */
 data class FocusSessionSummary(
@@ -18,7 +18,8 @@ data class FocusSessionSummary(
     val abandoned: Boolean,
     val selfReturns: Int,
     val distractions: List<String>,
-    val anchor: String
+    val anchor: String,
+    val silent: Boolean = false
 )
 
 /**
@@ -47,14 +48,17 @@ object FocusEngine {
 
     @Volatile private var sessionStartMs: Long = 0L
 
+    @Volatile private var sessionSilent: Boolean = false
+
     @Volatile private var ticker: Thread? = null
 
     val progress: Float get() = if (totalSec <= 0) 0f else 1f - remainSec.toFloat() / totalSec
 
     fun clock(sec: Int = remainSec): String = "%02d:%02d".format(sec / 60, sec % 60)
 
-    fun start(minutes: Int, enforcedMode: Boolean, title: String, anchorText: String = "") {
+    fun start(minutes: Int, enforcedMode: Boolean, title: String, anchorText: String = "", silent: Boolean = false) {
         if (running) return
+        sessionSilent = silent
         totalSec = minutes.coerceIn(1, 180) * 60
         remainSec = totalSec
         enforced = enforcedMode
@@ -83,7 +87,7 @@ object FocusEngine {
                     paused = false
                     val plannedMin = totalSec / 60
                     synchronized(this@FocusEngine) {
-                        result = FocusResult(plannedMin, enforced, abandoned = false)
+                        result = FocusResult(plannedMin, enforced, abandoned = false, silent = sessionSilent)
                         lastSession = FocusSessionSummary(
                             sessionId = sessionStartMs,
                             endedAtMs = System.currentTimeMillis(),
@@ -93,7 +97,8 @@ object FocusEngine {
                             abandoned = false,
                             selfReturns = selfReturns,
                             distractions = distractions,
-                            anchor = anchor.ifBlank { taskTitle }
+                            anchor = anchor.ifBlank { taskTitle },
+                            silent = sessionSilent
                         )
                     }
                     break
@@ -136,7 +141,7 @@ object FocusEngine {
         running = false
         paused = false
         val plannedMin = totalSec / 60
-        result = FocusResult(focusedMin, enforced, abandoned = false)
+        result = FocusResult(focusedMin, enforced, abandoned = false, silent = sessionSilent)
         lastSession = FocusSessionSummary(
             sessionId = sessionStartMs,
             endedAtMs = System.currentTimeMillis(),
@@ -146,7 +151,8 @@ object FocusEngine {
             abandoned = false,
             selfReturns = selfReturns,
             distractions = distractions,
-            anchor = anchor.ifBlank { taskTitle }
+            anchor = anchor.ifBlank { taskTitle },
+            silent = sessionSilent
         )
         return true
     }
@@ -159,7 +165,7 @@ object FocusEngine {
         val plannedMin = totalSec / 60
         running = false
         paused = false
-        result = FocusResult(plannedMin, enforced, abandoned = true)
+        result = FocusResult(plannedMin, enforced, abandoned = true, silent = sessionSilent)
         lastSession = FocusSessionSummary(
             sessionId = sessionStartMs,
             endedAtMs = System.currentTimeMillis(),
@@ -169,7 +175,8 @@ object FocusEngine {
             abandoned = true,
             selfReturns = selfReturns,
             distractions = distractions,
-            anchor = anchor.ifBlank { taskTitle }
+            anchor = anchor.ifBlank { taskTitle },
+            silent = sessionSilent
         )
     }
 

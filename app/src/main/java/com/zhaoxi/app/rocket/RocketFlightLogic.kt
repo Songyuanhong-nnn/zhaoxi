@@ -24,10 +24,11 @@ object RocketFlightLogic {
     fun isFormalFocusUnlocked(totalFocusMinutes: Int): Boolean = totalFocusMinutes >= UNLOCK_MIN_FOCUS_MINUTES
 
     fun unlockStatusText(totalFocusMinutes: Int, coins: Int): String {
-        val fOk = isFormalFocusUnlocked(totalFocusMinutes)
-        return if (fOk) "✓ 正式星舰已解锁（累计专注 $totalFocusMinutes 分钟）· 可直接交押金坐正式火箭"
-        else "正式星舰解锁进度：累计专注 $totalFocusMinutes/$UNLOCK_MIN_FOCUS_MINUTES 分钟（不设工分门槛）· 流萤小火箭现在就能免费玩"
+        return "四款火箭与四种助推均可直接选择：交工分抵押即可出票（当前累计专注 $totalFocusMinutes 分钟，工分 $coins）。抵得越多，成功回报越高；失败抵押全部扣除。"
     }
+
+    fun normalizeCustomDurationAllowTrial(rawMinutes: Int, freeTrial: Boolean): Int =
+        if (freeTrial) 1 else normalizeCustomDuration(rawMinutes)
 
     /** 自定义专注时长规范化：最小 15 分钟、最大 180 分钟，且必须为 5 的倍数（就近取整）。 */
     fun normalizeCustomDuration(rawMinutes: Int): Int {
@@ -118,53 +119,105 @@ object RocketFlightLogic {
         val canIssue: Boolean,
         val explainZh: String,
         val lockedByFocus: Boolean = false,
-        val insufficient: Boolean = false
+        val insufficient: Boolean = false,
+        val minDepositCoins: Int = 0,
+        val stakeProfitCoins: Int = 0,      // 全程抵达时额外发放的抵押净回报（不含退回的本金与基础专注工分）
+        val focusRewardCoins: Int = 0,       // 全程抵达时按 Workshop 规则发放的基础专注工分
+        val totalArriveGainCoins: Int = 0    // 全程抵达后总回账（本金 + 抵押回报 + 基础专注工分）
     ) {
         val isFreeTicket: Boolean get() = mode != TicketMode.NORMAL_DEPOSIT
     }
 
+    const val MAX_STAKE_DEPOSIT = 5_000
+    const val FREE_TRIAL_DURATION_MIN = 1
+
     /**
-     * 统一出票规则（替代助学金）：
-     * 1) 小型火箭流萤：任何用户（含新用户、专注不足 60 分钟、0 工分）免费试用，0 押金、可出真票点火；
-     * 2) 有邀请码免费额度且非小火箭：本次免押金免时长门槛，出票时消耗 1 次邀请额度；
-     * 3) 正式火箭直接交押金：需先完成累计专注 60 分钟解锁步骤，解锁后按所选座位标价直接交押金（不足时明确给出换座/小火箭/邀请码三条出路，绝不把用户卡死在门外）。
+     * 最低抵押基准：由座位标价 × 火箭押金系数 × 助推押金系数计算（四款火箭全部 >0，均需花工分抵押）。
+     */
+    fun minDepositFor(
+        seat: AstroCatalog.CabinSeat,
+        rocket: AstroCatalog.RocketModel,
+        booster: AstroCatalog.BoosterOption
+    ): Int = kotlin.math.round(seat.priceCoins * rocket.depositFactor * booster.depositFactor).toInt().coerceIn(10, MAX_STAKE_DEPOSIT)
+
+    /**
+     * 抵押回报递增曲线（连续分段线性积分，边际收益率随抵押额上升：20% → 35% → 55% → 80%，再乘助推加成）。
+     * 抵押越多净回报严格越多；中途失败/伞降本金与回报全部归零。
+     */
+    fun stakeProfitFor(depositCoins: Int, booster: AstroCatalog.BoosterOption = AstroCatalog.boosterOption("b_solo")): Int {
+        val d = depositCoins.coerceAtLeast(0).toDouble()
+        var bonus = 0.0
+        bonus += minOf(d, 100.0) * 0.20
+        if (d > 100.0) bonus += (minOf(d, 300.0) - 100.0) * 0.35
+        if (d > 300.0) bonus += (minOf(d, 800.0) - 300.0) * 0.55
+        if (d > 800.0) bonus += (d - 800.0) * 0.80
+        return kotlin.math.floor(bonus * (1.0 + booster.profitRateBonus)).toInt().coerceAtLeast(0)
+    }
+
+    /** 建议航行时长：按目的地实时距离正比增长（15–180 分钟）。 */
+    fun suggestedDurationFor(dest: AstroCatalog.Destination, date: LocalDate): Int =
+        dest.recommendedMinutesOn(date)
+
+    /** 设置页「免费体验 1 分钟」专用报价：0 押金、0 回报、不消耗邀请码，结果不计入正式统计。 */
+    fun quoteFreeTrial(): RideQuote = RideQuote(
+        mode = TicketMode.FREE_TRIAL, depositCoins = 0, canIssue = true,
+        explainZh = "免费体验 1 分钟（简版单芯模型）：0 工分押金，完整走完选座、圆角抽票、安检、点火喊号与抵达流程；不发工分、不计累计专注与中断，正式数据零变化。",
+        minDepositCoins = 0, stakeProfitCoins = 0, focusRewardCoins = 0, totalArriveGainCoins = 0
+    )
+
+    /**
+     * 统一出票规则（v2.26.0）：
+     * 1) 四款火箭常规航程一律需要工分抵押（押金不低于最低抵押，第二步可自行调高）；
+     * 2) 抵押越多抵达回报越高，违规伞降或主动中止抵押全部没收；
+     * 3) 邀请码免费额度改为默认关闭的可选项（useInviteCredit=true 且 inviteCredits>0 才启用，保护已发邀请码权益）；
+     * 4) freeTrial=true 仅由设置页 1 分钟免费体验入口触发。
      */
     fun quoteRide(
-        seat: AstroCatalog.CabinSeat, rocket: AstroCatalog.RocketModel,
-        userCoins: Int, totalFocusMinutes: Int, inviteCredits: Int
+        seat: AstroCatalog.CabinSeat,
+        rocket: AstroCatalog.RocketModel,
+        userCoins: Int,
+        totalFocusMinutes: Int,
+        inviteCredits: Int,
+        booster: AstroCatalog.BoosterOption = AstroCatalog.boosterOption(AstroCatalog.defaultBoosterIdForRocket(rocket.id)),
+        customDeposit: Int? = null,
+        useInviteCredit: Boolean = false,
+        freeTrial: Boolean = false,
+        durationMin: Int = 25
     ): RideQuote {
-        if (rocket.isTrialRocket) {
-            return RideQuote(
-                TicketMode.FREE_TRIAL, 0, true,
-                "小型星舰免费试用（${rocket.shortName}）：不限累计专注时长、0 工分押金，新注册用户也能直接体验近地轨道航程。"
-            )
-        }
-        if (inviteCredits > 0) {
+        if (freeTrial) return quoteFreeTrial()
+        val minDep = minDepositFor(seat, rocket, booster)
+        val profitMultFocus = WorkshopRef.rewardCoins(durationMin.coerceIn(1, 180), true)
+
+        if (useInviteCredit && inviteCredits > 0) {
             return RideQuote(
                 TicketMode.INVITE_FREE, 0, true,
-                "邀请码免费体验票：本票 0 工分押金、免解锁时长要求，出票时消耗 1 次邀请免费额度（当前剩余 $inviteCredits 次）。"
+                "邀请码体验票（自主勾选）：本票 0 工分抵押，出票时消耗 1 次邀请免费额度（剩余 $inviteCredits 次），抵达享正常专注工分，不另加抵押回报。",
+                minDepositCoins = minDep, stakeProfitCoins = 0, focusRewardCoins = profitMultFocus, totalArriveGainCoins = profitMultFocus
             )
         }
-        val required = seat.priceCoins.coerceAtLeast(0)
-        if (!isFormalFocusUnlocked(totalFocusMinutes)) {
-            return RideQuote(
-                TicketMode.NORMAL_DEPOSIT, required, false,
-                "正式火箭解锁步骤：累计专注满 $UNLOCK_MIN_FOCUS_MINUTES 分钟即可坐正式火箭（当前 $totalFocusMinutes 分钟）。想现在体验，可选流萤小火箭免费试用或用邀请码。",
-                lockedByFocus = true
-            )
-        }
+
+        val required = (customDeposit ?: minDep).coerceAtLeast(minDep).coerceAtMost(MAX_STAKE_DEPOSIT)
+        val profit = stakeProfitFor(required, booster)
+        val arriveTotal = required + profit + profitMultFocus
         return if (userCoins >= required) {
             RideQuote(
                 TicketMode.NORMAL_DEPOSIT, required, true,
-                "${seat.seatClass.labelZh} · ${seat.code} 按标价直接交押金 $required 工分：全程抵达全额退还并正常发放专注工分；违规伞降或主动中止押金不退。"
+                "${rocket.shortName}·${booster.shortName} · ${seat.code} 抵押 $required 工分（最低 $minDep）：抵达退还本金并净赚 $profit 抵押回报 + $profitMultFocus 专注工分（合计回账 $arriveTotal）；失败抵押全部消失。",
+                minDepositCoins = minDep, stakeProfitCoins = profit, focusRewardCoins = profitMultFocus, totalArriveGainCoins = arriveTotal
             )
         } else {
             RideQuote(
                 TicketMode.NORMAL_DEPOSIT, required, false,
-                "本座押金 $required 工分，当前工分 $userCoins 不足（还差 ${required - userCoins}）。可换低价座位、免费坐流萤小火箭或用邀请码免费体验一次。",
-                insufficient = true
+                "当前抵押设定 $required 工分（最低 $minDep），你的工分 $userCoins 不足（还差 ${required - userCoins}）。可调低抵押档位、换低押金舱位，或点下方按钮进入设置页同款 1 分钟免费体验。",
+                insufficient = true,
+                minDepositCoins = minDep, stakeProfitCoins = profit, focusRewardCoins = profitMultFocus, totalArriveGainCoins = arriveTotal
             )
         }
+    }
+
+    /** 避免循环依赖：通过轻量引用调用 Workshop 计分（数值完全沿用 Workshop.rewardCoins 不改）。 */
+    private object WorkshopRef {
+        fun rewardCoins(minutes: Int, enforced: Boolean): Int = com.zhaoxi.app.data.Workshop.rewardCoins(minutes, enforced)
     }
 
     /** 工分足够付押金则收押金（完成退还、中止没收）；工分不足自动切 0 工分助学金体验票，保证新用户也一定能坐。 */
@@ -242,7 +295,7 @@ object RocketFlightLogic {
         val p = progress.coerceIn(0f, 1f)
         val phase = phaseOf(p)
         val destKm = max(1.0, dest.distanceKmOn(date))
-        val orbitAlt = if (dest.kind == AstroCatalog.DestKind.SPACE_STATION) 395.0 else 400.0
+        val orbitAlt = if (dest.kind == AstroCatalog.DestKind.SPACE_STATION) dest.baseDistKm.coerceIn(100.0, 60_000.0) else 400.0
         val covered: Double
         val alt: Double
         val speed: Double
@@ -346,5 +399,103 @@ object RocketFlightLogic {
         val p = s.split("|")
         if (p.size < 9) return null
         return VoyageLog(p[0], p[1], p[2], p[3], p[4].toIntOrNull() ?: 0, p[5].toIntOrNull() ?: 0, p[6], p[7], p[8])
+    }
+
+    // ------------------------------------------------------------ 打印机走纸时间轴（圆角票纸：先一卡一卡步进，再顺滑吐出，整体放慢）
+
+    const val PRINT_TOTAL_MS = 5_800L
+    const val PRINT_STEP_COUNT = 7
+    const val PRINT_STEP_PHASE_END_MS = 3_000L
+    const val PRINT_STEP_SPAN = 0.72f
+
+    /**
+     * 走纸刚体平移进度 0..1（单调不减）：
+     * - 0..3000 ms：7 格棘轮步进（每格约 428.6 ms：前 42% 快速推出一格、后 58% 机械停稳，形成「一卡一卡」节奏），出到 72% 纸长；
+     * - 3000..5800 ms：后 28% 纸长用 smoothstep 顺滑慢速吐出，总时长 5.8 秒（较旧版 1.85 秒放慢约 3.1 倍）。
+     */
+    fun ticketPrintProgressAt(elapsedMs: Long): Float {
+        val t = elapsedMs.coerceIn(0L, PRINT_TOTAL_MS)
+        if (t >= PRINT_TOTAL_MS) return 1f
+        return if (t < PRINT_STEP_PHASE_END_MS) {
+            val stepDur = PRINT_STEP_PHASE_END_MS.toDouble() / PRINT_STEP_COUNT
+            val k = (t / stepDur).toInt().coerceIn(0, PRINT_STEP_COUNT - 1)
+            val local = (t - k * stepDur) / stepDur
+            val advPortion = 0.42
+            val frac = if (local < advPortion) {
+                val u = local / advPortion
+                1.0 - (1.0 - u) * (1.0 - u)
+            } else 1.0
+            (((k + frac) / PRINT_STEP_COUNT) * PRINT_STEP_SPAN).toFloat().coerceIn(0f, PRINT_STEP_SPAN)
+        } else {
+            val u = ((t - PRINT_STEP_PHASE_END_MS).toFloat() / (PRINT_TOTAL_MS - PRINT_STEP_PHASE_END_MS)).coerceIn(0f, 1f)
+            val smooth = u * u * (3f - 2f * u)
+            (PRINT_STEP_SPAN + (1f - PRINT_STEP_SPAN) * smooth).coerceIn(PRINT_STEP_SPAN, 1f)
+        }
+    }
+
+    fun ticketPrintStatusZh(elapsedMs: Long): String = when {
+        elapsedMs >= PRINT_TOTAL_MS -> "出票完成 · 圆角船票已整张吐出"
+        elapsedMs < PRINT_STEP_PHASE_END_MS -> {
+            val stepDur = PRINT_STEP_PHASE_END_MS.toDouble() / PRINT_STEP_COUNT
+            val idx = ((elapsedMs / stepDur).toInt() + 1).coerceIn(1, PRINT_STEP_COUNT)
+            "一卡一卡机械走纸中 · 第 $idx/$PRINT_STEP_COUNT 格"
+        }
+        else -> "步进完成 · 正在顺滑吐出船票…"
+    }
+
+    /** 步进停稳或刚落格时的机壳微震强度 0..1（供打印机外壳轻微机械回弹）。 */
+    fun printerKickAt(elapsedMs: Long): Float {
+        if (elapsedMs < 0L || elapsedMs >= PRINT_STEP_PHASE_END_MS) return 0f
+        val stepDur = PRINT_STEP_PHASE_END_MS / PRINT_STEP_COUNT.toDouble()
+        val local = (elapsedMs % stepDur) / stepDur
+        return if (local < 0.42) 0f else kotlin.math.sin(((local - 0.42) / 0.58 * Math.PI).toFloat()) * (1f - (local - 0.42).toFloat())
+    }
+
+    // ------------------------------------------------------------ 点火喊号程序时间轴（先喊号，喊完「点火」蓄力后才起飞）
+
+    data class IgnitionCallout(
+        val startMs: Long, val speakerZh: String, val lineZh: String, val speakText: String,
+        val countdownValue: Int? = null, // 10..1 为秒级倒计时，0 代表「点火」，null 为非数字口令
+        val isIgnite: Boolean = false
+    )
+
+    val ignitionCallouts: List<IgnitionCallout> by lazy {
+        val pre = listOf(
+            IgnitionCallout(0L, "指挥席", "各号注意，星舰发射程序正式启动，请各战位按序报告状态。", "各号注意，星舰发射程序启动"),
+            IgnitionCallout(1_900L, "安检席", "舱门闭锁与气密增压完毕，生命保障与宇航员状态良好。", "舱门闭锁完毕，生命保障正常"),
+            IgnitionCallout(3_800L, "动力席", "主发动机涡轮泵起转，推进剂供给压力正常，推力室待命。", "涡轮泵起转，推进剂供给正常"),
+            IgnitionCallout(5_700L, "测控席", "航线装订完成，测控遥测链路锁定，助推组待命分离。", "航线装订完成，遥测链路锁定"),
+            IgnitionCallout(7_600L, "指挥席", "各战位状态确认完毕 —— 进入秒级倒计时！", "各战位就绪，进入秒级倒计时")
+        )
+        val cnNums = listOf("十", "九", "八", "七", "六", "五", "四", "三", "二", "一")
+        val counts = (0 until 10).map { i ->
+            IgnitionCallout(
+                IGNITION_COUNT_START_MS + i * IGNITION_COUNT_STEP_MS,
+                "口令席", "$cnNums[i] —— 各系统准备保持！", cnNums[i], countdownValue = 10 - i
+            )
+        }
+        pre + counts + IgnitionCallout(
+            IGNITION_FIRE_MS, "指挥席", "各号注意——点火！发动机全推力工作，发射！", "点火！", countdownValue = 0, isIgnite = true
+        )
+    }
+
+    const val IGNITION_COUNT_START_MS = 9_500L
+    const val IGNITION_COUNT_STEP_MS = 880L
+    const val IGNITION_FIRE_MS = IGNITION_COUNT_START_MS + 10 * IGNITION_COUNT_STEP_MS // 18,300 ms
+    const val IGNITION_TOTAL_MS = IGNITION_FIRE_MS + 1_700L                            // 20,000 ms 喊完点火留轰鸣蓄力后再起飞
+
+    /** 当前已开始的口令下标（0 起；elapsed<0 返回 -1）。 */
+    fun ignitionCalloutIndexAt(elapsedMs: Long): Int {
+        var idx = -1
+        ignitionCallouts.forEachIndexed { i, c -> if (elapsedMs >= c.startMs) idx = i }
+        return idx
+    }
+
+    /** 大屏数字：9500..18300 依次显示 10..1；18300..20000 显示 0（点火态）；其余区间返回 null。 */
+    fun ignitionCountdownValueAt(elapsedMs: Long): Int? {
+        if (elapsedMs < IGNITION_COUNT_START_MS || elapsedMs >= IGNITION_TOTAL_MS) return null
+        if (elapsedMs >= IGNITION_FIRE_MS) return 0
+        val idx = ((elapsedMs - IGNITION_COUNT_START_MS) / IGNITION_COUNT_STEP_MS).toInt().coerceIn(0, 9)
+        return 10 - idx
     }
 }

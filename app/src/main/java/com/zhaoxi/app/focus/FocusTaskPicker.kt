@@ -19,6 +19,7 @@ object FocusTaskPicker {
                 it.type != TaskType.MEETING && it.type != TaskType.EXAM && it.type != TaskType.REMIND &&
                 !(it.time != null && !it.isDeadline)
         }.sortedWith(compareBy({ !it.isDeadline }, { it.time ?: "99:99" }, { it.createdAt }))
+            .let { com.zhaoxi.app.data.ScheduleDedup.partitionDuplicates(emptyList(), it).first }
     }
 
     /** 已带入的锚点任务是否仍是「今天未完成」候选；若已完成/不在今天/已删除则返回 false，界面据此清掉旧选择。 */

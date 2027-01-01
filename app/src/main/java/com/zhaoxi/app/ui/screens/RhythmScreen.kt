@@ -148,6 +148,12 @@ fun RhythmScreen(
     val running = FocusEngine.running
     val focusUiPrefs = remember { context.getSharedPreferences("zhaoxi_focus_ui", Context.MODE_PRIVATE) }
     var focusMode by rememberSaveable { mutableStateOf((focusUiPrefs.getString("mode_v2", "town") ?: "town").let { if (it == "resonance") "town" else it }) }
+    LaunchedEffect(Unit) {
+        if (com.zhaoxi.app.rocket.StarshipTrialEntry.isPending(context)) {
+            focusMode = "rocket"
+            focusUiPrefs.edit().putString("mode_v2", "rocket").apply()
+        }
+    }
     val paused = FocusEngine.paused
     val remain = FocusEngine.remainSec
     val enforcedPref = focus.enforced
@@ -195,7 +201,7 @@ fun RhythmScreen(
     val focusResult = FocusEngine.result
     LaunchedEffect(focusResult) {
         val r = focusResult ?: return@LaunchedEffect
-        if (!r.abandoned) { agents.observeFocus(r.minutes, System.currentTimeMillis()); state.addPetExp(r.minutes) }
+        if (!r.abandoned && !r.silent) { agents.observeFocus(r.minutes, System.currentTimeMillis()); state.addPetExp(r.minutes) }
     }
 
     var duration by rememberSaveable { mutableIntStateOf(25) }

@@ -28,6 +28,9 @@ object Sfx {
         "eat" -> listOf(330.0 to 85, 300.0 to 85, 360.0 to 130)
         "fish" -> listOf(440.0 to 75, 660.0 to 85, 880.0 to 150)
         "fail" -> listOf(260.0 to 130, 200.0 to 170)
+        "tick" -> listOf(980.0 to 85)
+        "ignite" -> listOf(150.0 to 180, 210.0 to 160, 340.0 to 420)
+        "ratchet" -> listOf(720.0 to 28)
         "work" -> listOf(360.0 to 65, 420.0 to 65, 500.0 to 100)
         else -> listOf(600.0 to 70)
     }

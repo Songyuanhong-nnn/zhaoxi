@@ -63,7 +63,7 @@ fun TaskConflictDialog(
     incoming: List<TaskItem>,
     conflicts: List<TaskConflict>,
     onDismiss: () -> Unit,
-    onResolve: (toAdd: List<TaskItem>, removeOldIds: List<String>) -> Unit
+    onResolve: (toAdd: List<TaskItem>, removeOldIds: List<String>, keepBothIds: Set<String>) -> Unit
 ) {
     // key = incoming.id -> ConflictChoice
     val choices = remember { mutableStateMapOf<String, ConflictChoice>().apply { incoming.forEach { put(it.id, ConflictChoice.KEEP_BOTH) } } }
@@ -159,7 +159,8 @@ fun TaskConflictDialog(
                             conflicts.filter { it.incoming.id == inId }.forEach { removeOld.add(it.existing.id) }
                         }
                         val toAdd = incoming.filter { it.id !in dropIds }
-                        onResolve(toAdd, removeOld.toList())
+                        val keepBothIds = choices.filterValues { it == ConflictChoice.KEEP_BOTH }.keys
+                        onResolve(toAdd, removeOld.toList(), keepBothIds)
                     }.padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) {

@@ -176,7 +176,7 @@ class V2250FeaturesTest {
         val mars = AstroCatalog.destination("mars_utyopia")
         val gc = AstroCatalog.destination("galactic_center")
 
-        assertTrue(liuying.isTrialRocket)
+        assertFalse("v2.26.0 四款火箭常规航程均需抵押，流萤不再是 0 押金试用箭", liuying.isTrialRocket)
         assertTrue(AstroCatalog.canReach(liuying, tianhe))
         assertFalse("流萤小火箭只能飞近地轨道到不了火星", AstroCatalog.canReach(liuying, mars))
         assertTrue(AstroCatalog.canReach(chixiao, mars))
@@ -195,34 +195,35 @@ class V2250FeaturesTest {
         assertTrue(AstroCatalog.defaultSeatForRocket("liuying").id != AstroCatalog.defaultSeatForRocket("chixiao").id)
     }
 
-    // 6) 门票策略：小火箭全员免费试用；正式按标价直交押金；取消助学金；邀请码给一次免费正式票
+    // 6) 门票策略（v2.26.0 用户新要求）：四款火箭均需工分抵押、第二步抵押越多回报越多；邀请码改为显式勾选；免费体验只走设置页 1 分钟
     @Test
-    fun ticketModesTrialDirectDepositNoScholarshipAndInvite() {
+    fun ticketModesAllDepositStakeProfitAndInviteOptIn() {
         val liuying = AstroCatalog.rocketModel("liuying")
         val chixiao = AstroCatalog.rocketModel("chixiao")
         val trialSeat = AstroCatalog.defaultSeatForRocket("liuying")
         val stdSeat = AstroCatalog.defaultSeatForRocket("chixiao") // 100 工分
 
-        val freeForNewUser = RocketFlightLogic.quoteRide(trialSeat, liuying, userCoins = 0, totalFocusMinutes = 0, inviteCredits = 0)
-        assertEquals(RocketFlightLogic.TicketMode.FREE_TRIAL, freeForNewUser.mode)
-        assertEquals(0, freeForNewUser.depositCoins)
-        assertTrue(freeForNewUser.canIssue)
+        val poorForLiuying = RocketFlightLogic.quoteRide(trialSeat, liuying, userCoins = 0, totalFocusMinutes = 0, inviteCredits = 0)
+        assertEquals(RocketFlightLogic.TicketMode.NORMAL_DEPOSIT, poorForLiuying.mode)
+        assertTrue(poorForLiuying.depositCoins >= 10)
+        assertFalse(poorForLiuying.canIssue)
+        assertTrue(poorForLiuying.insufficient)
 
-        val locked = RocketFlightLogic.quoteRide(stdSeat, chixiao, userCoins = 1000, totalFocusMinutes = 59, inviteCredits = 0)
-        assertFalse(locked.canIssue)
-        assertTrue(locked.lockedByFocus)
+        val richLiuying = RocketFlightLogic.quoteRide(trialSeat, liuying, userCoins = 500, totalFocusMinutes = 0, inviteCredits = 0)
+        assertEquals(RocketFlightLogic.TicketMode.NORMAL_DEPOSIT, richLiuying.mode)
+        assertTrue(richLiuying.canIssue && richLiuying.depositCoins >= 10)
 
-        val normal = RocketFlightLogic.quoteRide(stdSeat, chixiao, userCoins = 100, totalFocusMinutes = 60, inviteCredits = 0)
-        assertTrue(normal.canIssue)
-        assertEquals(100, normal.depositCoins)
-        assertFalse(normal.isFreeTicket)
+        val noFocusGate = RocketFlightLogic.quoteRide(stdSeat, chixiao, userCoins = 1000, totalFocusMinutes = 0, inviteCredits = 0)
+        assertTrue(noFocusGate.canIssue && noFocusGate.mode == RocketFlightLogic.TicketMode.NORMAL_DEPOSIT)
 
         val poor = RocketFlightLogic.quoteRide(stdSeat, chixiao, userCoins = 30, totalFocusMinutes = 120, inviteCredits = 0)
-        assertFalse(poor.canIssue && !poor.insufficient)
-        assertTrue(poor.insufficient)
-        assertTrue("提示里给出免费小火箭出路，不是把用户卡死", poor.explainZh.contains("免费"))
+        assertTrue(poor.insufficient && !poor.canIssue)
+        assertTrue(poor.explainZh.contains("免费"))
 
-        val byInvite = RocketFlightLogic.quoteRide(stdSeat, chixiao, userCoins = 0, totalFocusMinutes = 0, inviteCredits = 1)
+        // 邀请码有额度但默认不自动抵扣（默认交工分抵押），显式勾选后才走 INVITE_FREE
+        val inviteDefault = RocketFlightLogic.quoteRide(stdSeat, chixiao, userCoins = 500, totalFocusMinutes = 60, inviteCredits = 1)
+        assertEquals(RocketFlightLogic.TicketMode.NORMAL_DEPOSIT, inviteDefault.mode)
+        val byInvite = RocketFlightLogic.quoteRide(stdSeat, chixiao, userCoins = 0, totalFocusMinutes = 0, inviteCredits = 1, useInviteCredit = true)
         assertEquals(RocketFlightLogic.TicketMode.INVITE_FREE, byInvite.mode)
         assertTrue(byInvite.canIssue && byInvite.depositCoins == 0)
 

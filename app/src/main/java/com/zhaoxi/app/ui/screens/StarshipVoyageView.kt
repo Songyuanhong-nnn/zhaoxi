@@ -269,6 +269,7 @@ private fun DrawScope.drawRocketWithModel(
         val boosterOffsets = when (model.boosterCount) {
             0 -> emptyList()
             2 -> listOf(-1f, 1f)
+            6 -> listOf(-2.35f, -1.45f, -0.65f, 0.65f, 1.45f, 2.35f)
             else -> listOf(-1.55f, -0.85f, 0.85f, 1.55f)
         }
         val sepU = ((p - 0.09f) / 0.085f).coerceIn(0f, 1f)
@@ -281,7 +282,7 @@ private fun DrawScope.drawRocketWithModel(
             val spread = sepAcc * bodyW * (if (boosterOffsets.size > 2) 4.6f else 6.0f)
             val bx = cx + s * (bodyW * 0.66f) + sideSign * spread
             val by = centerY + bodyH * 0.04f + sepAcc * bodyH * 3.0f
-            val bW = bodyW * (if (boosterOffsets.size > 2) 0.28f else 0.36f)
+            val bW = bodyW * (if (boosterOffsets.size >= 6) 0.20f else if (boosterOffsets.size > 2) 0.28f else 0.36f)
             val bH = bodyH * 0.74f
             rotate(degrees = sideSign * sepAcc * 42f, pivot = Offset(bx, by)) {
                 // 助推器尾焰（分离前亮、分离后迅速熄灭）

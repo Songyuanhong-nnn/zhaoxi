@@ -563,10 +563,18 @@ private fun TaskDetailContent(
                                 target.isBefore(baseToday) -> copyDateErr = "目标日期不能早于今天"
                                 else -> {
                                     val copied = com.zhaoxi.app.data.TaskDateCopy.copyForDate(task, target)
-                                    if (state != null) state.addTasks(listOf(copied)) else onAddTasks(listOf(copied))
-                                    copyDateErr = null
-                                    onJumpToDate(copied.date)
-                                    onBanner("已把「${task.title}」复制到 ${copied.date} 并跳转查看")
+                                    val st = state
+                                    val hasSame = st?.data?.tasks?.any { !it.done && com.zhaoxi.app.data.ScheduleDedup.sameSlot(it, copied) } ?: false
+                                    if (hasSame) {
+                                        copyDateErr = null
+                                        onJumpToDate(copied.date)
+                                        onBanner("目标日期已有同名同时间的「${task.title}」，已为你定位过去，未重复添加")
+                                    } else {
+                                        if (st != null) st.addTasks(listOf(copied)) else onAddTasks(listOf(copied))
+                                        copyDateErr = null
+                                        onJumpToDate(copied.date)
+                                        onBanner("已把「${task.title}」复制到 ${copied.date} 并跳转查看")
+                                    }
                                 }
                             }
                         }.padding(horizontal = 12.dp, vertical = 11.dp)

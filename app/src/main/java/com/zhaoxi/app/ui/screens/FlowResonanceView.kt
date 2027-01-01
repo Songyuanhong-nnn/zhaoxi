@@ -341,7 +341,7 @@ fun FlowResonanceView(
 
         // ------------------------------------------------ 结束结算与晶片凝结卡（优先显示）
         val session = FocusEngine.lastSession
-        if (session != null && !session.abandoned) {
+        if (session != null && !session.abandoned && !session.silent) {
             val sessionId = session.sessionId
             val alreadySaved = shards.any { it.id == "shard_$sessionId" }
             var purity by remember(sessionId) { mutableStateOf(FocusPurity.STEADY) }
@@ -460,7 +460,7 @@ fun FlowResonanceView(
                     Text(AppLang.t("收起结算卡", "Dismiss summary"), fontFamily = Sans, fontSize = 11.sp, color = Color(0xFF8FB3A8), modifier = Modifier.padding(vertical = 4.dp, horizontal = 12.dp))
                 }
             }
-        } else if (session != null && session.abandoned && session.distractions.isNotEmpty()) {
+        } else if (session != null && !session.silent && session.abandoned && session.distractions.isNotEmpty()) {
             // 放弃场景不惩罚否定，仅把已记录的杂念交还用户处理
             Column(
                 Modifier.fillMaxWidth().clip(shape).background(AmberSoft).border(1.dp, Amber.copy(alpha = 0.4f), shape).padding(16.dp),
@@ -994,7 +994,7 @@ fun TownFocusFusionPanel(
 
         // 结算卡：专注完成后生成晶石放进小镇晶石台
         val session = FocusEngine.lastSession
-        if (session != null && !session.abandoned) {
+        if (session != null && !session.abandoned && !session.silent) {
             val sessionId = session.sessionId
             val alreadySaved = shards.any { it.id == "shard_$sessionId" }
             var purity by remember(sessionId) { mutableStateOf(FocusPurity.STEADY) }
@@ -1056,7 +1056,7 @@ fun TownFocusFusionPanel(
                     Text("先收起", fontFamily = Sans, fontSize = 11.sp, color = Color(0xFF8FB3A8), modifier = Modifier.padding(8.dp))
                 }
             }
-        } else if (session != null && session.abandoned && session.distractions.isNotEmpty()) {
+        } else if (session != null && !session.silent && session.abandoned && session.distractions.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().clip(shape).background(AmberSoft).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("刚才中断的专注里还留着 ${session.distractions.size} 条杂念", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)

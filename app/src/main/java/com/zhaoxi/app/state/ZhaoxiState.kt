@@ -134,13 +134,15 @@ class ZhaoxiState(private val appContext: Context) {
         if (nextDone) TaskCelebration.fire(current.title)
     }
 
-    fun addTasks(items: List<TaskItem>) {
-        addTasksReplacing(emptyList(), items)
-    }
+    var lastSkippedDuplicateCount: Int = 0
+        private set
+
+    /** 写入任务并自动拦截与现有未完成事项同槽的重复项（返回实际新增条数）。 */
+    fun addTasks(items: List<TaskItem>): Int = addTasksReplacing(emptyList(), items)
 
     /** v2.14：冲突确认后原子「替换/删除旧项 + 写入新项」，只落盘一次并同步维护 MCP 删除墓碑。 */
-    fun addTasksReplacing(removeIds: Collection<String>, items: List<TaskItem>) {
-        if (removeIds.isEmpty() && items.isEmpty()) return
+    fun addTasksReplacing(removeIds: Collection<String>, items: List<TaskItem>, forceKeepIds: Set<String> = emptySet()): Int {
+        if (removeIds.isEmpty() && items.isEmpty()) { lastSkippedDuplicateCount = 0; return 0 }
         val now = System.currentTimeMillis()
         val rmSet = removeIds.toSet()
         data.tasks.filter { it.id in rmSet && com.zhaoxi.app.data.DeviceCalendarAutoSync.isManualDeleteTrackedTask(it) }
@@ -149,15 +151,11 @@ class ZhaoxiState(private val appContext: Context) {
         val rm = removeIds.toSet()
         val kept = data.tasks.filterNot { it.id in rm }
         val incoming = items.filter { it.id !in rm }.distinctBy { it.id }.map { com.zhaoxi.app.data.ProcessSchedule.normalizeItem(it).copy(updatedAt = now) }
-        val accepted = ArrayList<TaskItem>()
-        for (it in incoming) {
-            if (com.zhaoxi.app.data.ScheduleDedup.isAutoSyncSource(it) &&
-                (kept + accepted).any { ex -> !ex.done && !it.done && com.zhaoxi.app.data.ScheduleDedup.sameSlot(ex, it) }
-            ) continue
-            accepted.add(it)
-        }
-        commit(data.copy(tasks = kept + accepted))
+        val (accepted, skipped) = com.zhaoxi.app.data.ScheduleDedup.partitionDuplicates(kept, incoming, forceKeepIds)
+        lastSkippedDuplicateCount = skipped.size
+        if (accepted.isNotEmpty() || removeIds.isNotEmpty()) commit(data.copy(tasks = kept + accepted))
         finishExpiredProcesses()
+        return accepted.size
     }
 
     /** v2.20.1：把结束时间已到且未结束的进程自动置为结束（不触发任务彩带庆祝，同步取消提醒与桌面组件）。 */
@@ -597,6 +595,12 @@ class ZhaoxiState(private val appContext: Context) {
     fun refundFocusCoins(amount: Int) {
         if (amount <= 0) return
         commit(data.copy(focus = data.focus.copy(coins = data.focus.coins + amount)))
+    }
+
+    /** 星舰航程阶梯抵押净回报发放：计入当前工分与累计赚取工分（失败航程绝不调用）。 */
+    fun awardStakeProfit(amount: Int) {
+        if (amount <= 0) return
+        commit(data.copy(focus = data.focus.copy(coins = data.focus.coins + amount, earned = data.focus.earned + amount)))
     }
 
     fun setFocusWhitelist(packages: Set<String>) {

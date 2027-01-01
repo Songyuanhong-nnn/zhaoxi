@@ -127,7 +127,7 @@ fun CaptureScreen(
     aiConfig: com.zhaoxi.app.ai.AiConfig,
     onOpenAiConfig: () -> Unit,
     onClose: () -> Unit,
-    onCommit: (List<TaskItem>, List<String>) -> Unit,
+    onCommit: (List<TaskItem>, List<String>, Set<String>) -> Unit,
     existingTasks: List<TaskItem> = emptyList(),
     onOpenCloudLogin: () -> Unit = {},
     onOpenCourses: () -> Unit = {}
@@ -633,7 +633,7 @@ fun CaptureScreen(
                         .background(Brush.horizontalGradient(listOf(Lime, Color(0xFFECF99B))))
                         .clickable {
                             val cf = com.zhaoxi.app.data.TaskConflictDetector.findConflicts(results, existingTasks)
-                            if (cf.isEmpty()) onCommit(results.toList(), emptyList())
+                            if (cf.isEmpty()) onCommit(results.toList(), emptyList(), emptySet())
                             else pendingConflictCommit = results.toList()
                         }
                         .padding(horizontal = 18.dp),
@@ -682,16 +682,16 @@ fun CaptureScreen(
             onOpenByokKey = { agnesKeyDialogOpen = true }
         )
     }
-    if (meetingOcrOpen) MeetingOcrSheet(onClose = { meetingOcrOpen = false }, commitOverride = { items -> meetingOcrOpen = false; onCommit(items, emptyList()) })
+    if (meetingOcrOpen) MeetingOcrSheet(onClose = { meetingOcrOpen = false }, commitOverride = { items -> meetingOcrOpen = false; onCommit(items, emptyList(), emptySet()) })
     pendingConflictCommit?.let { incomingList ->
         val conflicts = remember(incomingList, existingTasks) { com.zhaoxi.app.data.TaskConflictDetector.findConflicts(incomingList, existingTasks) }
         TaskConflictDialog(
             incoming = incomingList,
             conflicts = conflicts,
             onDismiss = { pendingConflictCommit = null },
-            onResolve = { toAdd, removeIds ->
+            onResolve = { toAdd, removeIds, keepIds ->
                 pendingConflictCommit = null
-                onCommit(toAdd, removeIds)
+                onCommit(toAdd, removeIds, keepIds)
             }
         )
     }

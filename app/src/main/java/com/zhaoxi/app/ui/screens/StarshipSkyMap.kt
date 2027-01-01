@@ -246,7 +246,10 @@ private fun DrawScope.drawGalaxyMap(
     val compassPoints = HashMap<String, Offset>()
     val shortNames = mapOf("proxima" to "比邻", "sirius" to "天狼", "altair" to "牛郎", "vega" to "织女", "trappist1" to "TRP-1")
     val labelOffsets = mapOf("proxima" to Offset(-14f, 14f), "sirius" to Offset(-20f, 26f), "altair" to Offset(14f, -16f), "vega" to Offset(14f, -30f), "trappist1" to Offset(14f, 28f))
-    val starToDest = mapOf("proxima" to "proxima_b", "sirius" to "sirius_orbital", "vega" to "vega_ring", "trappist1" to "trappist_e")
+    val starToDest = mapOf(
+        "proxima" to "proxima_b", "sirius" to "sirius_orbital", "vega" to "vega_ring", "trappist1" to "trappist_e",
+        "barnard" to "barnard_star", "epsilon_eridani" to "eps_eridani", "procyon" to "procyon_orb", "altair" to "altair_port"
+    )
     for (s in AstroCatalog.nearbyStars) {
         if (s.distLy > 45.0) continue
         val rel = AstroCatalog.equatorialToGalacticFromSun(s.raHours, s.decDeg, s.distLy)
@@ -305,7 +308,10 @@ private fun DrawScope.drawSolarTodayMap(
         Triple("jupiter", "木星", Color(0xFFFFCA28)), Triple("saturn", "土星", Color(0xFFFFE082)),
         Triple("uranus", "天王星", Color(0xFF80DEEA)), Triple("neptune", "海王星", Color(0xFF5C6BC0))
     )
-    val keyToDestId = mapOf("venus" to "venus_orbit", "mars" to "mars_utyopia", "jupiter" to "europa", "saturn" to "saturn_ring")
+    val keyToDestId = mapOf(
+        "mercury" to "mercury_orbit", "venus" to "venus_orbit", "mars" to "mars_utyopia",
+        "jupiter" to "europa", "saturn" to "saturn_ring", "uranus" to "uranus_orbit", "neptune" to "neptune_orbit"
+    )
     val positions = HashMap<String, Offset>()
     val aMap = HashMap<String, Double>()
     for ((k, name, col) in planetMeta) {
@@ -410,11 +416,18 @@ private fun DrawScope.drawOrbitMap(
     val nowMs = tickMs
     val stations = listOf(
         Triple("tianhe", "天宫 41.5°", 41.5),
-        Triple("iss", "ISS 51.6°", 51.6)
+        Triple("iss", "ISS 51.6°", 51.6),
+        Triple("sun_sync_orbit", "太阳同步 98.2°", 98.2),
+        Triple("beidou_meo", "北斗中轨 55°", 55.0)
     )
     data class OrbitSeg(val a: Offset, val b: Offset, val behind: Boolean)
     val stationPaths = stations.map { (id, label, inc) ->
-        val rOrb = rEarth * 1.38f
+        val rOrb = when (id) {
+            "tianhe" -> rEarth * 1.30f
+            "iss" -> rEarth * 1.40f
+            "sun_sync_orbit" -> rEarth * 1.56f
+            else -> rEarth * 1.78f
+        }
         val pts = (0..120).map { k ->
             val u = k * (2 * PI / 120.0)
             // 三维轨道点：轨道面绕 X 轴旋转倾角 i，再绕 Y 轴轻微旋转使倾角清晰立体
@@ -497,7 +510,12 @@ private fun DrawScope.drawOrbitMap(
         val label = entry.first.second.first
         val pts = entry.second
         val isSel = selected.id == id
-        val col = if (id == "tianhe") Color(0xFF4FC3F7) else Color(0xFFB39DDB)
+        val col = when (id) {
+            "tianhe" -> Color(0xFF4FC3F7)
+            "iss" -> Color(0xFFB39DDB)
+            "sun_sync_orbit" -> Color(0xFF4DD0E1)
+            else -> Color(0xFFFFB74D)
+        }
         for (k in 0 until pts.size - 1) {
             val p1 = pts[k]; val p2 = pts[k + 1]
             if (p1.second >= 0f) {
@@ -505,8 +523,19 @@ private fun DrawScope.drawOrbitMap(
             }
         }
         // 当前时刻卫星相位（圆轨道周期近似）
-        val periodMs = if (id == "tianhe") 92.0 * 60_000.0 else 93.0 * 60_000.0
-        val uNow = (nowMs % periodMs.toLong()) / periodMs * 2 * PI
+        val periodMs = when (id) {
+            "tianhe" -> 92.0 * 60_000.0
+            "iss" -> 93.0 * 60_000.0
+            "sun_sync_orbit" -> 98.0 * 60_000.0
+            else -> 756.0 * 60_000.0
+        }
+        val phaseOffset = when (id) {
+            "tianhe" -> 0.0
+            "iss" -> 0.24
+            "sun_sync_orbit" -> 0.48
+            else -> 0.72
+        }
+        val uNow = ((nowMs % periodMs.toLong()) / periodMs + phaseOffset) * 2 * PI
         val idx = ((uNow / (2 * PI) * 120).toInt()).coerceIn(0, 118)
         val satPos = pts[idx].first
         drawCircle(Color.White, 4.dp.toPx(), satPos)

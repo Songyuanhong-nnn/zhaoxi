@@ -49,7 +49,7 @@ class V2240Round2FeaturesTest {
         assertTrue("工分哪怕只有 0 分，专注满 60 分钟也解锁正式星舰", RocketFlightLogic.isSectionUnlocked(60, 0))
         assertTrue(RocketFlightLogic.isSectionUnlocked(60, 50))
         assertTrue(RocketFlightLogic.isSectionUnlocked(180, 120))
-        assertTrue(RocketFlightLogic.unlockStatusText(10, 20).contains("不设工分门槛"))
+        assertTrue("v2.26.0 出票改为以工分抵押为承诺，四款火箭均可直接选", RocketFlightLogic.unlockStatusText(10, 20).contains("抵押"))
 
         val panel = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipFocusPanel.kt")
         assertTrue(panel.contains("isSectionUnlocked"))

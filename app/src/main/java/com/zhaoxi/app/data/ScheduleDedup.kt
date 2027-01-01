@@ -44,6 +44,27 @@ object ScheduleDedup {
         return titlesOverlap(a.title, b.title) && timesCompatible(a.time, b.time)
     }
 
+    /**
+     * 通用同槽去重分区（纯函数）：
+     * - 针对未完成任务（done 条目保持原样入池，不阻止历史同名归档）；
+     * - 同日期 + 清洗标题重叠 + 开始时间相容（含一方全天无时间）判为重复；
+     * - forceKeepIds 中的条目为用户在冲突弹窗中显式选择「都保留」的新条目，允许放行。
+     * 返回 Pair(允许写入列表, 因重复跳过列表)。
+     */
+    fun partitionDuplicates(
+        existing: List<TaskItem>,
+        incoming: List<TaskItem>,
+        forceKeepIds: Set<String> = emptySet()
+    ): Pair<List<TaskItem>, List<TaskItem>> {
+        val accepted = ArrayList<TaskItem>()
+        val skipped = ArrayList<TaskItem>()
+        for (it in incoming) {
+            val dup = !it.done && (existing + accepted).any { ex -> ex.id != it.id && !ex.done && sameSlot(ex, it) }
+            if (dup && it.id !in forceKeepIds) skipped.add(it) else accepted.add(it)
+        }
+        return Pair(accepted, skipped)
+    }
+
     /** 持久防复活黑名单内容指纹（精确到日期+清洗标题+开始时间，匹配时兼容缺失时间）。 */
     fun fingerprintOf(t: TaskItem): String = fingerprintOfParts(t.date, t.title, t.time)
 

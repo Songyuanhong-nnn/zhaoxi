@@ -51,7 +51,8 @@ object AstroCatalog {
         "jupiter" to OrbitElements(5.20288700, -0.00011607, 0.04838624, -0.00013253, 1.30439695, -0.00183714, 34.39644051, 3034.74612775, 14.72847983, 0.21252668, 100.47390909, 0.20469106),
         "saturn" to OrbitElements(9.53667594, -0.00125060, 0.05386179, -0.00050991, 2.48599187, 0.00193609, 49.95424423, 1222.49362201, 92.59887831, -0.41897216, 113.66242448, -0.28867794),
         "uranus" to OrbitElements(19.18916464, -0.00196176, 0.04725744, -0.00004397, 0.77263783, -0.00242939, 313.23810451, 428.48202785, 170.95427630, 0.40805281, 74.01692503, 0.04240589),
-        "neptune" to OrbitElements(30.06992276, 0.00026291, 0.00859048, 0.00005105, 1.77004347, 0.00035372, -55.12002969, 218.45945325, 44.96476227, -0.32241464, 131.78422574, -0.00508664)
+        "neptune" to OrbitElements(30.06992276, 0.00026291, 0.00859048, 0.00005105, 1.77004347, 0.00035372, -55.12002969, 218.45945325, 44.96476227, -0.32241464, 131.78422574, -0.00508664),
+        "pluto" to OrbitElements(39.48211675, -0.00031596, 0.24882730, 0.00005170, 17.14001206, 0.00004818, 238.92903833, 145.20780515, 224.06891629, -0.04062942, 110.30393684, -0.01183482)
     )
 
     private fun deg2rad(d: Double) = d * PI / 180.0
@@ -185,106 +186,321 @@ object AstroCatalog {
             val km = distanceKmOn(date)
             return formatDistanceKm(km)
         }
+
+        /** 随真实距离增长的建议专注时长（距离越远用时越长，绝非统一 25 分钟）。 */
+        fun recommendedMinutesOn(date: LocalDate): Int = suggestedMinutesForDistanceKm(distanceKmOn(date))
+
+        /** 当前日期所处的均匀对数距离档编号（1..12，即 D1..D12）。 */
+        fun rangeBandOn(date: LocalDate): Int = rangeBandOf(distanceKmOn(date))
     }
 
     fun formatDistanceKm(km: Double): String = when {
         km >= LY_KM * 0.5 -> String.format(java.util.Locale.US, "%.2f 光年", km / LY_KM)
+        km >= AU_KM * 2.5 -> {
+            val au = km / AU_KM
+            String.format(java.util.Locale.US, "%.2f AU（约 %.1f 亿 km）", au, km / 1e8)
+        }
         km >= AU_KM * 0.15 -> {
             val au = km / AU_KM
             if (au >= 10) String.format(java.util.Locale.US, "%.2f AU（约 %.1f 亿 km）", au, km / 1e8)
             else String.format(java.util.Locale.US, "%.3f AU（约 %.2f 亿 km）", au, km / 1e8)
         }
         km >= 100_000_000 -> String.format(java.util.Locale.US, "%.2f 亿 km", km / 1e8)
-        km >= 100_000_000_000.0 -> String.format(java.util.Locale.US, "%.2f 亿 km", km / 1e8)
+        km < 1000 -> String.format(java.util.Locale.US, "%.0f km", km)
         else -> String.format(java.util.Locale.US, "%,.0f km", km)
     }
 
-    val destinations: List<Destination> = listOf(
+    private val rawDestinations: List<Destination> = listOf(
         Destination(
-            "tianhe", "中国空间站 · 天宫", "近地轨道 · 倾角约 41.5°", DestKind.SPACE_STATION,
-            390_000.0 * 1000.0, 0.0, colorArgb = 0xFF4FC3F7L, ticketDeposit = 4, minMinutes = 15, defaultMinutes = 25,
-            orbitalHeightOrPeriodZh = "轨道高度约 390–400 km · 轨道周期约 92 分钟",
-            descriptionZh = "天和核心舱与问天、梦天实验舱构成 T 字基本构型；航程模拟从点火到近地轨道交会对接的全流程。",
+            "tianhe", "中国空间站 · 天宫", "近地轨道 · 轨道高度约 390 km", DestKind.SPACE_STATION,
+            390.0, 0.0, colorArgb = 0xFF4FC3F7L, ticketDeposit = 10, minMinutes = 15, defaultMinutes = 15,
+            orbitalHeightOrPeriodZh = "轨道高度约 390 km · 轨道周期约 92 分钟 · 倾角约 41.5°",
+            descriptionZh = "天和核心舱与问天、梦天实验舱构成 T 字基本构型；近地轨道标称参考距离按轨道高度计。",
             sourceUrl = "https://www.cmse.gov.cn/"
         ),
         Destination(
-            "iss", "国际空间站 ISS", "近地轨道 · 倾角约 51.6°", DestKind.SPACE_STATION,
-            420_000.0 * 1000.0, 0.0, colorArgb = 0xFF90CAF9L, ticketDeposit = 5, minMinutes = 15, defaultMinutes = 25,
+            "iss", "国际空间站 ISS", "近地轨道 · 轨道高度约 420 km", DestKind.SPACE_STATION,
+            420.0, 0.0, colorArgb = 0xFF90CAF9L, ticketDeposit = 12, minMinutes = 15, defaultMinutes = 15,
             orbitalHeightOrPeriodZh = "轨道高度约 420 km · 轨道周期约 93 分钟 · 倾角 51.6°",
             descriptionZh = "桁架式大型在轨实验室，帆板展开跨度约 109 m；交会逼近末段速度降至约 0.2 m/s。",
             sourceUrl = "https://www.nasa.gov/mission/iss/"
         ),
         Destination(
+            "sun_sync_orbit", "太阳同步遥感轨道泊位", "近地太阳同步轨道 · 高度约 705 km", DestKind.SPACE_STATION,
+            705.0, 0.0, colorArgb = 0xFF64B5F6L, ticketDeposit = 14, minMinutes = 15, defaultMinutes = 20,
+            orbitalHeightOrPeriodZh = "轨道高度约 705 km · 倾角约 98.2° · 同一地方时过境",
+            descriptionZh = "太阳同步轨道倾角略大于 90°，轨道面进动与地球公转同步，常用于光学与气象遥感卫星编队。",
+            sourceUrl = "https://www.cnsa.gov.cn/"
+        ),
+        Destination(
+            "beidou_meo", "北斗中轨导航星座 · MEO 站位", "中圆地球轨道 · 高度约 21,528 km", DestKind.SPACE_STATION,
+            21_528.0, 0.0, colorArgb = 0xFF4DB6ACL, ticketDeposit = 16, minMinutes = 30, defaultMinutes = 35,
+            orbitalHeightOrPeriodZh = "轨道高度约 21,528 km · 周期约 12 小时 50 分 · 倾角约 55°",
+            descriptionZh = "北斗三号中圆轨道导航卫星运行高度约 2.15 万 km，三轨面均匀分布为全球授时定位提供支撑。",
+            sourceUrl = "https://www.cnsa.gov.cn/"
+        ),
+        Destination(
+            "geo_station", "地球静止轨道 · 高轨气象观测站", "地球同步轨道 · 高度约 35,786 km", DestKind.SPACE_STATION,
+            35_786.0, 0.0, colorArgb = 0xFF4DD0E1L, ticketDeposit = 18, minMinutes = 35, defaultMinutes = 40,
+            orbitalHeightOrPeriodZh = "轨道高度约 35,786 km · 公转周期 23 小时 56 分 4 秒 · 倾角 0°",
+            descriptionZh = "赤道上空同步轨道上的航天器相对地面保持近似静止，是通信广播与气象卫星的黄金轨道。",
+            sourceUrl = "https://www.nasa.gov/general/orbits-and-satellites/"
+        ),
+        Destination(
             "moon_mare", "月球 · 静海着陆区", "地月转移 · 距地球平均 384,400 km", DestKind.MOON,
-            384_400.0 * 1000.0, 0.0, planetKey = "moon", colorArgb = 0xFFD6D9E0L, ticketDeposit = 8, minMinutes = 20, defaultMinutes = 30,
+            384_400.0, 0.0, planetKey = "moon", colorArgb = 0xFFD6D9E0L, ticketDeposit = 20, minMinutes = 45, defaultMinutes = 50,
             orbitalHeightOrPeriodZh = "平均距离 384,400 km（近地点约 363,300 / 远地点约 405,500 km）",
             descriptionZh = "静海（Mare Tranquillitatis）位于月球正面东侧月海，是人类首次登月着陆区所在地。",
             sourceUrl = "https://nssdc.gsfc.nasa.gov/planetary/factsheet/moonfact.html"
         ),
         Destination(
+            "moon_south", "月球南极 · 永昼峰极地站", "地月转移 · 极地永久阴影区勘测", DestKind.MOON,
+            384_500.0, 0.0, planetKey = "moon", colorArgb = 0xFFB0BEC5L, ticketDeposit = 21, minMinutes = 45, defaultMinutes = 50,
+            orbitalHeightOrPeriodZh = "距地约 38.45 万 km · 月球南极存在水冰资源与长时间光照峰脊",
+            descriptionZh = "月球南极附近部分山脊全年光照比例极高，邻近永久阴影坑可能存在水冰，是国际深空探测热点区域。",
+            sourceUrl = "https://nssdc.gsfc.nasa.gov/planetary/factsheet/moonfact.html"
+        ),
+        Destination(
+            "em_l1", "地月 L1 拉格朗日门户", "地月平动点 · 距地球约 44.89 万 km", DestKind.SPACE_STATION,
+            448_900.0, 0.0, colorArgb = 0xFFB2DFDBL, ticketDeposit = 24, minMinutes = 45, defaultMinutes = 50,
+            orbitalHeightOrPeriodZh = "距地球约 448,900 km · 位于地球与月球之间的引力平衡走廊",
+            descriptionZh = "地月 L1 点位于地球与月球连线之间，适合作为地月中继通信与深空转移停靠节点。",
+            sourceUrl = "https://science.nasa.gov/solar-system/moon/lagrange-points/"
+        ),
+        Destination(
+            "em_l2_sun", "日地 L2 深空望远镜泊位", "日地平动点 · 距地球约 150 万 km", DestKind.SPACE_STATION,
+            1_500_000.0, 0.0, colorArgb = 0xFF80CBC4L, ticketDeposit = 28, minMinutes = 55, defaultMinutes = 60,
+            orbitalHeightOrPeriodZh = "距地球约 150 万 km · 背向太阳的深空低温观测走廊",
+            descriptionZh = "日地拉格朗日 L2 点远离地球热辐射与强光干扰，詹姆斯·韦伯空间望远镜即在日地 L2 晕轨道运行。",
+            sourceUrl = "https://science.nasa.gov/mission/webb/"
+        ),
+        Destination(
+            "parker_helio", "帕克太阳探测器 · 近日轨道段", "内日球层深空航段 · 近日参考 610 万 km", DestKind.PLANET,
+            6_100_000.0, 0.0, colorArgb = 0xFFFFB74DL, ticketDeposit = 30, minMinutes = 60, defaultMinutes = 65,
+            orbitalHeightOrPeriodZh = "近日点距太阳表面约 610 万 km · 人类迄今最近太阳飞掠纪录量级",
+            descriptionZh = "帕克太阳探测器多次飞掠日冕外缘，借助金星引力弹弓不断压低近日点，其轨道段是检验太阳风模型的天然实验场。",
+            sourceUrl = "https://science.nasa.gov/mission/parker-solar-probe/"
+        ),
+        Destination(
+            "mercury_orbit", "水星 · 水星盆地观测轨道", "内行星 · 今日距离实时计算", DestKind.PLANET,
+            0.0, 0.0, planetKey = "mercury", colorArgb = 0xFFBCAAA4L, ticketDeposit = 28, minMinutes = 65, defaultMinutes = 75,
+            orbitalHeightOrPeriodZh = "轨道半长轴 0.387 AU · 偏心率 0.2056 · 公转周期 87.97 天",
+            descriptionZh = "太阳系最小且最靠近太阳的行星；距离按今日真实开普勒行星位置与地球实时距离计算。",
+            sourceUrl = "https://ssd.jpl.nasa.gov/planets/approx_pos.html"
+        ),
+        Destination(
             "venus_orbit", "金星 · 云层观测轨道", "内行星 · 今日距离实时计算", DestKind.PLANET,
-            0.0, 0.0, planetKey = "venus", colorArgb = 0xFFE8C97AL, ticketDeposit = 10, minMinutes = 20, defaultMinutes = 30,
+            0.0, 0.0, planetKey = "venus", colorArgb = 0xFFE8C97AL, ticketDeposit = 30, minMinutes = 70, defaultMinutes = 80,
             orbitalHeightOrPeriodZh = "轨道半长轴 0.723 AU · 公转周期 224.7 天 · 浓硫酸云遮盖表面",
             descriptionZh = "距离按今日真实开普勒行星位置与地球实时距离计算，航线按当前窗口相位绘制。",
             sourceUrl = "https://ssd.jpl.nasa.gov/planets/approx_pos.html"
         ),
         Destination(
             "mars_utyopia", "火星 · 乌托邦平原", "行星际转移 · 今日距离实时计算", DestKind.PLANET,
-            0.0, 0.0, planetKey = "mars", colorArgb = 0xFFE06A47L, ticketDeposit = 14, minMinutes = 25, defaultMinutes = 35,
+            0.0, 0.0, planetKey = "mars", colorArgb = 0xFFE06A47L, ticketDeposit = 32, minMinutes = 75, defaultMinutes = 85,
             orbitalHeightOrPeriodZh = "轨道半长轴 1.524 AU · 偏心率 0.0934 · 公转周期 686.98 天",
-            descriptionZh = "乌托邦平原是火星北半球巨大撞击平原，也是祝融号火星车着陆巡视区域；实时距离随日期变化。",
+            descriptionZh = "乌托邦平原是火星北半球巨大撞击平原；实时距离随日期变化，推荐航行时长随之联动。",
             sourceUrl = "https://ssd.jpl.nasa.gov/planets/approx_pos.html"
         ),
         Destination(
+            "ceres_belt", "谷神星 · 小行星带主枢纽", "主小行星带 · 平均轨道半径约 2.77 AU", DestKind.PLANET,
+            2.766 * AU_KM, 0.0, colorArgb = 0xFFA1887FL, ticketDeposit = 38, minMinutes = 80, defaultMinutes = 85,
+            orbitalHeightOrPeriodZh = "平均轨道半径约 2.766 AU（约 4.14 亿 km）· 直径约 940 km",
+            descriptionZh = "谷神星是主小行星带中体积最大的天体，曾被黎明号探测器环绕探测；此处按平均日心轨道半径作参考距离。",
+            sourceUrl = "https://science.nasa.gov/solar-system/dwarf-planets/ceres/"
+        ),
+        Destination(
             "europa", "木卫二 · 冰壳轨道站", "外行星系统 · 今日距离实时计算", DestKind.PLANET,
-            0.0, 0.0, planetKey = "jupiter", colorArgb = 0xFFC7A882L, ticketDeposit = 22, minMinutes = 30, defaultMinutes = 45,
+            0.0, 0.0, planetKey = "jupiter", colorArgb = 0xFFC7A882L, ticketDeposit = 44, minMinutes = 85, defaultMinutes = 90,
             orbitalHeightOrPeriodZh = "木星轨道半长轴 5.203 AU · 木卫二绕木星公转周期 3.55 天",
             descriptionZh = "木卫二冰壳下被认为存在全球性液态海洋，目的地为木星系统外围停泊轨道。",
             sourceUrl = "https://science.nasa.gov/jupiter/moons/europa/"
         ),
         Destination(
+            "ganymede", "木卫三 · 木星深空中继港", "外行星卫星系统 · 今日距离实时计算", DestKind.MOON,
+            0.0, 0.0, planetKey = "jupiter", colorArgb = 0xFFD7CCC8L, ticketDeposit = 45, minMinutes = 85, defaultMinutes = 90,
+            orbitalHeightOrPeriodZh = "太阳系最大卫星（直径约 5262 km）· 木星半长轴 5.203 AU",
+            descriptionZh = "木卫三比水星还大，拥有自身磁场；航线抵达木星系统外的深空中继轨道。",
+            sourceUrl = "https://science.nasa.gov/jupiter/moons/ganymede/"
+        ),
+        Destination(
             "saturn_ring", "土星环 · 卡西尼环缝观景站", "外行星 · 冰粒环带观测", DestKind.PLANET,
-            0.0, 0.0, planetKey = "saturn", colorArgb = 0xFFE3C888L, ticketDeposit = 26, minMinutes = 35, defaultMinutes = 50,
+            0.0, 0.0, planetKey = "saturn", colorArgb = 0xFFE3C888L, ticketDeposit = 50, minMinutes = 85, defaultMinutes = 90,
             orbitalHeightOrPeriodZh = "轨道半长轴 9.537 AU · 公转周期 29.46 年 · 主环宽约 7 万 km",
             descriptionZh = "土星主环主要由水冰颗粒组成，环平面与赤道平行；航线抵达土星环外侧安全观测轨道。",
             sourceUrl = "https://ssd.jpl.nasa.gov/planets/approx_pos.html"
         ),
         Destination(
+            "enceladus", "土卫二 · 冰羽喷泉观测点", "土星卫星 · 今日距离实时计算", DestKind.MOON,
+            0.0, 0.0, planetKey = "saturn", colorArgb = 0xFFE0F7FAL, ticketDeposit = 52, minMinutes = 85, defaultMinutes = 90,
+            orbitalHeightOrPeriodZh = "土星半长轴 9.537 AU · 南极冰裂隙喷射水汽羽流",
+            descriptionZh = "土卫二南极虎纹裂缝持续喷出冰晶与水汽羽流，是研究冰卫星地下海洋的重要窗口。",
+            sourceUrl = "https://science.nasa.gov/saturn/moons/enceladus/"
+        ),
+        Destination(
+            "uranus_orbit", "天王星 · 冰巨星极轨站", "冰巨星轨道 · 今日距离实时计算", DestKind.PLANET,
+            0.0, 0.0, planetKey = "uranus", colorArgb = 0xFF80DEEAL, ticketDeposit = 56, minMinutes = 90, defaultMinutes = 95,
+            orbitalHeightOrPeriodZh = "轨道半长轴 19.19 AU · 自转轴倾角约 97.77° 近乎躺着公转",
+            descriptionZh = "天王星自转轴几乎倒在轨道平面上，独特的季节与青蓝色大气层构成冰巨星典型景观。",
+            sourceUrl = "https://ssd.jpl.nasa.gov/planets/approx_pos.html"
+        ),
+        Destination(
+            "neptune_orbit", "海王星 · 海卫一外轨站", "远日冰巨星 · 今日距离实时计算", DestKind.PLANET,
+            0.0, 0.0, planetKey = "neptune", colorArgb = 0xFF5C6BC0L, ticketDeposit = 60, minMinutes = 90, defaultMinutes = 95,
+            orbitalHeightOrPeriodZh = "轨道半长轴 30.07 AU · 公转周期约 164.8 年 · 太阳系最快超音速风暴带",
+            descriptionZh = "海王星是最外侧的冰巨星，凭借深蓝色云顶风暴与海卫一逆行轨道成为外太阳系航标。",
+            sourceUrl = "https://ssd.jpl.nasa.gov/planets/approx_pos.html"
+        ),
+        Destination(
+            "sedna_orbit", "塞德娜 · 内奥尔特云轨道段", "外日球层远日天体 · 近日参考约 76 AU", DestKind.PLANET,
+            76.0 * AU_KM, 0.0, colorArgb = 0xFFEF9A9AL, ticketDeposit = 66, minMinutes = 100, defaultMinutes = 105,
+            orbitalHeightOrPeriodZh = "近日点约 76 AU · 公转周期约 11,400 年 · 极椭圆轨道",
+            descriptionZh = "塞德娜是轨道周期超万年的内奥尔特云候选天体，此处按近日点参考距离 76 AU 折算航程。",
+            sourceUrl = "https://ssd.jpl.nasa.gov/"
+        ),
+        Destination(
+            "heliopause", "日球层顶 · 太阳风边界航标", "太阳风与外星际空间交界 · 约 120 AU", DestKind.PLANET,
+            120.0 * AU_KM, 0.0, colorArgb = 0xFF90A4AEL, ticketDeposit = 72, minMinutes = 105, defaultMinutes = 105,
+            orbitalHeightOrPeriodZh = "参考距离约 120 AU（约 179 亿 km）· 太阳风粒子密度在此骤降",
+            descriptionZh = "日球层顶是太阳风顶托起的磁层泡外边界，旅行者探测器先后越过此处进入星际空间。",
+            sourceUrl = "https://science.nasa.gov/mission/voyager/"
+        ),
+        Destination(
+            "oort_cloud_inner", "奥尔特云内缘 · 彗星源航道标", "太阳系引力边缘内侧 · 约 2,000 AU", DestKind.PLANET,
+            2_000.0 * AU_KM, 0.0, colorArgb = 0xFFB0BEC5L, ticketDeposit = 80, minMinutes = 110, defaultMinutes = 115,
+            orbitalHeightOrPeriodZh = "参考距离 2,000 AU（约 3.0×10¹¹ km）· 冰质彗星储库内缘",
+            descriptionZh = "奥尔特云被认为是长周期彗星的发源地；本航线取 2,000 AU 作为内缘均匀距离参考锚点。",
+            sourceUrl = "https://science.nasa.gov/solar-system/oort-cloud/"
+        ),
+        Destination(
+            "oort_mid", "奥尔特云中段 · 深寒引力航道", "太阳系最外缘彗星云 · 约 8,000 AU", DestKind.PLANET,
+            8_000.0 * AU_KM, 0.0, colorArgb = 0xFFB3E5FCL, ticketDeposit = 86, minMinutes = 115, defaultMinutes = 120,
+            orbitalHeightOrPeriodZh = "参考距离 8,000 AU（约 1.2×10¹² km）· 阳光仅为地球处的百万分之一",
+            descriptionZh = "奥尔特云中段距太阳数千天文单位，引力束缚微弱，属于真正需要深空远航耐心才能走到的边界。",
+            sourceUrl = "https://science.nasa.gov/solar-system/oort-cloud/"
+        ),
+        Destination(
             "proxima_b", "比邻星 b · 半人马座星系", "星际跃迁航程 · 4.25 光年", DestKind.STAR_SYSTEM,
-            4.2465 * LY_KM, 4.2465, starRaHours = 14.4954, starDecDeg = -62.6795, colorArgb = 0xFFFF7A59L, ticketDeposit = 36, minMinutes = 35, defaultMinutes = 60,
+            4.2465 * LY_KM, 4.2465, starRaHours = 14.4954, starDecDeg = -62.6795, colorArgb = 0xFFFF7A59L, ticketDeposit = 96, minMinutes = 135, defaultMinutes = 140,
             orbitalHeightOrPeriodZh = "距太阳 4.2465 光年 · 宿主为 M5.5V 红矮星 · 行星公转周期约 11.2 天",
             descriptionZh = "距离、赤经纬坐标均为真实恒星参数；几十分钟专注对应的是星舰时间尺度映射的星际航程模拟。",
             sourceUrl = "https://simbad.u-strasbg.fr/simbad/sim-basic?Ident=Proxima+Centauri"
         ),
         Destination(
+            "barnard_star", "巴纳德星 · 高速自行星港", "近邻红矮星航程 · 5.96 光年", DestKind.STAR_SYSTEM,
+            5.958 * LY_KM, 5.958, starRaHours = 17.9636, starDecDeg = 4.6934, colorArgb = 0xFFFF8A65L, ticketDeposit = 102, minMinutes = 140, defaultMinutes = 140,
+            orbitalHeightOrPeriodZh = "距太阳 5.958 光年 · M4V 红矮星 · 自行最大的恒星",
+            descriptionZh = "巴纳德星是天球上自行最大的恒星，每年相对背景恒星移动约 10.3 角秒，位于蛇夫座方向。",
+            sourceUrl = "https://simbad.u-strasbg.fr/simbad/sim-basic?Ident=Barnard%27s+star"
+        ),
+        Destination(
             "sirius_orbital", "天狼星 A · 双星伴飞轨道", "星际航程 · 8.60 光年", DestKind.STAR_SYSTEM,
-            8.6 * LY_KM, 8.6, starRaHours = 6.7525, starDecDeg = -16.7161, colorArgb = 0xFFB3E5FCL, ticketDeposit = 48, minMinutes = 40, defaultMinutes = 75,
+            8.6 * LY_KM, 8.6, starRaHours = 6.7525, starDecDeg = -16.7161, colorArgb = 0xFFB3E5FCL, ticketDeposit = 108, minMinutes = 140, defaultMinutes = 145,
             orbitalHeightOrPeriodZh = "距太阳 8.60 光年 · 视星等 -1.46 · 白矮星伴星天狼 B 轨道周期约 50 年",
             descriptionZh = "夜空中最亮恒星，蓝白色强光与大质量伴星双星轨道交汇是深空航线的重要航标。",
             sourceUrl = "https://simbad.u-strasbg.fr/simbad/sim-basic?Ident=Sirius"
         ),
         Destination(
+            "eps_eridani", "天苑四 · 尘埃盘外缘站", "类太阳恒星航程 · 10.52 光年", DestKind.STAR_SYSTEM,
+            10.52 * LY_KM, 10.52, starRaHours = 3.5487, starDecDeg = -9.4583, colorArgb = 0xFFFFD54FL, ticketDeposit = 112, minMinutes = 140, defaultMinutes = 145,
+            orbitalHeightOrPeriodZh = "距太阳 10.52 光年 · K2V 橙矮星 · 年龄约 4–8 亿年的年轻恒星",
+            descriptionZh = "天苑四是一颗比太阳更年轻活跃的橙矮星，周围尘埃盘与行星系统结构是行星形成研究的天然实验室。",
+            sourceUrl = "https://simbad.u-strasbg.fr/simbad/sim-basic?Ident=Epsilon+Eridani"
+        ),
+        Destination(
+            "procyon_orb", "南河三 · 黄白双星航线", "小犬座 α 航程 · 11.46 光年", DestKind.STAR_SYSTEM,
+            11.46 * LY_KM, 11.46, starRaHours = 7.6550, starDecDeg = 5.2250, colorArgb = 0xFFFFF59DL, ticketDeposit = 114, minMinutes = 140, defaultMinutes = 145,
+            orbitalHeightOrPeriodZh = "距太阳 11.46 光年 · F5IV-V 黄白主序亚巨星 · 伴星为白矮星",
+            descriptionZh = "南河三与参宿四、天狼星在冬夜星空中构成冬季大三角的明亮顶点，拥有约 41 年周期的白矮星伴星。",
+            sourceUrl = "https://simbad.u-strasbg.fr/simbad/sim-basic?Ident=Procyon"
+        ),
+        Destination(
+            "altair_port", "牛郎星（河鼓二）· 夏季大三角航标", "天鹰座 α 航程 · 16.73 光年", DestKind.STAR_SYSTEM,
+            16.73 * LY_KM, 16.73, starRaHours = 19.8464, starDecDeg = 8.8683, colorArgb = 0xFFE1BEE7L, ticketDeposit = 120, minMinutes = 140, defaultMinutes = 145,
+            orbitalHeightOrPeriodZh = "距太阳 16.73 光年 · A7V 白色主序星 · 自转快呈扁球状",
+            descriptionZh = "天鹰座最亮星，与织女星隔银河相望；高速自转使其赤道温度明显低于两极。",
+            sourceUrl = "https://simbad.u-strasbg.fr/simbad/sim-basic?Ident=Altair"
+        ),
+        Destination(
             "vega_ring", "织女星 · 北天航标环", "星际航程 · 25.04 光年", DestKind.STAR_SYSTEM,
-            25.04 * LY_KM, 25.04, starRaHours = 18.6156, starDecDeg = 38.7837, colorArgb = 0xFF9FA8DAL, ticketDeposit = 60, minMinutes = 50, defaultMinutes = 85,
+            25.04 * LY_KM, 25.04, starRaHours = 18.6156, starDecDeg = 38.7837, colorArgb = 0xFF9FA8DAL, ticketDeposit = 130, minMinutes = 145, defaultMinutes = 150,
             orbitalHeightOrPeriodZh = "距太阳 25.04 光年 · 光谱型 A0V · 夏季大三角顶点之一",
             descriptionZh = "夏夜星空著名蓝白亮星，距离与赤经纬取自真实星表；适合长时段深度专注航行。",
             sourceUrl = "https://simbad.u-strasbg.fr/simbad/sim-basic?Ident=Vega"
         ),
         Destination(
             "trappist_e", "TRAPPIST-1e · 宜居带红矮星系", "星际航程 · 40.66 光年", DestKind.STAR_SYSTEM,
-            40.66 * LY_KM, 40.66, starRaHours = 23.1138, starDecDeg = -5.0419, colorArgb = 0xFFFF8A65L, ticketDeposit = 80, minMinutes = 60, defaultMinutes = 95,
+            40.66 * LY_KM, 40.66, starRaHours = 23.1138, starDecDeg = -5.0419, colorArgb = 0xFFFF8A65L, ticketDeposit = 142, minMinutes = 150, defaultMinutes = 150,
             orbitalHeightOrPeriodZh = "距太阳 40.66 光年 · 7 颗岩质行星 · e 星公转周期约 6.1 天",
             descriptionZh = "宝瓶座方向的超冷红矮星多行星系统；星图在本地恒星罗盘内标注其相对太阳的真实方位。",
             sourceUrl = "https://exoplanetarchive.ipac.caltech.edu/"
         ),
         Destination(
+            "polaris_beacon", "北极星（勾陈一）· 北天极灯塔", "深空导航航程 · 433 光年", DestKind.STAR_SYSTEM,
+            433.0 * LY_KM, 433.0, starRaHours = 2.5303, starDecDeg = 89.2641, colorArgb = 0xFFFFF59DL, ticketDeposit = 160, minMinutes = 160, defaultMinutes = 160,
+            orbitalHeightOrPeriodZh = "距太阳约 433 光年 · F7Ib 经典造父变星 · 自转轴指向北天极",
+            descriptionZh = "北极星位于小熊座 α，因靠近北天极成为北半球天然指北航标；距离取自 Gaia 视差量级。",
+            sourceUrl = "https://simbad.u-strasbg.fr/simbad/sim-basic?Ident=Polaris"
+        ),
+        Destination(
+            "pleiades_gate", "昴宿星团（七姊妹）· 星团之门", "疏散星团航程 · 444 光年", DestKind.STAR_SYSTEM,
+            444.0 * LY_KM, 444.0, starRaHours = 3.7903, starDecDeg = 24.1050, colorArgb = 0xFF90CAF9L, ticketDeposit = 164, minMinutes = 160, defaultMinutes = 160,
+            orbitalHeightOrPeriodZh = "距太阳约 444 光年 · M45 疏散星团 · 含炽热蓝色 B 型恒星",
+            descriptionZh = "金牛座昴宿星团是裸眼最容易分辨的年轻疏散星团之一，周围包裹着蓝色反射星云。",
+            sourceUrl = "https://simbad.u-strasbg.fr/simbad/sim-basic?Ident=M45"
+        ),
+        Destination(
+            "orion_nebula_port", "猎户座大星云 · 恒星摇篮站", "星际分子云航程 · 约 1,344 光年", DestKind.STAR_SYSTEM,
+            1_344.0 * LY_KM, 1_344.0, starRaHours = 5.5880, starDecDeg = -5.3911, colorArgb = 0xFFCE93D8L, ticketDeposit = 176, minMinutes = 165, defaultMinutes = 165,
+            orbitalHeightOrPeriodZh = "距太阳约 1,344 光年 · M42 电离氢区 · 四边形聚星照亮气体",
+            descriptionZh = "猎户座大星云是距离地球最近的大质量恒星形成区之一，内部年轻恒星紫外辐射使氢气电离发光。",
+            sourceUrl = "https://simbad.u-strasbg.fr/simbad/sim-basic?Ident=M42"
+        ),
+        Destination(
             "galactic_center", "银河系中心 · 人马座 A* 外围站", "跨银河航程 · 约 26,670 光年", DestKind.GALACTIC_CORE,
-            26_670.0 * LY_KM, 26_670.0, starRaHours = 17.7611, starDecDeg = -29.0078, colorArgb = 0xFFFFD54FL, ticketDeposit = 120, minMinutes = 90, defaultMinutes = 120,
+            26_670.0 * LY_KM, 26_670.0, starRaHours = 17.7611, starDecDeg = -29.0078, colorArgb = 0xFFFFD54FL, ticketDeposit = 220, minMinutes = 180, defaultMinutes = 180,
             orbitalHeightOrPeriodZh = "太阳距银心约 26,670 光年（8.178 kpc）· 黑洞质量约 415 万 M☉",
-            descriptionZh = "沿银道面穿过猎户臂、人马臂直达银核方向的史诗级航线，需要约 2 小时连续深度专注才能走完全程。",
+            descriptionZh = "沿银道面穿过猎户支臂、人马臂直达银核方向的史诗级航线，建议 3 小时连续深度专注才能走完全程。",
             sourceUrl = "https://ui.adsabs.harvard.edu/abs/2022A%26A...657L...3G"
         )
     )
+
+    /** 全量真实天文目的地（34 个，覆盖均匀距离档 D1–D12）；min/default 字段与今日距离公式对齐。 */
+    val destinations: List<Destination> = rawDestinations.map { d ->
+        val m = suggestedMinutesForDistanceKm(d.distanceKmOn(LocalDate.now()))
+        d.copy(minMinutes = m, defaultMinutes = m)
+    }
+
+    // ------------------------------------------------------------ 均匀对数距离分档与距离正比时长
+
+    /** 均匀对数距离分档参数：每档固定 1.3 个 log10(km) 宽度（相邻档等比约 19.95 倍），从 100 km 均匀覆盖至约 4.2 万光年。 */
+    const val BAND_LOG_START = 2.0
+    const val BAND_LOG_STEP = 1.3
+    const val RANGE_BAND_COUNT = 12
+
+    fun rangeBandOf(km: Double): Int {
+        if (km.isNaN() || km <= 0.0) return 1
+        val idx = ((kotlin.math.log10(km) - BAND_LOG_START) / BAND_LOG_STEP).toInt()
+        return idx.coerceIn(0, RANGE_BAND_COUNT - 1) + 1
+    }
+
+    fun rangeBandLowerKm(band: Int): Double = Math.pow(10.0, BAND_LOG_START + (band.coerceIn(1, RANGE_BAND_COUNT) - 1) * BAND_LOG_STEP)
+    fun rangeBandUpperKm(band: Int): Double = Math.pow(10.0, BAND_LOG_START + band.coerceIn(1, RANGE_BAND_COUNT) * BAND_LOG_STEP)
+
+    fun rangeBandLabel(band: Int): String {
+        val b = band.coerceIn(1, RANGE_BAND_COUNT)
+        return "D$b（" + formatDistanceKm(rangeBandLowerKm(b)) + " ~ " + formatDistanceKm(rangeBandUpperKm(b)) + "）"
+    }
+
+    /** 距离正比航行专注时长公式：按 log10(距离) 从 390 km→15 分钟平滑映射到银心 26,670 光年→180 分钟，5 分钟取整。 */
+    fun suggestedMinutesForDistanceKm(km: Double): Int {
+        val safeKm = if (km.isNaN() || km <= 0.0) 390.0 else km
+        val logMin = kotlin.math.log10(390.0)
+        val logSpan = kotlin.math.log10(26_670.0 * LY_KM) - logMin
+        val u = ((kotlin.math.log10(safeKm) - logMin) / logSpan).coerceIn(0.0, 1.0)
+        val raw = 15.0 + 165.0 * Math.pow(u, 0.94)
+        return (kotlin.math.round(raw / 5.0).toInt() * 5).coerceIn(15, 180)
+    }
 
     fun destination(id: String): Destination = destinations.firstOrNull { it.id == id } ?: destinations.first()
 
@@ -338,41 +554,86 @@ object AstroCatalog {
         val maxRangeTier: Int = 1,
         val rangeLabelZh: String = "近地轨道",
         val isTrialRocket: Boolean = false,
-        val ecoColumns: Int = 4
+        val ecoColumns: Int = 4,
+        val depositFactor: Double = 1.0,
+        val maxRangeBand: Int = 2
     )
 
     /** 列表按 Rank 1 → Rank 4 升序排列，便于用户一眼看出由小到大、由近及远的等级梯度。 */
     val rocketModels: List<RocketModel> = listOf(
         RocketModel(
-            "liuying", "流萤 · 小型轨道体验火箭", "流萤", "小型模型 · 全员免费试用 · 近地轨道体验航线", 0xFFFFFFFFL, 0xFF10B981L, 0xFFFFCA28L, 2, 1, 0.86f, false,
-            rank = 1, maxRangeTier = 1, rangeLabelZh = "近地轨道（天宫/ISS）", isTrialRocket = true, ecoColumns = 3
+            "liuying", "流萤 · 小型近轨灵巧舰", "流萤", "灵巧小型箭体 · 低押入场 · 近地轨道主力", 0xFFFFFFFFL, 0xFF10B981L, 0xFFFFCA28L, 0, 1, 0.86f, false,
+            rank = 1, maxRangeTier = 1, rangeLabelZh = "D1–D2 近地轨道（天宫/ISS/太阳同步）", isTrialRocket = false, ecoColumns = 3,
+            depositFactor = 0.4, maxRangeBand = 2
         ),
         RocketModel(
-            "qingluan", "青鸾 · 银翼单芯星舰", "青鸾", "银灰金属流线箭体 · 无助推干净剪影", 0xFFCFD8DCL, 0xFF37474FL, 0xFF4FC3F7L, 0, 3, 1.14f, true,
-            rank = 2, maxRangeTier = 2, rangeLabelZh = "近地轨道与月球静海", isTrialRocket = false, ecoColumns = 4
+            "qingluan", "青鸾 · 银翼单芯星舰", "青鸾", "银灰金属流线箭体 · 地月与平动点航线", 0xFFCFD8DCL, 0xFF37474FL, 0xFF4FC3F7L, 0, 3, 1.14f, true,
+            rank = 2, maxRangeTier = 2, rangeLabelZh = "D1–D4 近地轨道、月球与拉格朗日门户", isTrialRocket = false, ecoColumns = 4,
+            depositFactor = 0.8, maxRangeBand = 4
         ),
         RocketModel(
-            "chixiao", "赤霄 · 双助推行星际火箭", "赤霄", "白身朱纹双助推 · 五机并联行星际主力", 0xFFF8FAFCL, 0xFFE53935L, 0xFFFF7043L, 2, 5, 1.0f, true,
-            rank = 3, maxRangeTier = 3, rangeLabelZh = "地月系与金星/火星", isTrialRocket = false, ecoColumns = 4
+            "chixiao", "赤霄 · 双助推行星际火箭", "赤霄", "白身朱纹重推 · 五机并联行星际主力", 0xFFF8FAFCL, 0xFFE53935L, 0xFFFF7043L, 2, 5, 1.0f, true,
+            rank = 3, maxRangeTier = 3, rangeLabelZh = "D1–D6 地月系、内行星与木土外行星", isTrialRocket = false, ecoColumns = 4,
+            depositFactor = 1.0, maxRangeBand = 6
         ),
         RocketModel(
             "yaoguang", "瑶光 · 四助推深空巡天舰", "瑶光", "靛蓝金环四助推 · 高推重比跨星际旗舰构型", 0xFFF1F5F9L, 0xFF2563EBL, 0xFF818CF8L, 4, 7, 1.08f, false,
-            rank = 4, maxRangeTier = 6, rangeLabelZh = "全射程 · 外行星/恒星至银心", isTrialRocket = false, ecoColumns = 4
+            rank = 4, maxRangeTier = 6, rangeLabelZh = "D1–D12 全射程 · 外行星、恒星际至银心", isTrialRocket = false, ecoColumns = 4,
+            depositFactor = 1.2, maxRangeBand = 12
         )
     )
 
-    fun rocketModel(id: String): RocketModel = rocketModels.firstOrNull { it.id == id } ?: rocketModels.first()
+    // ------------------------------------------------------------ 四种可独立选择的助推构型
 
-    /** 目的地射程等级 tier：1 近地轨道、2 地月、3 金/火内行星、4 木/土外行星、5 近邻恒星系、6 深空远星际与银心。 */
-    fun rangeTierOf(dest: Destination): Int = when (dest.kind) {
-        DestKind.SPACE_STATION -> 1
-        DestKind.MOON -> 2
-        DestKind.PLANET -> if (dest.id == "europa" || dest.id == "saturn_ring") 4 else 3
-        DestKind.STAR_SYSTEM -> if (dest.id == "proxima_b" || dest.id == "sirius_orbital") 5 else 6
-        DestKind.GALACTIC_CORE -> 6
+    data class BoosterOption(
+        val id: String,
+        val nameZh: String,
+        val shortName: String,
+        val boosterCount: Int,
+        val rangeBandBonus: Int,
+        val depositFactor: Double,
+        val profitRateBonus: Double,
+        val plumeColorArgb: Long,
+        val taglineZh: String
+    ) {
+        /** 把所选助推构型映射到火箭外观与射程参数（座位舱布局仍由原火箭决定）。 */
+        fun applyTo(rocket: RocketModel): RocketModel {
+            val effBand = (rocket.maxRangeBand + rangeBandBonus).coerceAtMost(RANGE_BAND_COUNT)
+            return rocket.copy(
+                boosterCount = boosterCount,
+                plumeColorArgb = plumeColorArgb,
+                maxRangeBand = effBand,
+                maxRangeTier = (effBand + 1) / 2
+            )
+        }
     }
 
-    fun canReach(rocket: RocketModel, dest: Destination): Boolean = rangeTierOf(dest) <= rocket.maxRangeTier
+    val boosterOptions: List<BoosterOption> = listOf(
+        BoosterOption("b_solo", "单芯轻装助推组", "单芯直推", 0, 0, 1.00, 0.00, 0xFF4FC3F7, "无外挂助推 · 押金门槛最低 · 干净流线尾焰"),
+        BoosterOption("b_dual", "双翼并联助推组", "双助推", 2, 0, 1.15, 0.05, 0xFFFFCA28, "2 台对称助推器 · 抵押回报利率 +5%"),
+        BoosterOption("b_quad", "四束深空助推组", "四助推", 4, 1, 1.35, 0.10, 0xFFFF7043, "4 台深空助推器 · 射程扩展 1 档 · 回报利率 +10%"),
+        BoosterOption("b_heavy", "六联远航助推组", "六助推", 6, 2, 1.60, 0.16, 0xFF818CF8, "6 台重型助推器 · 射程扩展 2 档 · 回报利率 +16%")
+    )
+
+    fun boosterOption(id: String): BoosterOption = boosterOptions.firstOrNull { it.id == id } ?: boosterOptions.first()
+
+    fun defaultBoosterIdForRocket(rocketId: String): String = when (rocketId) {
+        "liuying" -> "b_solo"
+        "qingluan" -> "b_solo"
+        "chixiao" -> "b_dual"
+        else -> "b_quad"
+    }
+
+    fun rocketModel(id: String): RocketModel = rocketModels.firstOrNull { it.id == id } ?: rocketModels.first()
+
+    /** 目的地射程等级 tier（1..6）：由均匀对数距离档 D1–D12 两档合并一级导出，保持与旧契约口径一致。 */
+    fun rangeTierOf(dest: Destination, date: LocalDate = LocalDate.now()): Int = (rangeBandOf(dest.distanceKmOn(date)) + 1) / 2
+
+    fun canReach(rocket: RocketModel, dest: Destination, date: LocalDate = LocalDate.now()): Boolean =
+        rangeBandOf(dest.distanceKmOn(date)) <= rocket.maxRangeBand
+
+    fun canReachWithBooster(rocket: RocketModel, booster: BoosterOption, dest: Destination, date: LocalDate = LocalDate.now()): Boolean =
+        rangeBandOf(dest.distanceKmOn(date)) <= (rocket.maxRangeBand + booster.rangeBandBonus).coerceAtMost(RANGE_BAND_COUNT)
 
     fun recommendedDestIdForRocket(rocket: RocketModel): String = when (rocket.id) {
         "liuying" -> "tianhe"
@@ -381,8 +642,14 @@ object AstroCatalog {
         else -> "proxima_b"
     }
 
+    /** 当前火箭+助推射程内距离最远的目的地（切小火箭射程不足或切远射程火箭时自动匹配）。 */
+    fun furthestReachableDestId(rocket: RocketModel, booster: BoosterOption, date: LocalDate = LocalDate.now()): String {
+        val reachable = destinations.filter { canReachWithBooster(rocket, booster, it, date) }
+        return (reachable.maxByOrNull { it.distanceKmOn(date) } ?: destinations.first()).id
+    }
+
     fun minSeatDepositForRocket(rocket: RocketModel): Int =
-        if (rocket.isTrialRocket) 0 else cabinSeatsForRocket(rocket.id).minOfOrNull { it.priceCoins } ?: 100
+        cabinSeatsForRocket(rocket.id).minOfOrNull { kotlin.math.round(it.priceCoins * rocket.depositFactor).toInt() }?.coerceAtLeast(10) ?: 40
 
     /** 流萤小型试用火箭专属紧凑小舱：2 排 × 3 座（A B C 布局）共 6 席（标价为原价 100 工分，免费试用时减免至 0）。 */
     private val liuyingSeats: List<CabinSeat> = listOf(
