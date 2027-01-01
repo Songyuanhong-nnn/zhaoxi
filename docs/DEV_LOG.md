@@ -1250,3 +1250,9 @@ Android 16（API 36）模拟器**正式非调试签名包**实测 6/6 模块全�
 - x86_64 `zhaoxi-v2.28.2.x86_64.apk`：**32,119,696 B**，SHA-256 `d9500b7c791ead3febb5ee07aeae59e0cde6906e2fe2f0b75accf28aac3067b1`。
 - 证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与历史一致，可覆盖安装）。版本同步 `build.gradle.kts` 320/2.28.2、`ProfileScreen` 日志 map 加 v2.28.2、`AppCoverBrandV2202Test`、三份 `app.js` `APP_VERSION='2.28.2'`（docs 与 iOS 字节一致）、两处 `sw.js` 与三处 `version.json`（iOS version.json 一并从旧 2.25.0 对齐）。
 - Git commit hash、tag、Release 链接与 CI/Pages 状态在发布完成后由 docs 补记提交写入。
+
+
+### 发布记录补全（v2.28.2）
+- **Git**：release commit `929d0c92ce1da620eeb7181c00453f0a749bd08f`（短哈希 `929d0c9`），tag `v2.28.2` 指向该提交，均已推 `main`。
+- **GitHub Release**：`https://github.com/Songyuanhong-nnn/zhaoxi/releases/tag/v2.28.2`，`/releases/latest` 已核验指向 `v2.28.2`；资产顺序第一为 arm64 `zhaoxi-v2.28.2.apk`（id `984533248`，31,558,118 B，SHA-256 `8e63d2faab451eb54819f8549b903342ba6be072e5ac9404a5bb92668b603d15`），第二为 x86_64 `zhaoxi-v2.28.2.x86_64.apk`（id `984533564`，32,119,696 B，SHA-256 `d9500b7c791ead3febb5ee07aeae59e0cde6906e2fe2f0b75accf28aac3067b1`）。证书 SHA-256 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd` 不变。
+- **CI 与 Pages 核验**：release commit 触发的 CI（push main）状态与结果：`[('CI', 'completed', 'success')]`；Pages 构建部署：`[('pages build and deployment', 'completed', 'success')]`；线上 Pages 返回 `APP_VERSION` 行为 `const APP_VERSION='2.28.2';`，线上 `index.html` 中 `github.com` 出现次数 `0`；macOS DMG 独立工作流由 CI 在其构建完成后挂接 `.dmg`（安卓 `.apk` 顺序不受影响）。详细 JSON 存于归档 `01_版本迭代记录/v2.28.2_CI与Pages核验.json`。
