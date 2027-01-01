@@ -245,7 +245,12 @@ class MainActivity : ComponentActivity() {
                     amount = amt,
                     merchant = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MERCHANT).orEmpty(),
                     category = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_CATEGORY).orEmpty(),
-                    sourceLabel = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SOURCE).orEmpty()
+                    sourceLabel = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SOURCE).orEmpty(),
+                    direction = (intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_DIRECTION) ?: "expense").ifBlank { "expense" },
+                    isWeekendPayout = intent.getBooleanExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_WEEKEND, false),
+                    isMonthlyPattern = intent.getBooleanExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MONTHLY, false),
+                    monthlyDay = intent.getIntExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MONTHLY_DAY, -1).takeIf { it in 1..31 },
+                    bankName = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_BANK).orEmpty()
                 )
             }
         } else if (intent.action == Intent.ACTION_VIEW) {
@@ -418,7 +423,12 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                         amount = amt,
                         merchant = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MERCHANT).orEmpty(),
                         category = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_CATEGORY).orEmpty(),
-                        sourceLabel = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SOURCE).orEmpty()
+                        sourceLabel = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SOURCE).orEmpty(),
+                    direction = (i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_DIRECTION) ?: "expense").ifBlank { "expense" },
+                    isWeekendPayout = i.getBooleanExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_WEEKEND, false),
+                    isMonthlyPattern = i.getBooleanExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MONTHLY, false),
+                    monthlyDay = i.getIntExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MONTHLY_DAY, -1).takeIf { it in 1..31 },
+                    bankName = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_BANK).orEmpty()
                     )
                     expenseSim = i.getBooleanExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SIM, false)
                 }
@@ -849,10 +859,29 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             sourceLabel = if (expenseSim) "朝夕模拟" else d.sourceLabel,
             isSimulation = expenseSim,
             onDismiss = { expenseDraft = null },
-            onConfirm = { amt, merchant, cat, dateIso ->
-                state.addLedger(dateIso, amt, cat, note = merchant)
+            onConfirm = { amt, merchant, cat, dateIso, dirOpt, monthlyRemind, monthlyDayOpt ->
+                if (dirOpt == "income") {
+                    state.addLedger(dateIso, amt, "收入", note = merchant, direction = "income")
+                    if (monthlyRemind) {
+                        val remindDay = com.zhaoxi.app.clue.BankNoticeParser.nextMonthlyDate(LocalDate.parse(dateIso), monthlyDayOpt)
+                        val t = com.zhaoxi.app.data.TaskItem(
+                            id = com.zhaoxi.app.data.TaskStore.newId(),
+                            title = "银行月度打款核对提醒",
+                            type = com.zhaoxi.app.data.TaskType.REMIND,
+                            date = remindDay.toString(),
+                            time = "09:00",
+                            isDeadline = false,
+                            remindMinutes = 0,
+                            note = "按每月 ${monthlyDayOpt} 日打款规律生成（下次打款日 $remindDay）"
+                        )
+                        state.addTasks(listOf(com.zhaoxi.app.data.ProcessSchedule.normalizeItem(t)))
+                    }
+                    banner = "已记入收入账本 +¥" + "%.2f".format(amt) + (if (monthlyRemind) "，已添加每月 $monthlyDayOpt 日打款核对提醒" else "")
+                } else {
+                    state.addLedger(dateIso, amt, cat, note = merchant)
+                    banner = "已记入记账：$cat ¥" + "%.2f".format(amt) + "（" + merchant + "）"
+                }
                 expenseDraft = null
-                banner = "已记入记账：$cat ¥" + "%.2f".format(amt) + "（" + merchant + "）"
             }
         )
     }

@@ -732,9 +732,9 @@ private val LEDGER_CATS = listOf(
 )
 
 private fun ledgerCatLabel(name: String): String =
-    LEDGER_CATS.firstOrNull { it.zh == name }?.let { AppLang.t(it.zh, it.en) } ?: AppLang.t("其他", "Other")
+    if (name == "收入") AppLang.t("收入", "Income") else (LEDGER_CATS.firstOrNull { it.zh == name }?.let { AppLang.t(it.zh, it.en) } ?: AppLang.t("其他", "Other"))
 
-private fun ledgerCatHex(name: String): String = LEDGER_CATS.firstOrNull { it.zh == name }?.hex ?: "#8A948F"
+private fun ledgerCatHex(name: String): String = if (name == "收入") "#0E9B82" else (LEDGER_CATS.firstOrNull { it.zh == name }?.hex ?: "#8A948F")
 
 /** 独立记账分区：金额、日期可直接点选，分类点选，备注可留空。 */
 @Composable
@@ -750,8 +750,9 @@ private fun LedgerPage(state: ZhaoxiState, today: LocalDate) {
     val dayList = remember(all, dateIso) { all.filter { it.date == dateIso }.sortedByDescending { it.createdAt } }
     val monthKey = dateIso.take(7)
     val monthList = remember(all, monthKey) { all.filter { it.date.startsWith(monthKey) }.sortedByDescending { it.createdAt } }
-    val monthTotal = remember(monthList) { monthList.sumOf { it.amount } }
-    val dayTotal = remember(dayList) { dayList.sumOf { it.amount } }
+    val monthTotal = remember(monthList) { monthList.filter { !it.isIncome }.sumOf { it.amount } }
+    val dayTotal = remember(dayList) { dayList.filter { !it.isIncome }.sumOf { it.amount } }
+    val monthIncome = remember(monthList) { monthList.filter { it.isIncome }.sumOf { it.amount } }
     val amount = amountText.toDoubleOrNull()
     val quickAmounts = listOf(5.0, 10.0, 15.0, 20.0, 30.0, 50.0)
 
@@ -777,6 +778,10 @@ private fun LedgerPage(state: ZhaoxiState, today: LocalDate) {
                     }
                 }
                 Spacer(Modifier.height(9.dp))
+                if (monthIncome > 0) {
+                    Text("本月银行打款/入账合计 +¥%.2f（已单独记录，未计入上方支出）".format(monthIncome), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6FF7D4))
+                    Spacer(Modifier.height(4.dp))
+                }
                 Text(
                     AppLang.t("只记流水，不接支付、不绑卡；数据只在本机。", "Expense log only · offline, no payments or bank cards."),
                     fontFamily = Sans, fontSize = 9.5.sp, color = Color.White.copy(alpha = 0.65f)
@@ -989,7 +994,7 @@ private fun LedgerRow(entry: com.zhaoxi.app.data.LedgerEntry, onDelete: () -> Un
             )
             Text(entry.date, fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
         }
-        Text("¥%.2f".format(entry.amount), fontFamily = Display, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text((if (entry.isIncome) "+¥" else "¥") + "%.2f".format(entry.amount), fontFamily = Display, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (entry.isIncome) com.zhaoxi.app.ui.theme.TealStrong else Ink)
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier.size(28.dp).clip(CircleShape).background(CoralSoft).clickable(onClick = onDelete),

@@ -920,3 +920,21 @@
 Android 16（API 36）模拟器**正式非调试签名包**实测 6/6 模块全过：① 内置元旦兜底生成并带 🎆 专属 emoji、生日 🎂/纪念日 💞 左侧专属 emoji、节日自动结束无勾选（PASS）；② 设置子页仓库/Star/Releases/咖啡入口均显示「敬请期待」且连续点击全程留在朝夕 MainActivity 不跳外部浏览器（PASS）；③ 矩阵化简器点击后 App 内自动直下载安装包并拉起系统 PackageInstallerActivity 安装器、无跳 Releases 按钮（PASS）；④ Battery Link（电量共享）点击后 App 内直下载安装包（首次网络超时后重试成功）并拉起系统安装器（PASS）；⑤ 星舰新用户（专注 5 分钟、工分 30）流萤小火箭免费试用全链路：6 席 3 列小舱俯视图、整张固定内容刚体抽纸下滑连拍帧差证实、乘客代号优先显示在目的地标题上方且全页无「助学金」字样、四段穿戴安检动画自动完成无 ✓ 并进入飞行模式硬自检（联网拦截、飞行模式放行）（PASS）；⑥ 邀请码已用码第二次输入被明确拒绝（提示已被使用、不增加免费次数），换全新码首次兑换立即成功（PASS）。
 
 **模拟器环境干扰根因辨明（避免把测试工具故障误判为 App 缺陷）**：在长时间运行后，旧模拟器 `qemu-system`（PID 37212）出现 `system_server` / InputDispatcher 与 adbd 僵死：`input tap` 返回码为 0 但触摸事件不再分发、`input keyevent 4`（BACK）与 `111`（ESC）均无法收起软键盘，`dumpsys window` 查不到 `mCurrentFocus`，截图字节两次完全相同。键盘开着时 `uiautomator` 报告的「免费兑换」节点 bounds 是弹键盘前旧坐标 `y=1886`，该坐标在真实屏幕上映射的恰为 Gboard 键盘的 `k` 键，导致每次点击按钮都向输入框多打出一个 `k` 而 `onClick` 未执行；另 `input keyevent 123`（MOVE_END）在该 Gboard 下光标停在 0，而连发多个 `keyevent 67` 会丢键。强杀重启全新模拟器后（20 秒 boot_completed=1），使用 `am start`（单实例）+ `input swipe x y x y 130`（130ms 按压避免 0ms tap 在动画帧内被合并丢失）+ `keyevent 4` 收键盘（验证 `InputMethod isVisible=false`）实测，所有功能均一次按预期工作。乘客代号默认取用户昵称，票面代号展示通过无键盘干扰的种子昵称验证为票面首行主信息位。最终合并全绿报告 `_work/v2250/e2e_shots_final/e2e_final_v2250_all6_pass.json`（6/6 PASS）。
+
+
+## v2.25.1（versionCode 314，2027-01-01）
+
+### 用户诉求与全局口径判断
+- 前一条网络说明：用户指出早上 GitHub 网差导致下载 reset/timeout，「实在不行就跳过，只要确保跟更新是一个性质就行，因为更新是可以正常更新的」。核实：矩阵与 Battery Link App 内直下载本就复用 GitHub Releases API 与 `UpdateChecker.installApk` 系统安装器链路，与「检查更新」同一性质；不再针对网络波动改跳外链，线上旧 MCP 容器也保持不动（App 端跨源去重独立生效）。
+- 新诉求：「关注各大银行发过来的弹窗……有可能周末打款，或者每月打款。可能你需要去记账一下」。定位为银行 App 动账通知弹窗（保留 `V2220` 锁定：非白名单普通短信包 `com.android.mms` 仍不被 `ExpenseClueParser` 误收）。
+- 关键口径决策：账本原有 `LedgerEntry` 全是支出，`LedgerPage` 直接 `sumOf` 当月支出；若银行「工资/打款入账」直接塞进原 `ledger` 正数会导致支出虚高。故为 `LedgerEntry` 增加向后兼容字段 `direction: String = "expense"`（手写 JSON `TaskStore` 同步持久化，缺省即旧数据），支出合计只统计 `direction != "income"`，收入单独显示合计与 `+¥` 流水行；月度提醒复用既有 `TaskType.REMIND`（准点、非截止、无勾选），不自造周期字段。
+
+### 实现要点
+- `BankNoticeParser`（`app/src/main/java/com/zhaoxi/app/clue/BankNoticeParser.kt`）：包名映射表 28 项覆盖工/建/农/中/交/邮储/招商/浦发/中信/民生/兴业/光大/平安/华夏/广发/浙商/北京/上海/江苏/宁波/南京/杭州/徽商等；兜底标题正则提取银行全称（排除「非银行」误串）。`MARKETING_BLOCK`/`OTP_BLOCK`/`NON_FINAL_TX` 三层一票否决；`parseTransactionAmount` 先匹配带「交易/消费/扣款/支出/收入/金额」标签的数字，并在回退匹配货币数字前先用正则移除「账户余额/可用余额/当前余额/活期余额/余额」片段；对方名提取后剥离卡号尾号掩码串。`nextMonthlyDate` 用 `lengthOfMonth()` 夹取目标日并在 `thisMonth.isAfter(today)` 为假时顺延下月。
+- 接入 `ZhaoxiNotificationListener`：原微信/支付宝分支后追加银行分支，复用 `exp_recent_sigs` 持久化去重与 `emitExpense`（新增 5 个 extras 传 direction/weekend/monthly/monthlyDay/bank，微信与支付宝模拟默认值完全一致）。后台收到银行入账且 App 不在前台时，发「🏦 银行打款线索」通知，点击拉起自家 `ExpenseConfirmDialog`；App 在前台时直接广播弹窗。
+- `ExpenseConfirmDialog`：收入态展示收入说明、周末打款徽章说明与月度提醒开关（自绘方块选中态）；确认回调扩展 7 参数（direction/monthlyRemind/monthlyDay）。`MainActivity` 支出分支原样保留 `state.addLedger(dateIso, amt, cat, note = merchant)`（`V2220` 字符串契约不变），收入分支调 `addLedger(..., direction = "income")` 并按勾选 `addTasks` 一条 `ProcessSchedule.normalizeItem` 后的 REMIND 提醒。
+
+### 测试与验证
+- 全新全量 JVM 单测（日志 `_work/v2251/test_release_run3.log`）：**64 个测试类、494 项，0 failures / 0 errors / 0 skipped**（新增 `V2251BankNoticeTest` 7 组测试，含 15 家重点银行包名 + 标题兜底、千分位/跳过余额、周末与月度规律识别、闰年与月末顺延、8 类营销/验证码/失败样例全拦截、LedgerEntry direction 持久化与口径断言、旧位置参数构造兼容；原有 `V2220` 微信/支付宝测试 100% 原样通过）。XML 归档于 `_work/v2251/xml_final/`。
+- 正式包指纹：arm64 `29476544 B` SHA-256 `e9125360638b8154d73f6682b13d370f669974092e012dc98109004a9ae8a7fd`；x86_64 `30038122 B` SHA-256 `a9a97937e90791839d6b3d018f5fb4e830990d84cbba5ad3450c6d9c9a31ccb7`；证书 SHA-256 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd` 与历史完全一致；DEX 检索个人姓名/全拼/学号/淮安等隐私词 0 命中。
+- Android 16（API 36）模拟器**正式非调试签名包**实测（报告 `_work/v2251/e2e_shots/e2e_bank_v2251_report.json`）：**3/3 全 PASS**。从「我的 → 小工具 → 行程扫描」固定入口依次点击 3 个银行模拟按钮：① 基期支出 0.0、收入 0.0，周末打款 ¥8,650 弹窗正确显示周末标记与收入说明，确认后收入变为 8,650.0 且**支出仍为 0.0**；② 月度工资 ¥12,800 确认后收入变为 21,450.0 且**支出仍为 0.0**，日历 **2027-01-10** 实拍到「银行月度打款核对提醒」卡片（🔔、「提醒 · 到点准点通知」、「准点提醒」无勾选）；③ 银行快捷扣款 ¥86.40 确认后**月支出恰好变为 86.40**、收入保持 21,450 不变。模拟器测试完成后已关闭。

@@ -236,7 +236,7 @@ object TaskStore {
             data.ledger.forEach { e ->
                 put(JSONObject().apply {
                     put("id", e.id); put("date", e.date); put("amount", e.amount)
-                    put("category", e.category); put("note", e.note); put("createdAt", e.createdAt)
+                    put("category", e.category); put("note", e.note); put("createdAt", e.createdAt); put("direction", e.direction)
                 })
             }
         })
@@ -462,7 +462,7 @@ object TaskStore {
                     LedgerEntry(
                         id = o.optString("id", newId("lg")), date = o.optString("date", ""),
                         amount = o.optDouble("amount", 0.0), category = o.optString("category", "其他"),
-                        note = o.optString("note", ""), createdAt = o.optLong("createdAt", 0L)
+                        note = o.optString("note", ""), createdAt = o.optLong("createdAt", 0L), direction = o.optString("direction", "expense")
                     )
                 )
             }

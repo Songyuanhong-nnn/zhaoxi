@@ -11,7 +11,12 @@ object ExpenseClueParser {
         val merchant: String,
         val category: String,
         val sourceLabel: String,
-        val rawSummary: String = ""
+        val rawSummary: String = "",
+        val direction: String = "expense",
+        val isWeekendPayout: Boolean = false,
+        val isMonthlyPattern: Boolean = false,
+        val monthlyDay: Int? = null,
+        val bankName: String = ""
     )
 
     val CATEGORIES = listOf("餐饮", "交通", "学习", "日用", "娱乐", "其他")

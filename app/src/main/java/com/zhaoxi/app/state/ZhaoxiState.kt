@@ -678,12 +678,14 @@ class ZhaoxiState(private val appContext: Context) {
 
     // ------------------------------------------------------------ 记账
 
-    fun addLedger(date: String, amount: Double, category: String, note: String = "") {
+    fun addLedger(date: String, amount: Double, category: String, note: String = "", direction: String = "expense") {
         if (amount <= 0 || !amount.isFinite()) return
+        val isInc = direction == "income"
         val entry = LedgerEntry(
             id = "lg-" + TaskStore.newId(), date = date,
             amount = Math.round(amount * 100) / 100.0,
-            category = category.ifBlank { "其他" }, note = note.trim().take(24)
+            category = if (isInc) "收入" else category.ifBlank { "其他" }, note = note.trim().take(24),
+            direction = if (isInc) "income" else "expense"
         )
         commit(data.copy(ledger = data.ledger + entry))
     }

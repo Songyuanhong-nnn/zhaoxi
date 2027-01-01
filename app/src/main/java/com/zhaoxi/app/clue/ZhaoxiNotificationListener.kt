@@ -31,6 +31,11 @@ class ZhaoxiNotificationListener : NotificationListenerService() {
         const val EXTRA_EXP_CATEGORY = "exp_category"
         const val EXTRA_EXP_SOURCE = "exp_source"
         const val EXTRA_EXP_SIM = "exp_sim"
+        const val EXTRA_EXP_DIRECTION = "exp_direction"
+        const val EXTRA_EXP_WEEKEND = "exp_weekend"
+        const val EXTRA_EXP_MONTHLY = "exp_monthly"
+        const val EXTRA_EXP_MONTHLY_DAY = "exp_monthly_day"
+        const val EXTRA_EXP_BANK = "exp_bank"
         private val tracker = ClueNotificationTracker()
         @Volatile var appInForeground: Boolean = false
     }
@@ -78,6 +83,22 @@ class ZhaoxiNotificationListener : NotificationListenerService() {
                 val expDraft = ExpenseClueParser.parse(info.packageName, title, bigText.ifBlank { text }, ticker)
                 if (expDraft != null) {
                     val expHash = ClueNotificationTracker.hashOf(info.key + "|" + expDraft.amount + "|" + expDraft.merchant)
+                    val recent = HashSet(prefs.getStringSet("exp_recent_sigs", emptySet()) ?: emptySet())
+                    if (!tracker.onPosted(info.key, expHash) || expHash in recent) return
+                    if (recent.size >= 40) recent.remove(recent.first())
+                    recent.add(expHash)
+                    prefs.edit().putStringSet("exp_recent_sigs", recent).apply()
+                    emitExpense(draft = expDraft, srcLabel = expDraft.sourceLabel, infoKey = info.key, notifId = info.key.hashCode(), sim = false)
+                    return
+                }
+            }
+
+            // 各大银行 App 动账弹窗（支出扣款 + 工资/周末/每月打款入账）：严格过滤广告与验证码，用户确认后入账
+            if (prefs.getBoolean("expense_clue_enabled", true) && BankNoticeParser.isBankSource(info.packageName, title, text)) {
+                val bd = BankNoticeParser.parse(info.packageName, title, bigText.ifBlank { text }, ticker, java.time.LocalDate.now())
+                if (bd != null) {
+                    val expDraft = BankNoticeParser.toExpenseDraft(bd)
+                    val expHash = ClueNotificationTracker.hashOf(info.key + "|bank|" + bd.direction + "|" + bd.amount + "|" + bd.counterparty)
                     val recent = HashSet(prefs.getStringSet("exp_recent_sigs", emptySet()) ?: emptySet())
                     if (!tracker.onPosted(info.key, expHash) || expHash in recent) return
                     if (recent.size >= 40) recent.remove(recent.first())
@@ -167,6 +188,11 @@ class ZhaoxiNotificationListener : NotificationListenerService() {
             i.putExtra(EXTRA_EXP_CATEGORY, draft.category)
             i.putExtra(EXTRA_EXP_SOURCE, srcLabel)
             i.putExtra(EXTRA_EXP_SIM, sim)
+            i.putExtra(EXTRA_EXP_DIRECTION, draft.direction)
+            i.putExtra(EXTRA_EXP_WEEKEND, draft.isWeekendPayout)
+            i.putExtra(EXTRA_EXP_MONTHLY, draft.isMonthlyPattern)
+            i.putExtra(EXTRA_EXP_MONTHLY_DAY, draft.monthlyDay ?: -1)
+            i.putExtra(EXTRA_EXP_BANK, draft.bankName)
             i.putExtra(EXTRA_NOTIFICATION_KEY, infoKey)
         }
 
@@ -189,12 +215,13 @@ class ZhaoxiNotificationListener : NotificationListenerService() {
             this, notifId, appIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val bodyPreview = "${draft.merchant} · ¥%.2f · 分类建议：${draft.category}".format(draft.amount)
+        val isIncDraft = draft.direction == "income"
+        val bodyPreview = if (isIncDraft) "${draft.merchant} · 入账 ¥%.2f${if (draft.isWeekendPayout) "（周末打款）" else ""}".format(draft.amount) else "${draft.merchant} · ¥%.2f · 分类建议：${draft.category}".format(draft.amount)
         val notif = NotificationCompat.Builder(this, "zhaoxi_reminders")
             .setSmallIcon(com.zhaoxi.app.R.mipmap.ic_launcher)
-            .setContentTitle("💰 消费线索 · $srcLabel")
+            .setContentTitle(if (isIncDraft) "🏦 银行打款线索 · $srcLabel" else "💰 消费线索 · $srcLabel")
             .setContentText(bodyPreview.take(60))
-            .setStyle(NotificationCompat.BigTextStyle().bigText("识别到一笔消费支出：$bodyPreview\n\n点我打开朝夕确认窗，核对金额与分类后再决定是否记入记账。"))
+            .setStyle(NotificationCompat.BigTextStyle().bigText((if (isIncDraft) "识别到一笔银行入账：$bodyPreview\n\n点我打开确认窗，核对后可记入收入账本（不计入支出）。" else "识别到一笔消费支出：$bodyPreview\n\n点我打开朝夕确认窗，核对金额与分类后再决定是否记入记账。")))
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pi)

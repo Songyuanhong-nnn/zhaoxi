@@ -77,9 +77,13 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
     var imapOpen by remember { mutableStateOf(false) }
     var expEnabled by remember { mutableStateOf(cluePrefs.getBoolean("expense_clue_enabled", true)) }
 
-    fun sendSimExpense(pkg: String, title: String, body: String) {
-        val draft = com.zhaoxi.app.clue.ExpenseClueParser.parse(pkg, title, body)
-        if (draft == null) return
+    fun sendSimExpense(pkg: String, title: String, body: String, bankSimDate: java.time.LocalDate? = null) {
+        val draft = if (bankSimDate != null || com.zhaoxi.app.clue.BankNoticeParser.isBankSource(pkg, title, body)) {
+            val bd = com.zhaoxi.app.clue.BankNoticeParser.parse(pkg, title, body, "", bankSimDate ?: java.time.LocalDate.now())
+            if (bd != null) com.zhaoxi.app.clue.BankNoticeParser.toExpenseDraft(bd) else null
+        } else {
+            com.zhaoxi.app.clue.ExpenseClueParser.parse(pkg, title, body)
+        } ?: return
         onClose()
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             val i = android.content.Intent(com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_EXPENSE_LIVE).apply {
@@ -89,6 +93,11 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
                 putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_CATEGORY, draft.category)
                 putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SOURCE, draft.sourceLabel)
                 putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SIM, true)
+                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_DIRECTION, draft.direction)
+                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_WEEKEND, draft.isWeekendPayout)
+                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MONTHLY, draft.isMonthlyPattern)
+                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MONTHLY_DAY, draft.monthlyDay ?: -1)
+                putExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_BANK, draft.bankName)
             }
             ctx.sendBroadcast(i)
         }, 280L)
@@ -384,6 +393,25 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
                         }.padding(horizontal = 8.dp, vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) { Text("模拟支付宝消费 ¥46.00 确认入账弹窗", fontFamily = Sans, fontSize = 10.5.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = Ink) }
+                    Text("银行弹窗记账模拟（纯虚构脱敏数据 · 需开启上方「消费与银行动账线索」开关）", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(PaperDeep).clickable {
+                            sendSimExpense("com.icbc", "工商银行 入账通知", "您尾号9876账户于本周六代发工资入账人民币8,650.00元，账户余额23,410.00元。（虚构演示）", java.time.LocalDate.of(2027, 1, 2))
+                        }.padding(horizontal = 8.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) { Text("模拟银行周末打款 ¥8,650 入账确认弹窗", fontFamily = Sans, fontSize = 10.5.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = Ink) }
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(PaperDeep).clickable {
+                            sendSimExpense("cmb.pb", "招商银行 代发工资", "您有一笔代发工资收入 ¥12,800.00 已到账，摘要：月薪代发（每月10日）。（虚构演示）")
+                        }.padding(horizontal = 8.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) { Text("模拟每月工资打款 ¥12,800 入账弹窗", fontFamily = Sans, fontSize = 10.5.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = Ink) }
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(PaperDeep).clickable {
+                            sendSimExpense("com.chinamworld.main", "建设银行 消费支出", "您尾号4321龙卡支出人民币86.40元，商户：虚构云港超市，交易金额86.40元。（虚构演示）")
+                        }.padding(horizontal = 8.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) { Text("模拟银行快捷扣款 ¥86.40 支出弹窗", fontFamily = Sans, fontSize = 10.5.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = Ink) }
                     Text(
                         if (notifGranted) "通知使用权：已授权" else "通知使用权：未授权（点右上角「去授权」跳系统开关）",
                         fontFamily = Sans, fontSize = 10.sp, color = if (notifGranted) Teal else InkFaint,

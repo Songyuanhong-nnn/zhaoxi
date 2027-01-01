@@ -206,8 +206,12 @@ data class LedgerEntry(
     val amount: Double,
     val category: String,
     val note: String = "",
-    val createdAt: Long = System.currentTimeMillis()
-)
+    val createdAt: Long = System.currentTimeMillis(),
+    /** v2.25.1：expense=支出（默认，兼容旧数据），income=银行打款/收入入账（不计入支出总额）。 */
+    val direction: String = "expense"
+) {
+    val isIncome: Boolean get() = direction == "income"
+}
 
 /** v2.4：健康与饮水 —— 手表/手环体征 + 每日饮水记录与提醒（全部只存本机）。 */
 data class HealthData(
