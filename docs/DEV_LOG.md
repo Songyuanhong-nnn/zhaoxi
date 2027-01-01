@@ -1086,3 +1086,4 @@ Android 16（API 36）模拟器**正式非调试签名包**实测 6/6 模块全�
 - arm64 正式包 `app-arm64-v8a-release.apk`（Release 命名 `zhaoxi-v2.27.0.apk`）：**31,431,157 B**，SHA-256 `945ccdccee66d66b35b200dd7b346cede62e073fbf53b044b785fa70b0ec16e6`。
 - x86_64 正式包 `app-x86_64-release.apk`（Release 命名 `zhaoxi-v2.27.0.x86_64.apk`）：**31,992,735 B**，SHA-256 `a23e039fcc3fd1ab17402d7278313b037effa4955524154d62beef6e7e973bdb`。
 - 版本同步：`build.gradle.kts` 317 / 2.27.0，`ProfileScreen` 更新日志 map，`AppCoverBrandV2202Test`，`docs/webapp/app.js`（与 `ios/Zhaoxi/Web/app.js` 字节一致）、`docs/webapp/sw.js`、`docs/webapp/version.json`，以及根 `webapp/version.json` / `webapp/sw.js`。
+- **Git 与 GitHub Release 发布记录（v2.27.0）**：tag `v2.27.0` 指向提交 `cb41dedfd46ca26e71e47713723bcf3c7f2dee17`，Release 地址 `https://github.com/Songyuanhong-nnn/zhaoxi/releases/tag/v2.27.0`（`/releases/latest` 已指向 v2.27.0）。资产按上传顺序为 `zhaoxi-v2.27.0.apk`（arm64 31,431,157 B，id `982881352` 第一）与 `zhaoxi-v2.27.0.x86_64.apk`（31,992,735 B，id `982882635` 第二），均 `uploaded`。
