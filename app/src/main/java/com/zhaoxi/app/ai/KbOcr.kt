@@ -186,12 +186,12 @@ object KbOcr {
     /**
      * v2.9.1：准考证 / 考试安排「表格行」解析（解决只认出时间、认不出科目 / 教室 / 座号）。
      * 支持整行文本（ML Kit 把一行表格识别成一条 line）：
-     *   1 2026-12-21 10:20-12:20 大学物理C 崇文3-305 53
-     *   2026-12-22 10:20-12:20 生物化学（1） 弘文1-319 22
+     *   1 2026-12-21 10:20-12:20 大学物理C 教学楼A-305 53
+     *   2026-12-22 10:20-12:20 普通化学（1） 教学楼B-319 22
      * 一页多行 / 多场考试一并拆出；自动去掉学号、姓名等个人信息。
      */
     /**
-     * PDF 直接复制/提取文字常把每个字符之间插一个空格（如「2 0 2 6 - 1 2 - 2 1  1 0 : 2 0」与「崇文3 - 3 0 5」）。
+     * PDF 直接复制/提取文字常把每个字符之间插一个空格（如「2 0 2 6 - 1 2 - 2 1  1 0 : 2 0」与「教学楼 3 - 3 0 5」）。
      * 先把双空格暂存，再删除数字/时间符号之间的单个空格，最后恢复双空格分隔（日期与时间段保留空格分隔）。
      */
     fun collapseDigitSpaces(s: String): String {
@@ -290,11 +290,11 @@ object KbOcr {
             val eh = m.groupValues[6].toInt(); val em = m.groupValues[7].toInt()
             if (sh !in 0..23 || eh !in 0..23 || sm !in 0..59 || em !in 0..59) continue
             val tailEnd = matches.getOrNull(i + 1)?.range?.first ?: text.length
-            // 先把「3 - 305」「3- 305」教室号连字符两侧空格合并成「3-305」，避免拆成「崇文3」+「305」导致座号错位成 305
+            // 先把「3 - 305」「3- 305」教室号连字符两侧空格合并成「3-305」，避免拆成楼栋前缀与房间号导致座号错位成 305
             val tailRaw = text.substring(m.range.last + 1, tailEnd).trim()
             val tail = tailRaw.replace(Regex("(?<=\\d)\\s*[-－—–]\\s*(?=\\d)"), "-")
             val tokensRaw = tail.split(Regex("[\\s|｜,，;；]+")).map { it.trim() }.map { it.replace("|", "").replace("丨", "").trim() }.filter { it.isNotEmpty() && !it.matches(Regex("^[-—–]+$")) }
-            // 若教室被拆成「崇文3-」+「305」，把后一个纯数字段并回教室 token
+            // 若教室被拆成楼栋片段加连字符，把后一个纯数字段并回教室 token
             val mergedTokens = mutableListOf<String>()
             for (tk in tokensRaw) {
                 val prev = mergedTokens.lastOrNull()
@@ -320,7 +320,7 @@ object KbOcr {
                 seat = after.firstOrNull { it.matches(Regex("^\\d{1,4}$")) }
                     ?: Regex("(?:座号?|座位号?)[:：]?\\s*(\\d{1,4})").find(tail)?.groupValues?.get(1).orEmpty()
             } else {
-                // 没有独立教室 token：在尾串里正则找教室（如「大学物理C崇文3-305 53」）
+                // 没有独立教室 token：在尾串里正则找教室（如「大学物理C教学楼A-305 53」）
                 val roomInTail = Regex("([\\u4e00-\\u9fa5]{1,5}[A-Za-z]?\\d+(?:[-－]\\d+)?|[\\u4e00-\\u9fa5]{1,8}(?:楼|室|馆|厅|场)[A-Za-z0-9-]*)").find(tail)
                 if (roomInTail != null) {
                     place = roomInTail.groupValues[1]

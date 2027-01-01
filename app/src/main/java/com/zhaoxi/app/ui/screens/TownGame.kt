@@ -368,9 +368,6 @@ class TownGameState {
 
     var dayProps: List<com.zhaoxi.app.town.TownDayAmbienceProp> = emptyList()
     var weatherVisual: com.zhaoxi.app.town.TownWeatherVisual = com.zhaoxi.app.town.TownWeatherVisual()
-    // 星舰/节庆烟花彩蛋：倒数 10 秒结束后集中绽放的世界时刻（普通 var，由每帧动画重绘读取，不触发重组）
-    var eggBurstStartWallMs: Long = 0L
-    var eggBurstTheme: com.zhaoxi.app.data.TownTheme = com.zhaoxi.app.data.TownTheme.NONE
 
     var lifeSessionKind: String = ""
 
@@ -1046,13 +1043,7 @@ fun TownGame(
     }
     state.weatherVisual = weatherVisual
     val weatherTag = com.zhaoxi.app.town.TownWeatherFx.weatherTag(weatherVisual)
-    var eggClockMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(state.scene, activeTheme) {
-        while (true) {
-            eggClockMs = System.currentTimeMillis()
-            kotlinx.coroutines.delay(400L)
-        }
-    }
+    // v2.25.0：移除跨年/节庆倒计时胶囊后不再每 400ms 刷新时钟，小镇画面更简洁也更省电
     val dayPropHotspots = if (state.scene == TownScene.TOWN) dayProps.map { com.zhaoxi.app.ui.screens.TownDayAmbienceView.hotspotOf(it) } else emptyList()
 
     val lifeHotspots = if (state.scene == TownScene.TOWN) lifeScenes.map { it.hotspot } else emptyList()
@@ -2429,44 +2420,7 @@ fun TownGame(
                 verticalAlignment = Alignment.CenterVertically
             ) { Text(weatherTag, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Lime) }
         }
-        // 全年节庆彩蛋胶囊（左上角对齐，自动避开主信息栏/圣诞帽/天气胶囊）：显示跨年守岁或下一场烟花秀倒计时，点击倒数 10 秒放主题烟花
-        if (state.scene == TownScene.TOWN && activeTheme != com.zhaoxi.app.data.TownTheme.NONE) {
-            val eggSpec = com.zhaoxi.app.town.FestivalEggCatalog.specFor(activeTheme)
-            if (eggSpec != null) {
-                val nowMs = eggClockMs
-                val manualElapsed = if (state.eggBurstStartWallMs > 0L) nowMs - state.eggBurstStartWallMs else -1L
-                val midnightRem = com.zhaoxi.app.town.FestivalEggCatalog.midnightCountdownRemainingMs(nowMs, activeTheme)
-                val nextShow = com.zhaoxi.app.town.FestivalEggCatalog.nextFireworkShow(nowMs)
-                val eggLabel = when {
-                    manualElapsed in 0L..9_999L -> "🎆 倒数 ${(10 - manualElapsed / 1000L).toInt().coerceIn(1, 10)} 秒 · ${eggSpec.nameZh}烟花盛典"
-                    manualElapsed in 10_000L..19_000L -> "🎆 ${eggSpec.nameZh} · 居民同乐看烟花"
-                    midnightRem != null -> {
-                        val totalS = (midnightRem / 1000L).toInt()
-                        val hh = totalS / 3600; val mm = (totalS % 3600) / 60; val ss = totalS % 60
-                        "🧧 守岁跨年 %02d:%02d:%02d · 点我倒数放烟花".format(hh, mm, ss)
-                    }
-                    else -> "🎆 ${eggSpec.nameZh} · 点我看烟花彩蛋"
-                }
-                val baseTop = if (activeTheme == com.zhaoxi.app.data.TownTheme.CHRISTMAS) 62.dp else 37.dp
-                val eggTop = baseTop + (if (weatherTagShown) 26.dp else 0.dp)
-                Row(
-                    Modifier.align(Alignment.TopStart)
-                        .padding(start = if (landscape) 14.dp else 8.dp, top = if (landscape) eggTop + 8.dp else eggTop)
-                        .clip(RoundedCornerShape(50)).background(Color(0xE62A1638))
-                        .border(1.dp, Color(0xFFFFD54F), RoundedCornerShape(50))
-                        .clickable {
-                            state.eggBurstStartWallMs = System.currentTimeMillis()
-                            state.eggBurstTheme = activeTheme
-                            agents.startCelebrationGathering(System.currentTimeMillis(), 40_000L, activeTheme)
-                            state.say("🎆 ${eggSpec.nameZh} · ${eggSpec.detailZh.take(46)}…")
-                        }
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(eggLabel, fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFE082), maxLines = 1)
-                }
-            }
-        }
+        // v2.25.0：节庆倒计时入口与弹层已全部移除，左上角保持干净不叠字
 // 室内常驻「返回小镇」按钮：防止用户误入室内后不知道如何退出
 
         if (state.scene != TownScene.TOWN) {
@@ -5310,7 +5264,7 @@ private fun DrawScope.drawOutdoorTownScene(
     add(1f) {
         drawExtraFestivalSky(env, theme, t)
         // 全年节庆浓墨主题烟花与民俗天景（sortY=1f 天空早层，建筑与人物自然遮挡下半部，绝不穿框）
-        com.zhaoxi.app.ui.screens.TownFestivalEggView.drawFireworksLayer(env, theme, t, wallMs, camState?.eggBurstStartWallMs ?: 0L)
+        // 节庆高空礼花层已按用户要求关闭（v2.25.0）
         com.zhaoxi.app.ui.screens.TownFestivalEggView.drawSkyMotif(env, theme, t, wallMs)
         com.zhaoxi.app.ui.screens.TownFestivalModels.drawSky(env, theme, t)
         with(env) {
@@ -5655,27 +5609,8 @@ private fun DrawScope.drawOutdoorTownScene(
         )
     }
 
-    // 倒数 10 秒与烟花庆典祝福大字（屏幕天空高处托底显示，清晰不压按钮）
-    val eggStart = camState?.eggBurstStartWallMs ?: 0L
-    if (eggStart > 0L && theme != com.zhaoxi.app.data.TownTheme.NONE) {
-        val el = wallMs - eggStart
-        val specE = com.zhaoxi.app.town.FestivalEggCatalog.specFor(theme)
-        if (el in 0L..9_999L) {
-            val n = (10 - el / 1000L).toInt().coerceIn(1, 10)
-            com.zhaoxi.app.ui.screens.TownFestivalEggView.drawScreenCountdown(this@drawOutdoorTownScene, "$n", "${specE?.nameZh ?: "节日"} · 倒数迎福")
-        } else if (el in 10_000L..20_000L) {
-            val bless = when (theme) {
-                com.zhaoxi.app.data.TownTheme.NEW_YEAR, com.zhaoxi.app.data.TownTheme.LUNAR_NEW_YEAR -> "新年快乐 · 万事胜意"
-                com.zhaoxi.app.data.TownTheme.MID_AUTUMN -> "花好月圆 · 阖家团圆"
-                com.zhaoxi.app.data.TownTheme.QIXI -> "佳期如梦 · 岁岁常欢"
-                else -> "${specE?.nameZh ?: "佳节"}快乐 · 所求皆如愿"
-            }
-            com.zhaoxi.app.ui.screens.TownFestivalEggView.drawScreenCountdown(this@drawOutdoorTownScene, "🎆 烟花绽放", bless)
-        }
-    }
+    // 屏幕倒数大字与烟花祝福浮层已全部移除（v2.25.0）
 }
-
-
 
 
 private fun DrawScope.drawExtraFestivalGroundProps(env: TownDrawEnv, theme: com.zhaoxi.app.data.TownTheme, t: Float) {

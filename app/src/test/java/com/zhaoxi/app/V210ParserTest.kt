@@ -34,8 +34,8 @@ class V210ParserTest {
     }
 
     @Test fun longPaperTitleTrimmed() {
-        val tasks = SmartParser.parse("周五要交一篇关于合成生物学的最新综述论文，然后周日晚上7点实验室的组会", day, 20)
-        assertEquals("合成生物学最新综述论文", tasks[0].title)
+        val tasks = SmartParser.parse("周五要交一篇关于生物化学的最新综述论文，然后周日晚上7点实验室的组会", day, 20)
+        assertEquals("生物化学最新综述论文", tasks[0].title)
         assertTrue(tasks[0].title.length <= 18)
         assertEquals("实验室组会", tasks[1].title)
     }

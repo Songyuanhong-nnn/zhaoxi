@@ -911,14 +911,15 @@ fun CourseScreen(
             text = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        if (isExam) "支持多场安排或单场描述，如「12月21日10:20-12:20 大学物理C 崇文3-305 53号」。"
-                        else "支持拗口说法，如「周一第1-2节数据结构，1-16周，大学路校区崇文2-308；周三下午3-4节合成生物学实验（单周）」。",
+                        if (isExam) "支持多场安排或单场描述，如「12月21日10:20-12:20 高等数学 教学楼A-305 53号」。"
+                        else "支持拗口说法，如「周一第1-2节数据结构，1-16周，教学楼A-308；周三下午3-4节大学物理实验（单周）」。",
                         fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft
                     )
                     OutlinedTextField(
                         value = pasteText, onValueChange = { pasteText = it.take(12000) }, minLines = 5, maxLines = 8,
                         modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Paper, unfocusedContainerColor = Paper, focusedBorderColor = Ink, unfocusedBorderColor = Line)
+                        colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedContainerColor = Paper, unfocusedContainerColor = Paper, focusedBorderColor = Ink, unfocusedBorderColor = Line)
                     )
                 }
             },
@@ -1295,7 +1296,7 @@ private fun CourseEditor(
                     stepper("$end", "+") { if (end < 14) { end++; if (start > end) start = end } }
                 }
                 Spacer(Modifier.height(9.dp))
-                field("地点（如 崇文3-202）", place) { place = it.take(20) }
+                field("地点（如 教学楼A-202）", place) { place = it.take(20) }
                 Spacer(Modifier.height(9.dp))
                 field("周次（如 1-16，留空为每周）", weeks) { weeks = it.take(20) }
                 Spacer(Modifier.height(5.dp))

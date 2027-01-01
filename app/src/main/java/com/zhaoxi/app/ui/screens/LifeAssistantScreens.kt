@@ -116,7 +116,8 @@ private fun LInput(v: String, on: (String) -> Unit, hint: String, modifier: Modi
         placeholder = { Text(hint, fontFamily = Sans, fontSize = 12.sp, color = InkFaint) },
         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink),
         shape = RoundedCornerShape(14.dp),
-        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite, cursorColor = Teal)
+        colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite, cursorColor = Teal)
     )
 }
 
@@ -340,7 +341,8 @@ fun MeetingOcrSheet(state: ZhaoxiState? = null, onClose: () -> Unit, commitOverr
                 value = raw, onValueChange = { raw = it.take(1000) }, modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("粘贴会议通知，如：腾讯会议号：123-456-789\n明天下午三点\n会议主题：项目组会", fontFamily = Sans, fontSize = 12.sp, color = InkFaint) },
                 minLines = 4, maxLines = 8, shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
+                colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
             )
             if (raw.isNotBlank()) {
                 Column(

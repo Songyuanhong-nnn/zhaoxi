@@ -17,10 +17,10 @@ import java.net.URL
  *    再 GET /user/starred/{owner}/{repo}（204 = 已 Star，404 = 未 Star）。Token 只在内存中使用，绝不落盘或写日志。
  */
 object GitHubStarVerifier {
-    const val OWNER = "Songyuanhong-nnn"
+    val OWNER: String get() = com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.E1)
     const val REPO = "zhaoxi"
-    const val FULL_REPO = "$OWNER/$REPO"
-    const val HTML_URL = "https://github.com/$FULL_REPO"
+    val FULL_REPO: String get() = com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.E2)
+    val HTML_URL: String get() = com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.A2)
     const val TOKEN_PAGE_URL = "https://github.com/settings/personal-access-tokens/new"
 
     data class StarCheck(

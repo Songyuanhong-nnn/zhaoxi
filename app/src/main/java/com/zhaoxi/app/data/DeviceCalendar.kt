@@ -345,7 +345,7 @@ object TownFestival {
                 "热腾腾的饺子与汤圆端上桌、雪花轻飘，冬至大如年、人间小团圆。", "Dumplings and tangyuan under gentle snowfall.")
         }
         add(TownTheme.NEW_YEAR, "元旦新年", "New Year's Day", LocalDate.of(year, 12, 31), LocalDate.of(year + 1, 1, 2),
-            "${year}年12月31日–${year + 1}年1月2日（元旦 1月1日）", "跨年夜烟花与灯笼齐亮，新岁所愿皆成。", "New Year fireworks and lanterns.")
+            "${year}年12月31日–${year + 1}年1月2日（元旦 1月1日）", "元旦当日广场少量灯笼点缀。", "New Year fireworks and lanterns.")
         add(TownTheme.LABOR_DAY, "劳动节", "Labour Day", LocalDate.of(year, 5, 1), LocalDate.of(year, 5, 3),
             "5月1日–5月3日（劳动节小长假主题展）", "红旗与光荣花环飘扬，向每一位认真生活的人道声辛苦。", "Red banners and honour wreaths for hard work.")
         add(TownTheme.CHILDRENS_DAY, "儿童节", "Children's Day", LocalDate.of(year, 6, 1), LocalDate.of(year, 6, 2),

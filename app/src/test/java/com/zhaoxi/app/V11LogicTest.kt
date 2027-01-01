@@ -98,7 +98,7 @@ class V11LogicTest {
         val data = TaskStore.freshData().copy(
             courses = listOf(Course(id = "c1", name = "高等数学", weekday = 2, startPeriod = 1, endPeriod = 2, place = "崇文3-202")),
             termStart = "2026-08-31",
-            profile = Profile(stage = "大二", age = 20, gender = "男", major = "合成生物学"),
+            profile = Profile(stage = "大二", age = 20, gender = "男", major = "生物化学"),
             focus = FocusProgress(exp = 150, minutes = 75, sessions = 3)
         )
         val round = TaskStore.decode(TaskStore.encode(data))
@@ -112,9 +112,9 @@ class V11LogicTest {
 
     @Test fun decodeOldDataWithoutNewFields() {
         // 模拟 v1.0.1 的旧 JSON：没有 courses / profile / focus
-        val old = """{"tasks":[],"checkins":[],"name":"Banana","dailyReminderEnabled":true,"dailyReminderTime":"21:00"}"""
+        val old = """{"tasks":[],"checkins":[],"name":"OldUser","dailyReminderEnabled":true,"dailyReminderTime":"21:00"}"""
         val data = TaskStore.decode(old)
-        assertEquals("Banana", data.name)
+        assertEquals("OldUser", data.name)
         assertTrue(data.courses.isEmpty())
         assertEquals("", data.profile.stage)
         assertEquals(1, data.focus.level)

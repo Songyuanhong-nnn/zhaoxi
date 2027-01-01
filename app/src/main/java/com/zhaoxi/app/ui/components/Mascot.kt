@@ -387,6 +387,7 @@ fun MascotBuddy(
                         shape = RoundedCornerShape(14.dp),
                         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 14.sp, color = Ink),
                         colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
                             focusedBorderColor = Ink, unfocusedBorderColor = Line,
                             focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Coral
                         )

@@ -16,7 +16,7 @@ const todayIso=()=>iso(new Date());
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const KEY='zhaoxi_web_v1';
-const APP_VERSION='2.24.0';
+const APP_VERSION='2.25.0';
 // 朝夕 MCP 服务（小爱同学等 AI Agent 用；App/网页版通过同一份状态做双向同步）
 const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp';
 
@@ -2437,7 +2437,7 @@ function renderMe(){
   <div class="tool-grid">
     <button class="tool" data-act="openWords" type="button"><span class="ticon" style="background:#FFE7DF;color:#E0556F">英</span><b>${t('英语背诵','Word Studio')}</b><span>${t('默写 · 闪卡 · 答对攒工分','Spell · Cards · earn coins')}</span></button>
     <a class="tool" href="assets/matrix.html" target="_blank" rel="noopener"><span class="ticon" style="background:#EFEDFF;color:#6C63FF">矩</span><b>${t('矩阵化简器','Matrix Tool')}</b><span>${t('离线行变换','Offline RREF')}</span></a>
-    <a class="tool" href="https://github.com/Songyuanhong-nnn/zhaoxi" target="_blank" rel="noopener"><span class="ticon" style="background:#E3F4EF;color:#0E9B82">悬</span><b>${t('悬浮译','Float Trans')}</b><span>${t('屏幕取词','Screen reading')}</span></a>
+    ${ZX_CARD_FLOAT_HTML}
   </div>
   <div class="sec-title">${t('账号与排行榜','Account & leaderboards')}<small>${t('工分榜 · 使用时长榜','Coins · usage time')}</small><span class="bar"></span></div>
   ${window.ZhaoxiRank?window.ZhaoxiRank.cardHtml():''}
@@ -2490,8 +2490,8 @@ function renderSettings(){
   <div class="sec-title">${t('开源与支持','Open source & support')}</div>
   <section class="card">
     <div class="kv"><div><b>${t('关于朝夕','About Zhaoxi')}</b><small>${t('Android / 网页 PWA · 中文 / English','Android / Web PWA · 中文 / English')}</small></div><span style="font-size:11px;color:var(--ink3)">v${APP_VERSION}</span></div>
-    <div class="kv"><div><b>${t('GitHub 仓库与发布','GitHub repo & releases')}</b><small>Songyuanhong-nnn/zhaoxi</small></div><a class="btn sm soft" href="https://github.com/Songyuanhong-nnn/zhaoxi" target="_blank" rel="noopener">${t('打开','Open')}</a></div>
-    <div class="kv"><div><b>${t('请我喝一杯咖啡','Buy me a coffee')}</b><small>${t('开源不易，一杯咖啡就是继续更新的动力','A coffee keeps the updates coming')}</small></div><a class="btn sm soft" href="https://github.com/Songyuanhong-nnn/zhaoxi#请我喝一杯咖啡" target="_blank" rel="noopener">☕ ${t('请一杯','Buy')}</a></div>
+    ${ZX_ROW_REPO_HTML}
+    ${ZX_ROW_COFFEE_HTML}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn soft sm" data-act="introReplay">${t('功能导览（30 秒）','Feature tour (30s)')}</button><button class="btn soft sm" data-act="openTutorial">${t('小朝向导教程','Xiaochao tutorial')}</button><button class="btn soft sm" data-act="installPwa">${t('安装到主屏幕 / 桌面','Install to home screen / desktop')}</button></div>
     <div class="info-line">${t('安装：iPhone Safari 点分享 → 添加到主屏幕；Android Chrome 点菜单 → 安装应用；Windows / macOS / Linux Chrome 或 Edge 地址栏右侧安装图标。','Install: iPhone Safari Share → Add to Home Screen; Android Chrome menu → Install app; Windows/macOS/Linux Chrome or Edge install icon in the address bar.')}</div>
   </section>`;
@@ -2694,8 +2694,76 @@ function chatPush(mine,zh,en){ UI.chat.log.push({mine:!!mine,zh,en}); }
 function chatReply(line){ chatPush(false,line.zh,line.en); if(town&&town.agents) town.agents.pushBubble(UI.chat.id,line,Date.now(),5200); }
 
 /* ============================== 检查更新（GitHub Releases） ============================== */
-const RELEASES_LATEST='https://api.github.com/repos/Songyuanhong-nnn/zhaoxi/releases/latest';
-const RELEASES_PAGE='https://github.com/Songyuanhong-nnn/zhaoxi/releases';
+var ZxVaultOpen=(function(){
+function __mkVault() {
+  var P1 = [119, 128, 231, 11, 213, 140, 239, 118, 40, 194, 58, 49, 117, 28, 35, 157];
+  var P2 = [55, 12, 135, 107, 48, 21, 243, 10, 199, 57, 61, 245, 218, 150, 116, 6];
+  var P3 = [119, 99, 86, 179, 217, 100, 96, 26, 4, 124, 163, 174, 68, 242, 10, 219];
+  var TBL = "IxWeMEdrosuJtz05PhaANT6cvZSnOl_8X-DVqLm2GpF7ywbUQR34jgiB9CK1kYHf";
+  var K = new Array(64);
+  for (var i = 0; i < 64; i++) {
+    var a = P1[i % 16] * (i + 3), b = P2[(i * 3 + 1) % 16] * 7, c = P3[(i * 5 + 2) % 16] * (i + 11);
+    K[i] = ((a ^ b ^ c) + i * 17) & 255;
+  }
+  var box = [], inv = new Array(256), invT = {};
+  for (var j = 0; j < 256; j++) box[j] = j;
+  for (var k = 255; k > 0; k--) {
+    var m = (K[k % 64] * (k + 1) + (K[(k * 3 + 7) % 64] << 1)) % (k + 1);
+    var tmp = box[k]; box[k] = box[m]; box[m] = tmp;
+  }
+  for (var b = 0; b < 256; b++) inv[box[b]] = b;
+  for (var t = 0; t < TBL.length; t++) invT[TBL.charAt(t)] = t;
+
+  return function openTok(s) {
+    if (!s) return '';
+    var vals = [];
+    for (var q = 0; q < s.length; q++) {
+      var v0 = invT[s.charAt(q)];
+      if (typeof v0 !== 'number') throw new Error('bad');
+      vals.push(v0);
+    }
+    var cr = [], n = vals.length, idx = 0;
+    while (idx + 4 <= n) {
+      var v = (vals[idx] << 18) | (vals[idx + 1] << 12) | (vals[idx + 2] << 6) | vals[idx + 3];
+      cr.push((v >>> 16) & 255, (v >>> 8) & 255, v & 255);
+      idx += 4;
+    }
+    var rem = n - idx;
+    if (rem === 3) { var v3 = (vals[idx] << 18) | (vals[idx + 1] << 12) | (vals[idx + 2] << 6); cr.push((v3 >>> 16) & 255, (v3 >>> 8) & 255); }
+    else if (rem === 2) { var v2 = (vals[idx] << 18) | (vals[idx + 1] << 12); cr.push((v2 >>> 16) & 255); }
+    else if (rem !== 0) throw new Error('badlen');
+
+    var cc = new Array(cr.length), prev = K[5];
+    for (var i1 = 0; i1 < cr.length; i1++) { var sh = (i1 % 5) + 1; var u = ((cr[i1] >>> sh) | (cr[i1] << (8 - sh))) & 255; cc[i1] = u; }
+    var y = new Array(cc.length); prev = K[5];
+    for (var i2 = 0; i2 < cc.length; i2++) { y[i2] = (cc[i2] ^ K[i2 % 64] ^ prev) & 255; prev = cc[i2]; }
+    var x = new Array(y.length), pos = 0, blk = 0, ws = [7, 11, 13], st = [2, 3, 5];
+    while (pos < y.length) {
+      var w = ws[blk % 3], step = st[blk % 3];
+      if (pos + w <= y.length) { for (var j2 = 0; j2 < w; j2++) x[pos + j2] = y[pos + (j2 * step + blk) % w]; pos += w; blk++; }
+      else { for (var k2 = pos; k2 < y.length; k2++) x[k2] = y[k2]; break; }
+    }
+    var raw = [];
+    for (var i3 = 0; i3 < x.length; i3++) { raw.push(inv[(x[i3] - K[(i3 * 7) % 64] - ((i3 * 13) & 255)) & 255]); }
+    if (raw.length < 4 || raw[0] !== 0x5A || raw[1] !== 0xC3) return '';
+    var L = ((raw[2] << 8) | raw[3]) & 0xFFFF;
+    if (4 + L > raw.length) return '';
+    var bytes = new Uint8Array(L);
+    for (var i4 = 0; i4 < L; i4++) bytes[i4] = raw[4 + i4];
+    if (typeof TextDecoder !== 'undefined') return new TextDecoder('utf-8').decode(bytes);
+    var bin = ''; for (var i5 = 0; i5 < bytes.length; i5++) bin += String.fromCharCode(bytes[i5]);
+    return decodeURIComponent(escape(bin));
+  };
+}
+
+return __mkVault();
+})();
+var ZX_EXT_PROMO=false;
+var ZX_CARD_FLOAT_HTML = ZX_EXT_PROMO ? '<a class="tool" href="' + ZxVaultOpen('-ffvTIAhLJ1FM5hhkse5dZUaCEjE9WJCuop8RttbYqsk6rAE31gU') + '" target="_blank" rel="noopener"><span class="ticon" style="background:#E3F4EF;color:#0E9B82">悬</span><b>' + t("悬浮译","Float Trans") + '</b><span>' + t("屏幕取词","Screen reading") + '</span></a>' : '<a class="tool" href="#" onclick="return false" style="opacity:.62;cursor:not-allowed"><span class="ticon" style="background:#E3F4EF;color:#0E9B82">悬</span><b>敬请期待</b><span>暂未开放</span></a>';
+var ZX_ROW_REPO_HTML = ZX_EXT_PROMO ? '<div class="kv"><div><b>' + t("GitHub 仓库与发布","GitHub repo & releases") + '</b><small>' + t("版本与下载","Versions & download") + '</small></div><a class="btn sm soft" href="' + ZxVaultOpen('-ffvTIAhlcgwrQaQtR8IKcGhvgJgI_EHsBFHxjP-xF0fBBygu21FQEyNPr6I1dfJssGlzHJw4I') + '" target="_blank" rel="noopener">' + t("打开","Open") + '</a></div>' : '<div class="kv"><div><b>代码与版本入口</b><small>暂未开放</small></div><a class="btn sm soft" href="#" onclick="return false" style="opacity:.62;cursor:not-allowed">敬请期待</a></div>';
+var ZX_ROW_COFFEE_HTML = ZX_EXT_PROMO ? '<div class="kv"><div><b>' + t("请我喝一杯咖啡","Buy me a coffee") + '</b><small>' + t("开源不易，一杯咖啡就是继续更新的动力","A coffee keeps the updates coming") + '</small></div><a class="btn sm soft" href="' + ZxVaultOpen('-ffvTIAhlcgwrQaQtR8IKcGhvgJgI_EHsBFHxjP-xF0fBBygu21FQEyNPr6I1dfJssGlzHJw4I') + '" target="_blank" rel="noopener">☕ ' + t("请一杯","Buy") + '</a></div>' : '<div class="kv"><div><b>赞助支持</b><small>暂未开放</small></div><button class="btn sm soft" type="button" onclick="return false" style="opacity:.62;cursor:not-allowed">敬请期待</button></div>';
+const RELEASES_LATEST=ZxVaultOpen('-ffvTIAhYa8Zl7nTl3SDR5MdTnSFdrOu435hxsPX52SoKe-u7jSH8Ke1gBCbt9PlzD2p6as0Tmzr9f-LpLdI7pBG9wjaSw8n');
+const RELEASES_PAGE=ZxVaultOpen('-ffvTIAhlcgwrQaQtR8IKcGhvgJgI_EHsBFHxjP-xF0fBBygu21FQEyNPr6I1dfJssGlzHJw4I');
 function cmpVer(a,b){
   const pa=String(a||'').replace(/^v/i,'').split(/[-+ ]/)[0].split('.').map(x=>parseInt(x,10)||0);
   const pb=String(b||'').replace(/^v/i,'').split(/[-+ ]/)[0].split('.').map(x=>parseInt(x,10)||0);

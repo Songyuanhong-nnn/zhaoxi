@@ -958,6 +958,7 @@ fun RhythmScreen(
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink),
                         colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
                             focusedBorderColor = Ink, unfocusedBorderColor = Line,
                             focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Coral
                         )
@@ -1058,6 +1059,7 @@ fun RhythmScreen(
                         shape = RoundedCornerShape(14.dp),
                         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 12.5.sp, color = Ink),
                         colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
                             focusedBorderColor = Ink, unfocusedBorderColor = Line,
                             focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Coral
                         )
@@ -1375,6 +1377,7 @@ private fun StudyRoom(state: ZhaoxiState, onBanner: (String) -> Unit, onPeers: (
                     shape = RoundedCornerShape(14.dp),
                     textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 12.sp, color = Ink),
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
                         focusedBorderColor = Ink, unfocusedBorderColor = Line,
                         focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Coral
                     )

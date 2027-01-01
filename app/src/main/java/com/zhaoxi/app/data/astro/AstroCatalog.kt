@@ -325,21 +325,126 @@ object AstroCatalog {
         CabinSeat("e_07f", "07F", "经济舱右舷观景座 · 07F", "尾段右舷窗位，视角开阔（押金 110 工分）", ViewKind.STARBOARD_WINDOW, SeatClass.ECONOMY, 110, 2, 3)
     )
 
-    /** 自研原创星舰/运载火箭型号（仅改变外观构型与尾焰配色，不影响票价或物理规则）。 */
+    /**
+     * 自研原创火箭型号（v2.25.0 明确 Rank 分级）：
+     * Rank 越高（助推器越多/运力越强）可抵达的目的地射程 tier 越高（能去更远的地方），同时座位押金基准也越高。
+     * isTrialRocket=true 的小型体验箭（流萤）对所有用户（含新注册用户与专注时长不足者）免费开放试用（0 押金）。
+     */
     data class RocketModel(
         val id: String, val nameZh: String, val shortName: String, val taglineZh: String,
         val bodyColorArgb: Long, val accentColorArgb: Long, val plumeColorArgb: Long,
-        val boosterCount: Int, val engineCount: Int, val lengthRatio: Float, val gridFins: Boolean
+        val boosterCount: Int, val engineCount: Int, val lengthRatio: Float, val gridFins: Boolean,
+        val rank: Int = 1,
+        val maxRangeTier: Int = 1,
+        val rangeLabelZh: String = "近地轨道",
+        val isTrialRocket: Boolean = false,
+        val ecoColumns: Int = 4
     )
 
+    /** 列表按 Rank 1 → Rank 4 升序排列，便于用户一眼看出由小到大、由近及远的等级梯度。 */
     val rocketModels: List<RocketModel> = listOf(
-        RocketModel("chixiao", "赤霄 · 重型双助推火箭", "赤霄", "白身朱纹双助推 · 五机并联橙金尾焰", 0xFFF8FAFCL, 0xFFE53935L, 0xFFFF7043L, 2, 5, 1.0f, true),
-        RocketModel("qingluan", "青鸾 · 银翼单芯星舰", "青鸾", "银灰金属流线箭体 · 无助推干净剪影", 0xFFCFD8DCL, 0xFF37474FL, 0xFF4FC3F7L, 0, 3, 1.14f, true),
-        RocketModel("yaoguang", "瑶光 · 深空四助推巡天箭", "瑶光", "靛蓝金环四助推 · 高推重比远深空构型", 0xFFF1F5F9L, 0xFF2563EBL, 0xFF818CF8L, 4, 3, 1.06f, false),
-        RocketModel("liuying", "流萤 · 轻型快响轨道器", "流萤", "翠绿腰线短粗灵巧箭体 · 单喷管聚能尾焰", 0xFFFFFFFFL, 0xFF10B981L, 0xFFFFCA28L, 2, 1, 0.88f, false)
+        RocketModel(
+            "liuying", "流萤 · 小型轨道体验火箭", "流萤", "小型模型 · 全员免费试用 · 近地轨道体验航线", 0xFFFFFFFFL, 0xFF10B981L, 0xFFFFCA28L, 2, 1, 0.86f, false,
+            rank = 1, maxRangeTier = 1, rangeLabelZh = "近地轨道（天宫/ISS）", isTrialRocket = true, ecoColumns = 3
+        ),
+        RocketModel(
+            "qingluan", "青鸾 · 银翼单芯星舰", "青鸾", "银灰金属流线箭体 · 无助推干净剪影", 0xFFCFD8DCL, 0xFF37474FL, 0xFF4FC3F7L, 0, 3, 1.14f, true,
+            rank = 2, maxRangeTier = 2, rangeLabelZh = "近地轨道与月球静海", isTrialRocket = false, ecoColumns = 4
+        ),
+        RocketModel(
+            "chixiao", "赤霄 · 双助推行星际火箭", "赤霄", "白身朱纹双助推 · 五机并联行星际主力", 0xFFF8FAFCL, 0xFFE53935L, 0xFFFF7043L, 2, 5, 1.0f, true,
+            rank = 3, maxRangeTier = 3, rangeLabelZh = "地月系与金星/火星", isTrialRocket = false, ecoColumns = 4
+        ),
+        RocketModel(
+            "yaoguang", "瑶光 · 四助推深空巡天舰", "瑶光", "靛蓝金环四助推 · 高推重比跨星际旗舰构型", 0xFFF1F5F9L, 0xFF2563EBL, 0xFF818CF8L, 4, 7, 1.08f, false,
+            rank = 4, maxRangeTier = 6, rangeLabelZh = "全射程 · 外行星/恒星至银心", isTrialRocket = false, ecoColumns = 4
+        )
     )
 
     fun rocketModel(id: String): RocketModel = rocketModels.firstOrNull { it.id == id } ?: rocketModels.first()
+
+    /** 目的地射程等级 tier：1 近地轨道、2 地月、3 金/火内行星、4 木/土外行星、5 近邻恒星系、6 深空远星际与银心。 */
+    fun rangeTierOf(dest: Destination): Int = when (dest.kind) {
+        DestKind.SPACE_STATION -> 1
+        DestKind.MOON -> 2
+        DestKind.PLANET -> if (dest.id == "europa" || dest.id == "saturn_ring") 4 else 3
+        DestKind.STAR_SYSTEM -> if (dest.id == "proxima_b" || dest.id == "sirius_orbital") 5 else 6
+        DestKind.GALACTIC_CORE -> 6
+    }
+
+    fun canReach(rocket: RocketModel, dest: Destination): Boolean = rangeTierOf(dest) <= rocket.maxRangeTier
+
+    fun recommendedDestIdForRocket(rocket: RocketModel): String = when (rocket.id) {
+        "liuying" -> "tianhe"
+        "qingluan" -> "moon_mare"
+        "chixiao" -> "mars_utyopia"
+        else -> "proxima_b"
+    }
+
+    fun minSeatDepositForRocket(rocket: RocketModel): Int =
+        if (rocket.isTrialRocket) 0 else cabinSeatsForRocket(rocket.id).minOfOrNull { it.priceCoins } ?: 100
+
+    /** 流萤小型试用火箭专属紧凑小舱：2 排 × 3 座（A B C 布局）共 6 席（标价为原价 100 工分，免费试用时减免至 0）。 */
+    private val liuyingSeats: List<CabinSeat> = listOf(
+        CabinSeat("l_01a", "01A", "流萤小舱左舷体验座 · 01A", "小型体验舱靠窗位，看点火离台与蓝色大气弧线", ViewKind.PORT_WINDOW, SeatClass.ECONOMY, 100, 0, 0),
+        CabinSeat("l_01b", "01B", "流萤小舱标准体验座 · 01B", "小型体验舱中央标准航座，免费试用首选", ViewKind.QUIET_POD, SeatClass.ECONOMY, 100, 0, 1),
+        CabinSeat("l_01c", "01C", "流萤小舱右舷体验座 · 01C", "小型体验舱右舷窗位，看助推分离视角开阔", ViewKind.STARBOARD_WINDOW, SeatClass.ECONOMY, 100, 0, 2),
+        CabinSeat("l_02a", "02A", "流萤小舱后左体验座 · 02A", "后排左窗位，看海面发射场远去", ViewKind.PORT_WINDOW, SeatClass.ECONOMY, 100, 1, 0),
+        CabinSeat("l_02b", "02B", "流萤小舱后中体验座 · 02B", "后排中座位，平稳安静适合短程专注", ViewKind.QUIET_POD, SeatClass.ECONOMY, 100, 1, 1),
+        CabinSeat("l_02c", "02C", "流萤小舱后右体验座 · 02C", "后排右窗位，尾舱级发动机尾焰视角", ViewKind.ENGINE_AFT, SeatClass.ECONOMY, 100, 1, 2)
+    )
+
+    /** 青鸾银翼中型舱：商务 1 排×2 席 + 经济 2 排×4 座（A C D F）共 10 席，经济标准 100 工分、商务 160 工分。 */
+    private val qingluanSeats: List<CabinSeat> = listOf(
+        CabinSeat("q_biz01a", "01A", "青鸾商务领航座 · 01A", "银翼前舱独立宽座，前视航线全息屏", ViewKind.COMMAND_DECK, SeatClass.BUSINESS, 160, 0, 0),
+        CabinSeat("q_biz01f", "01F", "青鸾商务领航座 · 01F", "银翼前舱右侧独立宽座，大圆观景舷窗", ViewKind.STARBOARD_WINDOW, SeatClass.BUSINESS, 160, 0, 1),
+        CabinSeat("q_e05a", "05A", "青鸾经济左舷座 · 05A", "经济舱靠窗位，看地月转移航迹", ViewKind.PORT_WINDOW, SeatClass.ECONOMY, 110, 0, 0),
+        CabinSeat("q_e05c", "05C", "青鸾经济标准座 · 05C", "经济舱标准航座（押金 100 工分），均衡安静", ViewKind.QUIET_POD, SeatClass.ECONOMY, 100, 0, 1),
+        CabinSeat("q_e05d", "05D", "青鸾经济中道座 · 05D", "经济舱标准航座（押金 100 工分），前视信息屏", ViewKind.COMMAND_DECK, SeatClass.ECONOMY, 100, 0, 2),
+        CabinSeat("q_e05f", "05F", "青鸾经济右舷座 · 05F", "经济舱靠窗位，面向月面静海方向", ViewKind.STARBOARD_WINDOW, SeatClass.ECONOMY, 110, 0, 3),
+        CabinSeat("q_e06a", "06A", "青鸾经济后排左窗 · 06A", "后排靠窗观景位（押金 110 工分）", ViewKind.PORT_WINDOW, SeatClass.ECONOMY, 110, 1, 0),
+        CabinSeat("q_e06c", "06C", "青鸾经济后排标准 · 06C", "后排标准航座（押金 100 工分）", ViewKind.QUIET_POD, SeatClass.ECONOMY, 100, 1, 1),
+        CabinSeat("q_e06d", "06D", "青鸾经济后排中道 · 06D", "后排标准航座（押金 100 工分）", ViewKind.QUIET_POD, SeatClass.ECONOMY, 100, 1, 2),
+        CabinSeat("q_e06f", "06F", "青鸾经济后排右窗 · 06F", "后排靠窗观景位（押金 110 工分）", ViewKind.STARBOARD_WINDOW, SeatClass.ECONOMY, 110, 1, 3)
+    )
+
+    /** 瑶光四助推旗舰宽体舱：商务 2 排×2 大宽座 + 经济 5 排×4 座（A C D F）共 24 席，押金档位最高（经济 120–140、商务 240–260）。 */
+    private val yaoguangSeats: List<CabinSeat> = listOf(
+        CabinSeat("y_biz01a", "01A", "瑶光旗舰商务舱 · 01A", "深空旗舰前舱超宽独立座，智能腿托与星幕天窗", ViewKind.COMMAND_DECK, SeatClass.BUSINESS, 260, 0, 0),
+        CabinSeat("y_biz01f", "01F", "瑶光旗舰商务舱 · 01F", "深空旗舰前舱超宽独立座，右舷恒星观测大窗", ViewKind.STARBOARD_WINDOW, SeatClass.BUSINESS, 260, 0, 1),
+        CabinSeat("y_biz02a", "02A", "瑶光旗舰观景舱 · 02A", "左舷环形观景商务大座，适合超长深空航行", ViewKind.PORT_WINDOW, SeatClass.BUSINESS, 240, 1, 0),
+        CabinSeat("y_biz02f", "02F", "瑶光旗舰观景舱 · 02F", "右舷环形观景商务大座，静音微重力舱段", ViewKind.QUIET_POD, SeatClass.BUSINESS, 240, 1, 1)
+    ) + listOf(0, 1, 2, 3, 4).flatMap { r ->
+        val rowCode = 5 + r
+        listOf(
+            CabinSeat("y_e${rowCode}a", "${rowCode}A", "瑶光经济左舷观景座 · ${rowCode}A", "旗舰经济靠窗位，深空视野开阔", ViewKind.PORT_WINDOW, SeatClass.ECONOMY, 130, r, 0),
+            CabinSeat("y_e${rowCode}c", "${rowCode}C", "瑶光经济标准座 · ${rowCode}C", "旗舰经济标准航座（押金 120 工分）", ViewKind.QUIET_POD, SeatClass.ECONOMY, 120, r, 1),
+            CabinSeat("y_e${rowCode}d", "${rowCode}D", "瑶光经济动力观察座 · ${rowCode}D", "近尾舱航电视角（押金 120 工分）" + (if (r == 4) "，末排直面尾焰马赫环" else ""), if (r == 4) ViewKind.ENGINE_AFT else ViewKind.COMMAND_DECK, SeatClass.ECONOMY, 120, r, 2),
+            CabinSeat("y_e${rowCode}f", "${rowCode}F", "瑶光经济右舷观景座 · ${rowCode}F", "旗舰经济靠窗位，深空星野随行", ViewKind.STARBOARD_WINDOW, SeatClass.ECONOMY, 130, r, 3)
+        )
+    }.let { list ->
+        // 把前排第一把椅子改为 140 元「前舱经济优选」以体现同舱不同位置价格差异，其余保持 120/130
+        list.mapIndexed { idx, s -> if (idx == 0) s.copy(priceCoins = 140, descZh = "前舱第一排左舷优选位，上下舱最便捷（押金 140 工分）") else s }
+    }
+
+    /** 不同火箭对应不同座位舱布局与数量：流萤 6 席、青鸾 10 席、赤霄 18 席、瑶光 24 席。 */
+    fun cabinSeatsForRocket(rocketId: String): List<CabinSeat> = when (rocketId) {
+        "liuying" -> liuyingSeats
+        "qingluan" -> qingluanSeats
+        "yaoguang" -> yaoguangSeats
+        else -> cabinSeats
+    }
+
+    fun defaultSeatForRocket(rocketId: String): CabinSeat {
+        val list = cabinSeatsForRocket(rocketId)
+        val defId = when (rocketId) {
+            "liuying" -> "l_01b"
+            "qingluan" -> "q_e05c"
+            "yaoguang" -> "y_e05c"
+            else -> "e_05c"
+        }
+        return list.firstOrNull { it.id == defId } ?: list.first()
+    }
 
     data class LaunchSite(val id: String, val nameZh: String, val latDeg: Double, val lonDeg: Double, val noteZh: String)
 

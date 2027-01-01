@@ -329,9 +329,9 @@ fun ClueImportDialog(state: ZhaoxiState, onClose: () -> Unit) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(
                             Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(10.dp)).background(TealSoft).clickable {
-                                // 纯虚构脱敏 + 动态明天日期（不写真实城市淮安东/姓名等）；先关闭本列表弹窗再弹朝夕自家真实确认窗，避免被盖住
+                                // 纯虚构脱敏 + 动态明天日期（不写真实城市或姓名等个人信息）；先关闭本列表弹窗再弹朝夕自家真实确认窗，避免被盖住
                                 val tmr = java.time.LocalDate.now().plusDays(1).toString()
-                                val demo = "【12306】您预订的 $tmr G123次列车已出票成功，14:30 从南京南站发车至上海虹桥站，请提前到站检票。"
+                                val demo = "【12306】您预订的 $tmr G123次列车已出票成功，14:30 从星港南站发车至云州东站，请提前到站检票。"
                                 onClose()
                                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                                     val it = android.content.Intent(com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_CLUE_LIVE).apply {

@@ -41,8 +41,8 @@ class UpdateException(val zh: String, val en: String) : Exception(zh)
 
 /** GitHub Releases 应用内更新：检查最新正式版、校验下载、交给系统安装器。 */
 object UpdateChecker {
-    const val RELEASES_LATEST_URL = "https://api.github.com/repos/Songyuanhong-nnn/zhaoxi/releases/latest"
-    const val RELEASES_PAGE_URL = "https://github.com/Songyuanhong-nnn/zhaoxi/releases"
+    val RELEASES_LATEST_URL: String get() = com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.A1)
+    val RELEASES_PAGE_URL: String get() = com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.A3)
     /** 回前台时的自动检查间隔；手动检查不受此限制。 */
     const val AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
     private const val UA = "Zhaoxi-Android-Updater"

@@ -42,18 +42,18 @@ class V2240Round2FeaturesTest {
     }
 
     @Test
-    fun starshipUnlockGateRequires60MinutesAndCoinsStrictlyAbove50() {
+    fun starshipFormalUnlockRequires60MinutesWithoutCoinGateAndTrialAlwaysOpen() {
+        // v2.25.0：取消工分 >50 门槛；正式火箭解锁看累计专注满 60 分钟；小型火箭全员免费试用、邀请码可换免费正式票
         assertFalse(RocketFlightLogic.isSectionUnlocked(0, 200))
         assertFalse(RocketFlightLogic.isSectionUnlocked(59, 200))
-        assertFalse("工分必须 >50 而非 ≥50", RocketFlightLogic.isSectionUnlocked(60, 50))
-        assertFalse(RocketFlightLogic.isSectionUnlocked(59, 51))
-        assertTrue(RocketFlightLogic.isSectionUnlocked(60, 51))
+        assertTrue("工分哪怕只有 0 分，专注满 60 分钟也解锁正式星舰", RocketFlightLogic.isSectionUnlocked(60, 0))
+        assertTrue(RocketFlightLogic.isSectionUnlocked(60, 50))
         assertTrue(RocketFlightLogic.isSectionUnlocked(180, 120))
-        assertTrue(RocketFlightLogic.unlockStatusText(10, 20).contains(">50"))
+        assertTrue(RocketFlightLogic.unlockStatusText(10, 20).contains("不设工分门槛"))
 
         val panel = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipFocusPanel.kt")
         assertTrue(panel.contains("isSectionUnlocked"))
-        assertTrue("未解锁仍可预览座位/船票动画，但不可出票与点火", panel.contains("if (unlocked && !RocketFlightLogic.isNetworkViolation(env)"))
+        assertTrue("已出真票后点火只查飞行模式网络守卫（小火箭试用与邀请码票不被 60 分钟卡死）", panel.contains("if (!RocketFlightLogic.isNetworkViolation(env) && !FocusEngine.running)"))
         assertTrue("禁用态按钮必须消费点击防穿透", panel.contains(".clickable { if (!violation) onIgnite() }"))
         val preMap = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipPreFlightViews.kt")
         assertTrue("船票禁用出票按钮也须消费点击并提示原因", preMap.contains("if (canIssue) onIssue()") && preMap.contains("onHint("))
@@ -96,14 +96,12 @@ class V2240Round2FeaturesTest {
         assertEquals(100, stdSeat.priceCoins)
         assertEquals(100, RocketFlightLogic.quoteSeatTicket(stdSeat, 500).depositCoins)
         assertEquals(180, RocketFlightLogic.quoteSeatTicket(biz.first(), 500).depositCoins)
-        assertEquals(60, RocketFlightLogic.quoteSeatTicket(stdSeat, 500, customDeposit = 60).depositCoins)
-        assertEquals(0, RocketFlightLogic.quoteSeatTicket(stdSeat, 5, customDeposit = 0).depositCoins)
-
-        // 工分不足默认不偷偷免押：insufficient=true；勾选助学金后才切 0 押金
-        val short = RocketFlightLogic.quoteSeatTicket(biz.first(), 20, customDeposit = 100, allowScholarship = false)
-        assertTrue(short.insufficient && !short.scholarship)
-        val schol = RocketFlightLogic.quoteSeatTicket(biz.first(), 20, customDeposit = 100, allowScholarship = true)
-        assertTrue(schol.scholarship && schol.depositCoins == 0 && !schol.insufficient)
+        // v2.25.0：取消自定义押金与助学金票，按所选座位标价直接交押金
+        assertEquals(100, RocketFlightLogic.quoteSeatTicket(stdSeat, 500, customDeposit = 60).depositCoins)
+        assertEquals(100, RocketFlightLogic.quoteSeatTicket(stdSeat, 5, customDeposit = 0).depositCoins)
+        assertTrue(RocketFlightLogic.quoteSeatTicket(stdSeat, 5).insufficient)
+        val noSchol = RocketFlightLogic.quoteSeatTicket(biz.first(), 20, customDeposit = 100, allowScholarship = true)
+        assertTrue(!noSchol.scholarship && noSchol.insufficient)
 
         val cabinSrc = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipPreFlightViews.kt")
         assertTrue("选舱位必须是俯视座位图而非纯列表", cabinSrc.contains("SeatTopViewCanvas"))
@@ -195,7 +193,7 @@ class V2240Round2FeaturesTest {
         assertFalse(BluetoothCabinBridge.isLikelyCabinPeer("Watch GT4", 0))
         assertFalse(BluetoothCabinBridge.isLikelyCabinPeer("小米蓝牙音箱", 0))
         assertTrue(BluetoothCabinBridge.isLikelyCabinPeer("小米 14 Pro", 512))
-        assertTrue(BluetoothCabinBridge.isLikelyCabinPeer("宋沅鸿的 iPhone", 512))
+        assertTrue(BluetoothCabinBridge.isLikelyCabinPeer("测试手机Pixel", 512))
         assertTrue(BluetoothCabinBridge.isLikelyCabinPeer("HUAWEI MatePad Pro", 256))
         assertTrue(BluetoothCabinBridge.isLikelyCabinPeer("Pixel 9", 0))
 

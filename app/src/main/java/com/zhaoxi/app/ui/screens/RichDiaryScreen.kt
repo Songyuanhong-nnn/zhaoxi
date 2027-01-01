@@ -430,6 +430,7 @@ fun RichDiaryScreen(
                                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 14.sp, lineHeight = 24.sp, color = Ink),
                                 shape = RoundedCornerShape(12.dp), minLines = 6, maxLines = 14, modifier = Modifier.fillMaxWidth(),
                                 colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
                                     focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
                                     focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
                                     cursorColor = Coral
@@ -446,6 +447,7 @@ fun RichDiaryScreen(
                                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 12.5.sp, color = Ink),
                                 shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f),
                                 colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
                                     focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
                                     focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, cursorColor = Amber
                                 )

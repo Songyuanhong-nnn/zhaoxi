@@ -471,8 +471,11 @@ object ZhaoxiLocalMcp {
                 )
             }
         }
+        val reminderChecked = com.zhaoxi.app.data.ReminderClassifier.postProcess(
+            items.toList(), (text + " " + titleArg + " " + baseForParse).trim(), today, allowMinghouExpand = dateOverride == null
+        )
         val deduped = ArrayList<TaskItem>()
-        for (it in items) {
+        for (it in reminderChecked) {
             if (deduped.none { ex -> com.zhaoxi.app.data.ScheduleDedup.sameSlot(ex, it) }) deduped.add(it)
         }
         return deduped.take(8)

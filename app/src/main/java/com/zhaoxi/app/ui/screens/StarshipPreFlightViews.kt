@@ -51,6 +51,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -70,6 +72,7 @@ import com.zhaoxi.app.rocket.StarshipLogStore
 import com.zhaoxi.app.state.ZhaoxiState
 import com.zhaoxi.app.ui.components.Text
 import com.zhaoxi.app.ui.theme.CardWhite
+import com.zhaoxi.app.ui.theme.TealBtn
 import com.zhaoxi.app.ui.theme.CoralSoft
 import com.zhaoxi.app.ui.theme.CoralStrong
 import com.zhaoxi.app.ui.theme.Display
@@ -94,7 +97,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-// ================================================================ 1. 星图与任务参数页
+// ================================================================ 1. 星图与任务参数页（Rank 火箭 + 免费试用 + 邀请码）
 
 @Composable
 internal fun StageMapView(
@@ -103,7 +106,8 @@ internal fun StageMapView(
     site: AstroCatalog.LaunchSite, onSelectSite: (String) -> Unit,
     rocketModel: AstroCatalog.RocketModel, onSelectRocketModel: (String) -> Unit,
     durationMin: Int, onDurationChange: (Int) -> Unit,
-    unlocked: Boolean,
+    unlocked: Boolean, inviteCredits: Int, onInviteChanged: () -> Unit,
+    onHint: (String) -> Unit,
     logsOpen: Boolean, onToggleLogs: () -> Unit, logVersion: Int,
     onNext: () -> Unit
 ) {
@@ -112,6 +116,8 @@ internal fun StageMapView(
     var logsShowAll by remember(logsOpen) { mutableStateOf(false) }
     var durationInput by remember { mutableStateOf(durationMin.toString()) }
     LaunchedEffect(durationMin) { durationInput = durationMin.toString() }
+    var inviteInput by remember { mutableStateOf("") }
+    var inviteMsg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     fun commitDurationInput() {
         val parsed = durationInput.filter { it.isDigit() }.toIntOrNull() ?: durationMin
@@ -127,26 +133,32 @@ internal fun StageMapView(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("🚀 星舰航程 · 强制深空专注", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text("自选火箭与母港 · 座位俯视图 · 打印船票 · 飞行模式守卫", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                Text("Rank 运力分级 · 小火箭免费试用 · 打印抽纸船票", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
             }
             Text("工分 ${state.data.focus.coins}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealStrong)
         }
 
-        // 准入门槛说明横幅（可预览不可用）
+        // 解锁步骤横幅：正式火箭需累计专注满 60 分钟（不设工分门槛）；小火箭全员免费试用
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                 .background(if (unlocked) TealSoft else PaperDeep)
                 .border(1.dp, if (unlocked) Teal else Line, RoundedCornerShape(14.dp)).padding(10.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    if (unlocked) "已解锁星舰航程（累计专注 ≥ 60 分钟且工分 > 50）" else "预览模式 · 星舰需累计专注满 60 分钟且工分 > 50 解锁",
+                    if (unlocked) "正式星舰已解锁（累计专注满 60 分钟）" else "星舰解锁步骤：累计专注满 60 分钟解锁正式火箭（不看工分）",
                     fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (unlocked) TealStrong else Ink
                 )
+                Text(RocketFlightLogic.unlockStatusText(state.data.focus.minutes, state.data.focus.coins), fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = InkSoft)
                 if (!unlocked) {
-                    Text(RocketFlightLogic.unlockStatusText(state.data.focus.minutes, state.data.focus.coins), fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
-                    Text("预览期间可浏览星图、母港地球、座位俯视图和打印船票动画，但暂不可正式出票点火。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = InkSoft)
+                    Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(CardWhite)) {
+                        Box(Modifier.fillMaxWidth((state.data.focus.minutes.toFloat() / RocketFlightLogic.UNLOCK_MIN_FOCUS_MINUTES).coerceIn(0f, 1f)).height(5.dp).clip(RoundedCornerShape(50)).background(Teal))
+                    }
                 }
+                Text(
+                    "新用户与时长/工分不够时：选「流萤」小型火箭立享 0 押金免费试用（飞近地轨道），或用底部邀请码免费坐一次正式火箭。",
+                    fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = TealStrong, fontWeight = FontWeight.SemiBold
+                )
             }
         }
 
@@ -164,7 +176,7 @@ internal fun StageMapView(
             mapMode = mapMode, selectedDest = selectedDest, onSelectDest = onSelectDest,
             selectedSite = site, modifier = Modifier.fillMaxWidth().height(265.dp)
         )
-        Text("提示：近地轨道图上方的地球会随下方母港选择平滑自转定位；点轨道星标也可选目的地。", fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
+        Text("提示：近地轨道图上方的地球会随下方母港选择平滑自转定位；点轨道星标也可选目的地（超射程目标会提示换更高 Rank 火箭）。", fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
 
         // 发射母港（含随动小地球）
         Text("发射母港（切换后地球自动转向对应位置）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
@@ -185,26 +197,36 @@ internal fun StageMapView(
             }
         }
 
-        // 运载火箭型号自选
-        Text("运载火箭（自选外观构型，航行中同模型飞行）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+        // 运载火箭 Rank 分级自选（列表已按 Rank 1→4 排列）
+        Text("运载火箭（按 Rank 1→4 分级：助推越多飞得越远、押金越高）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             AstroCatalog.rocketModels.forEach { m ->
                 val on = m.id == rocketModel.id
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
                         .background(if (on) TealSoft else Paper)
-                        .border(if (on) 1.5.dp else 1.dp, if (on) Teal else Line, RoundedCornerShape(14.dp))
-                        .clickable { onSelectRocketModel(m.id) }.padding(vertical = 8.dp, horizontal = 4.dp),
+                        .border(if (on) 1.6.dp else 1.dp, if (on) Teal else Line, RoundedCornerShape(14.dp))
+                        .clickable { onSelectRocketModel(m.id) }.padding(vertical = 7.dp, horizontal = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    RocketMiniBadge(model = m, modifier = Modifier.size(width = 44.dp, height = 44.dp))
-                    Text(m.shortName, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (on) TealStrong else Ink)
-                    Text(if (m.boosterCount == 0) "无助推" else "${m.boosterCount}助推", fontFamily = Sans, fontSize = 9.sp, color = InkFaint)
+                    Box(
+                        Modifier.clip(RoundedCornerShape(6.dp)).background(if (m.isTrialRocket) TealBtn else InkSolid).padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) { Text("R${m.rank}", fontFamily = Sans, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = if (m.isTrialRocket) Color.White else Lime) }
+                    RocketMiniBadge(model = m, modifier = Modifier.size(width = 38.dp, height = 40.dp))
+                    Text(m.shortName, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (on) TealStrong else Ink, maxLines = 1)
+                    Text(
+                        if (m.isTrialRocket) "免费试用" else "${m.boosterCount}助推·${AstroCatalog.minSeatDepositForRocket(m)}起",
+                        fontFamily = Sans, fontSize = 8.sp, fontWeight = if (m.isTrialRocket) FontWeight.Bold else FontWeight.Normal,
+                        color = if (m.isTrialRocket) TealStrong else InkFaint, maxLines = 1
+                    )
                 }
             }
         }
-        Text(rocketModel.nameZh + " · " + rocketModel.taglineZh, fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).padding(9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(rocketModel.nameZh + " · Rank ${rocketModel.rank}（${AstroCatalog.cabinSeatsForRocket(rocketModel.id).size} 席专属座舱）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("可飞射程：" + rocketModel.rangeLabelZh + " ｜ " + rocketModel.taglineZh, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = InkSoft)
+        }
 
         // 专注时长：5 的倍数 + 直接填写（最小 15 分钟）
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -233,7 +255,10 @@ internal fun StageMapView(
                 label = { Text("自定义分钟", fontSize = 10.sp) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 keyboardActions = KeyboardActions(onDone = { commitDurationInput() }),
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Ink, unfocusedTextColor = Ink, focusedLabelColor = TealStrong, unfocusedLabelColor = InkSoft,
+                    cursorColor = Teal, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite
+                )
             )
             Box(
                 Modifier.clip(RoundedCornerShape(10.dp)).background(InkSolid).clickable { commitDurationInput() }.padding(horizontal = 13.dp, vertical = 11.dp)
@@ -243,7 +268,8 @@ internal fun StageMapView(
             }
         }
 
-        // 目的地列表：默认收起只展示当前选中摘要，展开后可收起且选中后自动收起
+        // 目的地列表：展开收起 + 按当前火箭射程可达性提示
+        val canReachSelected = AstroCatalog.canReach(rocketModel, selectedDest)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paper).border(1.dp, Line, RoundedCornerShape(16.dp)), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Row(
                 Modifier.fillMaxWidth().clickable { destListOpen = !destListOpen }.padding(horizontal = 11.dp, vertical = 10.dp),
@@ -255,9 +281,13 @@ internal fun StageMapView(
                 Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f)) {
                     Text("目的地：" + selectedDest.nameZh, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("今日距离 " + selectedDest.distanceLabelOn(LocalDate.now()) + " · 当前 ${durationMin} 分钟", fontFamily = Sans, fontSize = 10.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (canReachSelected) "今日距离 " + selectedDest.distanceLabelOn(LocalDate.now()) + " · 当前 ${durationMin} 分钟"
+                        else "超出 ${rocketModel.shortName} 射程 · 点展开换目标或换高 Rank 火箭",
+                        fontFamily = Sans, fontSize = 10.sp, color = if (canReachSelected) InkSoft else CoralStrong, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
                 }
-                Box(Modifier.clip(RoundedCornerShape(50)).background(if (destListOpen) TealSoft else TealSoft).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Text(if (destListOpen) "收起 ∧" else "展开列表 ∨", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TealStrong)
                 }
             }
@@ -269,19 +299,31 @@ internal fun StageMapView(
                 Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AstroCatalog.destinations.forEach { d ->
                         val on = d.id == selectedDest.id
+                        val reachable = AstroCatalog.canReach(rocketModel, d)
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) TealSoft else CardWhite)
                                 .border(if (on) 1.4.dp else 1.dp, if (on) Teal else Line, RoundedCornerShape(12.dp))
-                                .clickable { onSelectDest(d.id); destListOpen = false }.padding(horizontal = 9.dp, vertical = 8.dp),
+                                .clickable {
+                                    if (reachable) {
+                                        onSelectDest(d.id)
+                                        destListOpen = false
+                                    } else {
+                                        onHint("「${d.nameZh}」超出 ${rocketModel.shortName}（Rank ${rocketModel.rank}）射程：请换更高 Rank 火箭（如赤霄/瑶光）")
+                                    }
+                                }.padding(horizontal = 9.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(destEmoji(d.kind), fontSize = 14.sp)
                             Spacer(Modifier.width(7.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(d.nameZh, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("今日距离 " + d.distanceLabelOn(LocalDate.now()), fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(d.nameZh, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (reachable) Ink else InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    if (reachable) "今日距离 " + d.distanceLabelOn(LocalDate.now())
+                                    else "射程等级 T${AstroCatalog.rangeTierOf(d)} · 需更高 Rank 火箭",
+                                    fontFamily = Sans, fontSize = 9.5.sp, color = if (reachable) InkSoft else CoralStrong, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            Text("推荐 ${d.defaultMinutes} 分", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = TealStrong)
+                            Text("推荐 ${d.defaultMinutes} 分", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = if (reachable) TealStrong else InkFaint)
                         }
                     }
                 }
@@ -297,10 +339,22 @@ internal fun StageMapView(
         }
 
         Box(
-            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable(onClick = onNext),
+            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable {
+                if (!canReachSelected) {
+                    onHint("当前目的地超出 ${rocketModel.shortName} 射程，请先切换可达目的地或更高 Rank 火箭")
+                } else onNext()
+            },
             contentAlignment = Alignment.Center
         ) {
-            Text(if (unlocked) "选定目的地 · 去挑选舱位 →" else "预览模式 · 观看穿云动画并预览座位图 →", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Lime)
+            Text(
+                when {
+                    !canReachSelected -> "目的地超射程 · 请换目的地或高 Rank 火箭"
+                    rocketModel.isTrialRocket -> "免费试用 ${rocketModel.shortName} · 穿云进小舱选座 →"
+                    unlocked || inviteCredits > 0 -> "选定目的地 · 去挑选舱位 →"
+                    else -> "预览模式 · 先看穿云与座位图（可免费坐小火箭）→"
+                },
+                fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime, maxLines = 1
+            )
         }
 
         // 星舰航空日志：展开默认仅最新 5 条，其余点击再展开
@@ -320,7 +374,7 @@ internal fun StageMapView(
                             Text("${l.destName} · 舱位 ${l.seatCode} · ${l.minutes} 分钟", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                             Text("${l.dateIso} · ${l.ticketNo}", fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
                         }
-                        Text(if (l.result == "COMPLETED") "已抵达" else "已伞降", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (l.result == "COMPLETED") TealStrong else  com.zhaoxi.app.ui.theme.CoralStrong)
+                        Text(if (l.result == "COMPLETED") "已抵达" else "已伞降", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (l.result == "COMPLETED") TealStrong else com.zhaoxi.app.ui.theme.CoralStrong)
                     }
                 }
                 if (logs.size > 5) {
@@ -334,6 +388,47 @@ internal fun StageMapView(
                         )
                     }
                 }
+            }
+        }
+
+        // 星舰底部：邀请码免费体验兑换（每码限用 1 次，零云数据库消耗）
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(TealSoft).border(1.dp, Teal.copy(alpha = 0.4f), RoundedCornerShape(18.dp)).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🎟 星舰邀请码免费体验", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TealStrong, modifier = Modifier.weight(1f))
+                Box(Modifier.clip(RoundedCornerShape(50)).background(CardWhite).padding(horizontal = 9.dp, vertical = 4.dp)) {
+                    Text("剩余免费次数 $inviteCredits", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TealStrong)
+                }
+            }
+            Text("输入有效邀请码可兑换 1 次免费正式星舰航程（免押金、免 60 分钟门槛）；一个邀请码只能使用一次。小火箭试用本身免费不扣次数。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = Ink)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = inviteInput,
+                    onValueChange = { inviteInput = it.uppercase(Locale.US).take(16) },
+                    singleLine = true,
+                    placeholder = { Text("输入邀请码 ZXS-XXXX-XXXX", fontSize = 11.sp) },
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Ink, unfocusedTextColor = Ink, cursorColor = Teal,
+                        focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite
+                    )
+                )
+                Box(
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(TealBtn).clickable {
+                        val res = com.zhaoxi.app.rocket.StarshipInviteStore.redeem(ctx, inviteInput)
+                        inviteMsg = Pair(res.status == com.zhaoxi.app.rocket.StarshipInviteLogic.RedeemStatus.SUCCESS, res.messageZh)
+                        if (res.status == com.zhaoxi.app.rocket.StarshipInviteLogic.RedeemStatus.SUCCESS) {
+                            inviteInput = ""
+                            onInviteChanged()
+                        }
+                    }.padding(horizontal = 13.dp, vertical = 11.dp)
+                ) { Text("免费兑换", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1) }
+            }
+            val im = inviteMsg
+            if (im != null) {
+                Text(im.second, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = if (im.first) TealStrong else CoralStrong)
             }
         }
     }
@@ -527,34 +622,44 @@ private fun DrawScope.drawMiniLabel(s: String, x: Float, y: Float, sp: Float, de
     drawContext.canvas.nativeCanvas.drawText(s, x, y, p)
 }
 
-// ================================================================ 3. 座位俯视图（非列表，具体舱位平面选座）
+// ================================================================ 3. 座位俯视图（随火箭型号变化的专属舱位平面）
 
 @Composable
 internal fun StageCabinView(
+    rocketModel: AstroCatalog.RocketModel,
+    seats: List<AstroCatalog.CabinSeat>,
     selectedSeat: AstroCatalog.CabinSeat, onSelectSeat: (String) -> Unit,
-    customDeposit: Int?, onDepositCustom: (Int?) -> Unit,
-    userCoins: Int, unlocked: Boolean,
+    rideQuote: RocketFlightLogic.RideQuote,
+    onSwitchTrial: () -> Unit,
     onBack: () -> Unit, onNext: () -> Unit
 ) {
-    var depositInput by remember(customDeposit) { mutableStateOf(customDeposit?.toString() ?: "") }
-    val effectiveDeposit = customDeposit ?: selectedSeat.priceCoins
-    val quote = RocketFlightLogic.quoteSeatTicket(selectedSeat, userCoins, customDeposit, allowScholarship = false)
+    val bizCount = seats.count { it.seatClass == AstroCatalog.SeatClass.BUSINESS }
+    val ecoCount = seats.size - bizCount
+    val cols = (seats.filter { it.seatClass == AstroCatalog.SeatClass.ECONOMY }.maxOfOrNull { it.gridCol } ?: 2) + 1
+    val layoutDesc = if (bizCount > 0) "商务舱 $bizCount 席宽座 + 经济舱 $ecoCount 席（${cols} 列布局）" else "小型体验小舱 $ecoCount 席（3 列紧凑布局）"
 
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("💺 星舰座位俯视图（点选具体座位）", fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
-        Text("琥珀金为商务舱独立宽座（前舱 3 排），青蓝为经济舱（后舱 3 排）；座位在图上直接点击。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("💺 ${rocketModel.shortName} 专属座位俯视图", fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+            Box(Modifier.clip(RoundedCornerShape(8.dp)).background(TealSoft).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                Text("Rank ${rocketModel.rank} · ${seats.size} 席", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TealStrong)
+            }
+        }
+        Text("$layoutDesc（不同火箭舱位排布不同）。琥珀金为商务宽座，青蓝为经济座，直接在图上点选座位。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
 
         SeatTopViewCanvas(
-            seats = AstroCatalog.cabinSeats,
+            seats = seats,
+            ecoColumns = rocketModel.ecoColumns,
+            isTrialCabin = rocketModel.isTrialRocket,
             selectedSeat = selectedSeat,
             onSelectSeat = onSelectSeat,
-            modifier = Modifier.fillMaxWidth().height(455.dp)
+            modifier = Modifier.fillMaxWidth().height(470.dp)
         )
 
-        // 选中座位信息卡
+        // 选中座位信息卡（浅色软底配高对比字）
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                 .background(if (selectedSeat.seatClass == AstroCatalog.SeatClass.BUSINESS) Paper else TealSoft)
@@ -564,66 +669,37 @@ internal fun StageCabinView(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.clip(RoundedCornerShape(8.dp)).background(if (selectedSeat.seatClass == AstroCatalog.SeatClass.BUSINESS) Color(0xFFB7791F) else Teal).padding(horizontal = 8.dp, vertical = 4.dp)
+                    Modifier.clip(RoundedCornerShape(8.dp)).background(if (selectedSeat.seatClass == AstroCatalog.SeatClass.BUSINESS) Color(0xFFB7791F) else TealBtn).padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(selectedSeat.seatClass.labelZh, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
                 Spacer(Modifier.width(7.dp))
-                Text("${selectedSeat.code} · ${selectedSeat.nameZh}", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${selectedSeat.code} · ${selectedSeat.nameZh}", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(selectedSeat.descZh, fontFamily = Sans, fontSize = 11.sp, lineHeight = 15.sp, color = InkSoft)
-            Text("窗户/仪表视角：${viewKindLabel(selectedSeat.viewKind)} ｜ 本座标价押金 ${selectedSeat.priceCoins} 工分", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+            Text("窗户/仪表视角：${viewKindLabel(selectedSeat.viewKind)} ｜ 座位标价 ${selectedSeat.priceCoins} 工分", fontFamily = Sans, fontSize = 10.5.sp, color = Ink)
         }
 
-        // 押金自定义设置（默认按座位标价，可一键恢复标价或自定义任意整数）
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PaperDeep).padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("船票押金设置", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-                Text("当前 ${effectiveDeposit} 工分" + if (customDeposit != null) "（自定义）" else "（座位标价）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealStrong)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // 押金/免费说明（取消自定义押金与助学金：按所选舱位标价直接交押金，小火箭免费，邀请码可免押金）
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PaperDeep).padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(rideQuote.explainZh, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = Ink)
+            if (!rocketModel.isTrialRocket && (rideQuote.lockedByFocus || rideQuote.insufficient)) {
                 Box(
-                    Modifier.clip(RoundedCornerShape(10.dp)).background(if (customDeposit == null) InkSolid else CardWhite)
-                        .clickable { onDepositCustom(null) }.padding(horizontal = 11.dp, vertical = 8.dp)
-                ) { Text("按座位标价", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (customDeposit == null) Lime else Ink) }
-                listOf(100, 150, 200).forEach { v ->
-                    val on = customDeposit == v
-                    Box(
-                        Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) InkSolid else CardWhite)
-                            .clickable { onDepositCustom(v); depositInput = v.toString() }.padding(horizontal = 10.dp, vertical = 8.dp)
-                    ) { Text("${v}工分", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink) }
-                }
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(TealBtn).clickable(onClick = onSwitchTrial).padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text("🎁 现在免费体验：换「流萤」小型火箭免费飞一趟 →", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = depositInput,
-                    onValueChange = { depositInput = it.filter { c -> c.isDigit() }.take(4) },
-                    singleLine = true,
-                    placeholder = { Text("自填押金 0–2000", fontSize = 11.sp) },
-                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    keyboardActions = KeyboardActions(onDone = {
-                        val v = depositInput.toIntOrNull()
-                        if (v != null) onDepositCustom(v.coerceIn(0, 2000))
-                    }),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
-                )
-                Box(
-                    Modifier.clip(RoundedCornerShape(10.dp)).background(InkSolid).clickable {
-                        val v = depositInput.toIntOrNull()
-                        if (v != null) onDepositCustom(v.coerceIn(0, 2000))
-                    }.padding(horizontal = 14.dp, vertical = 11.dp)
-                ) { Text("应用押金", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Lime) }
-            }
-            Text(quote.explainZh, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = InkSoft)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-                Text("← 换目的地", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                Text("← 换目的地", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
             }
             Box(Modifier.weight(2f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable(onClick = onNext), contentAlignment = Alignment.Center) {
-                Text(if (unlocked) "确认座位 · 去打印船票 →" else "预览打印船票样式 →", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Lime)
+                Text(if (rideQuote.canIssue) "确认座位 · 去抽船票 →" else "预览抽纸船票动画 →", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Lime)
             }
         }
     }
@@ -641,15 +717,17 @@ private data class SeatRect(val seat: AstroCatalog.CabinSeat, val rect: Rect)
 
 @Composable
 private fun SeatTopViewCanvas(
-    seats: List<AstroCatalog.CabinSeat>, selectedSeat: AstroCatalog.CabinSeat, onSelectSeat: (String) -> Unit, modifier: Modifier = Modifier
+    seats: List<AstroCatalog.CabinSeat>, ecoColumns: Int, isTrialCabin: Boolean,
+    selectedSeat: AstroCatalog.CabinSeat, onSelectSeat: (String) -> Unit, modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current.density
     val seatRects = remember { mutableListOf<SeatRect>() }
+    val latestOnSelect = androidx.compose.runtime.rememberUpdatedState(onSelectSeat)
 
     Canvas(
-        modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFF0E1930)).pointerInput(seats.size) {
+        modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFF0E1930)).pointerInput(seats, onSelectSeat) {
             detectTapGestures { pos ->
-                seatRects.firstOrNull { sr -> sr.rect.inflate(6.dp.toPx()).contains(pos) }?.let { onSelectSeat(it.seat.id) }
+                seatRects.firstOrNull { sr -> sr.rect.inflate(6.dp.toPx()).contains(pos) }?.let { latestOnSelect.value(it.seat.id) }
             }
         }
     ) {
@@ -670,65 +748,74 @@ private fun SeatTopViewCanvas(
         drawPath(hullPath, Color(0xFF1B2A46))
         drawPath(hullPath, Color(0xFF64748B), style = Stroke(width = 2f * density))
 
-        // 机头驾驶舱门舱线 + 标签
         drawLine(Color(0xFF475569), Offset(w * 0.16f, h * 0.115f), Offset(w * 0.84f, h * 0.115f), strokeWidth = 1.6f)
-        drawNativeText("舰头驾驶舱 · 向前 ▲", cx, h * 0.085f, 9.5f, density, 0xFF94A3B8.toInt())
+        drawNativeText("舰头驾驶舱 · 向前 ▲", cx, h * 0.085f, 9.5f, density, 0xFFCBD5E1.toInt())
 
-        // 商务舱区背景带与标题
-        drawRoundRect(Color(0xFF2B2414), topLeft = Offset(w * 0.13f, h * 0.125f), size = Size(w * 0.74f, h * 0.245f), cornerRadius = CornerRadius(10f))
-        drawNativeText("商务舱 BUSINESS · 独立宽座 2-0 布局", cx, h * 0.142f, 8.5f, density, 0xFFFFD54F.toInt())
+        val bizSeats = seats.filter { it.seatClass == AstroCatalog.SeatClass.BUSINESS }
+        val ecoSeats = seats.filter { it.seatClass == AstroCatalog.SeatClass.ECONOMY }
+        val bizRows = (bizSeats.maxOfOrNull { it.gridRow } ?: -1) + 1
+        val ecoRows = maxOf(1, (ecoSeats.maxOfOrNull { it.gridRow } ?: -1) + 1)
+        val cols = maxOf(3, (ecoSeats.maxOfOrNull { it.gridCol } ?: (ecoColumns - 1)) + 1).coerceAtMost(4)
 
-        // 中间过道虚线
-        var ay = h * 0.145f
-        while (ay < h * 0.85f) {
-            drawLine(Color(0x555B708C), Offset(cx, ay), Offset(cx, ay + 8f), strokeWidth = 1.5f)
-            ay += 15f
+        val yTop = h * 0.126f
+        val yBot = h * 0.885f
+        val availH = yBot - yTop
+        var ecoBoxTop = yTop
+
+        if (bizRows > 0) {
+            val bizBoxH = availH * (bizRows.toFloat() / (bizRows + ecoRows + 1.8f))
+            drawRoundRect(Color(0xFF2B2414), topLeft = Offset(w * 0.13f, yTop), size = Size(w * 0.74f, bizBoxH), cornerRadius = CornerRadius(10f))
+            drawNativeText("商务舱 BUSINESS · 独立宽座", cx, yTop + 12.dp.toPx(), 8.5f, density, 0xFFFFD54F.toInt())
+
+            val bizAreaTop = yTop + 17.dp.toPx()
+            val bizAreaH = (bizBoxH - 20.dp.toPx()).coerceAtLeast(30f)
+            val bizPitch = bizAreaH / bizRows
+            val bizH = (bizPitch * 0.60f).coerceAtMost(h * 0.054f)
+            val bizW = w * 0.15f
+            for (s in bizSeats) {
+                val leftX = if (s.gridCol == 0) cx - bizW - w * 0.07f else cx + w * 0.07f
+                val topY = bizAreaTop + s.gridRow * bizPitch
+                val r = drawSeatShape(s, leftX, topY, bizW, bizH, isBusiness = true, selected = s.id == selectedSeat.id, density = density)
+                seatRects.add(SeatRect(s, r))
+                drawNativeText("${s.priceCoins}", leftX + bizW / 2, topY + bizH + 8.dp.toPx() * 0.85f, 7.5f, density, if (s.id == selectedSeat.id) 0xFF5EEAD4.toInt() else 0xFFE2C275.toInt())
+            }
+            val galleyY = yTop + bizBoxH + 2.dp.toPx()
+            drawRoundRect(Color(0xFF334155), topLeft = Offset(w * 0.15f, galleyY), size = Size(w * 0.70f, 16.dp.toPx()), cornerRadius = CornerRadius(4f))
+            drawNativeText("配餐间 / 气闸通道", cx, galleyY + 11.5.dp.toPx(), 8f, density, 0xFFE2E8F0.toInt())
+            ecoBoxTop = galleyY + 20.dp.toPx()
         }
 
-        // 两侧舷窗（沿机身左右边缘）
-        for (i in 0 until 11) {
-            val py = h * (0.16f + i * 0.062f)
-            drawRoundRect(Color(0xFF38BDF8).copy(alpha = 0.35f), topLeft = Offset(w * 0.072f, py), size = Size(w * 0.018f, h * 0.026f), cornerRadius = CornerRadius(4f))
-            drawRoundRect(Color(0xFF38BDF8).copy(alpha = 0.35f), topLeft = Offset(w * 0.91f, py), size = Size(w * 0.018f, h * 0.026f), cornerRadius = CornerRadius(4f))
+        // 经济舱/体验小舱区
+        val ecoBoxH = (yBot - ecoBoxTop).coerceAtLeast(120.dp.toPx())
+        drawRoundRect(Color(0xFF0F2C38), topLeft = Offset(w * 0.12f, ecoBoxTop), size = Size(w * 0.76f, ecoBoxH), cornerRadius = CornerRadius(12f))
+        drawNativeText(
+            if (isTrialCabin) "流萤小型体验舱 · 全员免费试用" else "经济舱 ECONOMY · 押金直接按标价",
+            cx, ecoBoxTop + 12.dp.toPx(), 8.5f, density, 0xFF7DD3FC.toInt()
+        )
+
+        val colSpacing = w * (if (cols == 3) 0.19f else 0.175f)
+        val colLabels4 = listOf("A", "C", "D", "F")
+        val colLabels3 = listOf("A", "B", "C")
+        val ecoW = colSpacing * 0.72f
+        for (j in 0 until cols) {
+            val centerX = cx + (j - (cols - 1) / 2f) * colSpacing
+            drawNativeText(if (cols == 3) colLabels3[j] else colLabels4[j], centerX, ecoBoxTop + 29.dp.toPx(), 8.5f, density, 0xFF93C5FD.toInt())
         }
 
-        // 商务舱 3 排 × 2 座（gridCol 0 左宽座、1 右宽座）
-        val bizW = w * 0.165f
-        val bizH = h * 0.054f
-        val bizRowsY = listOf(h * 0.178f, h * 0.242f, h * 0.306f)
-        for (s in seats.filter { it.seatClass == AstroCatalog.SeatClass.BUSINESS }) {
-            val leftX = if (s.gridCol == 0) cx - bizW - w * 0.08f else cx + w * 0.08f
-            val topY = bizRowsY[s.gridRow.coerceIn(0, 2)]
-            val r = drawSeatShape(s, leftX, topY, bizW, bizH, isBusiness = true, selected = s.id == selectedSeat.id, density = density)
-            seatRects.add(SeatRect(s, r))
-        }
-
-        // 厨房/盥洗室功能舱段隔板
-        drawRoundRect(Color(0xFF334155), topLeft = Offset(w * 0.15f, h * 0.372f), size = Size(w * 0.16f, h * 0.028f), cornerRadius = CornerRadius(4f))
-        drawRoundRect(Color(0xFF334155), topLeft = Offset(w * 0.69f, h * 0.372f), size = Size(w * 0.16f, h * 0.028f), cornerRadius = CornerRadius(4f))
-        drawNativeText("配餐间 / 气闸通道", cx, h * 0.392f, 8f, density, 0xFFCBD5E1.toInt())
-
-        // 经济舱区背景与列号 A C D F
-        drawRoundRect(Color(0xFF0F2C38), topLeft = Offset(w * 0.12f, h * 0.41f), size = Size(w * 0.76f, h * 0.395f), cornerRadius = CornerRadius(12f))
-        drawNativeText("经济舱 ECONOMY · A C 过道 D F", cx, h * 0.428f, 8.5f, density, 0xFF7DD3FC.toInt())
-
-        val colXs = listOf(w * 0.20f, w * 0.33f, w * 0.55f, w * 0.68f)
-        val ecoW = w * 0.12f
-        val ecoH = h * 0.062f
-        val colLabels = listOf("A", "C", "D", "F")
-        colXs.forEachIndexed { idx, x -> drawNativeText(colLabels[idx], x + ecoW / 2, h * 0.45f, 8.5f, density, 0xFF93C5FD.toInt()) }
-
-        val ecoRowYs = listOf(h * 0.465f, h * 0.565f, h * 0.665f)
-        for (s in seats.filter { it.seatClass == AstroCatalog.SeatClass.ECONOMY }) {
-            val leftX = colXs[s.gridCol.coerceIn(0, 3)]
-            val topY = ecoRowYs[s.gridRow.coerceIn(0, 2)]
+        val ecoAreaTop = ecoBoxTop + 34.dp.toPx()
+        val ecoAreaH = (ecoBoxH - 39.dp.toPx()).coerceAtLeast(60f)
+        val pitch = ecoAreaH / ecoRows
+        val ecoH = (pitch * 0.62f).coerceAtMost(h * 0.058f)
+        for (s in ecoSeats) {
+            val centerX = cx + (s.gridCol - (cols - 1) / 2f) * colSpacing
+            val leftX = centerX - ecoW / 2
+            val topY = ecoAreaTop + s.gridRow * pitch + (pitch - ecoH) * 0.3f
             val r = drawSeatShape(s, leftX, topY, ecoW, ecoH, isBusiness = false, selected = s.id == selectedSeat.id, density = density)
             seatRects.add(SeatRect(s, r))
-            // 座位下方标价小字
-            drawNativeText("${s.priceCoins}", leftX + ecoW / 2, topY + ecoH + 10.5f * density * 0.72f, 7.5f, density, if (s.id == selectedSeat.id) 0xFF5EEAD4.toInt() else 0xFF94A3B8.toInt())
+            drawNativeText("${s.priceCoins}", centerX, topY + ecoH + 7.5.dp.toPx() * 0.85f, 7.2f, density, if (s.id == selectedSeat.id) 0xFF5EEAD4.toInt() else 0xFF94A3B8.toInt())
         }
 
-        // 尾舱发动机组示意
+        // 尾舱发动机喷管示意
         for (i in -1..1) {
             val ex = cx + i * w * 0.14f
             drawPath(Path().apply {
@@ -749,21 +836,16 @@ private fun DrawScope.drawSeatShape(
         isBusiness -> Color(0xFFD99A2B)
         else -> Color(0xFF1F6E7C)
     }
-    // 坐垫底影与扶手
     drawRoundRect(Color(0x66000000), topLeft = Offset(left + 2f, top + 4f), size = Size(w, h), cornerRadius = CornerRadius(8f))
-    // 扶手
     drawRoundRect(if (isBusiness) Color(0xFFB7791F) else Color(0xFF155A66), topLeft = Offset(left - w * 0.11f, top + h * 0.28f), size = Size(w * 0.10f, h * 0.62f), cornerRadius = CornerRadius(3f))
     drawRoundRect(if (isBusiness) Color(0xFFB7791F) else Color(0xFF155A66), topLeft = Offset(left + w * 1.01f, top + h * 0.28f), size = Size(w * 0.10f, h * 0.62f), cornerRadius = CornerRadius(3f))
-    // 主椅身
     drawRoundRect(bg, topLeft = Offset(left, top), size = Size(w, h), cornerRadius = CornerRadius(if (isBusiness) 9f else 7f))
-    // 靠背内衬线（上部 45% 为靠背）
     drawRoundRect(bg.darkenSeat(0.16f), topLeft = Offset(left + w * 0.12f, top + h * 0.08f), size = Size(w * 0.76f, h * 0.42f), cornerRadius = CornerRadius(5f))
     if (selected) {
         drawRoundRect(Color(0xFFFFFFFF), topLeft = Offset(left - 2.5f, top - 2.5f), size = Size(w + 5f, h + 5f), cornerRadius = CornerRadius(10f), style = Stroke(width = 2.2f * density * 0.6f))
     }
-    // 座位号
     val txtCol = if (selected || isBusiness) 0xFF1A1205.toInt() else 0xFFFFFFFF.toInt()
-    drawNativeText(s.code, left + w / 2, top + h * 0.76f, if (isBusiness) 9f else 8.2f, density, txtCol, bold = true)
+    drawNativeText(s.code, left + w / 2, top + h * 0.74f, if (isBusiness) 9f else 8.2f, density, txtCol, bold = true)
     return r
 }
 
@@ -777,17 +859,18 @@ private fun DrawScope.drawNativeText(s: String, x: Float, y: Float, sp: Float, d
     drawContext.canvas.nativeCanvas.drawText(s, x, y, p)
 }
 
-// ================================================================ 4. 打印机船票（从出票口向下滑动打印）
+// ================================================================ 4. 打印机船票（整张内容已固定，像抽纸一样向下抽出）
 
 @Composable
 internal fun StageTicketView(
     dest: AstroCatalog.Destination, seat: AstroCatalog.CabinSeat, site: AstroCatalog.LaunchSite, date: LocalDate, durationMin: Int,
     ticketNo: String, alias: String, onAliasChange: (String) -> Unit, userCoins: Int,
-    quote: RocketFlightLogic.TicketQuote,
-    allowScholarship: Boolean, onAllowScholarshipChange: (Boolean) -> Unit,
-    unlocked: Boolean, onBack: () -> Unit, onIssue: () -> Unit, onHint: (String) -> Unit = {}, inlineHint: String = ""
+    rocketModel: AstroCatalog.RocketModel,
+    quote: RocketFlightLogic.RideQuote,
+    onSwitchTrial: () -> Unit,
+    onBack: () -> Unit, onIssue: () -> Unit, onHint: (String) -> Unit = {}, inlineHint: String = ""
 ) {
-    val ticketH = 286.dp
+    val ticketH = 304.dp
     val printAnim = remember(ticketNo) { Animatable(0f) }
     var printDone by remember(ticketNo) { mutableStateOf(false) }
     var ledTick by remember { mutableStateOf(false) }
@@ -795,23 +878,35 @@ internal fun StageTicketView(
     LaunchedEffect(ticketNo) {
         printAnim.snapTo(0f)
         printDone = false
-        // 模拟热敏打印机分段走纸的细腻推进感（整体线性，叠加极轻微机械脉动）
         val startMs = System.currentTimeMillis()
         while (true) {
             val elapsed = System.currentTimeMillis() - startMs
-            val raw = (elapsed / 2150f).coerceIn(0f, 1f)
-            val microStep = (sin(raw * 90f) * 0.0035f).coerceIn(-0.0035f, 0.0035f)
-            printAnim.snapTo((raw + microStep).coerceIn(0f, 1f))
-            ledTick = (elapsed / 180L) % 2L == 0L
+            val raw = (elapsed / 1850f).coerceIn(0f, 1f)
+            printAnim.snapTo(raw)
+            ledTick = (elapsed / 160L) % 2L == 0L
             if (raw >= 1f) break
-            kotlinx.coroutines.delay(32L)
+            kotlinx.coroutines.delay(16L)
         }
         printAnim.snapTo(1f)
         printDone = true
     }
 
+    val depositText = when (quote.mode) {
+        RocketFlightLogic.TicketMode.FREE_TRIAL -> "0 工分 · 免费试用"
+        RocketFlightLogic.TicketMode.INVITE_FREE -> "0 工分 · 邀请码免费票"
+        RocketFlightLogic.TicketMode.NORMAL_DEPOSIT -> "${quote.depositCoins} 工分"
+    }
+    val badgeText: String? = when {
+        !quote.canIssue -> "预览样票"
+        quote.mode == RocketFlightLogic.TicketMode.FREE_TRIAL -> "免费试用票"
+        quote.mode == RocketFlightLogic.TicketMode.INVITE_FREE -> "邀请免费票"
+        else -> null
+    }
+    // 缓动后整纸刚体下滑进度：纸上所有文字内容自始至终固定完整，不做逐行显示/淡入
+    val pullP = FastOutSlowInEasing.transform(printAnim.value.coerceIn(0f, 1f))
+
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-        // 打印机机壳出纸口
+        // 打印机机壳出纸口（固定高度不透明）
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(Brush.verticalGradient(listOf(Color(0xFF334155), Color(0xFF0F172A)))).padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
@@ -819,65 +914,62 @@ internal fun StageTicketView(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(if (printDone) Color(0xFF34D399) else if (ledTick) Color(0xFF22D3EE) else Color(0xFF164E63)))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (printDone) "打印完成 · 票纸已就绪" else "票务终端出票中 · 正在向下滑动打印…", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE2E8F0), modifier = Modifier.weight(1f))
-                    Text(seat.seatClass.labelZh, fontFamily = Sans, fontSize = 10.sp, color = Color(0xFFFFD54F), fontWeight = FontWeight.Bold)
+                    Text(if (printDone) "出票完成 · 整张票纸已抽出" else "正在向下抽船票 · 整张票纸滑出中…", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE2E8F0), modifier = Modifier.weight(1f))
+                    Text(rocketModel.shortName + " · " + seat.seatClass.labelZh, fontFamily = Sans, fontSize = 10.sp, color = Color(0xFFFFD54F), fontWeight = FontWeight.Bold)
                 }
                 Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF020617)))
             }
         }
 
-        // 票纸视窗：高度从 0 逐渐增大，票纸本体固定在顶部不动 → 从上方出纸口向下逐渐滑出
-        val revealedH = if (printDone) ticketH else (ticketH * printAnim.value).coerceAtLeast(1.dp)
+        // 抽纸视口：视口高度固定为整张票纸高度，按钮全程不跳动；整张票纸作为刚体从出纸口向下滑出（底部条码先露出向下走）
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-            Box(Modifier.fillMaxWidth().height(revealedH).clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))) {
-                Box(Modifier.fillMaxWidth().height(ticketH)) {
+            Box(
+                Modifier.fillMaxWidth().height(ticketH).clip(RectangleShape).background(PaperDeep)
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().height(ticketH)
+                        .graphicsLayer { translationY = -(size.height * (1f - pullP)) }
+                ) {
                     TicketPaper(
                         dest = dest, seat = seat, site = site, date = date, durationMin = durationMin, ticketNo = ticketNo,
-                        alias = alias, depositText = if (quote.scholarship) "0（助学金票）" else "${quote.depositCoins} 工分",
-                        previewWatermark = !unlocked
+                        alias = alias, depositText = depositText, badgeText = badgeText, rocketShortName = rocketModel.shortName
                     )
                 }
             }
             if (!printDone) {
-                // 打印头激光线随纸前沿向下移动
-                Box(
-                    Modifier.fillMaxWidth().height(3.dp).background(Brush.horizontalGradient(listOf(Color(0x004DD0E1), Color(0xFF4DD0E1), Color(0x004DD0E1))))
-                )
+                Box(Modifier.fillMaxWidth().height(3.dp).background(Brush.horizontalGradient(listOf(Color(0x004DD0E1), Color(0xFF4DD0E1), Color(0x004DD0E1)))))
             }
         }
 
         OutlinedTextField(
             value = alias, onValueChange = onAliasChange, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            label = { Text("乘客代号（最多 8 字，仅本机显示）", fontSize = 11.sp) },
-            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
+            label = { Text("乘客代号（票面上优先展示，仅本机显示）", fontSize = 11.sp) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Ink, unfocusedTextColor = Ink, focusedLabelColor = TealStrong, unfocusedLabelColor = InkSoft,
+                cursorColor = Teal, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite
+            )
         )
 
         // 票价说明与校验状态
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (quote.insufficient) CoralSoft else TealSoft).padding(11.dp)
-        ) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (!quote.canIssue) CoralSoft else TealSoft).padding(11.dp)) {
             Text(quote.explainZh, fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = Ink)
         }
 
-        // 工分不足时提供显式可勾选的 0 押金助学金开关（默认不勾，不偷偷免押）
-        if (!quote.scholarship && (quote.insufficient || allowScholarship)) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).clickable { onAllowScholarshipChange(!allowScholarship) }.padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // 圆形单选符号（非打钩列表样式）
-                Box(
-                    Modifier.size(18.dp).clip(CircleShape).border(1.8.dp, if (allowScholarship) Teal else InkFaint, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) { if (allowScholarship) Box(Modifier.size(10.dp).clip(CircleShape).background(Teal)) }
-                Spacer(Modifier.width(8.dp))
-                Text("工分不足时使用 0 押金助学金票（完成仍发放专注奖励）", fontFamily = Sans, fontSize = 10.5.sp, color = Ink)
-            }
+        // 工分/时长不够时的直接出路（替代原助学金开关）：一键改选免费小火箭
+        if (!quote.canIssue && (quote.lockedByFocus || quote.insufficient)) {
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(TealBtn).clickable(onClick = onSwitchTrial).padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) { Text("🎁 不卡人：改用「流萤」小火箭免费体验一次 →", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White) }
         }
 
-        if (!unlocked) {
+        if (!quote.canIssue) {
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PaperDeep).padding(10.dp)) {
-                Text("当前为预览模式：打印船票动画与样式可直接观看；需累计专注满 60 分钟且工分 > 50 后，才能正式扣押金出票并点火。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
+                Text(
+                    if (quote.lockedByFocus) "当前这张正式舱位票仅为预览样式（右上角标「预览样票」）；累计专注满 60 分钟即可解锁，或直接点上方按钮免费坐小火箭。"
+                    else "当前押金工分不足，可点上方免费小火箭直接体验，或换低价座位/去底部用邀请码。",
+                    fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = Ink
+                )
             }
         }
 
@@ -885,17 +977,16 @@ internal fun StageTicketView(
             Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(14.dp)).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
                 Text("← 重选座位", fontFamily = Sans, fontSize = 12.sp, color = Ink)
             }
-            val canIssue = unlocked && !quote.insufficient && printDone
+            val canIssue = quote.canIssue && printDone
             Box(
                 Modifier.weight(2.2f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(if (canIssue) InkSolid else PaperDeep)
                     .clickable {
-                        // 即使视觉禁用态也消费本次点击，绝不穿透到底层页面；同时明确提示原因
                         if (canIssue) onIssue()
                         else onHint(
                             when {
-                                !unlocked -> "星舰尚未解锁：需累计专注 ≥ 60 分钟且工分 > 50（当前为预览）"
-                                !printDone -> "船票正在打印中，请等走纸完成再领取"
-                                quote.insufficient -> "押金工分不足：可调低自定义押金、换低价座位或勾选助学金票"
+                                !printDone -> "船票正在从出纸口抽出，请等走纸完成再领取"
+                                quote.lockedByFocus -> "正式火箭需累计专注满 60 分钟解锁；可免费坐流萤小火箭或用底部邀请码"
+                                quote.insufficient -> "押金工分不足：可换低押金座位、免费坐流萤小火箭或用邀请码"
                                 else -> "请稍候再试"
                             }
                         )
@@ -903,13 +994,13 @@ internal fun StageTicketView(
                 contentAlignment = Alignment.Center
             ) {
                 val label = when {
-                    !unlocked -> "未解锁星舰 · 暂不可正式出票"
-                    !printDone -> "正在打印船票…"
-                    quote.insufficient -> "工分不足 · 请调押金或勾选助学金"
-                    quote.scholarship -> "领取 0 押金助学金票 · 进入安检 →"
-                    else -> "领取船票（押金 ${quote.depositCoins}）· 进入安检 →"
+                    !printDone -> "正在抽出船票…"
+                    quote.mode == RocketFlightLogic.TicketMode.FREE_TRIAL -> "免费领试用船票（0 押金）· 进入安检 →"
+                    quote.mode == RocketFlightLogic.TicketMode.INVITE_FREE -> "用邀请免费票领船 · 进入安检 →"
+                    !quote.canIssue -> if (quote.lockedByFocus) "正式星舰未解锁 · 可预览票样" else "工分不足付押金 · 可换免费小火箭"
+                    else -> "领取船票（直接交押金 ${quote.depositCoins}）· 进入安检 →"
                 }
-                Text(label, fontFamily = Sans, fontSize = if (label.length > 15) 11.sp else 12.5.sp, fontWeight = FontWeight.Bold, color = if (canIssue) Lime else InkFaint, maxLines = 2)
+                Text(label, fontFamily = Sans, fontSize = if (label.length > 15) 11.sp else 12.5.sp, fontWeight = FontWeight.Bold, color = if (canIssue) Lime else InkSoft, maxLines = 2)
             }
         }
         if (inlineHint.isNotBlank()) {
@@ -921,48 +1012,61 @@ internal fun StageTicketView(
 @Composable
 private fun TicketPaper(
     dest: AstroCatalog.Destination, seat: AstroCatalog.CabinSeat, site: AstroCatalog.LaunchSite, date: LocalDate,
-    durationMin: Int, ticketNo: String, alias: String, depositText: String, previewWatermark: Boolean
+    durationMin: Int, ticketNo: String, alias: String, depositText: String, badgeText: String?, rocketShortName: String
 ) {
+    // 整张票纸固定深色星航票面 + 固定高对比浅字（深浅色模式都不变，杜绝深底黑字看不见）
     Box(
-        Modifier.fillMaxWidth().height(286.dp).background(Brush.linearGradient(listOf(Color(0xFF131C38), Color(0xFF21376B)))).padding(16.dp)
+        Modifier.fillMaxWidth().height(304.dp).background(Brush.linearGradient(listOf(Color(0xFF16224A), Color(0xFF254586)))).padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("星舰航程票 · STARSHIP PASSAGE", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Lime)
-                if (previewWatermark) {
+                Text("星舰航程票 · STARSHIP PASSAGE", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Lime)
+                if (badgeText == "预览样票") {
                     Spacer(Modifier.width(6.dp))
                     Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0x33FFD54F)).padding(horizontal = 6.dp, vertical = 2.dp)) {
                         Text("预览样票", fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFE082))
                     }
+                } else if (badgeText != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0x3300E5A8)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                        Text(badgeText, fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6FF7D4))
+                    }
                 }
                 Spacer(Modifier.weight(1f))
-                Text("票号 " + ticketNo, fontFamily = Sans, fontSize = 9.sp, color = Color(0xFFB0BEC5))
+                Text("票号 " + ticketNo.takeLast(8), fontFamily = Sans, fontSize = 9.sp, color = Color(0xFFCFD8DC))
+            }
+            // 乘客代号优先展示（大号突出显示）
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0x33FFFFFF)).padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("乘客代号", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF90CAF9))
+                Spacer(Modifier.width(10.dp))
+                Text(alias.ifBlank { "星际旅客" }, fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(rocketShortName, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Lime)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(dest.nameZh, fontFamily = Display, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(dest.nameZh, fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(6.dp))
-                Box(Modifier.clip(RoundedCornerShape(6.dp)).background(if (seat.seatClass == AstroCatalog.SeatClass.BUSINESS) Color(0xFFD99A2B) else Teal).padding(horizontal = 7.dp, vertical = 3.dp)) {
-                    Text(seat.seatClass.labelZh, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0B1324))
+                Box(Modifier.clip(RoundedCornerShape(6.dp)).background(if (seat.seatClass == AstroCatalog.SeatClass.BUSINESS) Color(0xFFD99A2B) else Color(0xFF0B7D6A)).padding(horizontal = 7.dp, vertical = 3.dp)) {
+                    Text(seat.seatClass.labelZh, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (seat.seatClass == AstroCatalog.SeatClass.BUSINESS) Color(0xFF14231D) else Color.White)
                 }
             }
-            Text("${site.nameZh}（${String.format(Locale.US, "%.2f°N, %.2f°E", site.latDeg, site.lonDeg)}）出发", fontFamily = Sans, fontSize = 10.5.sp, color = Color(0xFF90CAF9))
+            Text("${site.nameZh}出发 · ${String.format(Locale.US, "%.2f°N", site.latDeg)}", fontFamily = Sans, fontSize = 10.sp, color = Color(0xFFBBDEFB))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TicketCell("乘客代号", alias, Modifier.weight(1f))
-                TicketCell("座位号", seat.code, Modifier.weight(1.2f))
+                TicketCell("座位号", seat.code, Modifier.weight(1f))
+                TicketCell("航行专注时长", "${durationMin} 分钟（强制）", Modifier.weight(1.2f))
+                TicketCell("船票押金", depositText, Modifier.weight(1.4f))
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TicketCell("航行专注时长", "${durationMin} 分钟（强制）", Modifier.weight(1f))
-                TicketCell("船票押金", depositText, Modifier.weight(1.1f))
-            }
-            Text("真实参考距离 " + dest.distanceLabelOn(date), fontFamily = Sans, fontSize = 10.sp, color = Color(0xFFB2DFDB))
-            Row(Modifier.fillMaxWidth().height(24.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("真实参考距离 " + dest.distanceLabelOn(date), fontFamily = Sans, fontSize = 9.5.sp, color = Color(0xFFB2DFDB), maxLines = 1)
+            Row(Modifier.fillMaxWidth().height(22.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 val seed = ticketNo.hashCode()
-                repeat(48) { i ->
-                    val w = if (((seed shr (i % 24)) and 1) == 1) 3.dp else 1.5.dp
-                    Box(Modifier.width(w).height(if (i % 5 == 0) 21.dp else 15.dp).background(Color(0xCCFFFFFF)))
+                repeat(52) { i ->
+                    val w = if (((seed shr (i % 24)) and 1) == 1) 2.5.dp else 1.3.dp
+                    Box(Modifier.width(w).height(if (i % 5 == 0) 20.dp else 14.dp).background(Color(0xE6FFFFFF)))
                 }
             }
-            Text("抵达全额退还押金 · 违规伞降不退 · 押金可自定义设置", fontFamily = Sans, fontSize = 9.sp, color = Color(0xFFB0BEC5))
+            Text("抵达全额退还押金 · 完成发专注工分 · 违规伞降不退押金", fontFamily = Sans, fontSize = 8.5.sp, color = Color(0xFFCFD8DC), maxLines = 1)
         }
     }
 }
@@ -970,7 +1074,7 @@ private fun TicketPaper(
 @Composable
 private fun TicketCell(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier) {
-        Text(label, fontFamily = Sans, fontSize = 9.5.sp, color = Color(0xFF90A4AE))
+        Text(label, fontFamily = Sans, fontSize = 9.sp, color = Color(0xFFB0BEC5))
         Text(value, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

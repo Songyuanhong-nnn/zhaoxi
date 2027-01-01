@@ -67,7 +67,7 @@ class V14LogicTest {
 
     @Test fun oldBackupWithoutNewFieldsStillDecodes() {
         // 旧版备份（无 wordCards / ledger 字段）也要能读：默认空集合
-        val old = """{"tasks":[],"checkins":[],"name":"Banana","habits":[]}"""
+        val old = """{"tasks":[],"checkins":[],"name":"OldUser","habits":[]}"""
         val d = TaskStore.decode(old)
         assertTrue(d.wordCards.isEmpty())
         assertTrue(d.wordKnown.isEmpty())

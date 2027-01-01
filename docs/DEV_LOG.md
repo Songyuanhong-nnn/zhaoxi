@@ -827,3 +827,96 @@
 ### 项目计划书与企业微信交付
 - 原件 `C:/Users/13951/Downloads/赛题1-序光年-项目计划书.docx` 已按三大创新点原位红字修订（22,580 字符、红字标记 446 处、Version 2.23.0、含标题/作者/DOI 参考文献），用户手改原稿备份在 D 盘 `计划书_修订工作区_20261231/`。
 - 已通过企业微信机器人私发到授权人本人（docx 文件 + 修订要点 Markdown），两次 `wecom-cli message aibot send` 均退出码 0 成功（发送遵守 `wecomcli-shared` 身份与隐私约束，未对外暴露内部 ID）。
+
+
+## v2.25.0（versionCode 313，2027-01-01）
+
+### 用户诉求与落地口径（按原话逐项映射）
+1. 任务在今天设置但想在之后某一天/某一周再次提醒，点开详情时要有入口能跳转到那一天并把任务复制过去：落地为「原任务保留 + 复制副本到目标日（done=false、新 id）+ 自动关闭详情并切到日历页定位那一天（复用既有 calendarFocus/focusDateIso 通道）」。
+2. 生日、节日等特色事项在今日 section「今日安排」的「最近进程」「最近安排」左侧加对应 emoji：新增 `data/ScheduleEmoji.kt` 统一映射；同时发现用户截图中左侧绿底白勾来自 `TaskType.TASK` 的 `Icons.Rounded.Check` 被当左侧大图标，一并把所有 `TaskCard` 左侧换成 `ScheduleEmoji.forTask` 专属 emoji。
+3. 不同火箭 rank、助推器多的去更远但押金更多；商务/价格选择直接交押金；去助学金票：4 火箭 Rank 1→4，射程 tier 1–6；取消 `customDeposit` 输入与 `allowScholarship` UI，`quoteRide` 三模式 `FREE_TRIAL / INVITE_FREE / NORMAL_DEPOSIT`。
+4. 船票内容已固定像抽纸一样从上往下抽，不是从上往下显示；乘客代号优先：旧版 `Box(height = revealedH)` 内钉住票纸顶部只放大裁切窗口 → 视觉永远先露票头后露条码（像逐行打印）；改为固定高度视口 + 整张 `TicketPaper` `graphicsLayer { translationY = -size.height*(1-pullP) }` 刚体下移，底部条码先出并向下走，纸上文字自始至终 100% 固定完整、无逐行 alpha。乘客代号移到票纸第一行主信息位。
+5. 显示框深、字体黑看不见：全工程括号配对扫描所有 `OutlinedTextFieldDefaults.colors(...)`，40 处未显式指定 `focusedTextColor` 的调用（含时长/押金/乘客代号/蓝牙简报等输入框）补齐高对比文字色（CardWhite/Paper 底用 `Ink`，固定深绿底 `0xFF14302A`/`0xFF102520` 用 `White`）；`TicketPaper` 票面与座位图标签对比提亮；精确作用域扫描深底 Box/Column/Row 内 `Text(color=Ink/Black)` 0 处。
+6. 助学金票干啥、不要分不够/时间不够就永远不行、应是解锁步骤；专注小镇的人星舰可试用，时长不够也能试用小型模型/小火箭，刚登用户免费体验；底部加邀请码（每码免费一次、只能用一次）生成 20 份企微发给用户：
+   - 流萤定为 `isTrialRocket=true` 的小型模型（6 席小舱），所有人（新注册用户同样）随时 0 押金免费试用近地轨道。
+   - 正式火箭解锁步骤为累计专注满 60 分钟（彻底去掉工分门槛与助学金票）；解锁后直接按座位标价交押金；时长/工分不足时给换低价座/一键免费坐小火箭/邀请码三条出路，绝不卡死。
+   - 邀请码 20 份由 Python `secrets` 随机生成（格式 `ZXS-XXXX-XXXX`），Kotlin 只存规范化后的 SHA-256 哈希集合（`StarshipInviteCodes.kt`，单测断言零明文），明文保存于 D 盘 `_work/v2250/invite_codes_20_plaintext.*` 并企微私发用户本人。核销用同步 `commit()` 把哈希写入 `used_hashes` 并 `credits+1` 防连点重复核销；出正式票时 `consumeCredit` 扣 1，未起飞从安检/票页退票 `refundCredit` 返还，起飞后生效不返还。纯本地零云数据库消耗。
+7. 不同火箭座位不同：`cabinSeatsForRocket` 分发流萤 6 席（3 列）/青鸾 10 席/赤霄 18 席（保留原 `cabinSeats` 兼容旧测试）/瑶光 24 席；`SeatTopViewCanvas` 改为按当前火箭商务行数、经济行数与列数动态均分空间与列中心坐标，切换火箭自动落到该火箭默认座位。
+8. 节日/手机日历自动并入的进程自动结束、不要做成还要勾选的任务 + 截图（`@image#1`）中「带一下沐浴露 / 带沐浴露和洗发水」各出现「09:00–09:45 进程」与「全天·任务事项（右侧空心勾选圆）」双胞胎：
+   - 截图根因：① 截图里四条均带 `📅 手机日历` 徽标即都来自 `device_calendar`，手机日历里存在同名定时事件与全天事件（ICS 订阅源或外部 Agent 写入），而 `DeviceCalendarImportPlan.activePool` 的 `timesClose` 对一方为 null 返回 false，放宽条件又要求 `ex.source.startsWith("mcp")`（而 MCP 拉下来的任务 `source` 可能是 `manual`）→ 全天条被当成新任务再插一条；② 全天/节日草稿 `itemKind=KIND_TASK` 使 `isProcess=false` 右侧画勾选圈；③ 左侧 `TaskType.TASK` icon 是 Check 绿勾强化「要勾选」观感。
+   - 修复：导入判重改 `ScheduleDedup.timesCompatible`（任一方无时间即相容）+ `titlesOverlap` 跨来源判重；草稿命中已有含糊全天托管项且本次有精确时间时升级保留项到精确时段；`collapseAutoSourceDuplicates` 折叠存量跨源同槽双胞胎并把 `records` 重定向到保留项（若保留项非日历来源则 `managed=false` 防覆盖，且不写删除指纹防误杀被合并的 `dc_` 事件）；节日与全天普通日历并入项（非生日纪念日）归 `KIND_PROCESS` 自动 23:59 结束；保留 `V2211` 契约（仅开始时刻普通项与生日/纪念日仍可手动勾选）。
+   - 多通道污染闭环：① `CalendarSync` 以前把 `device_calendar`/MCP 任务也镜像写回手机日历，现 `shouldMirrorToSystemCalendar` 只放行用户自建来源，并在写 DESCRIPTION 时加 `zhaoxi-owned:<id>` 标记、insert 前查同标题 ±60s 已有事件复用/清理重复行；`cleanupStaleMirrors` 在每次自动日历同步后台清理旧版误写的镜像事件（手机日历里的多余镜像也随之清掉）；② `DeviceCalendarImportPlan` 排除 `calName.contains("朝夕日程")` 与 `zhaoxi-owned:`/`zhaoxi-mcp-id:`；③ `ZhaoxiState.pushBody` 不再把 `dc_`/节日任务推上云端 MCP（防其进入云端 state 与 ICS 订阅源形成循环）；④ `ZhaoxiState.addTasksReplacing` 对自动来源 incoming 与现有未完成池做同槽拦截。
+9. 专注小镇跨年与倒计时全部删掉：删除左上角守岁/下一场烟花胶囊、`eggClockMs` 400ms 刷新协程、屏幕 10 秒倒数与烟花祝福大字、`drawFireworksLayer`（含每 5 分钟周期自动烟花）与 `drawSingleBurst`；`FestivalEggCatalog` 移除 `midnightCountdown` 字段与 `midnightCountdownRemainingMs`/`nextFireworkShow`（保留 NPC 民俗手持小物与静态祖师灯龛目录）。节日布景灯笼等静态陈设保留。
+10. 小镇雾太大、不要整个场景覆盖：去掉全屏 `drawRect(Color(0x14EAF0EE))` 白纱和 10 团高浓度重叠雾球，改为 5 团仅分布在屏幕上下边缘低位带（`cy` 在 0.16–0.19H 与 0.84–0.91H）的低透明度（峰值 `0.075*scaleK`）径向淡雾丝，中央 0.24–0.76 主活动区完全无雾遮挡；节日仍乘 0.22 缩减系数，路灯/手提灯暖光弥散层照旧在雾层之后绘制。
+
+
+### 测试与验证（持续补充最终构建与模拟器证据）
+- JVM 单测：隔离旧 XML 后全新执行 `testDebugUnitTest`（日志 `_work/v2250/test_run4.log`）**63 个测试类、478 项，0 failures / 0 errors / 0 skipped**（新增 `V2250FeaturesTest` 9 组覆盖日期复制解析/星期快捷项/副本字段保留、专属 emoji 与左侧无绿勾、截图同款「09:00+全天双胞胎」三种场景判重与存量折叠重定向/纯手动保护/ICS 名称与 `zhaoxi-owned` 排除、日历并入与节日自动结束且不回写手机日历、火箭 Rank/射程/6-10-18-24 席座位无重叠、`quoteRide` 小火箭免费/60 分钟解锁直交押金/无助学金/邀请码免费票、20 个邀请码哈希无零明文与单次核销防重、整张刚体抽纸源码契约与全工程输入框 `focusedTextColor` 零遗漏、小镇倒计时烟花清零与局部雾源码契约）。原始 XML 归档 `_work/v2250/xml_final/`。
+- Node MCP 测试：`zhaoxi-mcp` 原有 `test.js` 与 `test_dedup.js` 重新运行全部通过（日志 `_work/v2250/mcp_test_js.log` / `mcp_test_dedup.log`）。
+- 模拟器与正式包 E2E 最终实测结论：见下方「E2E 收口与模拟器环境干扰辨明」段。
+
+
+---
+
+## v2.25.0 追加：隐私去明文与组合链接编码、推广禁用与直下载、提醒分流、新年克制（2027-01-01 上午合并交付）
+
+### 用户诉求原文要点与全局边界判断
+- 用户明确要求：① 应用内不得出现个人及所在地任何信息（姓名宋沅鸿含全拼 `songyuanhong`、学号、学校楼名、所在地淮安等），真实地名改虚构地名；② 含姓名全拼或个人 GitHub 仓库/网址的链接在界面与静态配置中不可直接看出，用自研组合式可逆加密，下载小部件/更新时解密得真实地址；③「请我喝一杯咖啡 / 访问我的仓库 / 帮我点 star / 打赏」等入口当前禁用显示「敬请期待」，保留原内容与功能实现便于恢复；④ 矩阵下载器、Battery Link 及其他我的项目在 App 内点击直接执行下载，不跳外部网站或 GitHub 仓库页面；⑤ 跨年/新年快乐大块文案与装饰弱化只做克制呈现；⑥「明天提醒我带某物 / 记一下明后天要做什么」创建指定时间点提醒，不作专注任务也不作截止任务，作业/任务/项目进度沿用原方案，展示与专注流程区分清楚。
+- 保留未动的公开功能数据（非个人身份暴露，且改动会破坏核心功能）：真实天文发射场名称与经纬度（用户 v2.23 明确要求真实数据与来源）、全国城市天气拼音/坐标查询字典（工具查询功能本身）、用户本人 GitHub 账号仓库的 URL 在解密后仅用于内存网络请求（不在界面/静态配置出现）。自有 GitHub Pages 网页版域名为 `songyuanhong-nnn.github.io`（公开 Pages 域名，浏览器地址栏天然可见；页面源码/静态配置中的链接已改为密文运行期解密）。
+- 签名证书 DN 已知边界：沿用历史 `keystore.properties` 签名以保证所有老用户可直接覆盖安装（换 keystore 会触发 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 且破坏版本互传证书一致校验），其证书主题字段历史含 `L=Huaian, ST=Jiangsu`（在 APK 签名块而非 DEX/界面代码中）；DEX 代码与界面文案中 `Huaian/淮安/songyuanhong` 实测 0 命中。是否更换全新签名证书（需用户卸载旧版重装）留给用户拍板。
+
+### 自研组合编码管线实现（配方细节不写入源码注释）
+- 生成脚本 `vault_codec.py` 与固定种子参数 `vault_params.json` 只存于 D 盘 `_work/v2250/` 私有过程目录（位于 git 仓库目录之外，绝不入库或打进 APK）；Kotlin `app/src/main/java/com/zhaoxi/app/util/LinkResolver.kt` **只实现解码 `open(token)` 不实现编码函数**，三段 `IntArray` 种子在运行时合成 64 字节密钥 `K` 并洗牌生成 256 字节置换盒及其逆盒。
+- 管线层：4 字节头（魔数 `0x5A 0xC3` + 2 字节长度）→ 置换盒字节替换 → 位置相关模加 → 块宽 `[7,11,13]` 与互素步长 `[2,3,5]` 分块转置重排（尾块直传）→ 密文反馈链异或（`prev` 用前一字节密文自同步）→ 位置相关 ROL 位旋（1–5 位）→ 打乱顺序的非标准 64 字符表 base64 无填充编码。
+- 三端一致性验证：Python 加密 10 个正式 token + 66 个随机/中文/0–400 长度测试向量，Node 执行 JS 解码器 `__mkVault()()` 与 Python `unseal` 双向比对 **76/76 全部一致**；JUnit `V2250FeaturesTest.linkVaultCrossLanguageDecodeAndTokensWork` 再把 Python 生成的固定密文向量在 Kotlin `LinkResolver.open` 中还原验证通过。
+- 编码 token 落点：`VaultTokens`（A1–F1 共 13 个编码串）供 `UpdateChecker`（检查更新 API 与 Releases 页 getter 运行期解密）、`ReadingStore.SITE_NEWS_URL`（新闻源 getter 解密）、`GitHubStarVerifier`（`OWNER`/`FULL_REPO`/`HTML_URL` getter 解密，原类名属性名不变兼容既有测试）、`MainActivity` 原 `repoUrl/sponsorUrl` 使用。网页版 `app.js` 内嵌同构 `ZxVaultOpen` 解码函数运行时还原 `RELEASES_LATEST`/`RELEASES_PAGE`；官网 `download-links.js`（三副本字节一致）内嵌解码器并把 `REPO_API`/`LATEST_PAGE`/`ALL_PAGE` 改为密文解码，HTML 中所有个人链接静态 `href=""` 配 `data-zx-tok` 密文属性：功能下载与网页版链接由 JS 解密写入真实 `href`，仓库浏览类 `data-zx-promo-lock="1"` 永不解密写入 `href` 并禁用点击显示「敬请期待」。
+
+### 推广入口禁用但保留原实现（R8 不裁剪原理）
+- 新增 `data/ExternalEntrySwitch.kt`：通过 `SharedPreferences.getBoolean("external_promo_enabled", false)` 运行期读取（**非 `const val`**），R8 无法常量折叠删掉 `true` 分支，故原按钮文案、原 `Intent.ACTION_VIEW` 仓库跳转、原 Star 公开名单/Token 核验函数在源码和正式包字节码中均完整保留，后续把偏好 `external_promo_enabled` 设为 `true` 即恢复。
+- 覆盖入口：`StarSupportCard`（云中心两处，禁用态只渲染「敬请期待」卡提前 return，下方原函数体不执行）；`ProfileScreen` 设置子页「开源与支持」三行（GitHub 仓库 Star / 全部 Releases / 请我喝一杯咖啡）与 `MainActivity` 对应 `onOpenRepo`/`onOpenReleases`/`onOpenSponsor` 回调双层判断；`ToolsHubDialog` 跳 Releases 按钮与 `assets/tools_portal.html` 外部仓库 `<a>`（静态 HTML 链接移除，改禁用 button「敬请期待」）。
+
+### 项目 App 内直下载实现
+- `DirectProjectDownloader`：`parseReleaseAssets` 从 Release JSON 解析 `.apk`（按 `UpdateChecker.apkAbiMatchScore` 选匹配设备 ABI）与 `.html` 资产，API 地址从 `VaultTokens` 编码串运行期解密（`B1` MatrixReducer / `C1` BatteryLink）；HTTP 下载流式写 `.part` 文件计算 SHA-256 与 GitHub `digest` 字段比对、字节数校验后改名 `.apk`，交给 `UpdateChecker.installApk`（FileProvider 系统安装器）拉起安装；HTML 下载到 `filesDir/offline_tools/matrix-reducer.html` 后在弹窗内嵌 `WebView.loadUrl("file://…")` 本地离线显示，零外部浏览器调用。
+- UI：新 `ProjectDirectDownloadDialog(projectKey, onClose)` 在 `LaunchedEffect` 中**打开即自动开始下载 APK**（不需要用户再点一次下载按钮），显示进度条与百分比、完成状态、「继续安装 / 重新下载」与 Matrix 专属「下载网页 HTML 版」按钮，**弹窗源码无任何 `ACTION_VIEW`**。`MatrixDownloadDialog` 默认委托到该直下载弹窗，原旧弹窗函数体保留在 `LegacyMatrixDownloadDialogBody`（运行期开关开启可恢复，内部 URL 也已改密文解码）。
+- 入口：`MainActivity.openTool` 对 `matrix` 与 `battery_link` 打开自动直下载；`ProjectCatalog` 新增独立的 `batteryDownload` 属性（**不加入 `all`/`featured`**，从而不破坏 `V11LogicTest` 四件套集合断言），在「我的 → 小工具」宫格 `groupA` 增加唯一一格「电量共享」入口；`float` 悬浮译等无独立下载仓库的项目在开关关闭时只提示「敬请期待」不跳外链，`float.url` 改为编码串供恢复时解密。
+
+### 提醒与专注任务分类分流实现
+- `Models.kt` `TaskType` 新增 `REMIND("提醒", "REMIND")`；`ProcessSchedule` 对 `REMIND` 强制 `isProcess=true`、在 `normalizeItem` 中锁死 `itemKind="process", isDeadline=false, time 默认 "09:00"（缺省）, remindMinutes=0`（准点提醒，不提前 30 分钟）、`endTime=null`，`defaultDurationMinutes(REMIND)=15`（准点通知后 15 分钟自动归档结束，不弹任务完成彩带）。
+- `ReminderClassifier` 优先级：硬任务词（交作业/写作业/提交/交报告/交论文/截止/DDL/开题报告/答辩/项目进度/推进项目/写论文/写报告/复习备考）优先保留原任务方案；携带词（带/拿上/带上/捎）配合提醒或备忘词判为提醒；具体行动动词（打电话/发邮件/回电话等，如旧测试「晚上提醒我给妈妈打电话」）保留原 `TASK` 方案；「记一下/备忘/别忘」+ 实物携带词或「明后天」判为提醒。「明后天」整句提醒专项直接展开为明天与后天各一条指定时刻提醒，避免模糊时间词预切分导致日期漂移。
+- 接入点：`SmartParser.parse` 对 `TimeFrameNlp.parse` 结果统一 `ReminderClassifier.postProcess`；`ZhaoxiLocalMcp.buildTasksFromArgs` 在合并 `items` 后传入**未剥离句首「提醒我」的原始 `text`** 再跑 `postProcess`（防止 `cleanAgentText` 剥掉句首提醒词后漏判）。
+- 展示与专注区分：`TaskCard` 左侧 `🔔`（`ScheduleEmoji`），`metaText`「提醒 · 到点准点通知」，右侧「准点提醒 / 已提醒」时钟提示无勾选圆；详情页 `PillTag`「提醒」与专属提醒说明；今日 `HighlightSlotCard` 显示「提醒 · 准点通知」；`FocusTaskPicker.candidates` 显式排除 `TaskType.REMIND`。
+- 旧测试契约同步说明：`V252Test.userSentenceSplitsIntoThreeWithSharedNode` 原断言「记得提醒我带一下耳机」为 `TaskType.TASK`（普通任务），与用户本轮明确要求「携带物品提醒不作为专注任务」直接冲突，故仅把该条类型断言更新为 `TaskType.REMIND` 并补充 `!isDeadline`，其余共享节点日期 `2026-12-26`、时刻 `08:00`、标题 `带耳机` 断言全部原样保留并通过。`V2211` 关于仅开始时刻普通日历项与生日/纪念日保持可勾选任务的契约未改。
+
+### 新年文案与装饰克制化实现
+- 保留 `12月31日–1月2日` 主题日期区间兼容 `V2120Test`；`HolidayExperience` 元旦 `tip` 改 4 字「新年平安」，items 从 4 件（烟花/红灯笼/福字灯架/中国结）精简为 1 件「小福字」（减少地面实体与导览条目，同时满足既有测试「含福」断言）；`TownParty` 祝福长句改「元旦平安」、横幅标题改两字「元旦」、活动描述改「少量小福字点缀，陈设从简」；`TownFestivalEgg` 元旦名称改「元旦」、描述改平实简短文案、去掉漫天孔明灯天空动画（改 `SkyMotif.NONE_EXTRA`）、`drawAncestorShrine` 祖师灯龛不再在元旦出现（只留春节/元宵）。三端 `online_town.js` 副本同步替换 `'跨年烟花与灯笼。'` 为 `'元旦少量点缀。'`。
+
+### 地名虚构替换与高德验证去地名
+- UI 示例地名改虚构：`TaskComponents` 地点 placeholder 改「梧桐楼 305 / 云港站 / 澄江广场」；`ClueImportDialog` 模拟 12306 演示短信车次区间由真实站名改纯虚构「星港南站 → 云州东站」；`FoodPickerScreen` 与 `TodayScreen` 搜索 placeholder 去掉具体真实城市示例只写功能提示；`AiQuotaCenterDialog`「北京时间」改「UTC+8」。
+- 高德 Key 验证 `testAmapKey` 由写死地理编码地址改为请求高德 IP 定位接口 `/v3/ip?key=`（URL 不含任何地名参数），成功提示不展示用户当前 IP 城市名只报 Key 可用，既避免静态写死真实区县又保护当前所在地。
+- 测试与正式包指纹：见上方本版本测试段与最终收口实测段（E2E 报告完成后回填）。
+
+
+### 最终收口修复（E2E 实测抓出的两个真实代码缺陷，已修入最终正式二进制）
+1. **「敬请期待」点击误跳 Chrome（用户红线级 bug，已修）**：前序补丁脚本在写回 `MainActivity.kt` 前因一处字符串断言中止，导致 `ProfileScreen` 三行标题虽显示「敬请期待」，但 `MainActivity` 的 `onOpenRepo`/`onOpenReleases`/`onOpenSponsor` 回调仍是无条件 `ACTION_VIEW`。模拟器实测点击「敬请期待」后 `mCurrentFocus` 变成 `com.android.chrome` 被抓个正着。现已在三层全部加守卫：① `MainActivity` 三个回调全部加 `if (ExternalEntrySwitch.enabled(context)) ... else banner = "敬请期待"`；② `ProfileScreen` 三个 `SettingRow` 的 `onClick` 与 trailing 胶囊 `clickable` 在 `promoOn=false` 时均为空操作、不再调用回调引用；③ 新增单测 `promoCallbacksGuardedInMainActivityAndProfileScreen` 对三个 URL 逐一做完整守卫子串断言。
+2. **内置元旦/公共节日无权限不生成（已修）**：`DeviceCalendarAutoSync.syncNow` 注释声明「内置节日日期始终兜底计算（即便手机无节假日日历）」，但函数入口在 `!hasPermission` 或 `!isEnabled` 时提前 `return`，导致未授权日历权限/未开导入时连本地算法计算的元旦都不生成，日历页 1 月 1 日只剩课程无节日。现改为 `canReadSystemCalendar` 只控制是否调用 `DeviceCalendar.eventsBetween` 与清理镜像/读取 `ownedEventIds`；`DeviceCalendarImportPlan.plan` 经核实只遍历 `sortedDrafts` 追加 `toAdd`/`toUpdate` 并保留 `prevState.records`，`events` 为空时不会误删已有导入任务或记录墓碑，因此内置节日（元旦等 `source=festival`、`itemKind=process` 自动结束、`ScheduleEmoji` 给 🎆）在任何权限/开关状态下都稳定兜底生成。新增单测 `builtinHolidaysAlwaysGeneratedWithoutCalendarPermissionOrReadEvents` 锁定。
+3. **模拟器旧课表残留说明**：E2E 截图中课程卡显示「马克思主义基本原理 / 崇文1-102」来自模拟器早期测试持久化在 `zhaoxi_store_v1.xml` 的 `courses` 数组（注入工具只替换 `focus` 与指定 prefs、不清空 `courses`），APK DEX 静态检索已确认无任何学校楼名硬编码；用户新安装设备不会携带该历史缓存。
+5. **内置节日外层调用方拦截（二次深挖补齐）**：仅改 `syncNow` 内部权限判断后模拟器 T1 仍未生成元旦，继续追源码发现两处外层调用点本身就用 `if (calGranted && autoImportOn)`（`CalendarScreen.kt`）和 `if (isEnabled && hasPermission)`（`MainActivity.kt` 前台恢复）把 `syncNow` 挡在门外，且 `syncNow` 内 `nowMs - lastMs < 60_000` 在时钟回拨负差或重复测试时会变成持续节流。现三处彻底打通：外层去掉权限/开关拦截直接调 `syncNow`；60 秒节流改为 `canReadSystemCalendar && nowMs - lastMs in 0L until 60_000L`（只节流系统日历读取且防负差，本地内置节日幂等 plan 始终执行）。单测同步锁定这三处源码契约。
+4. **直下载弹窗关闭按钮核实**：`ProjectDirectDownloadDialog` 标题行本就有 `CircleIconButton(Icons.Rounded.Close, "关闭", onClose)`（content-desc 为「关闭」），下载完成拉起系统安装器后先按返回关掉 `packageinstaller`、再点该 `关闭` 按钮即可干净回到小工具页。
+
+6. **列表覆盖误判为「用户手动删光全部节日」写永久墓碑（最深根因，已根治）**：模拟器读 `zhaoxi_device_cal_autosync.xml` 发现 `removed` 里一次性躺着 19 个 `fest:` 节日 key、`removedFp` 里有元旦/春节/元宵/劳动节等全部节日指纹。根因是 `DeviceCalendarImportPlan.plan` 把「`prevRec` 记录的 `taskId` 不在当前 `existingTasks` 里」直接等同于用户手动删除；一旦云端拉取覆盖、批量替换或测试清理使 `tasks` 列表短暂不含这些项，下次 `syncNow` 就会把所有内置节日当作「用户已删除」写永久防复活黑名单，导致该设备此后永不显示这些节日。现改为：
+   - 用户**真实主动删除**统一由 `ZhaoxiState.deleteTask` / `addTasksReplacing` 入口通过 `isManualDeleteTrackedTask`（覆盖 `device_calendar`/`dc_` 与 `source=festival` 内置节日）调用 `recordManualDeletion` 立即写入黑名单（同时移出 `records` 并写内容指纹，防换 `eventId` 复活）；
+   - `DeviceCalendarImportPlan.plan` 新增 `trustMissingRecordAsDeletion: Boolean = true` 参数（默认 true 保持 `V2240` 纯逻辑墓碑单测契约不变）；真机 `syncNow` 传 `false`，此时 `prevRec` 任务不在列表中只清理失效 `nextRecords` 映射并继续走正常补回/查重流程，**绝不写墓碑与指纹黑名单**。
+   - 新增单测 `listRefreshDoesNotMassBlacklistHolidaysWhileRealManualDeleteDoes` 覆盖「首次导入元旦 → 列表清空覆盖不拉黑且自动补回」全链路。
+7. **Battery Link 跨境下载 read timeout 治理**：`DirectProjectDownloader` 原 `connectTimeout 12s / readTimeout 15s–25s` 在模拟器访问 GitHub Release 重定向跨境对象存储下载 1.6 MB APK 时出现 `直接下载未完成：timeout`（MatrixReducer 164 KB 小包则直接下载成功并调起 `PackageInstallerActivity`）。现已放宽为 `connectTimeout 20s`、`readTimeout 60s`（保留弹窗内「重新下载」按钮）。
+
+### 最终单测与正式包指纹（代码冻结后全新运行）
+- 最终全新全量 JVM 单测（日志 `_work/v2250/test_release_full_v2250_k.log`）：**63 个测试类、487 项，0 failures / 0 errors / 0 skipped**，原始 XML 63 份归档于 `_work/v2250/xml_final/`。
+- arm64 正式包：`zhaoxi-v2.25.0.apk`，29476544 B，SHA-256 `07a9fdf7357b0d66ce6fd6b861adcde791aa05c8c1e8d351bbb77946ae67a292`。
+- x86_64 正式包：`zhaoxi-v2.25.0.x86_64.apk`，30038122 B，SHA-256 `e834e20eae8adb689655c5ac8ca70eda4777ce592a35190562c3265af4f1cce6`。
+- 两包签名证书 SHA-256 均为 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与 v2.23/v2.24 完全一致，老用户可直接覆盖安装）；DEX 全文件 UTF-8 不区分大小写检索 `songyuanhong`（含 `songyuanhong-nnn` 明文 GitHub 地址）、`宋沅鸿`、`1912250058`、`淮阴师范`、`淮安`、`第一人民医院`、`Banana`、`崇文楼`、`玄武区` 均为 **0 命中**，`AMAP_KEY` 检索 **0 命中**。
+
+
+### E2E 收口与模拟器环境干扰辨明（最终 6/6 PASS）
+Android 16（API 36）模拟器**正式非调试签名包**实测 6/6 模块全过：① 内置元旦兜底生成并带 🎆 专属 emoji、生日 🎂/纪念日 💞 左侧专属 emoji、节日自动结束无勾选（PASS）；② 设置子页仓库/Star/Releases/咖啡入口均显示「敬请期待」且连续点击全程留在朝夕 MainActivity 不跳外部浏览器（PASS）；③ 矩阵化简器点击后 App 内自动直下载安装包并拉起系统 PackageInstallerActivity 安装器、无跳 Releases 按钮（PASS）；④ Battery Link（电量共享）点击后 App 内直下载安装包（首次网络超时后重试成功）并拉起系统安装器（PASS）；⑤ 星舰新用户（专注 5 分钟、工分 30）流萤小火箭免费试用全链路：6 席 3 列小舱俯视图、整张固定内容刚体抽纸下滑连拍帧差证实、乘客代号优先显示在目的地标题上方且全页无「助学金」字样、四段穿戴安检动画自动完成无 ✓ 并进入飞行模式硬自检（联网拦截、飞行模式放行）（PASS）；⑥ 邀请码已用码第二次输入被明确拒绝（提示已被使用、不增加免费次数），换全新码首次兑换立即成功（PASS）。
+
+**模拟器环境干扰根因辨明（避免把测试工具故障误判为 App 缺陷）**：在长时间运行后，旧模拟器 `qemu-system`（PID 37212）出现 `system_server` / InputDispatcher 与 adbd 僵死：`input tap` 返回码为 0 但触摸事件不再分发、`input keyevent 4`（BACK）与 `111`（ESC）均无法收起软键盘，`dumpsys window` 查不到 `mCurrentFocus`，截图字节两次完全相同。键盘开着时 `uiautomator` 报告的「免费兑换」节点 bounds 是弹键盘前旧坐标 `y=1886`，该坐标在真实屏幕上映射的恰为 Gboard 键盘的 `k` 键，导致每次点击按钮都向输入框多打出一个 `k` 而 `onClick` 未执行；另 `input keyevent 123`（MOVE_END）在该 Gboard 下光标停在 0，而连发多个 `keyevent 67` 会丢键。强杀重启全新模拟器后（20 秒 boot_completed=1），使用 `am start`（单实例）+ `input swipe x y x y 130`（130ms 按压避免 0ms tap 在动画帧内被合并丢失）+ `keyevent 4` 收键盘（验证 `InputMethod isVisible=false`）实测，所有功能均一次按预期工作。乘客代号默认取用户昵称，票面代号展示通过无键盘干扰的种子昵称验证为票面首行主信息位。最终合并全绿报告 `_work/v2250/e2e_shots_final/e2e_final_v2250_all6_pass.json`（6/6 PASS）。

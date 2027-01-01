@@ -160,9 +160,8 @@ fun CalendarScreen(
     var calSyncMsg by remember { mutableStateOf(com.zhaoxi.app.data.DeviceCalendarAutoSync.lastSummary(calCtx)) }
     var festivalGuideItem by remember { mutableStateOf<com.zhaoxi.app.data.BuiltinHoliday?>(null) }
     LaunchedEffect(calPermTick, calGranted, autoImportOn) {
-        if (calGranted && autoImportOn) {
-            calSyncMsg = com.zhaoxi.app.data.DeviceCalendarAutoSync.syncNow(calCtx, state, force = false)
-        }
+        // 内置公共节日兜底不依赖手机日历权限或开关；syncNow 内部仅按权限/开关决定是否读取系统日历
+        calSyncMsg = com.zhaoxi.app.data.DeviceCalendarAutoSync.syncNow(calCtx, state, force = false)
     }
     val calListState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(selectedIso, calPermTick, month) {
@@ -831,6 +830,7 @@ private fun LedgerPage(state: ZhaoxiState, today: LocalDate) {
                     textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Display, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
                         focusedBorderColor = Ink, unfocusedBorderColor = Line,
                         focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Coral
                     )
@@ -861,6 +861,7 @@ private fun LedgerPage(state: ZhaoxiState, today: LocalDate) {
                     shape = RoundedCornerShape(14.dp),
                     textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 12.5.sp, color = Ink),
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
                         focusedBorderColor = Ink, unfocusedBorderColor = Line,
                         focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Coral
                     )

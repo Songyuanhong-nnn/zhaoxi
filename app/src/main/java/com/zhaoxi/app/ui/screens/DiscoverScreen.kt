@@ -227,6 +227,7 @@ fun ProfileEditScreen(
                     shape = RoundedCornerShape(16.dp),
                     textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Display, fontSize = 16.sp, color = Ink),
                     colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
                         focusedBorderColor = Ink, unfocusedBorderColor = Line,
                         focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite,
                         cursorColor = Coral
@@ -251,7 +252,7 @@ fun ProfileEditScreen(
                     value = major,
                     onValueChange = { major = it.take(16) },
                     singleLine = true,
-                    placeholder = { Text("如 合成生物学、计算机、临床医学", fontFamily = Sans, fontSize = 12.sp, color = InkFaint) },
+                    placeholder = { Text("如 数据科学、计算机、临床医学", fontFamily = Sans, fontSize = 12.sp, color = InkFaint) },
                     textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),

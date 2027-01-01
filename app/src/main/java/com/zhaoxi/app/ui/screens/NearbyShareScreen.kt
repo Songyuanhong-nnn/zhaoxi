@@ -851,7 +851,8 @@ private fun ManualIpDialog(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
             Spacer(Modifier.height(6.dp))
             Text("让对方在「接收」页查看本机 IP 告诉你；组播被路由器隔离时用这个最可靠。", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
             Spacer(Modifier.height(10.dp))
-            OutlinedTextField(value = ip, onValueChange = { ip = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text("如 192.168.1.105 或 192.168.1.105:端口", fontFamily = Sans, fontSize = 11.sp, color = InkFaint) }, colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line))
+            OutlinedTextField(value = ip, onValueChange = { ip = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text("如 192.168.1.105 或 192.168.1.105:端口", fontFamily = Sans, fontSize = 11.sp, color = InkFaint) }, colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Teal, unfocusedBorderColor = Line))
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(PaperDeep).clickable(onClick = onDismiss).padding(vertical = 10.dp), contentAlignment = Alignment.Center) { Text("取消", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink) }
@@ -868,7 +869,8 @@ private fun TextInputDialog(title: String, initial: String, hint: String, onDism
         Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).clip(RoundedCornerShape(24.dp)).background(Paper).padding(18.dp)) {
             Text(title, fontFamily = Sans, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(10.dp))
-            OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text(hint, fontFamily = Sans, fontSize = 12.sp, color = InkFaint) }, colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line))
+            OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text(hint, fontFamily = Sans, fontSize = 12.sp, color = InkFaint) }, colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Teal, unfocusedBorderColor = Line))
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(PaperDeep).clickable(onClick = onDismiss).padding(vertical = 10.dp), contentAlignment = Alignment.Center) { Text("取消", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink) }
@@ -935,7 +937,8 @@ private fun LinkShareDialog(ctx: Context, onDismiss: () -> Unit, onBanner: (Stri
             Text("选文件后生成局域网下载网址，同一 Wi-Fi 下的电脑、iPhone、平板用浏览器打开就能下载。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = InkSoft)
             Spacer(Modifier.height(10.dp))
             if (activeUrl.isBlank()) {
-                OutlinedTextField(value = linkPin, onValueChange = { linkPin = it.filter { c -> c.isDigit() }.take(8) }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text("可选 PIN（留空则打开网址即可下载）", fontFamily = Sans, fontSize = 12.sp, color = InkFaint) }, colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line))
+                OutlinedTextField(value = linkPin, onValueChange = { linkPin = it.filter { c -> c.isDigit() }.take(8) }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text("可选 PIN（留空则打开网址即可下载）", fontFamily = Sans, fontSize = 12.sp, color = InkFaint) }, colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Teal, unfocusedBorderColor = Line))
                 Spacer(Modifier.height(12.dp))
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(InkSolid).clickable { sharePicker.launch(arrayOf("*/*")) }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) { Text("选择要分享的文件", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Lime) }
             } else {

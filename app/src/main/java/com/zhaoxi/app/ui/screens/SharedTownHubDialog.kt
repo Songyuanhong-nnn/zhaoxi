@@ -187,7 +187,8 @@ fun SharedTownHubDialog(
                                 modifier = Modifier.weight(1f), singleLine = true,
                                 placeholder = { Text("房间码，如 LOBBY", fontFamily = Sans, fontSize = 11.sp, color = InkFaint) },
                                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink),
-                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper)
+                                colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper)
                             )
                             PressBox(onClick = {
                                 val r = roomInput.ifBlank { "LOBBY" }
@@ -266,7 +267,8 @@ fun SharedTownHubDialog(
                                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { connectLan(addrInput) }),
                                 placeholder = { Text("如 192.168.1.5:8765", fontFamily = Sans, fontSize = 11.sp, color = InkFaint) },
                                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink),
-                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper)
+                                colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper)
                             )
                             PressBox(onClick = { connectLan(addrInput) }, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (connecting) PaperDeep else Teal).padding(horizontal = 14.dp, vertical = 13.dp)) {
                                 Text(if (connecting) "连接中…" else "连入", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (connecting) InkSoft else Color.White)

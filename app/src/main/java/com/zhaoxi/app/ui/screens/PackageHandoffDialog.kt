@@ -280,7 +280,8 @@ fun PackageHandoffContent(
                     modifier = Modifier.weight(1f), singleLine = true,
                     placeholder = { Text("手动输对方 IP 直连", fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint) },
                     textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 11.5.sp, color = Ink),
-                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Paper, unfocusedContainerColor = Paper, focusedBorderColor = Teal, unfocusedBorderColor = Line)
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedContainerColor = Paper, unfocusedContainerColor = Paper, focusedBorderColor = Teal, unfocusedBorderColor = Line)
                 )
                 Box(
                     Modifier.height(42.dp).clip(RoundedCornerShape(12.dp)).background(if (connectingManual) PaperDeep else TealBtn)

@@ -141,12 +141,12 @@ canvas{width:100%;height:310px;display:block;background:#F4F8F6;border-radius:16
       <h2>📱💻 跨设备同步使用与下载</h2>
       <ul class="guide">
         <li><b>把本工具站变成桌面/主屏图标（免安装原生 App）：</b>点击下方「安装 / 添加到桌面」。Chrome / Edge 可直接安装；iPhone Safari 请点底部「分享」→「添加到主屏幕」；MacBook Safari 请点「分享 → 添加到程序坞」。</li>
-        <li><b>下载 PC / MacBook / iPhone 对应软件：</b>打开 <b>GitHub Releases</b> 下载 Windows 桌面安装版、macOS 桌面启动包（通用 JAR + 双击脚本，或云端构建的 DMG）、iOS 工程或未签名 IPA（用 AltStore / Sideloadly 自签安装）。原生 iOS 版已内置「跨端工具」页可直接连入本工具站。</li>
+        <li><b>各端软件下载：</b>PC / macOS / iOS 外部下载入口当前暂未开放（敬请期待）；安卓电量扩展可直接在朝夕 App 小工具内下载安装。原生 iOS 版已内置「跨端工具」页可直接连入本工具站。</li>
         <li><b>蓝牙连接方式：</b>先在系统蓝牙里配对，手机系统设置打开「蓝牙网络共享（Bluetooth Tethering）」，电脑蓝牙里连接该网络（PAN），再用主机提供的蓝牙网段 IP 打开本页即可。</li>
       </ul>
       <div class="row2">
         <button class="btn primary" id="installBtn" onclick="doInstall()">📲 安装 / 添加到桌面</button>
-        <a class="btn outline" style="margin-top:12px" href="https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest" target="_blank" rel="noopener">⬇ 下载各端安装包</a>
+        <button type="button" class="btn outline" disabled style="opacity:.65;cursor:not-allowed" title="暂未开放">敬请期待</button>
       </div>
       <div class="muted" id="installTip" style="margin-top:8px"></div>
     </div>

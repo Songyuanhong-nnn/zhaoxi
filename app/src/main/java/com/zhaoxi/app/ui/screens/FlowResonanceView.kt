@@ -421,6 +421,7 @@ fun FlowResonanceView(
                         textStyle = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Color.White),
                         shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = androidx.compose.ui.graphics.Color.White, unfocusedTextColor = androidx.compose.ui.graphics.Color.White, 
                             focusedBorderColor = Color(0xFFDDF26B), unfocusedBorderColor = Color(0xFF3B665B),
                             focusedContainerColor = Color(0xFF14302A), unfocusedContainerColor = Color(0xFF14302A),
                             cursorColor = Color(0xFFDDF26B)
@@ -515,6 +516,7 @@ fun FlowResonanceView(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
                         focusedBorderColor = Teal, unfocusedBorderColor = Line,
                         focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Teal
                     )
@@ -547,6 +549,7 @@ fun FlowResonanceView(
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { parkCurrentInput() }),
                             colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
                                 focusedBorderColor = Teal, unfocusedBorderColor = Line,
                                 focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite
                             )
@@ -719,6 +722,7 @@ fun FlowResonanceView(
                                 keyboardActions = KeyboardActions(onDone = { submitSessionThought() }),
                                 textStyle = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Color.White),
                                 colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = androidx.compose.ui.graphics.Color.White, unfocusedTextColor = androidx.compose.ui.graphics.Color.White, 
                                     focusedBorderColor = Color(0xFFDDF26B), unfocusedBorderColor = Color(0xFF3B665B),
                                     focusedContainerColor = Color(0xFF102520), unfocusedContainerColor = Color(0xFF102520),
                                     cursorColor = Color(0xFFDDF26B)
@@ -1027,7 +1031,8 @@ fun TownFocusFusionPanel(
                         placeholder = { Text("这段干成了什么？一句话（可不填）", fontFamily = Sans, fontSize = 12.sp, color = Color(0xFF7FA398)) },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
                         textStyle = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Color.White), shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFFDDF26B), unfocusedBorderColor = Color(0xFF3B665B), focusedContainerColor = Color(0xFF102520), unfocusedContainerColor = Color(0xFF102520), cursorColor = Color(0xFFDDF26B))
+                        colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = androidx.compose.ui.graphics.Color.White, unfocusedTextColor = androidx.compose.ui.graphics.Color.White, focusedBorderColor = Color(0xFFDDF26B), unfocusedBorderColor = Color(0xFF3B665B), focusedContainerColor = Color(0xFF102520), unfocusedContainerColor = Color(0xFF102520), cursorColor = Color(0xFFDDF26B))
                     )
                     PressBox(
                         onClick = {
@@ -1088,7 +1093,8 @@ fun TownFocusFusionPanel(
                     placeholder = { Text("比如：写完实验报告第一页", fontFamily = Sans, fontSize = 11.sp, color = InkFaint) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
                     shape = RoundedCornerShape(14.dp), textStyle = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink, fontWeight = FontWeight.Medium),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper)
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper)
                 )
                 PressBox(onClick = onOpenTaskPicker, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).padding(horizontal = 12.dp, vertical = 9.dp)) {
                     Text(if (FocusEngine.taskTitle.isBlank()) "或点我从今天的作业/任务里选一件 →" else "已选任务：${FocusEngine.taskTitle}（点我更换）", fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft, maxLines = 1)

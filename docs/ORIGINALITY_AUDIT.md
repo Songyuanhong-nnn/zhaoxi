@@ -187,3 +187,13 @@
 - 日历删除二次确认与内容指纹防复活黑名单、跨链路 `ScheduleDedup`（内容级标题清洗重叠与时间相容判重）、MCP `mergeDetailed` 跨 id 合并与墓碑回写清理服务端均为自研规则；`zhaoxi-mcp/server.js` 幂等 `upsertOne/upsertBatch` 与启动清理 `dedupeExistingStateTasks` 为自有 Node 代码。
 - 源码扫描：`app/src/main` 下 `.kt` / `.xml` 中竞品与借鉴词（Forest / 专注森林 / 番茄航班 / 番茄ToDo / 自由笔记 / Flighty / LocalSend / 借鉴）命中 **0**；`noise_sources.json` 中 Freesound 字样仅为素材来源与 CC0 授权署名溯源（按规则允许保留）。
 - 全量 JVM 单测 62 类 **469 项** 0 失败 0 错误 0 跳过（含原创性守护测试 `FocusResonanceOriginalityTest` 与本轮新增 `V2240Round2FeaturesTest`）。
+
+
+## v2.25.0 原创性复核（2027-01-01）
+
+- 火箭 Rank 分级与舱位座位图（6/10/18/24 席、按火箭动态网格均分自绘 Canvas）、整张刚体抽纸下滑票纸（乘客代号优先）、邀请码哈希白名单核销器（`ZXS-XXXX-XXXX` 自研格式与本地 SHA-256 校验）均为本项目自研代码与文案，未引入第三方源码或协议标识。
+- 跨源日程去重与防复活、`zhaoxi-owned:` 归属标记（本 App 自定义字符串）与 `TaskDateCopy` 日期复制均为自研纯 Kotlin 逻辑；不沿用第三方同步协议端口或专有字段。
+- 小镇移除跨年倒计时与烟花爆发后，保留的节日 NPC 手持小物、祖师灯龛等仍是本地 Canvas 自绘通用民俗意象。
+- 邀请码明文不写入 APK，仅 20 个 SHA-256 哈希入包，明文经企业微信私发用户本人并归档于 D 盘私有过程目录。
+
+- v2.25.0 隐私与组合编码补充：`LinkResolver`（`app/src/main/java/com/zhaoxi/app/util/LinkResolver.kt`）为本项目自研多层整数组合编码的解码端（分段种子派生 + 动态置换盒 + 模加 + 块转置 + 密文反馈异或 + 位旋 + 自定义字符表），不调用标准 AES/RC4 密码库特征，不在注释中标注组合顺序；邀请码与链接编码算法生成脚本仅存 D 盘私有过程档案，不进入公开仓库或 APK。项目直下载器复用标准 GitHub Releases REST API（公开 API 互操作非 copy）在 App 内直接下载资产。

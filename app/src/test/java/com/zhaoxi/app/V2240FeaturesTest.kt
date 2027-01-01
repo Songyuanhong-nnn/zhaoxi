@@ -162,17 +162,13 @@ class V2240FeaturesTest {
         assertTrue(FestivalEggCatalog.specFor(TownTheme.DRAGON_BOAT)!!.handProps.contains(HeldProp.ZONGZI))
         assertTrue(FestivalEggCatalog.specFor(TownTheme.MID_AUTUMN)!!.handProps.contains(HeldProp.RABBIT_LANTERN))
         assertTrue(FestivalEggCatalog.specFor(TownTheme.CHRISTMAS)!!.handProps.contains(HeldProp.CANDY_CANE))
-        assertTrue(FestivalEggCatalog.specFor(TownTheme.NEW_YEAR)!!.midnightCountdown)
-        assertFalse(FestivalEggCatalog.specFor(TownTheme.LABOR_DAY)!!.midnightCountdown)
         assertEquals("02:05", FestivalEggCatalog.formatMmSs(125))
-        val (sec, _) = FestivalEggCatalog.nextFireworkShow(System.currentTimeMillis())
-        assertTrue(sec in 1..300)
 
-        // 跨年午夜倒计时在 12 月 31 日 22:00 应剩 2 小时整
-        val zone = ZoneId.of("Asia/Shanghai")
-        val testMs = java.time.LocalDateTime.of(2026, 12, 31, 22, 0)
-            .atZone(zone).toInstant().toEpochMilli()
-        assertEquals(2 * 3600 * 1000L, FestivalEggCatalog.midnightCountdownRemainingMs(testMs, TownTheme.NEW_YEAR, zone))
+        // v2.25.0：专注小镇的跨年守岁、烟花盛典与一切倒计时胶囊/大字已全部删除
+        val eggSrc = readSrc("app/src/main/java/com/zhaoxi/app/town/TownFestivalEgg.kt")
+        assertFalse(eggSrc.contains("midnightCountdown") || eggSrc.contains("nextFireworkShow"))
+        val tg = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/TownGame.kt")
+        assertFalse(tg.contains("守岁跨年") || tg.contains("倒数迎福") || tg.contains("drawFireworksLayer") || tg.contains("eggClockMs"))
     }
 
     @Test
@@ -189,7 +185,8 @@ class V2240FeaturesTest {
         assertTrue(fog.foggy && !fog.needsUmbrella)
 
         val wv = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/TownWeatherView.kt")
-        assertTrue("雾白纱已调小", wv.contains("drawRect(Color(0x14EAF0EE))"))
+        assertFalse("雾不再做整屏白纱覆盖", wv.contains("drawRect(Color(0x14EAF0EE))"))
+        assertTrue("雾改为局部贴地/天际淡雾丝且不遮中央主场景", wv.contains("mistWisps") && wv.contains("mistPeakAlpha"))
         assertTrue("天气模拟开关已接入", wv.contains("TownWeatherSim.overrideVisual"))
         val manifest = readSrc("app/src/main/AndroidManifest.xml")
         assertTrue(manifest.contains("TownWeatherSimReceiver"))

@@ -143,7 +143,7 @@ fun AiQuotaCenterDialog(
                         }
                         Text("额外加油余额：${q.parseExtraLeft} 次（邀请码兑换 / 购买获得）", fontFamily = Sans, fontSize = 11.sp, color = Ink, fontWeight = FontWeight.Bold)
                     }
-                    Text("说明：本地规则拆解永远免费不限次，不扣这里次数；只有点「AI 拆解」调云端模型才扣。每天北京时间 0 点重置。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkSoft)
+                    Text("说明：本地规则拆解永远免费不限次，不扣这里次数；只有点「AI 拆解」调云端模型才扣。每天 UTC+8 零点重置。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = InkSoft)
                 }
 
                 // 2. 本月 OCR AI 复核额度
@@ -197,7 +197,8 @@ fun AiQuotaCenterDialog(
                             placeholder = { Text("输入如 ZXAI-XXXXXXXX", fontFamily = Sans, fontSize = 11.sp, color = InkFaint) },
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
+                            colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
                         )
                         Box(
                             Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (busy || codeInput.isBlank()) PaperDeep else InkSolid)

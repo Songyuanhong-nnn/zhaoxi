@@ -1028,10 +1028,11 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
                         androidx.compose.material3.OutlinedTextField(
                             value = query, onValueChange = { query = it.take(28) }, singleLine = true,
                             modifier = Modifier.weight(1f),
-                            placeholder = { Text(AppLang.t("城市/区县/镇街/拼音，如 玄武区 / 北京 / nanjing", "City / district / town / pinyin"), fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint) },
+                            placeholder = { Text(AppLang.t("城市 / 区县 / 镇街 / 拼音", "City / district / town / pinyin"), fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint) },
                             textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 12.5.sp, color = Ink),
                             shape = RoundedCornerShape(14.dp),
                             colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
                                 focusedBorderColor = Ink, unfocusedBorderColor = Line,
                                 focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Coral
                             )
@@ -1612,6 +1613,7 @@ private fun HealthField(value: String, hint: String, modifier: Modifier = Modifi
         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 11.5.sp, color = Ink),
         shape = RoundedCornerShape(12.dp),
         colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
             focusedBorderColor = Ink, unfocusedBorderColor = Line,
             focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Coral
         )
@@ -1707,6 +1709,7 @@ private fun HighlightSlotCard(
     onOpenCourses: () -> Unit
 ) {
     var confirmDoneTask by remember { mutableStateOf<TaskItem?>(null) }
+    val isRemItem = item?.taskId?.let { id -> tasks.firstOrNull { it.id == id }?.type == com.zhaoxi.app.data.TaskType.REMIND } == true
     val open = item != null && activeOpenKey == item.key
     val shape = RoundedCornerShape(22.dp)
     Column(
@@ -1717,13 +1720,18 @@ private fun HighlightSlotCard(
             .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.85f))
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(if (item != null) TealSoft else PaperDeep),
+                contentAlignment = Alignment.Center
+            ) { Text(com.zhaoxi.app.data.ScheduleEmoji.forHighlight(item, tasks), fontSize = 21.sp) }
+            Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.clip(RoundedCornerShape(50)).background(if (item != null) TealSoft else PaperDeep).padding(horizontal = 8.dp, vertical = 3.dp)) {
                         Text(tag, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
                     }
                     if (item != null) Text(item.typeLabel, fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
-                    if (item != null) Text(if (com.zhaoxi.app.data.TodayHighlightPicker.isProcessCandidate(item)) "进程 · 自动结束" else "任务 · 手动勾选", fontFamily = Sans, fontSize = 9.5.sp, color = if (com.zhaoxi.app.data.TodayHighlightPicker.isProcessCandidate(item)) Teal else InkSoft)
+                    if (item != null) Text(if (isRemItem) "提醒 · 准点通知" else if (com.zhaoxi.app.data.TodayHighlightPicker.isProcessCandidate(item)) "进程 · 自动结束" else "任务 · 手动勾选", fontFamily = Sans, fontSize = 9.5.sp, color = if (com.zhaoxi.app.data.TodayHighlightPicker.isProcessCandidate(item)) Teal else InkSoft)
                 }
                 Spacer(Modifier.height(5.dp))
                 Text(item?.title ?: fallbackText, fontFamily = Sans, fontSize = if (item != null) 15.sp else 12.5.sp, fontWeight = FontWeight.Bold, color = if (item != null) Ink else InkFaint, maxLines = 2)
@@ -1752,7 +1760,7 @@ private fun HighlightSlotCard(
                                 }
                                 } else {
                                     Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                                        Text(if (tk.done) "已自动结束" else "到点自动结束，无需勾选", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
+                                        Text(if (tk.type == com.zhaoxi.app.data.TaskType.REMIND) (if (tk.done) "已准点提醒" else "到点准点通知，无需打卡") else (if (tk.done) "已自动结束" else "到点自动结束，无需勾选"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
                                     }
                                 }
                                 Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenTaskDetail(tk) }.padding(horizontal = 11.dp, vertical = 6.dp)) {

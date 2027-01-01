@@ -639,6 +639,7 @@ private fun ControllerPane(
                 ),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
                     focusedBorderColor = Ink, unfocusedBorderColor = Line,
                     focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Coral
                 )
@@ -685,6 +686,7 @@ private fun ControllerPane(
                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Display, fontSize = 12.5.sp, color = Ink),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
                     focusedBorderColor = Ink, unfocusedBorderColor = Line,
                     focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite, cursorColor = Coral
                 )

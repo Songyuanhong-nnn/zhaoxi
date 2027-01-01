@@ -36,7 +36,8 @@ class V252Test {
         assertEquals("2026-12-26", tasks[1].date)
         assertEquals("08:00", tasks[1].time)
 
-        assertEquals(TaskType.TASK, tasks[2].type)
+        assertEquals("携带提醒按 v2.25.0 需求独立为提醒类型而非普通任务", TaskType.REMIND, tasks[2].type)
+        assertFalse(tasks[2].isDeadline)
         assertEquals("带耳机", tasks[2].title)
         assertEquals("2026-12-26", tasks[2].date)
         assertEquals("08:00", tasks[2].time)

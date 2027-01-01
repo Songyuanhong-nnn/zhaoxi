@@ -157,7 +157,7 @@ private fun FoodPickerDialog(onClose: () -> Unit) {
     var input by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
     var amapKey by remember { mutableStateOf(foodPrefs(ctx).getString("amap_key", "").orEmpty()) }
-    var amapCity by remember { mutableStateOf(foodPrefs(ctx).getString("amap_city", "淮安").orEmpty()) }
+    var amapCity by remember { mutableStateOf(foodPrefs(ctx).getString("amap_city", "").orEmpty()) }
     var amapPois by remember { mutableStateOf<List<String>>(emptyList()) }
     var amapBusy by remember { mutableStateOf(false) }
     var amapMsg by remember { mutableStateOf("") }
@@ -212,7 +212,7 @@ private fun FoodPickerDialog(onClose: () -> Unit) {
     fun fetchAmap() {
         val key = amapKey.trim()
         if (key.isBlank()) { amapMsg = AppLang.t("请先填高德 Web 服务 Key（在高德开放平台申请）", "Enter an AMap Web Service key first"); return }
-        if (amapCity.isBlank()) { amapMsg = AppLang.t("请填写城市名，如 淮安", "Enter a city, e.g. Huai'an"); return }
+        if (amapCity.isBlank()) { amapMsg = AppLang.t("请填写城市名称", "Enter city name"); return }
         foodPrefs(ctx).edit().putString("amap_key", key).putString("amap_city", amapCity.trim()).apply()
         amapBusy = true; amapMsg = ""
         scope.launch {
@@ -330,7 +330,8 @@ private fun FoodPickerDialog(onClose: () -> Unit) {
                             placeholder = { Text(AppLang.t("输入菜名，如 酸菜鱼", "Dish name, e.g. fish stew"), fontFamily = Sans, fontSize = 12.sp, color = InkFaint) },
                             textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink),
                             shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f),
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite, cursorColor = Teal)
+                            colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite, cursorColor = Teal)
                         )
                         Box(Modifier.clip(RoundedCornerShape(14.dp)).background(com.zhaoxi.app.ui.theme.TealBtn).clickable { addWish(input) }.padding(horizontal = 14.dp, vertical = 12.dp)) {
                             Text(AppLang.t("添加", "Add"), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -397,14 +398,16 @@ private fun FoodPickerDialog(onClose: () -> Unit) {
                                 placeholder = { Text(AppLang.t("城市", "City"), fontFamily = Sans, fontSize = 11.sp, color = InkFaint) },
                                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 12.sp, color = Ink),
                                 shape = RoundedCornerShape(12.dp), modifier = Modifier.width(88.dp),
-                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Teal)
+                                colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Teal)
                             )
                             OutlinedTextField(
                                 value = amapKey, onValueChange = { amapKey = it.trim().take(64) }, singleLine = true,
                                 placeholder = { Text("AMap Web Key", fontFamily = Sans, fontSize = 11.sp, color = InkFaint) },
                                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 12.sp, color = Ink),
                                 shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f),
-                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Teal)
+                                colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Teal)
                             )
                         }
                         Spacer(Modifier.height(7.dp))

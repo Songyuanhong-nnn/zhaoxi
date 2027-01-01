@@ -143,13 +143,20 @@ class ZhaoxiState(private val appContext: Context) {
         if (removeIds.isEmpty() && items.isEmpty()) return
         val now = System.currentTimeMillis()
         val rmSet = removeIds.toSet()
-        data.tasks.filter { it.id in rmSet && com.zhaoxi.app.data.DeviceCalendarAutoSync.isDeviceCalendarTask(it) }
+        data.tasks.filter { it.id in rmSet && com.zhaoxi.app.data.DeviceCalendarAutoSync.isManualDeleteTrackedTask(it) }
             .forEach { com.zhaoxi.app.data.DeviceCalendarAutoSync.recordManualDeletion(appContext, it) }
         removeIds.forEach { McpSync.rememberDeleted(appContext, it, now) }
         val rm = removeIds.toSet()
         val kept = data.tasks.filterNot { it.id in rm }
         val incoming = items.filter { it.id !in rm }.distinctBy { it.id }.map { com.zhaoxi.app.data.ProcessSchedule.normalizeItem(it).copy(updatedAt = now) }
-        commit(data.copy(tasks = kept + incoming))
+        val accepted = ArrayList<TaskItem>()
+        for (it in incoming) {
+            if (com.zhaoxi.app.data.ScheduleDedup.isAutoSyncSource(it) &&
+                (kept + accepted).any { ex -> !ex.done && !it.done && com.zhaoxi.app.data.ScheduleDedup.sameSlot(ex, it) }
+            ) continue
+            accepted.add(it)
+        }
+        commit(data.copy(tasks = kept + accepted))
         finishExpiredProcesses()
     }
 
@@ -185,7 +192,7 @@ class ZhaoxiState(private val appContext: Context) {
     }
 
     fun deleteTask(id: String) {
-        data.tasks.firstOrNull { it.id == id && com.zhaoxi.app.data.DeviceCalendarAutoSync.isDeviceCalendarTask(it) }
+        data.tasks.firstOrNull { it.id == id && com.zhaoxi.app.data.DeviceCalendarAutoSync.isManualDeleteTrackedTask(it) }
             ?.let { com.zhaoxi.app.data.DeviceCalendarAutoSync.recordManualDeletion(appContext, it) }
         McpSync.rememberDeleted(appContext, id, System.currentTimeMillis())
         commit(data.copy(tasks = data.tasks.filterNot { it.id == id }))
@@ -196,7 +203,8 @@ class ZhaoxiState(private val appContext: Context) {
     private fun pushBody(dirtyOnly: Boolean = true): String {
         val root = JSONObject()
         val dirty = McpSync.dirtyIds(appContext)
-        val list = if (dirtyOnly) data.tasks.filter { it.id in dirty } else data.tasks
+        val list = (if (dirtyOnly) data.tasks.filter { it.id in dirty } else data.tasks)
+            .filterNot { com.zhaoxi.app.data.DeviceCalendarAutoSync.isDeviceCalendarTask(it) || it.source == com.zhaoxi.app.data.DeviceCalendarImportPlan.SOURCE_FESTIVAL }
         root.put("tasks", McpSync.tasksToArray(list))
         root.put("deleted", McpSync.deleted(appContext))
         return root.toString()

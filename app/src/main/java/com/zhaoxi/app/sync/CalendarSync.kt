@@ -108,6 +108,48 @@ object CalendarSync {
         }
     }
 
+    /** 只把用户在朝夕自己创建的日程镜像进手机日历；手机日历导入项/MCP 同步项绝不回写（否则手机日历里会出现两份并回灌成双份）。 */
+    fun shouldMirrorToSystemCalendar(t: TaskItem): Boolean {
+        if (t.source in setOf("device_calendar", "festival", "mcp", "mcp_agent")) return false
+        if (t.id.startsWith("dc_") || t.id.startsWith("mcp")) return false
+        return true
+    }
+
+    private fun findSameTitleEvents(ctx: Context, calId: Long, title: String, startMs: Long): List<Long> {
+        val out = ArrayList<Long>()
+        runCatching {
+            val proj = arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE)
+            val sel = "${CalendarContract.Events.CALENDAR_ID}=? AND ${CalendarContract.Events.DTSTART}>=? AND ${CalendarContract.Events.DTSTART}<=?"
+            val args = arrayOf(calId.toString(), (startMs - 60_000L).toString(), (startMs + 60_000L).toString())
+            ctx.contentResolver.query(CalendarContract.Events.CONTENT_URI, proj, sel, args, null)?.use { c ->
+                while (c.moveToNext()) {
+                    if (c.getString(1).orEmpty().trim() == title.trim()) out.add(c.getLong(0))
+                }
+            }
+        }
+        return out
+    }
+
+    /** 清理此前历史版本误写进手机日历的「日历导入项 / MCP 同步项」镜像，以及已删除任务的残留事件。 */
+    @Synchronized
+    fun cleanupStaleMirrors(ctx: Context, currentTasks: List<TaskItem>) {
+        if (!hasPermission(ctx)) return
+        val p = prefs(ctx)
+        val map = runCatching { JSONObject(p.getString("map", "{}") ?: "{}") }.getOrElse { JSONObject() }
+        val byId = currentTasks.associateBy { it.id }
+        var changed = false
+        for (k in map.keys().asSequence().toList()) {
+            val t = byId[k]
+            val evId = map.optJSONObject(k)?.optLong("eventId", -1L) ?: -1L
+            if (t == null || !shouldMirrorToSystemCalendar(t)) {
+                if (evId > 0) runCatching { ctx.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, evId), null, null) }
+                map.remove(k)
+                changed = true
+            }
+        }
+        if (changed) p.edit().putString("map", map.toString()).apply()
+    }
+
     /** 同步一次：新增 / 更新 / 删除镜像事件；返回给界面的一句话。 */
     fun sync(ctx: Context, tasks: List<TaskItem>): String {
         if (!hasPermission(ctx)) return "还没有日历权限，无法写入手机日历"
@@ -115,17 +157,17 @@ object CalendarSync {
         val map = runCatching { JSONObject(prefs(ctx).getString("map", "{}") ?: "{}") }.getOrElse { JSONObject() }
         val tz = TimeZone.getDefault().id
         val today = LocalDate.now().minusDays(1).toString()
-        val future = tasks.filter { it.date >= today }
+        val future = tasks.filter { it.date >= today && shouldMirrorToSystemCalendar(it) }
         val keep = HashSet<String>()
         var added = 0; var updated = 0; var removed = 0
         for (t in future) {
             keep.add(t.id)
-            val sig = "${t.title}|${t.date}|${t.time ?: ""}|${t.note}|${t.done}"
+            val sig = "v2|${t.title}|${t.date}|${t.time ?: ""}|${t.endTime ?: ""}|${t.note}|${t.done}"
             val prev = map.optJSONObject(t.id)
             val cv = ContentValues().apply {
                 put(CalendarContract.Events.CALENDAR_ID, calId)
                 put(CalendarContract.Events.TITLE, t.title)
-                put(CalendarContract.Events.DESCRIPTION, t.note)
+                put(CalendarContract.Events.DESCRIPTION, "zhaoxi-owned:" + t.id + "\n" + t.note)
                 put(CalendarContract.Events.DTSTART, startMillis(t))
                 put(CalendarContract.Events.DTEND, endMillis(t))
                 put(CalendarContract.Events.EVENT_TIMEZONE, tz)
@@ -145,12 +187,30 @@ object CalendarSync {
                         continue
                     }
                 }
-                val uri = ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, cv)
-                val id = uri?.lastPathSegment?.toLongOrNull() ?: -1L
+                // 插入前先查手机日历是否已有同日同标题同开始时刻事件（如云同步换过 eventId 或旧版漏记 map），有则复用更新并清理多余重复行
+                val startMsNow = startMillis(t)
+                val existingSame = findSameTitleEvents(ctx, calId, t.title, startMsNow)
+                val reusedId = existingSame.firstOrNull { it == existId } ?: existingSame.firstOrNull() ?: -1L
+                if (reusedId > 0) {
+                    ctx.contentResolver.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, reusedId), cv, null, null)
+                    updated++
+                    map.put(t.id, JSONObject().put("eventId", reusedId).put("sig", sig))
+                    if (!t.done) addReminder(ctx, reusedId)
+                } else {
+                    val uri = ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, cv)
+                    val id = uri?.lastPathSegment?.toLongOrNull() ?: -1L
                 if (id > 0) {
                     added++
                     map.put(t.id, JSONObject().put("eventId", id).put("sig", sig))
                     if (!t.done) addReminder(ctx, id)
+                }
+                }
+                // 清理同一事件在同一日历下重复出现的孪生行（保留 map 里记录的那一个）
+                val keepEv = map.optJSONObject(t.id)?.optLong("eventId", -1L) ?: -1L
+                for (dupEv in findSameTitleEvents(ctx, calId, t.title, startMillis(t))) {
+                    if (dupEv > 0 && dupEv != keepEv) runCatching {
+                        ctx.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, dupEv), null, null)
+                    }
                 }
             } catch (e: Exception) {
                 // 单条失败不影响其它事项

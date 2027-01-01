@@ -48,6 +48,7 @@ object ProcessSchedule {
         TaskType.TRIP -> 120
         TaskType.MEETING -> 60
         TaskType.COMMUTE -> 60
+        TaskType.REMIND -> 15
         else -> 60
     }
 
@@ -71,6 +72,10 @@ object ProcessSchedule {
     fun isProcess(t: TaskItem): Boolean {
         // 1) 明确截止日期任务永远是可手动完成的待办（如课程论文、会议材料提交）
         if (t.isDeadline) return false
+        if (t.type == TaskType.REMIND) return true
+        // 1b) 节日事项与「全天」手机日历并入项（非生日纪念日）：到当天结束时刻自动结束，不做成让用户勾选的任务
+        if (t.source == "festival") return true
+        if (t.source == "device_calendar" && t.type != TaskType.ANNIVERSARY && normalizeHm(t.time) == null) return true
         // 2) 会议、考试、旅游、通勤类型本身是时间段进程
         if (t.type in FORCED_PROCESS_TYPES) return true
         // 3) 标题含出差/旅行/通勤/排班等强行程词的非截止事项按时间段进程处理（兼容旧数据）
@@ -86,6 +91,9 @@ object ProcessSchedule {
 
     /** 统一写入/编辑时兜底归一化 itemKind，保证行程类在存储层也不会退化为可手动勾选任务。 */
     fun normalizeItem(t: TaskItem): TaskItem {
+        if (t.type == TaskType.REMIND) {
+            return t.copy(itemKind = KIND_PROCESS, isDeadline = false, time = normalizeHm(t.time) ?: "09:00", remindMinutes = 0, endTime = null)
+        }
         if (t.isDeadline) {
             return if (t.itemKind != KIND_TASK) t.copy(itemKind = KIND_TASK) else t
         }

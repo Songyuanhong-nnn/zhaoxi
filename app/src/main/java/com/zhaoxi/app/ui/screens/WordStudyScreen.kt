@@ -537,7 +537,8 @@ fun WordStudyScreen(
                     leadingIcon = { Icon(Icons.Rounded.Search, null, tint = InkFaint, modifier = Modifier.size(18.dp)) },
                     shape = RoundedCornerShape(16.dp),
                     textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 13.5.sp, color = Ink),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Ink, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite, cursorColor = Coral)
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Ink, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite, cursorColor = Coral)
                 )
                 Spacer(Modifier.height(8.dp))
                 val filtered = remember(allWords, query) {
@@ -627,7 +628,8 @@ fun WordStudyScreen(
                                 placeholder = { Text(AppLang.t("在这里写出对应英文段落（一段一段来，一句一句对照）…", "Write the English translation here…"), fontFamily = Sans, fontSize = 12.sp, color = InkFaint) },
                                 shape = RoundedCornerShape(16.dp),
                                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 13.sp, lineHeight = 21.sp, color = Ink),
-                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Ink, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite, cursorColor = Coral)
+                                colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Ink, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite, cursorColor = Coral)
                             )
                             Spacer(Modifier.height(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -717,7 +719,8 @@ fun WordStudyScreen(
                         placeholder = { Text(AppLang.t("例如：酶学 · 六级核心 · 细胞生物学", "e.g. Enzymology · CET-6 core · Cell biology"), fontFamily = Sans, fontSize = 12.sp, color = InkFaint) },
                         shape = RoundedCornerShape(14.dp),
                         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Ink, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Coral)
+                        colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Ink, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Coral)
                     )
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {

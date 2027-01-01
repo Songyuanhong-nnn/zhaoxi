@@ -128,7 +128,8 @@ object SmartParser {
 
     fun parse(input: String, today: LocalDate = LocalDate.now(), nowHour: Int = if (today == LocalDate.now()) LocalTime.now().hour else 12): List<TaskItem> {
         // v2.14：改用时间框架 NLP 引擎（大概时间+具体时间合框 + 内容与框架语义配对，不靠逗号切分、不粘放假/时间碎片）
-        return TimeFrameNlp.parse(input, today, nowHour)
+        val parsed = TimeFrameNlp.parse(input, today, nowHour)
+        return com.zhaoxi.app.data.ReminderClassifier.postProcess(parsed, input, today)
     }
 
     @Deprecated("Kept private for reference; use TimeFrameNlp via parse()")

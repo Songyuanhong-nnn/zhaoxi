@@ -137,7 +137,8 @@ object DeviceCalendarImportPlan {
         today: LocalDate,
         ordinaryDaysAhead: Long = 60L,
         specialDaysAhead: Long = 180L,
-        maxAddsPerRun: Int = 320
+        maxAddsPerRun: Int = 320,
+        trustMissingRecordAsDeletion: Boolean = true
     ): PlanResult {
         val drafts = ArrayList<Draft>()
         val draftKeys = HashSet<String>()
@@ -148,7 +149,7 @@ object DeviceCalendarImportPlan {
             // 朝夕 MCP 自身的 ICS 订阅日历（X-WR-CALNAME: 朝夕日程）或带 MCP UID 标记的事件：
             // 它们已经由 McpSync 直接同步进朝夕，再从手机日历反向导回会形成第二条不同 id 的日程，必须排除。
             val calName = ev.calendarName.trim()
-            if (calName == "朝夕日程" || calName.startsWith("朝夕日程(") || ev.description.contains("zhaoxi-mcp-id:")) {
+            if (calName.contains("朝夕日程") || ev.description.contains("zhaoxi-mcp-id:") || ev.description.contains("zhaoxi-owned:")) {
                 skippedSelf++
                 continue
             }
@@ -196,7 +197,7 @@ object DeviceCalendarImportPlan {
                 ev.holiday -> {
                     title = titleClean
                     type = TaskType.TASK
-                    itemKind = ProcessSchedule.KIND_TASK
+                    itemKind = ProcessSchedule.KIND_PROCESS
                     time = null
                     endTime = null
                     source = SOURCE_DEVICE
@@ -206,8 +207,10 @@ object DeviceCalendarImportPlan {
                 else -> {
                     title = titleClean
                     type = inferOrdinaryType(title)
-                    itemKind = ProcessSchedule.classifyKind(type, ev.time, ev.endTime, !ev.time.isNullOrBlank() && !ev.endTime.isNullOrBlank(), false, title)
-                    time = ProcessSchedule.normalizeHm(ev.time)
+                    val normStart = ProcessSchedule.normalizeHm(ev.time)
+                    itemKind = if (normStart == null) ProcessSchedule.KIND_PROCESS
+                        else ProcessSchedule.classifyKind(type, ev.time, ev.endTime, !ev.time.isNullOrBlank() && !ev.endTime.isNullOrBlank(), false, title)
+                    time = normStart
                     endTime = if (itemKind == ProcessSchedule.KIND_PROCESS) ProcessSchedule.normalizeHm(ev.endTime) else null
                     source = SOURCE_DEVICE
                     note = buildString {
@@ -257,7 +260,7 @@ object DeviceCalendarImportPlan {
                 isDeadline = false,
                 note = note,
                 source = SOURCE_FESTIVAL,
-                itemKind = ProcessSchedule.KIND_TASK,
+                itemKind = ProcessSchedule.KIND_PROCESS,
                 endTime = null,
                 explicitDate = true
             )
@@ -283,7 +286,12 @@ object DeviceCalendarImportPlan {
             if (key in removedSet) continue
             if (ScheduleDedup.isBlockedByFingerprints(d.item, removedFps)) continue
             val prevRec = nextRecords[key]
-            if (prevRec != null) {
+            val missingFromListRefresh = prevRec != null && existingById[prevRec.taskId] == null && !trustMissingRecordAsDeletion
+            if (missingFromListRefresh) {
+                // 非用户主动删除导致的列表变化（如云端覆盖/批量清理）：仅解除失效映射，不写墓碑黑名单，允许下方补回
+                nextRecords.remove(key)
+            }
+            if (prevRec != null && !missingFromListRefresh) {
                 val current = existingById[prevRec.taskId]
                 if (current == null) {
                     // 用户在朝夕手动删除了这条导入项：记 key 墓碑 + 内容指纹防复活黑名单，换 eventId 也不再复活
@@ -326,18 +334,33 @@ object DeviceCalendarImportPlan {
                     }
                     d.special -> titlesOverlap(ex.title, d.item.title)
                     else -> {
-                        val timeOk = timesClose(ex.time, d.item.time) ||
-                            ((ex.time == null || d.item.time == null) && (ex.source.startsWith("mcp") || ex.source == "clue"))
-                        timeOk && titlesOverlap(ex.title, d.item.title)
+                        // 跨来源同槽强判重：双方都有开始时间须相同；任一方为全天/无时间即视为相容（拦截 ICS/日历与 MCP 双写产生 1 条变 2 条）
+                        ScheduleDedup.timesCompatible(ex.time, d.item.time) &&
+                            ScheduleDedup.titlesOverlap(ex.title, d.item.title)
                     }
                 }
             }
             if (dup != null) {
                 // 若 dup 是本次刚生成的草稿，则更新 records 指向 dup 的确定性 ID；若是用户原有任务则 managed=false 不覆盖其内容
                 val alreadyPlanned = toAdd.firstOrNull { it.id == dup.id }
-                val targetId = alreadyPlanned?.id ?: dup.id
+                var effectiveDup = alreadyPlanned ?: dup
+                // 若原有的是含糊的全天日历托管项，而本次拿到了更精确的开始/结束时间，则把保留项升级为准确时段进程（避免留下全天+09:00 两条）
+                if (alreadyPlanned == null && dup.source in listOf(SOURCE_DEVICE, SOURCE_FESTIVAL) && ProcessSchedule.normalizeHm(dup.time) == null && ProcessSchedule.normalizeHm(d.item.time) != null) {
+                    val upgraded = dup.copy(
+                        time = d.item.time,
+                        endTime = d.item.endTime ?: dup.endTime,
+                        itemKind = ProcessSchedule.KIND_PROCESS,
+                        isDeadline = false,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    if (toUpdate.none { it.id == upgraded.id }) toUpdate.add(upgraded)
+                    activePool.removeAll { it.id == upgraded.id }
+                    activePool.add(upgraded)
+                    effectiveDup = upgraded
+                }
+                val targetId = effectiveDup.id
                 val isManagedNew = alreadyPlanned != null
-                nextRecords[key] = ImportedRecord(targetId, sigOf(dup), managed = isManagedNew)
+                nextRecords[key] = ImportedRecord(targetId, sigOf(effectiveDup), managed = isManagedNew)
                 continue
             }
 

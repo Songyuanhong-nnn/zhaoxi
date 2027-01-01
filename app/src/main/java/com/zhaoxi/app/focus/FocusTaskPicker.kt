@@ -16,7 +16,7 @@ object FocusTaskPicker {
         val iso = today.toString()
         return tasks.filter {
             it.date == iso && !it.done && !it.isProcessItem &&
-                it.type != TaskType.MEETING && it.type != TaskType.EXAM &&
+                it.type != TaskType.MEETING && it.type != TaskType.EXAM && it.type != TaskType.REMIND &&
                 !(it.time != null && !it.isDeadline)
         }.sortedWith(compareBy({ !it.isDeadline }, { it.time ?: "99:99" }, { it.createdAt }))
     }

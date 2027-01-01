@@ -202,7 +202,6 @@ data class FestivalEggSpec(
     val handProps: List<HeldProp>,
     val detailZh: String,            // 小镇里的民俗细节说明（彩蛋导览与台词）
     val lines: List<String>,         // 居民专属彩蛋气泡台词池（轮流冒泡，细节丰富）
-    val midnightCountdown: Boolean = false // 是否启用午夜跨年/除夕守岁倒计时（其余节日显示距下一场烟花秀倒计时）
 )
 
 object FestivalEggCatalog {
@@ -210,25 +209,22 @@ object FestivalEggCatalog {
 
     private val SPECS: Map<TownTheme, FestivalEggSpec> = mapOf(
         TownTheme.NEW_YEAR to FestivalEggSpec(
-            TownTheme.NEW_YEAR, "元旦跨年", c(0xFFFF2E4C, 0xFFFFD54A, 0xFFFFFFFF, 0xFF67E8F9), FireworkStyle.BROCADE, SkyMotif.KONGMING,
+            TownTheme.NEW_YEAR, "元旦", c(0xFFFF2E4C, 0xFFFFD54A, 0xFFFFFFFF, 0xFF67E8F9), FireworkStyle.BROCADE, SkyMotif.NONE_EXTRA,
             listOf(HeldProp.SPARKLER, HeldProp.FU_CARD, HeldProp.RED_PACKET),
-            "星愿小庙前立起祖师祈福灯龛，长明灯与红烛通宵不灭；跨年夜全镇居民到庙前广场守岁，午夜钟声敲响后燃放金红锦冠烟花，漫天花雨里互道新年好。",
-            listOf("新年第一天，许个踏实的好愿望！", "我把去年的烦恼折成纸船放进溪里啦。", "新年第一支烟花，要站在最亮的地方看！", "祈福灯龛的长明灯亮了一整夜，新的一年稳稳的！"),
-            midnightCountdown = true
+            "元旦当日广场简单放一个小福字点缀，居民见面道一声平安，整体陈设保持简洁克制不铺张。",
+            listOf("新年第一天，许个踏实的好愿望！", "我把去年的烦恼折成纸船放进溪里啦。", "新年第一天，先把今天的小事做好。", "祈福灯龛的长明灯亮了一整夜，新的一年稳稳的！"),
         ),
         TownTheme.LUNAR_NEW_YEAR to FestivalEggSpec(
             TownTheme.LUNAR_NEW_YEAR, "春节", c(0xFFE53935, 0xFFFFD700, 0xFFFF8F00, 0xFFFF5252), FireworkStyle.PEONY, SkyMotif.DRAGON_CLOUD,
             listOf(HeldProp.FU_CARD, HeldProp.RED_PACKET, HeldProp.SPARKLER),
             "红金牡丹大烟花映亮飞檐，金龙灯影在云间游走；小庙前供起「巧圣·文运祖师」祈福灯龛，老匠人与社婆婆主礼，人人手持福字与红包互道恭喜。",
             listOf("恭喜发财，红包拿来！给你留了个福字～", "年夜饭吃得好饱，出来看金龙烟花消消食。", "我手里的福字是正着贴还是倒着贴呀？", "爆竹声里一岁除，春风送暖入屠苏！"),
-            midnightCountdown = true
         ),
         TownTheme.LANTERN to FestivalEggSpec(
             TownTheme.LANTERN, "元宵节", c(0xFFFF3D3D, 0xFFFFB300, 0xFFFF6F91, 0xFFFFE082), FireworkStyle.CHRYSANTHEMUM, SkyMotif.KONGMING,
             listOf(HeldProp.PALACE_LANTERN, HeldProp.HOT_BOWL, HeldProp.SPARKLER),
             "夜空升起成群的暖橘孔明灯与金色菊瓣烟花，居民手提六角宫灯、捧热汤圆在灯谜架下穿梭，兔灯与莲花灯交相辉映。",
             listOf("刚出锅的汤圆，黑芝麻馅的最香！", "这个灯谜我猜了三次才猜中——是「团圆」！", "提着宫灯走百病，今晚不怕夜路黑。", "快看天上的孔明灯，每一盏都带着心愿！"),
-            midnightCountdown = false
         ),
         TownTheme.QIXI to FestivalEggSpec(
             TownTheme.QIXI, "七夕", c(0xFFFF5C8A, 0xFFFFC2E2, 0xFFB388FF, 0xFFFFD54F), FireworkStyle.HEART, SkyMotif.GALAXY_MAGPIE,
@@ -283,7 +279,6 @@ object FestivalEggCatalog {
             listOf(HeldProp.MINI_FLAG, HeldProp.FLOWER),
             "漫天金色五角星礼花与红金彩带齐放，居民挥舞小红旗，红旗花坛映着秋色格外鲜亮。",
             listOf("五星红旗迎风飘扬，胜利歌声多么响亮！", "五角星的烟花太漂亮了，快许愿！", "山河锦绣，今天风都是暖的。", "看我手里的小红旗，挥起来！"),
-            midnightCountdown = false
         ),
         TownTheme.LABA to FestivalEggSpec(
             TownTheme.LABA, "腊八节", c(0xFFC62828, 0xFFFF8F00, 0xFFFFE082, 0xFF6D4C41), FireworkStyle.CHRYSANTHEMUM, SkyMotif.NONE_EXTRA,
@@ -418,25 +413,7 @@ object FestivalEggCatalog {
 
     fun specFor(theme: TownTheme): FestivalEggSpec? = if (theme == TownTheme.NONE) null else ALL_SPECS[theme]
 
-    /** 给定时间计算「午夜守岁倒计时」剩余毫秒（仅跨年/除夕/元旦守岁场景返回非空，其余返回 null）。 */
-    fun midnightCountdownRemainingMs(nowMs: Long, theme: TownTheme, zone: ZoneId = ZoneId.systemDefault()): Long? {
-        val spec = specFor(theme) ?: return null
-        if (!spec.midnightCountdown) return null
-        val dt = LocalDateTime.ofInstant(Instant.ofEpochMilli(nowMs), zone)
-        val nextMidnight = dt.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        return (nextMidnight - nowMs).coerceAtLeast(0L)
-    }
-
-    /**
-     * 下一场「烟花盛典」倒计时（每 5 分钟一场：整 0、5、10… 分钟绽放一轮主题烟花，左上角实时显示 mm:ss）。
-     * 返回 Pair(距下一场秒数, 当前周期起点毫秒)。
-     */
-    fun nextFireworkShow(nowMs: Long): Pair<Int, Long> {
-        val period = 5 * 60 * 1000L
-        val nextBoundary = ((nowMs / period) + 1) * period
-        val sec = ((nextBoundary - nowMs + 999L) / 1000L).toInt().coerceAtLeast(1)
-        return Pair(sec, nextBoundary - period)
-    }
+    // v2.25.0：跨年守岁与下一场烟花秀倒计时已全部移除（仅保留静态节日民俗物件与 NPC 手持小物目录）。
 
     /** 格式化 mm:ss。 */
     fun formatMmSs(totalSec: Int): String {

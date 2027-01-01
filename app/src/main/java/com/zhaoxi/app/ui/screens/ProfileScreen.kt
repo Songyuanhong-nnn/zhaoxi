@@ -595,7 +595,8 @@ fun ProfileScreen(
                 ToolCellData("diary", "日程本", "Daybook", "日历内 · 日程手记", "Daily", Icons.Rounded.Edit, Amber, AmberSoft) { onOpenNotebook() },
                 ToolCellData("memories", "回忆录", "Memories", "任务纪念", "Photos", Icons.Rounded.PhotoLibrary, Coral, CoralSoft) { showMemories = true },
                 ToolCellData("review", "一周复盘", "Review", "周报导出", "Recap", Icons.Rounded.Insights, Teal, TealSoft) { showReview = true },
-                ToolCellData("matrix", "矩阵化简器", "Matrix", "独立下载", "Get", Icons.Rounded.Download, Violet, VioletSoft) { catalog.byId("matrix")?.let { onOpenTool(it) } }
+                ToolCellData("matrix", "矩阵化简器", "Matrix", "独立下载", "Get", Icons.Rounded.Download, Violet, VioletSoft) { catalog.byId("matrix")?.let { onOpenTool(it) } },
+                ToolCellData("battery_link", "电量共享", "Battery Link", "直接下载", "APK", Icons.Rounded.Download, Teal, TealSoft) { onOpenTool(catalog.batteryDownload) }
             )
             val groupB = listOf(
                 ToolCellData("ai_bridge", "AI 助手", "AI bridge", "记忆搬运", "Bridge", Icons.Rounded.AutoAwesome, Violet, VioletSoft) { toolAiBridgeOpen = true },
@@ -1189,21 +1190,23 @@ fun ProfileScreen(
                 Column(
                     modifier = Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shape).padding(horizontal = 14.dp, vertical = 4.dp)
                 ) {
+                    val promoCtx = androidx.compose.ui.platform.LocalContext.current
+                    val promoOn = com.zhaoxi.app.data.ExternalEntrySwitch.enabled(promoCtx)
                     SettingRow(
                         icon = Icons.Rounded.OpenInNew,
                         iconTint = Ink,
                         iconBg = PaperDeep,
-                        title = "GitHub 仓库",
-                        subtitle = "Songyuanhong-nnn/zhaoxi · 源码与版本说明",
-                        onClick = onOpenRepo,
+                        title = if (promoOn) "GitHub 仓库" else "敬请期待",
+                        subtitle = if (promoOn) com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.E2) + " · 源码与版本说明" else "仓库与支持入口暂未开放",
+                        onClick = { if (promoOn) onOpenRepo() },
                         trailing = {
                             Row(
-                                modifier = Modifier.clip(RoundedCornerShape(50)).background(AmberSoft).clickable(onClick = onOpenRepo).padding(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (promoOn) AmberSoft else PaperDeep).clickable { if (promoOn) onOpenRepo() }.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Rounded.Star, null, tint = Amber, modifier = Modifier.size(12.dp))
-                                Text("Star", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                if (promoOn) Icon(Icons.Rounded.Star, null, tint = Amber, modifier = Modifier.size(12.dp))
+                                Text(if (promoOn) "Star" else "敬请期待", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (promoOn) Ink else InkSoft)
                             }
                         }
                     )
@@ -1211,26 +1214,26 @@ fun ProfileScreen(
                         icon = Icons.Rounded.OpenInNew,
                         iconTint = Violet,
                         iconBg = VioletSoft,
-                        title = "全部 Releases",
-                        subtitle = "历史版本与官方 APK，作为备用下载通道",
-                        onClick = onOpenReleases,
+                        title = if (promoOn) "全部 Releases" else "敬请期待",
+                        subtitle = if (promoOn) "历史版本与官方 APK，作为备用下载通道" else "外部版本列表入口暂未开放",
+                        onClick = { if (promoOn) onOpenReleases() },
                         trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
                     )
                     SettingRow(
                         icon = Icons.Rounded.Coffee,
                         iconTint = Coral,
                         iconBg = CoralSoft,
-                        title = "请我喝一杯咖啡",
-                        subtitle = "纯个人项目，无广告无内购；赞助完全自愿，不影响任何功能",
-                        onClick = onOpenSponsor,
+                        title = if (promoOn) "请我喝一杯咖啡" else "敬请期待",
+                        subtitle = if (promoOn) "纯个人项目，无广告无内购；赞助完全自愿，不影响任何功能" else "赞助打赏入口暂未开放，原功能保留后续恢复",
+                        onClick = { if (promoOn) onOpenSponsor() },
                         trailing = {
                             Row(
-                                modifier = Modifier.clip(RoundedCornerShape(50)).background(CoralSoft).padding(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (promoOn) CoralSoft else PaperDeep).padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Rounded.Coffee, null, tint = Coral, modifier = Modifier.size(12.dp))
-                                Text("一杯咖啡", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.CoralStrong)
+                                Icon(Icons.Rounded.Coffee, null, tint = if (promoOn) Coral else InkFaint, modifier = Modifier.size(12.dp))
+                                Text(if (promoOn) "一杯咖啡" else "敬请期待", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (promoOn) com.zhaoxi.app.ui.theme.CoralStrong else InkSoft)
                             }
                         }
                     )
@@ -1258,6 +1261,7 @@ fun ProfileScreen(
     if (showWhatsNew) {
         val notes = listOf(
             "v2.22.0" to "英语阅读改为系统按有效前台时长、阅读覆盖与理解自测自动判定完成（后台暂停计时，无手动打卡）；日历与今日同一节日/生日只显示一次（物件导览内嵌到节日卡片上）；小镇烟花天景归入建筑后层修复与框穿模、移除中央许愿池、节日标题移出画面中央；接入现实天气具象化（下雨打伞、下雪穿厚呼白气、冰雹护头逃跑、大风流线落叶、多层软雾）与居民行为；模拟测试弹窗全部改为纯虚构脱敏数据并直接弹朝夕自家确认窗；新增微信/支付宝消费线索识别（过滤广告收款退款），经确认弹窗后记入记账。",
+            "v2.25.0" to "①星舰：火箭按 Rank 1→4 分级（助推越多射程越远、押金越高），每款火箭专属舱位座位图（6/10/18/24 席）；「流萤」小型火箭全员 0 押金免费试用（新用户直接体验），正式火箭累计专注满 60 分钟即可解锁（去掉工分门槛与助学金票），按座位标价直接交押金；底部新增邀请码免费兑换一次正式星舰（每码限用一次）；船票改整张固定内容抽纸下滑动画、乘客代号优先展示；修复输入框等深框黑字看不见。②任务详情新增「指定日期再次提醒」，把任务复制到未来某天并跳转到当天日历；今日「最近进程/最近安排」与日程卡左侧加生日/节日/日历专属 emoji（去掉左侧绿勾）。③根治 MCP 同步+手机日历自动导入双写导致 1 条变 2 条甚至 4 条：跨源内容槽位强判重、App 回写日历加归属标记防回灌、不再把日历导入/节日项推回云端或回写手机日历；节日与全天日历并入项自动结束不再要手动勾选。④小镇移除跨年守岁、烟花彩蛋与一切倒计时；雾改局部低位淡雾丝不再整屏白纱覆盖。",
             "v2.24.0" to "①星舰航程全面重做：火箭型号自选（赤霄/青鸾/瑶光/流萤不同构型）、母港地球自转定位动画、目的地穿云放大过渡、目的地列表展开收起、时长 5 的倍数且可直接输入（最小 15 分钟）、座位改俯视图点选（商务舱/经济舱不同标价、默认 100 工分起可自定义押金）、船票从上方出票口向下滑动打印动画、安检改穿宇航服/戴头盔/系安全带/舱门增压自动动画（不打钩、飞行自检保留）、航行数字渐隐式更新、火箭分离连续平滑动画、降落伞两段充气与海面溅落完整动画、日志改名「星舰航空日志」默认只展最新 5 条；需累计专注满 60 分钟且工分 >50 解锁，未解锁可预览地图/座位/打印动画但不可出票点火；舱内蓝牙改一键准备扫描、自动监听与断线重连、过滤耳机手表。②根治手机 Agent 经 MCP 重复建日程：云端与本地 MCP 内容级幂等去重、不同 id 同槽合并回写墓碑、排除自有 ICS 订阅日历回灌；手机日历导入日程删除必须二次确认，确认后写入持久防复活黑名单（换 eventId 也不再读回）。③适用人群重复窗口合并为一个可伸展收起的折叠面板。④小镇：特定节日时屏幕雨雪风雾缩减到 0.22 倍并收起叠层天气胶囊，画面简洁看得清节日内容；修复竖屏点按热区只移动不互动（统一热区池、可达落脚点与到达/近距兜底自动触发）。⑤修复桌面小组件字色/行高/刷新与深色模式全软件对比度；新增版本互传升级（WiFi/热点/蓝牙零云耗）。",
             "v2.23.0" to "①新增原创星舰航程强制专注（专注页第三标签「星舰」）：真实银河系旋臂与近邻 45 光年罗盘、今日 JPL 行星位置与距离航线、近地轨道倾角星图，可选 12 个真实目的地（天宫/ISS/月球/火星/比邻星/银心等），选舱位（5 种不同实景视角）、领船票（工分押金或助学金票）、系好安全带四步安检、飞行模式+关闭 WiFi+关闭移动数据硬自检（蓝牙可做舱内通信）、点火进入强制专注，违规超 10 秒触发返回舱伞降中止，抵达退还押金并记航海日志。②修复局域网互传：网络安全配置原只放行模拟器 10.0.2.2 导致真机小镇开服/附近互传/MCP/工具广播 HTTP 全被拦截；新增 UDP 信标与多网段多端口扫描、显示真实端口与多网卡 IP、点服主条目直接连接并显示握手结果与失败原因。③同房玩家位置改为每帧指数阻尼平滑插值、局域网心跳提速、防掉包清空与传送吸附，修复手机看网页小人卡顿闪现。",
             "v2.22.0" to "①英语阅读按有效阅读时长、滚动覆盖与理解自测自动判定完成情况，无需手动点打卡。②小镇烟花纳入深度排序不再与框穿模，删除中央许愿池，节日标题移入左上角不再居中突兀，公共节假日做成小镇特色物件实体并保留今日/日历入口去重（同一节日只显示一条）。③模拟弹窗全面脱敏（不出现真实姓名、证件、账号、座位隐私），模拟高铁票等改弹朝夕自家风格弹窗；新增微信、支付宝消费金额弹窗识别，经用户确认后记入记账本并防重复入账。④小镇天气具象化与 NPC 反应：下雨打伞、下雪打伞加穿厚、冰雹四散逃跑、大风风线与落叶、浓雾能见度渐变。⑤全局切换与文字弹出动画、所有弹窗窗口缩放淡入退场动画补齐；修复华为等机型今日页右上角完成率与「今日目标」大字挤压溢出；新增使用人群界面（长辈关怀/老年人、通用、学生、职场、青少年简明）与 145% 特大字；未登录默认进入本地体验账号（带体验编号，本地功能免费可用，云端同步/排行/云 AI 免费额度/云端同服等受限并清晰提示，登录即可解锁）；官网下载按钮改为实时解析 GitHub 最新真实安装包资产，修复旧链接 404。",

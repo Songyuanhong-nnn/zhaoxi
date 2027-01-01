@@ -13,23 +13,20 @@ import kotlin.math.pow
 object RocketFlightLogic {
     const val GRACE_MS = 10_000L
 
-    // 星舰 section 解锁门槛：累计专注 ≥ 60 分钟 且 工分 > 50（可预览但不可出票点火）
+    // v2.25.0 星舰解锁步骤：正式大火箭需累计专注满 60 分钟（不再设工分门槛）；流萤小型火箭全员免费试用；邀请码可兑换一次免费正式票。
     const val UNLOCK_MIN_FOCUS_MINUTES = 60
-    const val UNLOCK_COIN_THRESHOLD_EXCLUSIVE = 50
     const val MIN_DURATION_MIN = 15
     const val MAX_DURATION_MIN = 180
 
     fun isSectionUnlocked(totalFocusMinutes: Int, coins: Int): Boolean =
-        totalFocusMinutes >= UNLOCK_MIN_FOCUS_MINUTES && coins > UNLOCK_COIN_THRESHOLD_EXCLUSIVE
+        totalFocusMinutes >= UNLOCK_MIN_FOCUS_MINUTES
+
+    fun isFormalFocusUnlocked(totalFocusMinutes: Int): Boolean = totalFocusMinutes >= UNLOCK_MIN_FOCUS_MINUTES
 
     fun unlockStatusText(totalFocusMinutes: Int, coins: Int): String {
-        val fOk = totalFocusMinutes >= UNLOCK_MIN_FOCUS_MINUTES
-        val cOk = coins > UNLOCK_COIN_THRESHOLD_EXCLUSIVE
-        return buildString {
-            append(if (fOk) "✓ 累计专注 ${totalFocusMinutes} 分（已达标）" else "累计专注 $totalFocusMinutes/${UNLOCK_MIN_FOCUS_MINUTES} 分钟")
-            append("  ·  ")
-            append(if (cOk) "✓ 工分 $coins（已达标）" else "工分 $coins / 需 >${UNLOCK_COIN_THRESHOLD_EXCLUSIVE}")
-        }
+        val fOk = isFormalFocusUnlocked(totalFocusMinutes)
+        return if (fOk) "✓ 正式星舰已解锁（累计专注 $totalFocusMinutes 分钟）· 可直接交押金坐正式火箭"
+        else "正式星舰解锁进度：累计专注 $totalFocusMinutes/$UNLOCK_MIN_FOCUS_MINUTES 分钟（不设工分门槛）· 流萤小火箭现在就能免费玩"
     }
 
     /** 自定义专注时长规范化：最小 15 分钟、最大 180 分钟，且必须为 5 的倍数（就近取整）。 */
@@ -96,28 +93,75 @@ object RocketFlightLogic {
         val insufficient: Boolean = false
     )
 
-    /**
-     * 按座位标价或用户自定义金额计算押金：默认经济基础座 100 工分、商务舱与观景座更高；
-     * 完成退还、违规伞降不退；工分不足时只有显式勾选助学金才切 0 押金，否则返回 insufficient=true 阻止出票。
-     */
+    /** 按座位标价直接计算押金（v2.25.0 起取消助学金票，参数 customDeposit/allowScholarship 仅为旧签名兼容保留，UI 不再传入）。 */
     fun quoteSeatTicket(
         seat: AstroCatalog.CabinSeat, userCoins: Int, customDeposit: Int? = null, allowScholarship: Boolean = false
     ): TicketQuote {
-        val required = (customDeposit ?: seat.priceCoins).coerceIn(0, 5000)
+        val required = seat.priceCoins.coerceIn(0, 5000)
         val cls = seat.seatClass.labelZh
-        return when {
-            required == 0 -> TicketQuote(0, false, "当前押金 0 工分（自定义免押）：抵达照常退还 0 工分并发放专注奖励。")
-            userCoins >= required -> TicketQuote(
+        return if (userCoins >= required) {
+            TicketQuote(required, false, "$cls · ${seat.code} 座位押金 $required 工分：全程抵达全额退还并正常发放专注工分；违规伞降或主动中止押金不退。")
+        } else {
+            TicketQuote(
                 required, false,
-                "$cls · ${seat.code} 座位押金 $required 工分：全程抵达全额退还并正常发放专注工分；违规伞降或主动中止押金不退。"
+                "本座押金 $required 工分，当前工分 $userCoins 不足（还差 ${required - userCoins}）。可换低押金座位，或免费坐流萤小火箭。",
+                insufficient = true
             )
-            allowScholarship -> TicketQuote(
-                0, true,
-                "已选 0 工分助学金票（本座押金 $required 工分，当前工分 $userCoins 不足时的兜底）：完成航程照常获得专注奖励。"
+        }
+    }
+
+    enum class TicketMode { FREE_TRIAL, NORMAL_DEPOSIT, INVITE_FREE }
+
+    data class RideQuote(
+        val mode: TicketMode,
+        val depositCoins: Int,
+        val canIssue: Boolean,
+        val explainZh: String,
+        val lockedByFocus: Boolean = false,
+        val insufficient: Boolean = false
+    ) {
+        val isFreeTicket: Boolean get() = mode != TicketMode.NORMAL_DEPOSIT
+    }
+
+    /**
+     * 统一出票规则（替代助学金）：
+     * 1) 小型火箭流萤：任何用户（含新用户、专注不足 60 分钟、0 工分）免费试用，0 押金、可出真票点火；
+     * 2) 有邀请码免费额度且非小火箭：本次免押金免时长门槛，出票时消耗 1 次邀请额度；
+     * 3) 正式火箭直接交押金：需先完成累计专注 60 分钟解锁步骤，解锁后按所选座位标价直接交押金（不足时明确给出换座/小火箭/邀请码三条出路，绝不把用户卡死在门外）。
+     */
+    fun quoteRide(
+        seat: AstroCatalog.CabinSeat, rocket: AstroCatalog.RocketModel,
+        userCoins: Int, totalFocusMinutes: Int, inviteCredits: Int
+    ): RideQuote {
+        if (rocket.isTrialRocket) {
+            return RideQuote(
+                TicketMode.FREE_TRIAL, 0, true,
+                "小型星舰免费试用（${rocket.shortName}）：不限累计专注时长、0 工分押金，新注册用户也能直接体验近地轨道航程。"
             )
-            else -> TicketQuote(
-                required, false,
-                "本座押金 $required 工分，当前工分 $userCoins 不足（还差 ${required - userCoins}）。可换低押金座位、下调自定义押金，或勾选助学金票。",
+        }
+        if (inviteCredits > 0) {
+            return RideQuote(
+                TicketMode.INVITE_FREE, 0, true,
+                "邀请码免费体验票：本票 0 工分押金、免解锁时长要求，出票时消耗 1 次邀请免费额度（当前剩余 $inviteCredits 次）。"
+            )
+        }
+        val required = seat.priceCoins.coerceAtLeast(0)
+        if (!isFormalFocusUnlocked(totalFocusMinutes)) {
+            return RideQuote(
+                TicketMode.NORMAL_DEPOSIT, required, false,
+                "正式火箭解锁步骤：累计专注满 $UNLOCK_MIN_FOCUS_MINUTES 分钟即可坐正式火箭（当前 $totalFocusMinutes 分钟）。想现在体验，可选流萤小火箭免费试用或用邀请码。",
+                lockedByFocus = true
+            )
+        }
+        return if (userCoins >= required) {
+            RideQuote(
+                TicketMode.NORMAL_DEPOSIT, required, true,
+                "${seat.seatClass.labelZh} · ${seat.code} 按标价直接交押金 $required 工分：全程抵达全额退还并正常发放专注工分；违规伞降或主动中止押金不退。"
+            )
+        } else {
+            RideQuote(
+                TicketMode.NORMAL_DEPOSIT, required, false,
+                "本座押金 $required 工分，当前工分 $userCoins 不足（还差 ${required - userCoins}）。可换低价座位、免费坐流萤小火箭或用邀请码免费体验一次。",
                 insufficient = true
             )
         }

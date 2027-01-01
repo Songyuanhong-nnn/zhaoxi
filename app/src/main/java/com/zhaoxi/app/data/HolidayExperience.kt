@@ -36,7 +36,7 @@ data class FestivalTownItem(
 object HolidayExperience {
     val FEATURES: List<HolidayFeatureDef> = listOf(
         HolidayFeatureDef("christmas", "圣诞节", "🎄", "装饰圣诞树、交换礼物", listOf("圣诞树", "树下礼物盒", "雪人实体", "圣诞雪橇", "圣诞彩灯"), TownTheme.CHRISTMAS),
-        HolidayFeatureDef("new_year", "元旦", "🎆", "新年许愿、辞旧迎新", listOf("烟花", "红灯笼", "福字灯架", "中国结"), TownTheme.NEW_YEAR),
+        HolidayFeatureDef("new_year", "元旦", "🎆", "新年平安", listOf("小福字"), TownTheme.NEW_YEAR),
         HolidayFeatureDef("spring_festival", "春节", "🏮", "贴春联、吃年夜饭、拜年", listOf("红灯笼阵", "春联福字", "舞狮头彩台", "年货礼盒"), TownTheme.LUNAR_NEW_YEAR),
         HolidayFeatureDef("new_year_eve", "除夕", "🧧", "团圆守岁、年夜饭", listOf("春联福字", "团圆饭桌", "红灯笼")),
         HolidayFeatureDef("lantern", "元宵节", "🏮", "赏花灯、猜灯谜、吃元宵", listOf("宫灯串架", "汤圆花灯"), TownTheme.LANTERN),

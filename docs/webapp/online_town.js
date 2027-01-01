@@ -143,7 +143,7 @@ function zxRangesForYear(year) {
   const qm = ZX_QM_DAY[year - 2020] || 5, ws = ZX_WS_DAY[year - 2020] || 22;
   push('QINGMING', 'qingming', '清明节', new Date(year, 3, qm), new Date(year, 3, qm), `${year}年4月${qm}日（清明节气）`, '柳枝新绿、春雨青团、珍惜春光。');
   push('WINTER_SOLSTICE', 'winter_solstice', '冬至', new Date(year, 11, ws), new Date(year, 11, ws), `${year}年12月${ws}日（冬至节气）`, '饺子与汤圆上桌，温暖过冬。');
-  push('NEW_YEAR', 'newyear', '元旦新年', new Date(year, 11, 31), new Date(year + 1, 0, 2), `${year}年12月31日–${year + 1}年1月2日（元旦1月1日）`, '跨年烟花与灯笼。');
+  push('NEW_YEAR', 'newyear', '元旦新年', new Date(year, 11, 31), new Date(year + 1, 0, 2), `${year}年12月31日–${year + 1}年1月2日（元旦1月1日）`, '元旦少量点缀。');
   push('LABOR_DAY', 'labor_day', '劳动节', new Date(year, 4, 1), new Date(year, 4, 1), '5月1日（国际劳动节）', '红旗与花环致敬劳动者。');
   push('CHILDRENS_DAY', 'childrens_day', '儿童节', new Date(year, 5, 1), new Date(year, 5, 1), '6月1日（儿童节）', '风车与糖果，童心常在。');
   push('NATIONAL_DAY', 'national', '国庆假期', new Date(year, 9, 1), new Date(year, 9, 7), `${year}年10月1日–10月7日`, '五星红旗与红花飘扬，欢度国庆。');

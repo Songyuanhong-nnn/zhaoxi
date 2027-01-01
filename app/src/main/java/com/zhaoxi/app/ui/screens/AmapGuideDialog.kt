@@ -82,7 +82,7 @@ suspend fun testAmapKey(rawKey: String): AmapTestResult = withContext(Dispatcher
         return@withContext AmapTestResult(false, "Key 长度看起来不对（高德 Web Key 通常 32 位，无空格）。请回控制台点 Key 右侧「复制」，不要手抄。")
     }
     try {
-        val u = "https://restapi.amap.com/v3/geocode/geo?address=" + URLEncoder.encode("江苏省南京市玄武区", "UTF-8") + "&key=" + URLEncoder.encode(key, "UTF-8")
+        val u = "https://restapi.amap.com/v3/ip?key=" + URLEncoder.encode(key, "UTF-8")
         val c = URL(u).openConnection() as HttpURLConnection
         c.connectTimeout = 8000; c.readTimeout = 8000
         val code = c.responseCode
@@ -90,8 +90,7 @@ suspend fun testAmapKey(rawKey: String): AmapTestResult = withContext(Dispatcher
         c.disconnect()
         val o = runCatching { JSONObject(text) }.getOrNull() ?: return@withContext AmapTestResult(false, "网络返回异常（HTTP $code）")
         if (o.optString("status") == "1") {
-            val loc = o.optJSONArray("geocodes")?.optJSONObject(0)?.optString("location").orEmpty()
-            AmapTestResult(true, "验证成功！已经能查到玄武区坐标（$loc）。餐厅搜索和通勤时间会自动使用这把 Key。", "OK")
+            AmapTestResult(true, "验证成功！Key 可正常调用地图服务。餐厅搜索和通勤时间会自动使用这把 Key。", "OK")
         } else {
             val info = o.optString("info", "UNKNOWN")
             val ic = o.optString("infocode", "")
@@ -211,7 +210,8 @@ fun AmapGuideDialog(onClose: () -> Unit, onKeySaved: (String) -> Unit = {}) {
                         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink),
                         shape = RoundedCornerShape(14.dp),
                         trailingIcon = { Text(if (showPassword) "隐藏" else "看", fontFamily = Sans, fontSize = 11.sp, color = Teal, modifier = Modifier.clickable { showPassword = !showPassword }.padding(6.dp)) },
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
+                        colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

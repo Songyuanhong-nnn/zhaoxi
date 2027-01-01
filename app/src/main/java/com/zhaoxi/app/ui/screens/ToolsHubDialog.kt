@@ -225,9 +225,9 @@ fun ToolsHubDialog(initialTab: Int = 0, onClose: () -> Unit, onBanner: (String) 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(
                             Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp)).background(InkSolid).clickable {
-                                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest"))) }
+                                if (com.zhaoxi.app.data.ExternalEntrySwitch.enabled(ctx)) runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.A3)))) }
                             }, contentAlignment = Alignment.Center
-                        ) { Text("去 Releases 下载各端安装包", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Lime) }
+                        ) { Text("敬请期待", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Lime) }
                     }
 
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Paper).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {

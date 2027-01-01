@@ -81,6 +81,21 @@ fun StarSupportCard(state: ZhaoxiState, onBanner: (String) -> Unit) {
 
     fun openUrl(u: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } }
 
+    // 当前版本暂时禁用点 Star 支持入口（非 const 运行期开关，下方原实现完整保留在代码与安装包中供后续恢复）
+    if (!com.zhaoxi.app.data.ExternalEntrySwitch.enabled(ctx)) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Paper).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("⭐ 支持项目", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = InkSoft, modifier = Modifier.weight(1f))
+                Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Text("敬请期待", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                }
+            }
+        }
+        return
+    }
+
     LaunchedEffect(Unit) {
         val prev = prefs.getString("star_claimed_login", "").orEmpty()
         if (prev.isNotBlank()) { claimedGithubLogin = prev; statusText = "本账号已通过本人核验领取过 @$prev 的 Star 奖励（每个 GitHub 账号与每个朝夕账号各限一次）"; statusGood = true }
@@ -242,5 +257,6 @@ private suspend fun finishClaim(
 
 @Composable
 private fun starFieldColors() = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
     focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite, cursorColor = Teal
 )

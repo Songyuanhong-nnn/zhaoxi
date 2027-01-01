@@ -83,13 +83,17 @@ object DeviceCalendarAutoSync {
     fun isDeviceCalendarTask(task: TaskItem): Boolean =
         task.source == DeviceCalendarImportPlan.SOURCE_DEVICE || task.id.startsWith("dc_")
 
+    /** 用户手动删除时需要写入防复活黑名单的自动来源：手机日历导入项 + 内置公共节日项。 */
+    fun isManualDeleteTrackedTask(task: TaskItem): Boolean =
+        isDeviceCalendarTask(task) || task.source == DeviceCalendarImportPlan.SOURCE_FESTIVAL
+
     /**
      * 用户在朝夕删除一条手机日历导入日程时立即写入持久防复活黑名单（不等下次同步才发现缺失）。
      * 同时记录映射 key 与内容指纹：即使手机云端重建日历事件换了新 eventId，相同日程也不会再被读回朝夕。
      */
     @Synchronized
     fun recordManualDeletion(ctx: Context, task: TaskItem) {
-        if (!isDeviceCalendarTask(task)) return
+        if (!isManualDeleteTrackedTask(task)) return
         val st = loadState(ctx)
         val keysToRemove = st.records.filterValues { it.taskId == task.id }.keys
         val nextRecords = st.records.filterKeys { it !in keysToRemove }
@@ -105,22 +109,23 @@ object DeviceCalendarAutoSync {
      */
     suspend fun syncNow(ctx: Context, state: ZhaoxiState, force: Boolean = false): String {
         val appCtx = ctx.applicationContext
-        if (!DeviceCalendar.hasPermission(appCtx)) {
-            return "未授权读取手机日历（授权后普通日程、生日、纪念日和公共节假日会自动进入正式日程）"
-        }
-        if (!force && !isEnabled(appCtx)) return "手机日历自动导入已关闭，可在日历小工具里开启"
+        val canReadSystemCalendar = DeviceCalendar.hasPermission(appCtx) && (force || isEnabled(appCtx))
 
         return mutex.withLock {
             val nowMs = System.currentTimeMillis()
             val lastMs = prefs(appCtx).getLong(KEY_LAST_RUN, 0L)
-            if (!force && nowMs - lastMs < 60_000L) {
+            // 节流只针对读取系统日历（且防止时钟回拨负差永久拦截）；内置节日兜底走下方纯本地 plan 幂等合并、始终执行
+            if (!force && canReadSystemCalendar && nowMs - lastMs in 0L until 60_000L) {
                 return@withLock lastSummary(appCtx).ifBlank { "手机日历刚刚已同步过（1 分钟内自动节流）" }
             }
 
             val planResult = withContext(Dispatchers.IO) {
                 val today = LocalDate.now()
-                val events = runCatching { DeviceCalendar.eventsBetween(appCtx, today, today.plusDays(180)) }.getOrDefault(emptyList())
-                val selfIds = runCatching { CalendarSync.ownedEventIds(appCtx) }.getOrDefault(emptySet())
+                // 内置公共节日纯本地公农历计算，不依赖手机日历权限或导入开关，始终兜底生成；
+                // 权限/开关仅决定是否读取手机日历与清理旧镜像（events 为空时 plan 不会动已有导入记录与用户任务）
+                val events = if (canReadSystemCalendar) runCatching { DeviceCalendar.eventsBetween(appCtx, today, today.plusDays(180)) }.getOrDefault(emptyList()) else emptyList()
+                if (canReadSystemCalendar) runCatching { CalendarSync.cleanupStaleMirrors(appCtx, state.data.tasks) }
+                val selfIds = if (canReadSystemCalendar) runCatching { CalendarSync.ownedEventIds(appCtx) }.getOrDefault(emptySet()) else emptySet()
                 val builtins = HolidayExperience.builtinForYear(today.year) + HolidayExperience.builtinForYear(today.year + 1)
                 val prev = loadState(appCtx)
                 DeviceCalendarImportPlan.plan(
@@ -129,7 +134,8 @@ object DeviceCalendarAutoSync {
                     existingTasks = state.data.tasks,
                     selfEventIds = selfIds,
                     prevState = prev,
-                    today = today
+                    today = today,
+                    trustMissingRecordAsDeletion = false
                 )
             }
 
@@ -148,14 +154,34 @@ object DeviceCalendarAutoSync {
                 for (a in planResult.toAdd) {
                     if (a.id !in existingIds) merged.add(a)
                 }
-                val dd = DeviceCalendarImportPlan.pruneManagedDuplicates(merged)
-                val applied = updatedMap.size + (merged.size - latest.size) + dd.removedCount
+                var normalizedCount = 0
+                val normalizedMerged = merged.map { t ->
+                    val n = ProcessSchedule.normalizeItem(t)
+                    if (n != t) normalizedCount++ else 0
+                    n
+                }
+                // 先按跨源内容槽位折叠（09:00 进程 vs 全天任务、MCP vs 手机日历回灌），再按特殊节日/生日身份去重
+                val (collapsedTasks, collapseRemap) = ScheduleDedup.collapseAutoSourceDuplicates(normalizedMerged)
+                val dd = DeviceCalendarImportPlan.pruneManagedDuplicates(collapsedTasks)
+                val combinedRemap = HashMap<String, String>()
+                for ((k, v) in collapseRemap) combinedRemap[k] = ScheduleDedup.resolveKeptId(v, dd.remappedTaskIds)
+                for ((k, v) in dd.remappedTaskIds) combinedRemap[k] = ScheduleDedup.resolveKeptId(v, combinedRemap)
+                val applied = updatedMap.size + (merged.size - latest.size) + dd.removedCount + collapseRemap.size + normalizedCount
                 if (applied > 0) {
                     state.replaceTasks(dd.tasks)
+                    // 仅对被折叠掉的非日历确定性 id（如重复 mcp id）写云端删除墓碑；dc_ 项已通过 records 重定向到保留项，不写删除指纹防误杀
+                    val nowMs = System.currentTimeMillis()
+                    for (dropId in collapseRemap.keys) {
+                        if (!dropId.startsWith("dc_")) runCatching { com.zhaoxi.app.sync.McpSync.rememberDeleted(appCtx, dropId, nowMs) }
+                    }
                 }
+                val finalById = dd.tasks.associateBy { it.id }
                 val remappedRecords = HashMap(planResult.nextState.records.mapValues { (_, r) ->
-                    val target = dd.remappedTaskIds[r.taskId]
-                    if (target != null) r.copy(taskId = target) else r
+                    val targetId = ScheduleDedup.resolveKeptId(r.taskId, combinedRemap)
+                    val keptTask = finalById[targetId]
+                    // 若已合并到非日历来源保留项上，改为 managed=false（不覆盖用户/MCP 原条目内容）
+                    val stillManagedSource = keptTask == null || keptTask.source in listOf(DeviceCalendarImportPlan.SOURCE_DEVICE, DeviceCalendarImportPlan.SOURCE_FESTIVAL)
+                    r.copy(taskId = targetId, managed = r.managed && stillManagedSource)
                 })
                 val cleanedNextState = DeviceCalendarImportPlan.ImportState(remappedRecords, planResult.nextState.removedKeys, planResult.nextState.removedFingerprints)
                 val summary = if (planResult.toAdd.isEmpty() && planResult.toUpdate.isEmpty()) {

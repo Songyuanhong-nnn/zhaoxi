@@ -520,7 +520,8 @@ private fun MemoryEditorDialog(
                         placeholder = { Text(AppLang.t("标题，如「第一次看海」「和小林吃火锅」", "Title, e.g. First time seeing the sea"), fontFamily = Sans, fontSize = 13.sp, color = InkFaint) },
                         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink),
                         shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite, cursorColor = Teal)
+                        colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite, cursorColor = Teal)
                     )
                     Spacer(Modifier.height(9.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -576,7 +577,8 @@ private fun MemoryEditorDialog(
                         placeholder = { Text(AppLang.t("当时发生了什么？记住几个细节就好…", "What happened? A few details are enough…"), fontFamily = Sans, fontSize = 13.sp, color = InkFaint) },
                         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 14.sp, lineHeight = 23.sp, color = Ink),
                         shape = RoundedCornerShape(18.dp), minLines = 5, maxLines = 10, modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite, cursorColor = Teal)
+                        colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite, cursorColor = Teal)
                     )
                     Spacer(Modifier.height(20.dp))
                 }

@@ -50,6 +50,60 @@ object ScheduleDedup {
     fun fingerprintOfParts(date: String, title: String, time: String?): String =
         "$date|${cleanTitle(title)}|${normTime(time).orEmpty()}"
 
+    private val AUTO_SOURCES = setOf("device_calendar", "festival", "mcp", "mcp_agent", "clue", "clue_auto")
+
+    /** 是否为自动同步/外部线索来源（区别于用户在 App 里手输的 manual 任务）。 */
+    fun isAutoSyncSource(t: TaskItem): Boolean =
+        t.source in AUTO_SOURCES || t.source.startsWith("mcp") || t.id.startsWith("dc_") || t.id.startsWith("mcp")
+
+    /**
+     * 折叠已存在的跨来源同槽重复（典型：MCP 同步一条 + 手机日历自动导入一条、或同一事件被写成「09:00 进程 + 全天任务」两份）。
+     * 规则：
+     * - 只折叠未完成任务；两条都是纯手动 manual 来源时绝不自动合并（尊重用户手录意愿）；至少一方为自动来源才合并；
+     * - 同日期 + 清洗标题重叠 + 时间相容（一方全天无时间即相容）；
+     * - 优先保留带具体开始时间、且为进程（自动结束）的条目，避免留下含糊的全天版本。
+     * 返回 Pair(折叠后列表, 被丢弃 id -> 保留 id 映射)。
+     */
+    fun collapseAutoSourceDuplicates(tasks: List<TaskItem>): Pair<List<TaskItem>, Map<String, String>> {
+        val kept = ArrayList<TaskItem>()
+        val removedMap = LinkedHashMap<String, String>()
+        fun score(t: TaskItem): Int =
+            (if (ProcessSchedule.normalizeHm(t.time) != null) 20 else 0) +
+                (if (t.isProcessItem) 6 else 0) +
+                (if (t.source != "device_calendar" && t.source != "festival") 3 else 0) +
+                (if (ProcessSchedule.normalizeHm(t.endTime) != null) 2 else 0)
+
+        for (t in tasks) {
+            if (t.done) { kept.add(t); continue }
+            val idx = kept.indices.firstOrNull { i ->
+                val k = kept[i]
+                !k.done && sameSlot(k, t) && (isAutoSyncSource(k) || isAutoSyncSource(t))
+            }
+            if (idx == null) {
+                kept.add(t)
+            } else {
+                val old = kept[idx]
+                val preferNew = score(t) > score(old)
+                val winner = if (preferNew) t else old
+                val loser = if (preferNew) old else t
+                val merged = if (winner.endTime.isNullOrBlank() && loser.endTime != null) winner.copy(endTime = loser.endTime) else winner
+                kept[idx] = merged
+                removedMap[loser.id] = winner.id
+                val chainKeys = removedMap.entries.filter { it.value == loser.id }.map { it.key }
+                for (k in chainKeys) removedMap[k] = winner.id
+            }
+        }
+        return Pair(kept, removedMap)
+    }
+
+    /** 沿映射链解析最终保留的任务 id（防多级合并时指到已被丢弃的中间 id）。 */
+    fun resolveKeptId(id: String, remap: Map<String, String>): String {
+        var cur = id
+        val seen = HashSet<String>()
+        while (remap.containsKey(cur) && seen.add(cur)) cur = remap[cur]!!
+        return cur
+    }
+
     /** 判断草稿 item 是否命中用户已删除的防复活指纹（允许标题略加装饰或一侧时间缺失，但同日且标题重叠）。 */
     fun isBlockedByFingerprints(item: TaskItem, blocked: Collection<String>): Boolean {
         if (blocked.isEmpty()) return false

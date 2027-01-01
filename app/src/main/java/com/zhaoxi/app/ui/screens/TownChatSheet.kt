@@ -277,6 +277,7 @@ fun TownChatSheet(agents: TownAgents, agentId: String, onDismiss: () -> Unit) {
                                 shape = RoundedCornerShape(16.dp),
                                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 12.5.sp, color = Ink),
                                 colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = com.zhaoxi.app.ui.theme.Ink, unfocusedTextColor = com.zhaoxi.app.ui.theme.Ink, 
                                     focusedBorderColor = Ink, unfocusedBorderColor = Line,
                                     focusedContainerColor = Paper, unfocusedContainerColor = Paper, cursorColor = Coral
                                 )

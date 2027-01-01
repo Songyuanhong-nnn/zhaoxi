@@ -2,6 +2,7 @@ package com.zhaoxi.app.ui.components
 import androidx.compose.material.icons.rounded.Star
 import com.zhaoxi.app.state.ZhaoxiState
 import com.zhaoxi.app.ui.theme.AmberSoft
+import com.zhaoxi.app.ui.theme.TealSoft
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.togetherWith
@@ -137,17 +138,7 @@ fun TaskCard(
                     .background(iconBg),
                 contentAlignment = Alignment.Center
             ) {
-                val festEmoji = com.zhaoxi.app.data.HolidayExperience.emojiForTask(task)
-                if (festEmoji != null) {
-                    Text(festEmoji, fontSize = 22.sp)
-                } else {
-                    Icon(
-                        task.type.icon(),
-                        contentDescription = null,
-                        tint = if (task.done) InkFaint else typeColor,
-                        modifier = Modifier.size(23.dp)
-                    )
-                }
+                Text(com.zhaoxi.app.data.ScheduleEmoji.forTask(task), fontSize = if (elderlyCard) 26.sp else 23.sp)
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -215,7 +206,7 @@ fun TaskCard(
                             .clip(CircleShape)
                             .background(if (task.done) InkFaint else typeColor.copy(alpha = 0.55f))
                     )
-                    val metaText = task.objectName ?: if (task.isProcessItem) "进程 · 到点自动结束" else when (task.type) {
+                    val metaText = task.objectName ?: if (task.type == TaskType.REMIND) "提醒 · 到点准点通知" else if (task.isProcessItem) "进程 · 到点自动结束" else when (task.type) {
                         TaskType.HOMEWORK -> AppLang.t("作业事项", "Homework")
                         TaskType.EXAM -> AppLang.t("考试安排", "Exam")
                         TaskType.MEETING -> AppLang.t("会议事项", "Meeting")
@@ -255,7 +246,7 @@ fun TaskCard(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 3.dp)) {
                     Icon(Icons.Rounded.Schedule, null, tint = if (task.done) InkFaint else typeColor, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.height(3.dp))
-                    Text(if (task.done) "已结束" else "自动结束", fontFamily = Sans, fontSize = if (elderlyCard) 11.sp else 9.sp, fontWeight = FontWeight.Bold, color = if (task.done) InkFaint else typeColor)
+                    Text(if (task.type == TaskType.REMIND) (if (task.done) "已提醒" else "准点提醒") else (if (task.done) "已结束" else "自动结束"), fontFamily = Sans, fontSize = if (elderlyCard) 11.sp else 9.sp, fontWeight = FontWeight.Bold, color = if (task.done) InkFaint else typeColor)
                 }
             } else {
             Box(
@@ -309,7 +300,8 @@ fun TaskDetailSheet(
     onOpenAi: (TaskItem, AiMode) -> Unit,
     onAddTasks: (List<TaskItem>) -> Unit = {},
     state: ZhaoxiState? = null,
-    onBanner: (String) -> Unit = {}
+    onBanner: (String) -> Unit = {},
+    onJumpToDate: (String) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var editing by remember(task.id) { mutableStateOf(false) }
@@ -376,7 +368,8 @@ fun TaskDetailSheet(
                     onOpenAi = onOpenAi,
                     onAddTasks = onAddTasks,
                     state = state,
-                    onBanner = onBanner
+                    onBanner = onBanner,
+                    onJumpToDate = onJumpToDate
                 )
             }
         }
@@ -393,7 +386,8 @@ private fun TaskDetailContent(
     onOpenAi: (TaskItem, AiMode) -> Unit,
     onAddTasks: (List<TaskItem>) -> Unit = {},
     state: ZhaoxiState? = null,
-    onBanner: (String) -> Unit = {}
+    onBanner: (String) -> Unit = {},
+    onJumpToDate: (String) -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val openAiWithAttachments: (TaskItem, AiMode) -> Unit = { t, m ->
@@ -413,6 +407,7 @@ private fun TaskDetailContent(
     val fmt = remember { DateTimeFormatter.ofPattern("M月d日 HH:mm") }
     val remindText = remember(task.date, task.time, task.endTime, task.done, task.advanceRemindMins, task.itemKind) {
         val base = when {
+            task.type == TaskType.REMIND -> "提醒事项 · 到点准点通知（无需打卡，不作为专注任务）"
             task.isProcessItem && task.done -> "已按结束时间自动结束，提醒已取消（进程无需勾选）"
             task.isProcessItem -> "进程 · 到点自动结束，无需勾选" + (com.zhaoxi.app.data.ProcessSchedule.endShortLabel(task)?.let { "（$it 结束）" } ?: "")
             task.done -> "已完成，提醒已取消"
@@ -432,7 +427,7 @@ private fun TaskDetailContent(
         Row(verticalAlignment = Alignment.CenterVertically) {
             TypeBadge(task.type)
             Spacer(Modifier.width(8.dp))
-            PillTag(text = if (task.isProcessItem) "进程" else "任务", background = if (task.isProcessItem) com.zhaoxi.app.ui.theme.TealSoft else PaperDeep, contentColor = if (task.isProcessItem) com.zhaoxi.app.ui.theme.Teal else InkSoft)
+            PillTag(text = if (task.type == TaskType.REMIND) "提醒" else if (task.isProcessItem) "进程" else "任务", background = if (task.isProcessItem) com.zhaoxi.app.ui.theme.TealSoft else PaperDeep, contentColor = if (task.isProcessItem) com.zhaoxi.app.ui.theme.Teal else InkSoft)
             Spacer(Modifier.width(6.dp))
             PillTag(
                 text = when (task.source) { "smart" -> "智能拆解"; "manual" -> "手动创建"; else -> "朝夕" },
@@ -523,6 +518,63 @@ private fun TaskDetailContent(
                     secondary = null,
                     tint = Amber
                 )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        run {
+            val baseToday = remember { LocalDate.now() }
+            var copyDateInput by remember(task.id) { mutableStateOf(com.zhaoxi.app.data.TaskDateCopy.defaultSuggestedDate(baseToday, task.localDate()).toString()) }
+            var copyDateErr by remember(task.id) { mutableStateOf<String?>(null) }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(CardWhite)
+                    .border(1.dp, Line, RoundedCornerShape(20.dp))
+                    .padding(13.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("🔁 指定日期再次提醒", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("把这条日程复制到未来某一天（原任务保留），并跳转到那一天的日程查看。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.zhaoxi.app.data.TaskDateCopy.quickOptions(baseToday).forEach { (label, d) ->
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(TealSoft)
+                                .clickable { copyDateInput = d.toString(); copyDateErr = null }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) { Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong, maxLines = 1) }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = copyDateInput,
+                        onValueChange = { copyDateInput = it.take(14); copyDateErr = null },
+                        singleLine = true,
+                        placeholder = { Text("如 2027-01-10", fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f).height(58.dp),
+                        colors = fieldColors()
+                    )
+                    Box(
+                        Modifier.clip(RoundedCornerShape(12.dp)).background(InkSolid).clickable {
+                            val target = com.zhaoxi.app.data.TaskDateCopy.parseTargetDate(copyDateInput, baseToday)
+                            when {
+                                target == null -> copyDateErr = "日期格式不对，可填 2027-01-10 或 1月10日"
+                                target.isBefore(baseToday) -> copyDateErr = "目标日期不能早于今天"
+                                else -> {
+                                    val copied = com.zhaoxi.app.data.TaskDateCopy.copyForDate(task, target)
+                                    if (state != null) state.addTasks(listOf(copied)) else onAddTasks(listOf(copied))
+                                    copyDateErr = null
+                                    onJumpToDate(copied.date)
+                                    onBanner("已把「${task.title}」复制到 ${copied.date} 并跳转查看")
+                                }
+                            }
+                        }.padding(horizontal = 12.dp, vertical = 11.dp)
+                    ) { Text("复制并跳转", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Lime, maxLines = 1) }
+                }
+                if (copyDateErr != null) {
+                    Text(copyDateErr!!, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = com.zhaoxi.app.ui.theme.CoralStrong)
+                }
             }
         }
         if (task.place.isNotBlank() && !task.done) {
@@ -917,7 +969,7 @@ fun TaskEditContent(
         OutlinedTextField(
             value = placeText, onValueChange = { placeText = it.take(40) },
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), singleLine = true,
-            colors = fieldColors(), placeholder = { Text("如 崇文楼 305 / 南京南站 / 人民广场", fontFamily = Sans, fontSize = 13.sp, color = InkFaint) }
+            colors = fieldColors(), placeholder = { Text("如 梧桐楼 305 / 云港站 / 澄江广场", fontFamily = Sans, fontSize = 13.sp, color = InkFaint) }
         )
         Spacer(Modifier.height(14.dp))
         Text("提前再提醒我（可多选，和主提醒叠加）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)

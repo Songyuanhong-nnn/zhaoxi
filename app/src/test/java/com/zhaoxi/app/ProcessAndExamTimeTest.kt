@@ -92,7 +92,7 @@ class ProcessAndExamTimeTest {
         assertEquals("从 09:00 起（结束时间待补）", ExamTimeText.spoken("09:00", ""))
         assertEquals("09:00–11:00", ExamTimeText.compact("09:00", "11:00"))
         assertEquals("2026-12-26 · 从 09:00 到 11:00", ExamTimeText.spokenWithDate("2026-12-26", "09:00", "11:00"))
-        val e = ExamTicket(id = "e1", subject = "合成生物学", date = "2026-12-26", startTime = "09:00", endTime = "11:00")
+        val e = ExamTicket(id = "e1", subject = "生物化学", date = "2026-12-26", startTime = "09:00", endTime = "11:00")
         assertEquals("从 09:00 到 11:00", ExamTimeText.of(e))
 
         assertEquals(Triple("2026-12-26", "09:00", "11:00"), KbOcr.dateTimeOf("2026年12月26日 上午9:00-11:00"))

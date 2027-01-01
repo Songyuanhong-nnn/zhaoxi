@@ -112,10 +112,10 @@ fun StarshipFocusPanel(
     var destId by rememberSaveable { mutableStateOf("tianhe") }
     var seatId by rememberSaveable { mutableStateOf("e_05c") }
     var siteId by rememberSaveable { mutableStateOf("wenchang") }
-    var rocketId by rememberSaveable { mutableStateOf(starshipPrefs.getString("rocket_model_id", "chixiao") ?: "chixiao") }
+    var rocketId by rememberSaveable { mutableStateOf(starshipPrefs.getString("rocket_model_id", "liuying") ?: "liuying") }
     var durationMin by rememberSaveable { mutableIntStateOf(25) }
-    var customDeposit by rememberSaveable { mutableStateOf<Int?>(null) }
-    var allowScholarship by rememberSaveable { mutableStateOf(false) }
+    var inviteCredits by remember { mutableIntStateOf(com.zhaoxi.app.rocket.StarshipInviteStore.credits(ctx)) }
+    var ticketInviteFreeUsed by rememberSaveable { mutableStateOf(false) }
     var ticketInlineHint by remember(stage) { mutableStateOf("") }
     var ticketNo by rememberSaveable { mutableStateOf("") }
     var passengerAlias by rememberSaveable { mutableStateOf("") }
@@ -127,9 +127,11 @@ fun StarshipFocusPanel(
     val unlocked = RocketFlightLogic.isSectionUnlocked(state.data.focus.minutes, state.data.focus.coins)
 
     val dest = remember(destId) { AstroCatalog.destination(destId) }
-    val seat = remember(seatId) { AstroCatalog.cabinSeats.firstOrNull { it.id == seatId } ?: AstroCatalog.cabinSeats.first { it.id == "e_05c" } }
     val site = remember(siteId) { AstroCatalog.launchSites.firstOrNull { it.id == siteId } ?: AstroCatalog.launchSites.first() }
     val rocketModel = remember(rocketId) { AstroCatalog.rocketModel(rocketId) }
+    val seatsForRocket = remember(rocketModel.id) { AstroCatalog.cabinSeatsForRocket(rocketModel.id) }
+    val seat = remember(rocketModel.id, seatId) { seatsForRocket.firstOrNull { it.id == seatId } ?: AstroCatalog.defaultSeatForRocket(rocketModel.id) }
+    val rideQuote = RocketFlightLogic.quoteRide(seat, rocketModel, state.data.focus.coins, state.data.focus.minutes, inviteCredits)
 
     var env by remember { mutableStateOf(StarshipEnvMonitor.read(ctx)) }
     var trackerKey by remember { mutableIntStateOf(0) }
@@ -170,6 +172,11 @@ fun StarshipFocusPanel(
     fun clearFlightReservation(refundDeposit: Boolean) {
         if (refundDeposit && depositPaid > 0) state.refundFocusCoins(depositPaid)
         depositPaid = 0
+        if (refundDeposit && ticketInviteFreeUsed) {
+            com.zhaoxi.app.rocket.StarshipInviteStore.refundCredit(ctx)
+            ticketInviteFreeUsed = false
+        }
+        inviteCredits = com.zhaoxi.app.rocket.StarshipInviteStore.credits(ctx)
         tracker.reset()
         violationActive = false
         graceLeftSec = 10
@@ -265,14 +272,23 @@ fun StarshipFocusPanel(
             when (curStage) {
                 "map" -> StageMapView(
                     state = state, mapMode = mapMode, onMapMode = { mapMode = it },
-                    selectedDest = dest, onSelectDest = { id -> destId = id },
+                    selectedDest = dest, onSelectDest = { id -> destId = id; ticketNo = "" },
                     site = site, onSelectSite = { siteId = it },
                     rocketModel = rocketModel, onSelectRocketModel = { id ->
                         rocketId = id
                         starshipPrefs.edit().putString("rocket_model_id", id).apply()
+                        seatId = AstroCatalog.defaultSeatForRocket(id).id
+                        ticketNo = ""
+                        val r = AstroCatalog.rocketModel(id)
+                        if (!AstroCatalog.canReach(r, dest)) {
+                            destId = AstroCatalog.recommendedDestIdForRocket(r)
+                            onBanner("已切换 ${r.shortName}（Rank ${r.rank}）：原目的地超出射程，已为你切到可达航线")
+                        }
                     },
                     durationMin = durationMin, onDurationChange = { durationMin = RocketFlightLogic.normalizeCustomDuration(it) },
-                    unlocked = unlocked,
+                    unlocked = unlocked, inviteCredits = inviteCredits,
+                    onInviteChanged = { inviteCredits = com.zhaoxi.app.rocket.StarshipInviteStore.credits(ctx) },
+                    onHint = { msg -> onBanner(msg) },
                     logsOpen = logsOpen, onToggleLogs = { logsOpen = !logsOpen }, logVersion = logVersion,
                     onNext = { stage = "dive" }
                 )
@@ -281,43 +297,74 @@ fun StarshipFocusPanel(
                     onDone = { stage = "cabin" }
                 )
                 "cabin" -> StageCabinView(
+                    rocketModel = rocketModel, seats = seatsForRocket,
                     selectedSeat = seat, onSelectSeat = { id -> seatId = id; ticketNo = "" },
-                    customDeposit = customDeposit, onDepositCustom = { customDeposit = it },
-                    userCoins = state.data.focus.coins, unlocked = unlocked,
+                    rideQuote = rideQuote,
+                    onSwitchTrial = {
+                        rocketId = "liuying"
+                        starshipPrefs.edit().putString("rocket_model_id", "liuying").apply()
+                        seatId = AstroCatalog.defaultSeatForRocket("liuying").id
+                        destId = "tianhe"
+                        onBanner("已切换免费试用的小型火箭「流萤」（0 押金近地轨道）")
+                    },
                     onBack = { stage = "map" },
                     onNext = {
                         ticketNo = AstroCatalog.ticketSerial(dest.id, seat.code, today, System.currentTimeMillis())
-                        allowScholarship = false
+                        ticketInlineHint = ""
                         stage = "ticket"
                     }
                 )
                 "ticket" -> {
-                    val quote = RocketFlightLogic.quoteSeatTicket(seat, state.data.focus.coins, customDeposit, allowScholarship)
                     StageTicketView(
                         dest = dest, seat = seat, site = site, date = today, durationMin = durationMin,
                         ticketNo = ticketNo, alias = passengerAlias.ifBlank { state.data.name.take(6).ifBlank { "星际旅客" } },
                         onAliasChange = { passengerAlias = it.take(8) },
                         userCoins = state.data.focus.coins,
-                        quote = quote,
-                        allowScholarship = allowScholarship, onAllowScholarshipChange = { allowScholarship = it },
-                        unlocked = unlocked,
+                        rocketModel = rocketModel, quote = rideQuote,
+                        onSwitchTrial = {
+                            rocketId = "liuying"
+                            starshipPrefs.edit().putString("rocket_model_id", "liuying").apply()
+                            val defSeat = AstroCatalog.defaultSeatForRocket("liuying")
+                            seatId = defSeat.id
+                            destId = "tianhe"
+                            ticketNo = AstroCatalog.ticketSerial("tianhe", defSeat.code, today, System.currentTimeMillis())
+                            ticketInlineHint = ""
+                            onBanner("已切换为免费试用的流萤小火箭，正在为你抽出 0 押金试用船票")
+                        },
                         onBack = { stage = "cabin" },
                         onHint = { msg -> ticketInlineHint = msg; onBanner(msg) },
                         inlineHint = ticketInlineHint,
                         onIssue = {
-                            val q = RocketFlightLogic.quoteSeatTicket(seat, state.data.focus.coins, customDeposit, allowScholarship)
-                            if (!unlocked) {
-                                onBanner("星舰尚未解锁：需累计专注 ≥ 60 分钟且工分 > 50")
-                            } else if (!q.insufficient) {
-                                val ok = if (q.depositCoins > 0) state.spendTownCoins(q.depositCoins) else true
-                                if (ok) {
-                                    depositPaid = q.depositCoins
+                            val q = RocketFlightLogic.quoteRide(seat, rocketModel, state.data.focus.coins, state.data.focus.minutes, inviteCredits)
+                            when {
+                                !q.canIssue -> onBanner("当前这张正式票暂不可出：请免费体验流萤小火箭、换低价座或用邀请码")
+                                q.mode == RocketFlightLogic.TicketMode.FREE_TRIAL -> {
+                                    depositPaid = 0
+                                    ticketInviteFreeUsed = false
                                     safetyKeysCsv = ""
                                     stage = "safety"
-                                    onBanner(if (q.scholarship) "已领取助学金船票（0 工分押金）" else "船票出票成功 · 已扣 ${q.depositCoins} 工分押金（抵达退还）")
-                                } else onBanner("工分不足，出票未完成")
-                            } else {
-                                onBanner("押金工分不足，请调低自定义押金或勾选助学金票")
+                                    onBanner("已领取流萤小火箭免费试用票（0 工分押金）")
+                                }
+                                q.mode == RocketFlightLogic.TicketMode.INVITE_FREE -> {
+                                    if (com.zhaoxi.app.rocket.StarshipInviteStore.consumeCredit(ctx)) {
+                                        inviteCredits = com.zhaoxi.app.rocket.StarshipInviteStore.credits(ctx)
+                                        ticketInviteFreeUsed = true
+                                        depositPaid = 0
+                                        safetyKeysCsv = ""
+                                        stage = "safety"
+                                        onBanner("已使用 1 次邀请免费额度领船票（免押金），进入自动安检")
+                                    } else onBanner("邀请免费额度不足，请返回底部重新兑换")
+                                }
+                                else -> {
+                                    val ok = if (q.depositCoins > 0) state.spendTownCoins(q.depositCoins) else true
+                                    if (ok) {
+                                        depositPaid = q.depositCoins
+                                        ticketInviteFreeUsed = false
+                                        safetyKeysCsv = ""
+                                        stage = "safety"
+                                        onBanner("船票出票成功 · 已直接交押金 ${q.depositCoins} 工分（抵达全额退还）")
+                                    } else onBanner("工分不足，出票未完成")
+                                }
                             }
                         }
                     )
@@ -344,7 +391,8 @@ fun StarshipFocusPanel(
                     onRefresh = { env = StarshipEnvMonitor.read(ctx) },
                     onBack = { stage = "safety" },
                     onIgnite = {
-                        if (unlocked && !RocketFlightLogic.isNetworkViolation(env) && !FocusEngine.running) {
+                        // 出票阶段已严格校验过押金/试用/邀请额度资格；出到真票后即可凭点火自检起飞（试用票与邀请码票不受 60 分钟限制）
+                        if (!RocketFlightLogic.isNetworkViolation(env) && !FocusEngine.running) {
                             if (FocusOverlay.canDraw(ctx)) FocusOverlay.attach(ctx)
                             FocusEngine.start(durationMin, true, "🚀 星舰航程 · ${dest.nameZh}", "专注航行至 ${dest.nameZh}")
                             FocusOverlay.hide()
@@ -706,7 +754,7 @@ private fun StageInFlightView(
                     OutlinedTextField(
                         value = draft, onValueChange = { draft = it.take(120) }, singleLine = true,
                         modifier = Modifier.weight(1f).heightIn(min = 52.dp), placeholder = { Text("输入舱内简报…", fontSize = 11.sp) },
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Ink, unfocusedTextColor = Ink, cursorColor = Teal, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
                     )
                     Box(
                         Modifier.clip(RoundedCornerShape(12.dp)).background(InkSolid).clickable {

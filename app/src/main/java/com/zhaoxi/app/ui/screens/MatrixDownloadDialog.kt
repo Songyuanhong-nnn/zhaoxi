@@ -65,17 +65,26 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** v2.14：矩阵化简器不再内嵌，单独链接到用户的 MatrixReducer 仓库 Releases 下载安装。 */
+/** 矩阵化简器下载入口：当前版本点击后直接执行 App 内安装包下载（原旧版弹窗实现保留在 Legacy 函数中供恢复开关使用）。 */
 @Composable
 fun MatrixDownloadDialog(onClose: () -> Unit) {
+    if (com.zhaoxi.app.data.ExternalEntrySwitch.enabled(LocalContext.current)) {
+        LegacyMatrixDownloadDialogBody(onClose)
+    } else {
+        ProjectDirectDownloadDialog(projectKey = "matrix", onClose = onClose)
+    }
+}
+
+@Composable
+private fun LegacyMatrixDownloadDialogBody(onClose: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf("") }
     var downloaded by remember { mutableStateOf<File?>(null) }
-    val releasesPage = "https://github.com/songyuanhong-nnn/MatrixReducer/releases"
-    val webHtmlUrl = "https://github.com/songyuanhong-nnn/MatrixReducer/releases/latest/download/matrix-reducer.html"
+    val releasesPage = com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.B3)
+    val webHtmlUrl = com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.B2)
 
     fun openUrl(u: String) {
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
@@ -136,7 +145,7 @@ fun MatrixDownloadDialog(onClose: () -> Unit) {
         scope.launch {
             try {
                 val rel: UpdateRelease? = withContext(Dispatchers.IO) {
-                    val conn = (URL(com.zhaoxi.app.BuildConfig.DEBUG.let { isDbg -> if (isDbg) ctx.getSharedPreferences("zhaoxi_update_debug", android.content.Context.MODE_PRIVATE).getString("matrix_endpoint", null)?.takeIf { it.startsWith("http://10.0.2.2") } ?: "https://api.github.com/repos/songyuanhong-nnn/MatrixReducer/releases/latest" else "https://api.github.com/repos/songyuanhong-nnn/MatrixReducer/releases/latest" }).openConnection() as HttpURLConnection).apply {
+                    val conn = (URL(com.zhaoxi.app.BuildConfig.DEBUG.let { isDbg -> if (isDbg) ctx.getSharedPreferences("zhaoxi_update_debug", android.content.Context.MODE_PRIVATE).getString("matrix_endpoint", null)?.takeIf { it.startsWith("http://10.0.2.2") } ?: com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.B1) else com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.B1) }).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 12_000; readTimeout = 15_000
                         setRequestProperty("Accept", "application/vnd.github+json")
                         setRequestProperty("User-Agent", "Zhaoxi-Android-Matrix")

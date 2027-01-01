@@ -476,8 +476,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     val gateOpen = onboardingDone && state.data.profile.filled
     val gateAlpha by animateFloatAsState(if (gateOpen) 1f else 0f, tween(560), label = "gateAlpha")
     val releasesUrl = UpdateChecker.RELEASES_PAGE_URL
-    val repoUrl = "https://github.com/Songyuanhong-nnn/zhaoxi"
-    val sponsorUrl = "https://github.com/Songyuanhong-nnn/zhaoxi#%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%92%96%E5%95%A1"
+    val repoUrl = com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.A2)
+    val sponsorUrl = com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.A4)
 
     SideEffect {
         (view.context as? Activity)?.window?.let { w ->
@@ -592,9 +592,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     // v2.21.1：回到前台自动增量导入手机日历普通日程、生日、纪念日与公共节假日到正式任务/进程（默认开启，60 秒节流）
     LaunchedEffect(foregroundTick, onboardingDone, showSplash) {
         if (showSplash || !onboardingDone) return@LaunchedEffect
-        if (com.zhaoxi.app.data.DeviceCalendarAutoSync.isEnabled(context) && com.zhaoxi.app.data.DeviceCalendar.hasPermission(context)) {
-            runCatching { com.zhaoxi.app.data.DeviceCalendarAutoSync.syncNow(context, state, force = false) }
-        }
+        runCatching { com.zhaoxi.app.data.DeviceCalendarAutoSync.syncNow(context, state, force = false) }
     }
 
     LaunchedEffect(FocusEngine.result) {
@@ -714,7 +712,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     }
 
     /** 打开三个内嵌工具：WebView 支持的直接内嵌，其余跳系统浏览器。 */
-    var showMatrixDownload by remember { mutableStateOf(false) }
+    var directDownloadProjectKey by remember { mutableStateOf<String?>(null) }
     var aiBridgeSeedFromProfile by remember { mutableStateOf<String?>(null) }
 
     fun openCaptureWithText(t: String) {
@@ -723,8 +721,9 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     }
 
     fun openTool(p: com.zhaoxi.app.data.ProjectItem) {
-        // v2.14：矩阵化简器不再内嵌，改为简洁介绍 + 跳转作者 MatrixReducer 仓库 Releases 下载
-        if (p.id == "matrix") { showMatrixDownload = true; return }
+        // 矩阵化简器与 Battery Link：点击后在 App 内直接执行安装包下载，不跳转外部网页
+        if (p.id == "matrix") { directDownloadProjectKey = "matrix"; return }
+        if (p.id == "battery_link") { directDownloadProjectKey = "battery"; return }
         // v2.7.2：每日英语新闻改为内置阅读器（不再打开失效的外链）
         if (p.id == "news") { showNews = true; return }
         if (p.id == "word" || p.embed == com.zhaoxi.app.data.ProjectEmbed.NATIVE) {
@@ -734,9 +733,11 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         when (p.embed) {
             com.zhaoxi.app.data.ProjectEmbed.WEBVIEW -> embedProject = p
             else -> {
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(p.url)))
-                }.onFailure { banner = "没有可用的浏览器" }
+                if (com.zhaoxi.app.data.ExternalEntrySwitch.enabled(context)) {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(com.zhaoxi.app.util.LinkResolver.open(p.url))))
+                    }.onFailure { banner = "没有可用的浏览器" }
+                } else banner = "敬请期待"
             }
         }
     }
@@ -945,13 +946,13 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onOpenProfileEdit = { showProfileEdit = true },
                     onCheckUpdate = { checkForUpdates(true) },
                     onOpenReleases = {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(releasesUrl))) }
+                        if (com.zhaoxi.app.data.ExternalEntrySwitch.enabled(context)) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(releasesUrl))) } else banner = "敬请期待"
                     },
                     onOpenRepo = {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(repoUrl))) }
+                        if (com.zhaoxi.app.data.ExternalEntrySwitch.enabled(context)) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(repoUrl))) } else banner = "敬请期待"
                     },
                     onOpenSponsor = {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(sponsorUrl))) }
+                        if (com.zhaoxi.app.data.ExternalEntrySwitch.enabled(context)) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(sponsorUrl))) } else banner = "敬请期待"
                     },
                     onBanner = { banner = it },
                     cloudEmail = if (cloudLoggedIn) com.zhaoxi.app.sync.CloudAuth.email(context) else "",
@@ -1309,8 +1310,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             )
         }
 
-        if (showMatrixDownload) {
-            com.zhaoxi.app.ui.screens.MatrixDownloadDialog(onClose = { showMatrixDownload = false })
+        directDownloadProjectKey?.let { key ->
+            com.zhaoxi.app.ui.screens.ProjectDirectDownloadDialog(projectKey = key, onClose = { directDownloadProjectKey = null })
         }
 
         AnimatedVisibility(
@@ -1330,6 +1331,12 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             onAddTasks = { items -> state.addTasks(items); banner = "已把出发与路上碎片安排写入日程" },
             state = state,
             onBanner = { banner = it },
+            onJumpToDate = { targetIso ->
+                detailTaskId = null
+                todayFocusDate = null
+                calendarFocus = targetIso
+                tab = "calendar"
+            },
             onToggle = { state.toggleTask(detailTask.id) },
             onDelete = {
                 state.deleteTask(detailTask.id)

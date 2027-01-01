@@ -81,7 +81,7 @@ object NewsStore {
     }
 
     /** 官网每日英语新闻地址：与网页版共用同一份 news_seed.json，网站更新后 App 启动自动跟上。 */
-    const val SITE_NEWS_URL = "https://songyuanhong-nnn.github.io/zhaoxi/webapp/news_seed.json"
+    val SITE_NEWS_URL: String get() = com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.D1)
     private const val NEWSPREFS = "zhaoxi_news"
 
     private fun parsePayload(text: String): List<NewsArticle>? {

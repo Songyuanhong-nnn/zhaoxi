@@ -140,8 +140,8 @@ data class CityInfo(
                 country = o.optString("country", ""),
                 admin1 = o.optString("admin1", ""),
                 timezone = o.optString("timezone", ""),
-                lat = o.optDouble("lat", 33.59),
-                lon = o.optDouble("lon", 119.02),
+                lat = o.optDouble("lat", 39.9042),
+                lon = o.optDouble("lon", 116.4074),
                 district = o.optString("district", ""),
                 adcode = o.optString("adcode", ""),
                 subName = o.optString("subName", "")
@@ -203,9 +203,9 @@ object WeatherService {
         val parsed = runCatching { CityInfo.fromJson(JSONObject(raw ?: "")) }.getOrNull()
         if (parsed != null) return parsed
         val hasSaved = prefs.contains(CITY_JSON) || prefs.contains(CITY_KEY)
-        val name = prefs.getString(CITY_KEY, if (hasSaved) "淮安" else "").orEmpty()
-        val lat = prefs.getString(LAT_KEY, null)?.toDoubleOrNull() ?: CITIES[name]?.first ?: 33.59
-        val lon = prefs.getString(LON_KEY, null)?.toDoubleOrNull() ?: CITIES[name]?.second ?: 119.02
+        val name = prefs.getString(CITY_KEY, "").orEmpty()
+        val lat = prefs.getString(LAT_KEY, null)?.toDoubleOrNull() ?: CITIES[name]?.first ?: 39.9042
+        val lon = prefs.getString(LON_KEY, null)?.toDoubleOrNull() ?: CITIES[name]?.second ?: 116.4074
         // 修复旧版兜底把 admin1 写死成「北京」的 bug：未知省份留空由逆地理编码补全，绝不硬写北京
         return CityInfo(name = name, admin1 = "", country = "中国", timezone = "Asia/Shanghai", lat = lat, lon = lon)
     }
@@ -736,7 +736,7 @@ object WeatherService {
             }
         }
 
-        // 2) ipip.net（国内运营商级省市中文名，实测 <200ms 返回「中国/江苏/淮安」）+ 坐标查 Open-Meteo 地理编码
+        // 2) ipip.net（国内运营商级省市中文名，返回「中国/省份/城市」）+ 坐标查 Open-Meteo 地理编码
         var prov = ""; var city = ""; var dist = ""
         httpGet("https://myip.ipip.net/json", 3500)?.let { t ->
             val loc = runCatching { JSONObject(t).optJSONObject("data")?.optJSONArray("location") }.getOrNull()
@@ -857,7 +857,7 @@ object WeatherService {
     private val CITY_PINYIN = mapOf(
         "nanjing" to "南京", "suzhou" to "苏州", "wuxi" to "无锡", "xuzhou" to "徐州", "changzhou" to "常州",
         "nantong" to "南通", "yangzhou" to "扬州", "zhenjiang" to "镇江", "yancheng" to "盐城", "taizhou" to "泰州",
-        "suqian" to "宿迁", "lianyungang" to "连云港", "huaian" to "淮安", "huai'an" to "淮安", "beijing" to "北京",
+        "suqian" to "宿迁", "lianyungang" to "连云港", "beijing" to "北京",
         "shanghai" to "上海", "tianjin" to "天津", "chongqing" to "重庆", "hangzhou" to "杭州", "ningbo" to "宁波",
         "guangzhou" to "广州", "shenzhen" to "深圳", "wuhan" to "武汉", "chengdu" to "成都", "xian" to "西安", "xi'an" to "西安"
     )

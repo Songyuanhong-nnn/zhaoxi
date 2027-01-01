@@ -21,7 +21,8 @@ enum class TaskType(val label: String, val english: String) {
     PET("宠物", "PET"),
     DATE("约会社交", "DATE"),
     COMMUTE("通勤接送", "COMMUTE"),
-    TASK("任务", "TASK");
+    TASK("任务", "TASK"),
+    REMIND("提醒", "REMIND");
 
     companion object {
         fun fromName(name: String?): TaskType = entries.firstOrNull { it.name == name } ?: TASK

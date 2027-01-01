@@ -39,8 +39,8 @@ object ProjectCatalog {
             id = "matrix",
             name = "矩阵化简器",
             tagline = "独立下载安装",
-            detail = "独立小工具 MatrixReducer：行最简形、逐步行变换演示与手写识别。已改为从作者的 GitHub Releases 单独下载安装，不再内嵌占空间。",
-            url = "https://github.com/songyuanhong-nnn/MatrixReducer/releases/latest",
+            detail = "独立小工具 MatrixReducer：行最简形、逐步行变换演示与手写识别。点击后在应用内直接下载最新安装包并安装，不跳转外部网页。",
+            url = "",
             embed = ProjectEmbed.DOWNLOAD,
             badge = "独立下载",
             stages = listOf("大一", "大二"),
@@ -86,7 +86,7 @@ object ProjectCatalog {
             name = "悬浮译",
             tagline = "屏幕取词",
             detail = "系统级悬浮窗翻译工具：选中即译，支持整段与单词。需单独安装 APK 并授予「显示在其他应用上层」权限。",
-            url = "https://github.com/Songyuanhong-nnn",
+            url = com.zhaoxi.app.util.VaultTokens.F1,
             embed = ProjectEmbed.DOWNLOAD,
             badge = "手机版",
             stages = listOf("大三", "大四", "研究生"),
@@ -96,6 +96,21 @@ object ProjectCatalog {
             nameEn = "Float Trans",
             taglineEn = "Screen reading"
         )
+    )
+
+    /** Battery Link 独立直下载项（单独引用，不改变历史三件套列表）。 */
+    val batteryDownload: ProjectItem = ProjectItem(
+        id = "battery_link",
+        name = "电量共享",
+        tagline = "直接下载安装",
+        detail = "Battery Link 电量共享扩展：点击后在应用内直接下载安装包并调起安装，不跳转外部网页。",
+        url = "",
+        embed = ProjectEmbed.DOWNLOAD,
+        badge = "App内直下",
+        weight = 80,
+        colorHex = "#0E9B82",
+        nameEn = "Battery Link",
+        taglineEn = "Direct download"
     )
 
     fun byId(id: String): ProjectItem? = all.firstOrNull { it.id == id }

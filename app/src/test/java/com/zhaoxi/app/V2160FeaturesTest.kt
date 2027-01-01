@@ -207,9 +207,9 @@ class V2160FeaturesTest {
     }
 
     @Test fun awkwardCourseTextMultiWeekdayAndParity() {
-        val raw = "周一、周三 第3-4节 微生物酶工程（1-16周单周，大学路校区崇文2-308，王老师）\n周二 第(5-6节) 合成生物学实习 1-8周(双) 弘文1-319"
+        val raw = "周一、周三 第3-4节 微生物酶工程（1-16周单周，大学路校区崇文2-308，王老师）\n周二 第(5-6节) 生物化学实习 1-8周(双) 弘文1-319"
         val list = CourseTextParser.parse(raw)
-        // 周一和周三两门微生物酶工程 + 周二一门合成生物学实习 = 3 条
+        // 周一和周三两门微生物酶工程 + 周二一门生物化学实习 = 3 条
         assertTrue("多星期应拆成多条，实际 ${list.map { it.name + it.weekday }}", list.any { it.weekday == 1 && it.name.contains("微生物酶工程") })
         assertTrue(list.any { it.weekday == 3 && it.name.contains("微生物酶工程") })
         val mi = list.first { it.weekday == 1 }
@@ -232,7 +232,7 @@ class V2160FeaturesTest {
         lines += box("◎(1-2节)", 248, 230, 70)
         lines += box("1-16周", 248, 254, 70)
         lines += box("校区 崇文2-308", 235, 278, 95)
-        // 隔行后同一星期二列的第二个课程：合成生物学生产实习(1) + (3-4节) + 3-18周(单)
+        // 隔行后同一星期二列的第二个课程：生物化学生产实习(1) + (3-4节) + 3-18周(单)
         lines += box("合成生物", 240, 370, 80); lines += box("学生产实", 240, 394, 80); lines += box("习(1)", 240, 418, 60)
         lines += box("◎(3-4节)", 248, 444, 70)
         lines += box("3-18周(单)", 245, 468, 85)
@@ -244,7 +244,7 @@ class V2160FeaturesTest {
         assertEquals(1, tue[0].startPeriod); assertEquals(2, tue[0].endPeriod)
         assertEquals("1-16", tue[0].weeks)
         assertTrue(tue[0].place.contains("崇文2-308"))
-        val c2 = tue.first { it.name.contains("合成生物学") }
+        val c2 = tue.first { it.name.contains("生产实习") }
         assertEquals(3, c2.startPeriod); assertEquals(4, c2.endPeriod)
         assertTrue(c2.weeks.split(',').all { it.toIntOrNull()?.let { n -> n % 2 == 1 } == true })
     }
@@ -350,7 +350,7 @@ class V2160FeaturesTest {
 
     @Test fun cleanCourseNameKeepsPairedBrackets() {
         assertEquals("生物化学（1）", com.zhaoxi.app.parser.CourseTextParser.cleanCourseName("生物化学（1）"))
-        assertEquals("合成生物学实习(1)", com.zhaoxi.app.parser.CourseTextParser.cleanCourseName("合成生物学实习(1)"))
+        assertEquals("生物化学实习(1)", com.zhaoxi.app.parser.CourseTextParser.cleanCourseName("生物化学实习(1)"))
         assertEquals("大学物理", com.zhaoxi.app.parser.CourseTextParser.cleanCourseName("（大学物理"))
     }
 

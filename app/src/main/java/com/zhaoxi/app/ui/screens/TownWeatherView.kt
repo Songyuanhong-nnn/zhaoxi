@@ -114,18 +114,23 @@ object TownWeatherView {
             val H = size.height
             if (W <= 0f || H <= 0f) return
 
-            // 雾：调小浓度（薄雾有氛围但不白茫茫），路灯与手提灯周围靠后续暖光弥散层保持清晰；节日再按 intensityScale 缩减
+            // 雾：v2.25.0 改为「局部贴地/天际淡雾丝」，不再整屏铺白纱覆盖全场景；主角活动的中央 0.24–0.76 区域完全无雾遮挡
             if (visual.foggy) {
-                if (scaleK >= 0.5f) drawRect(Color(0x14EAF0EE)) else drawRect(Color(0x14EAF0EE).copy(alpha = 0x14f / 255f * scaleK * 2.5f))
-                val fogCount = (10 * scaleK).toInt().coerceAtLeast(2)
-                for (k in 0 until fogCount) {
-                    val cx = ((k * 173f + t * (12f + (k % 3) * 6f)) % (W + 320f)) - 160f
-                    val cy = H * (0.12f + (k % 7) * 0.125f) + sin(t * 0.4f + k) * 12f
-                    val rad = 110f + (k % 4) * 38f
-                    val alpha = (0.15f + (k % 3) * 0.04f) * scaleK
+                val mistWisps = listOf(
+                    floatArrayOf(0.14f, 0.86f, 0.20f),
+                    floatArrayOf(0.46f, 0.91f, 0.26f),
+                    floatArrayOf(0.82f, 0.84f, 0.21f),
+                    floatArrayOf(0.28f, 0.19f, 0.17f),
+                    floatArrayOf(0.74f, 0.16f, 0.15f)
+                )
+                val mistPeakAlpha = 0.075f * scaleK
+                for ((idx, w) in mistWisps.withIndex()) {
+                    val cx = (w[0] * W + sin(t * 0.22f + idx * 1.7f) * W * 0.06f)
+                    val cy = w[1] * H + cos(t * 0.3f + idx) * H * 0.008f
+                    val rad = W * w[2]
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color(0xF2EEF3F1).copy(alpha = alpha + 0.06f), Color(0x88EAF0EE).copy(alpha = alpha * 0.4f), Color(0x00EAF0EE)),
+                            colors = listOf(Color(0xFFF4F8F6).copy(alpha = mistPeakAlpha), Color(0x88EAF0EE).copy(alpha = mistPeakAlpha * 0.45f), Color(0x00EAF0EE)),
                             center = Offset(cx, cy), radius = rad
                         ),
                         radius = rad, center = Offset(cx, cy)
