@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -27,8 +28,12 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import com.zhaoxi.app.data.astro.AstroCatalog
 import com.zhaoxi.app.rocket.RocketFlightLogic
+import com.zhaoxi.app.rocket.StarshipTextureCatalog
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.abs
@@ -79,9 +84,13 @@ fun StarshipVoyageCanvas(
         }
     }
     val density = LocalDensity.current.density
+    val destTex = rememberStarshipTexture(StarshipTextureCatalog.body(dest.id))
+        ?: rememberStarshipTexture(StarshipTextureCatalog.kindFallback(dest.kind))
+    val hullTex = rememberStarshipTexture(StarshipTextureCatalog.rocketHull(rocketModel.id))
+    val boosterTex = rememberStarshipTexture(StarshipTextureCatalog.boosterUnitForModel(rocketModel))
 
     Canvas(modifier.fillMaxSize()) {
-        drawVoyageScene(seat, smoothP, telemetry, dest, animTimeSec, paused, density, rocketModel)
+        drawVoyageScene(seat, smoothP, telemetry, dest, animTimeSec, paused, density, rocketModel, destTex = destTex, hullTex = hullTex, boosterTex = boosterTex)
     }
 }
 
@@ -116,7 +125,8 @@ private fun lerpC(a: Int, b: Int, t: Float): Color {
 
 private fun DrawScope.drawVoyageScene(
     seat: AstroCatalog.CabinSeat, p: Float, tel: RocketFlightLogic.Telemetry,
-    dest: AstroCatalog.Destination, t: Float, paused: Boolean, density: Float, model: AstroCatalog.RocketModel
+    dest: AstroCatalog.Destination, t: Float, paused: Boolean, density: Float, model: AstroCatalog.RocketModel,
+    destTex: ImageBitmap? = null, hullTex: ImageBitmap? = null, boosterTex: ImageBitmap? = null
 ) {
     val w = size.width; val h = size.height
     val cx = w * 0.5f
@@ -191,11 +201,14 @@ private fun DrawScope.drawVoyageScene(
         val nc = drawContext.canvas.nativeCanvas
         val layerPaint = Paint().apply { alpha = (destAlpha * 255).toInt().coerceIn(0, 255) }
         val layerId = nc.saveLayer(0f, 0f, w, h, layerPaint)
-        when (dest.kind) {
-            AstroCatalog.DestKind.SPACE_STATION -> drawStationModel(dest, destCenter, max(rad, 8.dp.toPx()), t)
-            AstroCatalog.DestKind.GALACTIC_CORE -> drawBlackHole(destCenter, max(rad, 8.dp.toPx()), t)
-            AstroCatalog.DestKind.STAR_SYSTEM -> drawStarTarget(dest, destCenter, max(rad, 8.dp.toPx()), t)
-            else -> drawPlanetBody(dest, destCenter, max(rad, 8.dp.toPx()), t)
+        val drewDestTex = drawTextureCentered(destTex, destCenter.x, destCenter.y, rad * 2.5f, rad * 2.5f, alpha = 1f)
+        if (!drewDestTex) {
+            when (dest.kind) {
+                AstroCatalog.DestKind.SPACE_STATION -> drawStationModel(dest, destCenter, max(rad, 8.dp.toPx()), t)
+                AstroCatalog.DestKind.GALACTIC_CORE -> drawBlackHole(destCenter, max(rad, 8.dp.toPx()), t)
+                AstroCatalog.DestKind.STAR_SYSTEM -> drawStarTarget(dest, destCenter, max(rad, 8.dp.toPx()), t)
+                else -> drawPlanetBody(dest, destCenter, max(rad, 8.dp.toPx()), t)
+            }
         }
         nc.restoreToCount(layerId)
     }
@@ -229,7 +242,7 @@ private fun DrawScope.drawVoyageScene(
             val bodyW = w * 0.105f * scaleR
             drawRocketWithModel(
                 cx, rocketY, bodyW, bodyH, (tel.rollDeg * 0.28f + sin(t * 0.9f) * 1.2f).coerceIn(-9f, 9f),
-                p, t, density, model, extAlpha, throttle, vacuumExpand
+                p, t, density, model, extAlpha, throttle, vacuumExpand, hullTex = hullTex, boosterTex = boosterTex
             )
         }
         // 发射地面烟雾（连续密度随高度衰减）
@@ -256,7 +269,8 @@ private fun DrawScope.drawVoyageScene(
  */
 private fun DrawScope.drawRocketWithModel(
     cx: Float, centerY: Float, bodyW: Float, bodyH: Float, tiltDeg: Float,
-    p: Float, t: Float, density: Float, model: AstroCatalog.RocketModel, alpha: Float, throttle: Float, vacuumExpand: Float
+    p: Float, t: Float, density: Float, model: AstroCatalog.RocketModel, alpha: Float, throttle: Float, vacuumExpand: Float,
+    hullTex: ImageBitmap? = null, boosterTex: ImageBitmap? = null
 ) {
     val bodyCol = Color(model.bodyColorArgb)
     val accentCol = Color(model.accentColorArgb)
@@ -265,6 +279,49 @@ private fun DrawScope.drawRocketWithModel(
     val mainBottomY = botY - bodyW * 0.18f
 
     rotate(degrees = tiltDeg, pivot = Offset(cx, centerY)) {
+        if (hullTex != null) {
+            // ===== 独立 PNG 贴图模式：助推器单体贴图 + 主发动机尾焰 + 完整火箭本体贴图（全程一体绘制，几何严格对齐） =====
+            val boosterOffsetsT = when (model.boosterCount) {
+                0 -> emptyList()
+                2 -> listOf(-1f, 1f)
+                6 -> listOf(-2.35f, -1.45f, -0.65f, 0.65f, 1.45f, 2.35f)
+                else -> listOf(-1.55f, -0.85f, 0.85f, 1.55f)
+            }
+            val sepU = ((p - 0.09f) / 0.085f).coerceIn(0f, 1f)
+            val sepAcc = sepU * (0.45f + 0.55f * sepU)
+            val boosterAlpha = (1f - smoothstep(0.55f, 1f, sepU)) * alpha
+            val hullH = bodyH * 1.18f
+            val hullW = hullH * (hullTex.width.toFloat() / hullTex.height.toFloat())
+            val hullTopY = centerY - hullH / 2f
+            val nozzleExitY = hullTopY + hullH * 0.91f
+
+            for (bIdx in boosterOffsetsT.indices) {
+                if (boosterAlpha <= 0.01f) continue
+                val s = boosterOffsetsT[bIdx]
+                val sideSign = if (s < 0) -1f else 1f
+                val spread = sepAcc * bodyW * (if (boosterOffsetsT.size > 2) 4.6f else 6.0f)
+                val bx = cx + s * (bodyW * 0.92f) + sideSign * spread
+                val by = centerY + bodyH * 0.08f + sepAcc * bodyH * 3.0f
+                val bTargetH = hullH * 0.76f
+                val bW = bTargetH * (boosterTex?.width?.toFloat() ?: 96f) / (boosterTex?.height?.toFloat() ?: 512f)
+                rotate(degrees = sideSign * sepAcc * 42f, pivot = Offset(bx, by)) {
+                    val bPlume = (1f - smoothstep(0f, 0.28f, sepU)) * throttle * alpha
+                    if (bPlume > 0.02f) {
+                        drawPlume(Offset(bx, by + bTargetH * 0.38f), bW * 0.42f, bodyH * 0.26f * bPlume, t + bIdx, density, Color(model.plumeColorArgb), alpha = bPlume * 0.85f)
+                    }
+                    drawTextureKeepAspect(boosterTex, bx, by, bW * 1.5f, bTargetH, alpha = boosterAlpha)
+                }
+            }
+
+            // 主尾焰先画在箭体背后（从喷口内部起笔，被箭体贴图自然遮盖接缝）
+            drawPlume(
+                Offset(cx, nozzleExitY - hullH * 0.04f), bodyW * 0.48f * vacuumExpand.coerceAtMost(1.4f),
+                bodyH * 0.60f * throttle * (0.94f + 0.06f * sin(t * 53f)), t, density,
+                Color(model.plumeColorArgb), alpha = alpha
+            )
+            // 完整火箭本体 PNG 贴图
+            drawTextureKeepAspect(hullTex, cx, centerY, hullW * 1.6f, hullH, alpha = alpha)
+        } else {
         // 1) 助推器（按型号 0/2/4 枚；p=0.13 起连续二次加速分离）
         val boosterOffsets = when (model.boosterCount) {
             0 -> emptyList()
@@ -290,57 +347,84 @@ private fun DrawScope.drawRocketWithModel(
                 if (bPlume > 0.02f) {
                     drawPlume(Offset(bx, by + bH * 0.45f), bW * 0.42f, bodyH * 0.28f * bPlume, t + bIdx, density, Color(model.plumeColorArgb), alpha = bPlume * 0.85f)
                 }
-                drawRoundRect(bodyCol, topLeft = Offset(bx - bW / 2, by - bH * 0.44f), size = Size(bW, bH * 0.88f), cornerRadius = CornerRadius(bW * 0.25f))
-                drawPath(Path().apply {
-                    moveTo(bx, by - bH * 0.54f)
-                    lineTo(bx - bW / 2, by - bH * 0.40f)
-                    lineTo(bx + bW / 2, by - bH * 0.40f)
-                    close()
-                }, bodyCol.darken(0.12f))
-                drawRect(accentCol, topLeft = Offset(bx - bW / 2, by - bH * 0.12f), size = Size(bW, bH * 0.07f))
-                drawEngineNozzle(Offset(bx, by + bH * 0.44f), bW * 0.36f)
+                val drewBoosterTex = drawTextureKeepAspect(boosterTex, bx, by, bW * 1.6f, bH * 1.02f, alpha = boosterAlpha) != null
+                if (!drewBoosterTex) {
+                    drawRoundRect(bodyCol, topLeft = Offset(bx - bW / 2, by - bH * 0.44f), size = Size(bW, bH * 0.88f), cornerRadius = CornerRadius(bW * 0.25f))
+                    drawPath(Path().apply {
+                        moveTo(bx, by - bH * 0.54f)
+                        lineTo(bx - bW / 2, by - bH * 0.40f)
+                        lineTo(bx + bW / 2, by - bH * 0.40f)
+                        close()
+                    }, bodyCol.darken(0.12f))
+                    drawRect(accentCol, topLeft = Offset(bx - bW / 2, by - bH * 0.12f), size = Size(bW, bH * 0.07f))
+                    drawEngineNozzle(Offset(bx, by + bH * 0.44f), bW * 0.36f)
+                }
             }
         }
 
-        // 2) 主箭体圆柱 + 高光阴影渐变 + 型号环带涂装
-        val bodyLeft = cx - bodyW * 0.40f
-        val bodyWReal = bodyW * 0.80f
-        drawRoundRect(
-            Brush.horizontalGradient(listOf(bodyCol.darken(0.22f), bodyCol.lighten(0.12f), bodyCol.darken(0.30f)), bodyLeft, bodyLeft + bodyWReal),
-            topLeft = Offset(bodyLeft, topY + bodyW * 0.45f), size = Size(bodyWReal, mainBottomY - (topY + bodyW * 0.45f)),
-            cornerRadius = CornerRadius(bodyW * 0.12f)
-        )
-        drawRect(accentCol, topLeft = Offset(bodyLeft, centerY - bodyH * 0.05f), size = Size(bodyWReal, bodyH * 0.055f))
-        drawRect(accentCol, topLeft = Offset(bodyLeft, centerY + bodyH * 0.14f), size = Size(bodyWReal, bodyH * 0.028f))
-
-        // 栅格翼（助推分离前展开一点：随 p 平滑外摆）
-        if (model.gridFins) {
-            val finU = smoothstep(0.145f, 0.18f, p)
-            for (s in listOf(-1f, 1f)) {
-                val fx = cx + s * bodyW * 0.42f
-                val fy = topY + bodyW * 0.62f
-                drawRect(
-                    Color(0xFF64748B), topLeft = Offset(if (s < 0) fx - bodyW * (0.12f + finU * 0.14f) else fx, fy),
-                    size = Size(bodyW * (0.12f + finU * 0.14f), bodyW * 0.16f)
+        // 2) 主箭体：优先读取独立火箭本体 PNG 贴图（保持比例，分离前完整箭体；分离后取下段配合载荷露出）
+        if (hullTex != null) {
+            val hullH = bodyH * 1.06f
+            val hullW = hullH * (hullTex.width.toFloat() / hullTex.height.toFloat())
+            if (p < 0.125f) {
+                drawTextureKeepAspect(hullTex, cx, centerY - bodyH * 0.02f, hullW, hullH, alpha = alpha)
+            } else {
+                val srcTop = (hullTex.height * 0.25f).roundToInt().coerceIn(0, hullTex.height - 2)
+                val srcH = (hullTex.height - srcTop).coerceAtLeast(1)
+                val dstTop = topY + bodyW * 0.42f
+                val dstH = (mainBottomY - dstTop).coerceAtLeast(2f)
+                drawImage(
+                    image = hullTex,
+                    srcOffset = IntOffset(0, srcTop),
+                    srcSize = IntSize(hullTex.width, srcH),
+                    dstOffset = IntOffset((cx - hullW * 0.38f).roundToInt(), dstTop.roundToInt()),
+                    dstSize = IntSize((hullW * 0.76f).roundToInt().coerceAtLeast(2), dstH.roundToInt()),
+                    alpha = alpha
                 )
             }
+        } else {
+            // 2) 主箭体圆柱 + 高光阴影渐变 + 型号环带涂装
+            val bodyLeft = cx - bodyW * 0.40f
+            val bodyWReal = bodyW * 0.80f
+            drawRoundRect(
+                Brush.horizontalGradient(listOf(bodyCol.darken(0.22f), bodyCol.lighten(0.12f), bodyCol.darken(0.30f)), bodyLeft, bodyLeft + bodyWReal),
+                topLeft = Offset(bodyLeft, topY + bodyW * 0.45f), size = Size(bodyWReal, mainBottomY - (topY + bodyW * 0.45f)),
+                cornerRadius = CornerRadius(bodyW * 0.12f)
+            )
+            drawRect(accentCol, topLeft = Offset(bodyLeft, centerY - bodyH * 0.05f), size = Size(bodyWReal, bodyH * 0.055f))
+            drawRect(accentCol, topLeft = Offset(bodyLeft, centerY + bodyH * 0.14f), size = Size(bodyWReal, bodyH * 0.028f))
+
+            // 栅格翼（助推分离前展开一点：随 p 平滑外摆）
+            if (model.gridFins) {
+                val finU = smoothstep(0.145f, 0.18f, p)
+                for (s in listOf(-1f, 1f)) {
+                    val fx = cx + s * bodyW * 0.42f
+                    val fy = topY + bodyW * 0.62f
+                    drawRect(
+                        Color(0xFF64748B), topLeft = Offset(if (s < 0) fx - bodyW * (0.12f + finU * 0.14f) else fx, fy),
+                        size = Size(bodyW * (0.12f + finU * 0.14f), bodyW * 0.16f)
+                    )
+                }
+            }
+
+            // 尾翼（青鸾/流萤等有机翼型差异）
+            drawPath(Path().apply {
+                moveTo(cx - bodyW * 0.40f, botY - bodyH * 0.13f)
+                lineTo(cx - bodyW * 0.64f, botY - bodyH * 0.01f)
+                lineTo(cx - bodyW * 0.40f, mainBottomY)
+                close()
+            }, bodyCol.darken(0.18f))
+            drawPath(Path().apply {
+                moveTo(cx + bodyW * 0.40f, botY - bodyH * 0.13f)
+                lineTo(cx + bodyW * 0.64f, botY - bodyH * 0.01f)
+                lineTo(cx + bodyW * 0.40f, mainBottomY)
+                close()
+            }, bodyCol.darken(0.18f))
         }
 
-        // 尾翼（青鸾/流萤等有机翼型差异）
-        drawPath(Path().apply {
-            moveTo(cx - bodyW * 0.40f, botY - bodyH * 0.13f)
-            lineTo(cx - bodyW * 0.64f, botY - bodyH * 0.01f)
-            lineTo(cx - bodyW * 0.40f, mainBottomY)
-            close()
-        }, bodyCol.darken(0.18f))
-        drawPath(Path().apply {
-            moveTo(cx + bodyW * 0.40f, botY - bodyH * 0.13f)
-            lineTo(cx + bodyW * 0.64f, botY - bodyH * 0.01f)
-            lineTo(cx + bodyW * 0.40f, mainBottomY)
-            close()
-        }, bodyCol.darken(0.18f))
-
-        // 3) 金色 MLI 载荷舱（整流罩下常驻绘制，被抛离后自然露出，无需交叉硬换）
+        // 3) 金色 MLI 载荷舱（整流罩下常驻绘制，被抛离后自然露出；贴图模式在未分离阶段由贴图头锥遮盖故暂不绘）
+        val drawInternalPayload = hullTex == null || p >= 0.125f
+        if (drawInternalPayload) {
         val payW = bodyW * 0.62f
         val payTop = topY + bodyW * 0.10f
         drawPath(Path().apply {
@@ -351,11 +435,12 @@ private fun DrawScope.drawRocketWithModel(
         }, Color(0xFFEAB308))
         drawRect(Color(0xFFFDE047), topLeft = Offset(cx - payW * 0.3f, topY + bodyW * 0.32f), size = Size(payW * 0.6f, bodyW * 0.06f))
 
+        }
         // 4) 双瓣整流罩（或星舰一体尖头）：p=0.16 起左右两瓣连续外抛旋飞并渐隐
         val fairU = ((p - 0.125f) / 0.085f).coerceIn(0f, 1f)
         val fairEased = fairU * (0.4f + 0.6f * fairU)
         val fairAlpha = (1f - smoothstep(0.35f, 1f, fairU)) * alpha
-        if (fairAlpha > 0.01f) {
+        if (fairAlpha > 0.01f && (hullTex == null || p >= 0.125f)) {
             for (s in listOf(-1f, 1f)) {
                 // 左右两瓣沿中线镜像：负侧画左半、正侧画右半（各自独立位移旋转）
                 val dx = s * fairEased * bodyW * 4.5f
@@ -379,15 +464,18 @@ private fun DrawScope.drawRocketWithModel(
         // 5) 发动机喷管组（按型号 engineCount）与连续主尾焰
         val ec = model.engineCount.coerceIn(1, 5)
         val span = bodyW * 0.56f
-        for (i in 0 until ec) {
-            val nx = if (ec == 1) cx else cx - span / 2 + span * (i.toFloat() / (ec - 1))
-            drawEngineNozzle(Offset(nx, mainBottomY), bodyW * (0.16f / (if (ec >= 5) 1.4f else 1f)))
+        if (hullTex == null) {
+            for (i in 0 until ec) {
+                val nx = if (ec == 1) cx else cx - span / 2 + span * (i.toFloat() / (ec - 1))
+                drawEngineNozzle(Offset(nx, mainBottomY), bodyW * (0.16f / (if (ec >= 5) 1.4f else 1f)))
+            }
         }
         drawPlume(
             Offset(cx, mainBottomY + bodyW * 0.06f), bodyW * 0.46f * vacuumExpand,
             bodyH * 0.56f * throttle * (0.94f + 0.06f * sin(t * 53f)), t, density,
             Color(model.plumeColorArgb), alpha = alpha
         )
+        }
     }
 }
 
@@ -622,6 +710,7 @@ private fun DrawScope.drawCabinInterior(
 fun ParachuteAbortCanvas(progress01: Float, reasonText: String, modifier: Modifier = Modifier) {
     val density = LocalDensity.current.density
     val p = progress01.coerceIn(0f, 1f)
+    val chuteCanopyTex = rememberStarshipTexture(StarshipTextureCatalog.PARACHUTE_CANOPY)
     Canvas(modifier.fillMaxSize()) {
         val w = size.width; val h = size.height
         val cx = w * 0.5f
@@ -770,6 +859,21 @@ fun ParachuteAbortCanvas(progress01: Float, reasonText: String, modifier: Modifi
                 val ccx = cx + driftX
                 val canopyBottomBaseY = canopyTopY + ch
 
+                if (chuteCanopyTex != null) {
+                    // 独立降落伞伞盖贴图：先画伞绳（上端统一收在裙摆下缘下方），再画贴图伞盖完整覆盖裙边
+                    val skirtLineY = canopyBottomBaseY - ch * 0.05f
+                    val rimLeftT = ccx - cw * 0.46f
+                    val rimRightT = ccx + cw * 0.46f
+                    for (k in 0..15) {
+                        val frac = k / 15f
+                        val rx = lerpF(rimLeftT, rimRightT, frac)
+                        drawLine(Color(0xE6FFFFFF).copy(alpha = 1f - collapse * 0.25f), Offset(rx, skirtLineY), Offset(cx, capY - 19.dp.toPx()), strokeWidth = 1.3f)
+                    }
+                    val imgW = cw / 0.890625f  // 伞盖不透明横向宽度占贴图 456/512
+                    val imgH = imgW * (360f / 512f)
+                    val imgTop = skirtLineY - 0.80f * imgH  // PNG 裙摆最低缘在 80% 高度处
+                    drawTextureRect(chuteCanopyTex, ccx - imgW / 2f, imgTop, imgW, imgH, alpha = 1f - collapse * 0.12f)
+                } else {
                 // 16 根伞绳：从伞裙周圈对应点汇聚到返回舱顶吊环（非椭圆内插伪绳，真实从外缘连入）
                 val rimLeft = ccx - cw * 0.5f
                 val rimRight = ccx + cw * 0.5f
@@ -813,8 +917,14 @@ fun ParachuteAbortCanvas(progress01: Float, reasonText: String, modifier: Modifi
                         close()
                     }, col)
                 }
-                // 伞顶中心通气孔
-                drawOval(Color(0xFF3E2723).copy(alpha = 0.7f), topLeft = Offset(ccx - cw * 0.045f, canopyTopY - ch * 0.24f), size = Size(cw * 0.09f, ch * 0.12f))
+                if (chuteCanopyTex != null) {
+                    // 独立降落伞伞盖贴图：精确覆盖充气伞盖区域，下方透明让程序伞绳与摆动继续自然衔接
+                    drawTextureRect(chuteCanopyTex, ccx - cw * 0.53f, canopyTopY - ch * 0.46f, cw * 1.06f, ch * 1.26f, alpha = 1f - collapse * 0.15f)
+                } else {
+                    // 伞顶中心通气孔
+                    drawOval(Color(0xFF3E2723).copy(alpha = 0.7f), topLeft = Offset(ccx - cw * 0.045f, canopyTopY - ch * 0.24f), size = Size(cw * 0.09f, ch * 0.12f))
+                }
+                }
             }
 
             // 6) 返回舱本体（钟形防热大底 + 白色舱体 + 橙带 + 舷窗细节）
@@ -903,3 +1013,4 @@ private fun DrawScope.drawCapsule(cx: Float, capY: Float, density: Float, p: Flo
     drawCircle(Color(0xFF1E293B), capW * 0.11f, Offset(cx - capW * 0.14f, capY - capH * 0.22f))
     drawCircle(Color(0xFF7DD3FC), capW * 0.07f, Offset(cx - capW * 0.14f, capY - capH * 0.22f))
 }
+

@@ -45,6 +45,7 @@ import com.zhaoxi.app.audio.Sfx
 import com.zhaoxi.app.data.TaskStore
 import com.zhaoxi.app.data.astro.AstroCatalog
 import com.zhaoxi.app.rocket.RocketFlightLogic
+import com.zhaoxi.app.rocket.StarshipTextureCatalog
 import com.zhaoxi.app.ui.components.Text
 import com.zhaoxi.app.ui.theme.Display
 import com.zhaoxi.app.ui.theme.Ink
@@ -146,6 +147,7 @@ internal fun StageIgnitionCalloutView(
     val cdVal = RocketFlightLogic.ignitionCountdownValueAt(elapsedMs.toLong())
     val toIgniteSec = max(0, kotlin.math.ceil((RocketFlightLogic.IGNITION_FIRE_MS - elapsedMs).coerceAtLeast(0f).toDouble() / 1000.0).toInt())
     val shake = if (cdVal == 0) sin((elapsedMs * 0.09).toDouble()).toFloat() * 3.5f else 0f
+    val plumeTex = rememberStarshipTexture(StarshipTextureCatalog.PLUME_FLAME)
 
     Column(
         Modifier.fillMaxWidth()
@@ -197,9 +199,12 @@ internal fun StageIgnitionCalloutView(
                     val flameH = if (cdVal == 0) size.height * (0.22f + 0.06f * sin(elapsedMs * 0.03).toFloat()) else size.height * 0.09f
                     val baseY = cy + ringR + 12.dp.toPx()
                     val halfW = if (cdVal == 0) 26.dp.toPx() else 12.dp.toPx()
-                    drawPath(Path().apply {
-                        moveTo(cx - halfW, baseY); lineTo(cx, baseY + flameH); lineTo(cx + halfW, baseY); close()
-                    }, if (cdVal == 0) Color(0xFFFF7043).copy(alpha = 0.88f) else Color(0xFF38BDF8).copy(alpha = 0.45f))
+                    val drewPlumeTex = drawTextureRect(plumeTex, cx - halfW * 1.5f, baseY - 4f, halfW * 3f, flameH + 6f, alpha = if (cdVal == 0) 0.98f else 0.65f)
+                    if (!drewPlumeTex) {
+                        drawPath(Path().apply {
+                            moveTo(cx - halfW, baseY); lineTo(cx, baseY + flameH); lineTo(cx + halfW, baseY); close()
+                        }, if (cdVal == 0) Color(0xFFFF7043).copy(alpha = 0.88f) else Color(0xFF38BDF8).copy(alpha = 0.45f))
+                    }
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.align(Alignment.Center).padding(bottom = 14.dp)) {

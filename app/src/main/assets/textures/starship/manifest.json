@@ -1,0 +1,456 @@
+{
+  "schema": "zhaoxi-starship-textures/1",
+  "version": "1.0.0",
+  "root": "assets/textures/starship/",
+  "license": "Original procedural artwork generated for Zhaoxi; no third-party texture copied.",
+  "folders": {
+    "rockets": "4 款火箭本体透明贴图（不含侧助推器）",
+    "boosters": "4 种助推器选项图标 + 4 个侧挂助推器单体贴图",
+    "bodies": "36 个真实天文目的地专属贴图 + 5 个类型兜底贴图",
+    "ui": "船票底纹、商务/经济座椅、尾焰、降落伞伞盖、4 枚安检图标、抵达徽章"
+  },
+  "count": 63,
+  "textures": [
+    {
+      "path": "rockets/liuying.png",
+      "category": "rocket_hull",
+      "width": 256,
+      "height": 680,
+      "noteZh": "火箭本体透明贴图（不含侧助推，便于叠装分离）"
+    },
+    {
+      "path": "rockets/qingluan.png",
+      "category": "rocket_hull",
+      "width": 256,
+      "height": 680,
+      "noteZh": "火箭本体透明贴图（不含侧助推，便于叠装分离）"
+    },
+    {
+      "path": "rockets/chixiao.png",
+      "category": "rocket_hull",
+      "width": 256,
+      "height": 680,
+      "noteZh": "火箭本体透明贴图（不含侧助推，便于叠装分离）"
+    },
+    {
+      "path": "rockets/yaoguang.png",
+      "category": "rocket_hull",
+      "width": 256,
+      "height": 680,
+      "noteZh": "火箭本体透明贴图（不含侧助推，便于叠装分离）"
+    },
+    {
+      "path": "boosters/unit_b_dual.png",
+      "category": "booster_unit",
+      "width": 96,
+      "height": 512,
+      "noteZh": "侧挂助推器单体透明贴图"
+    },
+    {
+      "path": "boosters/unit_b_quad.png",
+      "category": "booster_unit",
+      "width": 96,
+      "height": 512,
+      "noteZh": "侧挂助推器单体透明贴图"
+    },
+    {
+      "path": "boosters/unit_b_heavy.png",
+      "category": "booster_unit",
+      "width": 96,
+      "height": 512,
+      "noteZh": "侧挂助推器单体透明贴图"
+    },
+    {
+      "path": "boosters/unit_b_solo.png",
+      "category": "booster_unit",
+      "width": 96,
+      "height": 512,
+      "noteZh": "侧挂助推器单体透明贴图"
+    },
+    {
+      "path": "boosters/option_b_solo.png",
+      "category": "booster_option_icon",
+      "width": 256,
+      "height": 256,
+      "noteZh": "0 台侧助推构型示意贴图"
+    },
+    {
+      "path": "boosters/option_b_dual.png",
+      "category": "booster_option_icon",
+      "width": 256,
+      "height": 256,
+      "noteZh": "2 台侧助推构型示意贴图"
+    },
+    {
+      "path": "boosters/option_b_quad.png",
+      "category": "booster_option_icon",
+      "width": 256,
+      "height": 256,
+      "noteZh": "4 台侧助推构型示意贴图"
+    },
+    {
+      "path": "boosters/option_b_heavy.png",
+      "category": "booster_option_icon",
+      "width": 256,
+      "height": 256,
+      "noteZh": "6 台侧助推构型示意贴图"
+    },
+    {
+      "path": "bodies/tianhe.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "天宫 T 字构型与太阳翼贴图"
+    },
+    {
+      "path": "bodies/iss.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "ISS 桁架与金色太阳毯贴图"
+    },
+    {
+      "path": "bodies/sun_sync_orbit.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "地球与太阳同步倾斜轨道贴图"
+    },
+    {
+      "path": "bodies/beidou_meo.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "地球与北斗中轨多轨面贴图"
+    },
+    {
+      "path": "bodies/geo_station.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "地球与地球静止轨道贴图"
+    },
+    {
+      "path": "bodies/em_l1.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "地月 L1 门户信标贴图"
+    },
+    {
+      "path": "bodies/em_l2_sun.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "日地 L2 金色六边形望远镜泊位贴图"
+    },
+    {
+      "path": "bodies/parker_helio.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "帕克太阳探测器飞掠日冕贴图"
+    },
+    {
+      "path": "bodies/moon_mare.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "月球静海环形山贴图"
+    },
+    {
+      "path": "bodies/moon_south.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "月球南极水冰蓝光环缘贴图"
+    },
+    {
+      "path": "bodies/ganymede.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "木卫三沟槽棕灰表面贴图"
+    },
+    {
+      "path": "bodies/enceladus.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "土卫二冰裂纹与南极冰羽喷泉贴图"
+    },
+    {
+      "path": "bodies/mercury_orbit.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "水星陨石坑表面贴图"
+    },
+    {
+      "path": "bodies/venus_orbit.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "金星浓硫酸云层贴图"
+    },
+    {
+      "path": "bodies/mars_utyopia.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "火星锈红地表与极冠贴图"
+    },
+    {
+      "path": "bodies/ceres_belt.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "谷神星与小行星带碎石贴图"
+    },
+    {
+      "path": "bodies/europa.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "木卫二冰壳红褐裂纹贴图"
+    },
+    {
+      "path": "bodies/saturn_ring.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "土星与卡西尼环缝前后遮挡贴图"
+    },
+    {
+      "path": "bodies/uranus_orbit.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "天王星淡青大气与竖向细环贴图"
+    },
+    {
+      "path": "bodies/neptune_orbit.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "海王星深蓝风暴与白云贴图"
+    },
+    {
+      "path": "bodies/sedna_orbit.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "塞德娜红褐远日天体与椭圆轨道贴图"
+    },
+    {
+      "path": "bodies/heliopause.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "日球层顶太阳风磁泡与星际弓形激波贴图"
+    },
+    {
+      "path": "bodies/oort_cloud_inner.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "奥尔特云内缘冰彗星壳层贴图"
+    },
+    {
+      "path": "bodies/oort_mid.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "奥尔特云中段深寒彗星云贴图"
+    },
+    {
+      "path": "bodies/proxima_b.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "比邻星红矮星与系外行星贴图"
+    },
+    {
+      "path": "bodies/barnard_star.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "巴纳德星橙红矮星贴图"
+    },
+    {
+      "path": "bodies/sirius_orbital.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "天狼星蓝白主星与白矮伴星贴图"
+    },
+    {
+      "path": "bodies/eps_eridani.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "天苑四橙矮星与尘埃盘行星贴图"
+    },
+    {
+      "path": "bodies/procyon_orb.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "南河三黄白主星与白矮伴星贴图"
+    },
+    {
+      "path": "bodies/altair_port.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "牛郎星白色扁球自转星贴图"
+    },
+    {
+      "path": "bodies/vega_ring.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "织女星蓝白亮星贴图"
+    },
+    {
+      "path": "bodies/trappist_e.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "TRAPPIST-1 红矮星与多行星轨道贴图"
+    },
+    {
+      "path": "bodies/polaris_beacon.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "北极星指北航标灯塔贴图"
+    },
+    {
+      "path": "bodies/pleiades_gate.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "昴宿星团蓝色反射星云贴图"
+    },
+    {
+      "path": "bodies/orion_nebula_port.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "猎户座大星云电离氢区与聚星贴图"
+    },
+    {
+      "path": "bodies/galactic_center.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "人马座 A* 黑洞吸积盘与事件视界贴图"
+    },
+    {
+      "path": "bodies/kind_station.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "空间站类型兜底贴图"
+    },
+    {
+      "path": "bodies/kind_moon.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "月球类型兜底贴图"
+    },
+    {
+      "path": "bodies/kind_planet.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "行星类型兜底贴图"
+    },
+    {
+      "path": "bodies/kind_star.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "恒星类型兜底贴图"
+    },
+    {
+      "path": "bodies/kind_core.png",
+      "category": "body_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "星系核心类型兜底贴图"
+    },
+    {
+      "path": "ui/ticket_bg.png",
+      "category": "ui_texture",
+      "width": 768,
+      "height": 912,
+      "noteZh": "圆角船票全息星空底纹（外角透明）"
+    },
+    {
+      "path": "ui/seat_business.png",
+      "category": "ui_texture",
+      "width": 160,
+      "height": 100,
+      "noteZh": "商务舱座椅俯视贴图"
+    },
+    {
+      "path": "ui/seat_economy.png",
+      "category": "ui_texture",
+      "width": 160,
+      "height": 100,
+      "noteZh": "经济舱座椅俯视贴图"
+    },
+    {
+      "path": "ui/plume_flame.png",
+      "category": "ui_texture",
+      "width": 128,
+      "height": 256,
+      "noteZh": "发动机尾焰发光纹理贴图"
+    },
+    {
+      "path": "ui/parachute_canopy.png",
+      "category": "ui_texture",
+      "width": 512,
+      "height": 360,
+      "noteZh": "橙白 12 瓣降落伞伞盖贴图"
+    },
+    {
+      "path": "ui/safety_suit.png",
+      "category": "ui_texture",
+      "width": 128,
+      "height": 128,
+      "noteZh": "安检贴图-舱内服穿戴"
+    },
+    {
+      "path": "ui/safety_helmet.png",
+      "category": "ui_texture",
+      "width": 128,
+      "height": 128,
+      "noteZh": "安检贴图-头盔面窗锁闭"
+    },
+    {
+      "path": "ui/safety_belt.png",
+      "category": "ui_texture",
+      "width": 128,
+      "height": 128,
+      "noteZh": "安检贴图-安全带交叉扣合"
+    },
+    {
+      "path": "ui/safety_pressure.png",
+      "category": "ui_texture",
+      "width": 128,
+      "height": 128,
+      "noteZh": "安检贴图-座舱气密增压"
+    },
+    {
+      "path": "ui/arrived_badge.png",
+      "category": "ui_texture",
+      "width": 256,
+      "height": 256,
+      "noteZh": "抵达印章圆形徽章贴图"
+    }
+  ]
+}

@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -71,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import com.zhaoxi.app.data.astro.AstroCatalog
 import com.zhaoxi.app.rocket.RocketFlightLogic
 import com.zhaoxi.app.rocket.StarshipLogStore
+import com.zhaoxi.app.rocket.StarshipTextureCatalog
 import com.zhaoxi.app.state.ZhaoxiState
 import com.zhaoxi.app.ui.components.Text
 import com.zhaoxi.app.ui.theme.CardWhite
@@ -245,6 +248,7 @@ internal fun StageMapView(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    StarshipBoosterOptionIcon(b.id, Modifier.size(38.dp))
                     Text(b.shortName, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) TealStrong else Ink, maxLines = 1)
                     Text("${b.boosterCount} 台助推", fontFamily = Sans, fontSize = 8.5.sp, color = InkFaint, maxLines = 1)
                     Text(if (b.rangeBandBonus > 0) "射程+${b.rangeBandBonus}档" else "基础射程", fontFamily = Sans, fontSize = 8.sp, color = if (on) TealStrong else InkFaint, maxLines = 1)
@@ -369,8 +373,8 @@ internal fun StageMapView(
                                 }.padding(horizontal = 9.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(destEmoji(d.kind), fontSize = 14.sp)
-                            Spacer(Modifier.width(7.dp))
+                            StarshipBodyIcon(d, Modifier.size(34.dp))
+                            Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(d.nameZh, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (reachable) Ink else InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
@@ -388,7 +392,14 @@ internal fun StageMapView(
 
         // 选中目的地详细卡（真实参数与来源可溯源）
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paper).padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("${selectedDest.nameZh} ｜ ${selectedDest.orbitalHeightOrPeriodZh}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StarshipBodyIcon(selectedDest, Modifier.size(46.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(selectedDest.nameZh, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(selectedDest.orbitalHeightOrPeriodZh, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = TealStrong)
+                }
+            }
             Text(selectedDest.descriptionZh, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
             Text("数据来源：${selectedDest.sourceUrl}", fontFamily = Sans, fontSize = 9.sp, color = TealStrong)
             Text("航线说明：距离为真实天文参数；航行过程按专注时长做时间尺度映射（不宣称几十分钟实飞数光年）。", fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 13.sp, color = InkFaint)
@@ -500,16 +511,44 @@ private fun destEmoji(kind: AstroCatalog.DestKind): String = when (kind) {
 
 @Composable
 internal fun RocketMiniBadge(model: AstroCatalog.RocketModel, modifier: Modifier = Modifier) {
+    val hullTex = rememberStarshipTexture(StarshipTextureCatalog.rocketHull(model.id))
+    val boosterTex = rememberStarshipTexture(StarshipTextureCatalog.boosterUnitForModel(model))
+    val plumeTex = rememberStarshipTexture(StarshipTextureCatalog.PLUME_FLAME)
     Canvas(modifier) {
         val w = size.width; val h = size.height
         val cx = w * 0.5f
+        if (hullTex != null) {
+            // 独立 PNG 贴图层：先画侧助推器贴图，再画火箭本体贴图，最后画尾焰贴图（严格保持原始宽高比不拉伸）
+            val hullMaxH = h * 0.80f
+            val hullAspect = hullTex.width.toFloat() / hullTex.height.toFloat()
+            val hullH = hullMaxH
+            val hullW = hullH * hullAspect
+            val hullCenterY = h * 0.45f
+            val hullBottomY = hullCenterY + hullH * 0.46f
+            val bOff = when (model.boosterCount) {
+                0 -> emptyList()
+                2 -> listOf(-1f, 1f)
+                6 -> listOf(-2.35f, -1.4f, -0.65f, 0.65f, 1.4f, 2.35f)
+                else -> listOf(-1.6f, -0.85f, 0.85f, 1.6f)
+            }
+            val bH = h * 0.56f
+            val bW = bH * (boosterTex?.width?.toFloat() ?: 96f) / (boosterTex?.height?.toFloat() ?: 512f)
+            for (s in bOff) {
+                val bx = cx + s * (hullW * 0.56f)
+                drawTextureKeepAspect(boosterTex, bx, hullCenterY + h * 0.06f, bW * 1.2f, bH, alpha = 1f)
+            }
+            // 发动机尾焰贴图（画在箭体下方、舱段外）
+            drawTextureCentered(plumeTex, cx, hullBottomY + h * 0.09f, hullW * 1.6f, h * 0.20f, alpha = 0.95f)
+            drawTextureKeepAspect(hullTex, cx, hullCenterY, hullW, hullH, alpha = 1f)
+            return@Canvas
+        }
+        // 贴图缺失时的矢量兜底
         val bodyCol = Color(model.bodyColorArgb)
         val accent = Color(model.accentColorArgb)
         val bodyH = h * 0.62f * model.lengthRatio.coerceAtMost(1.05f)
         val bodyW = w * 0.28f
         val topY = h * 0.14f
         val botY = topY + bodyH
-        // 助推器
         val bOff = when (model.boosterCount) {
             0 -> emptyList()
             2 -> listOf(-1f, 1f)
@@ -861,6 +900,8 @@ private fun SeatTopViewCanvas(
     selectedSeat: AstroCatalog.CabinSeat, onSelectSeat: (String) -> Unit, modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current.density
+    val seatBizTex = rememberStarshipTexture(StarshipTextureCatalog.seat(true))
+    val seatEcoTex = rememberStarshipTexture(StarshipTextureCatalog.seat(false))
     val seatRects = remember { mutableListOf<SeatRect>() }
     val latestOnSelect = androidx.compose.runtime.rememberUpdatedState(onSelectSeat)
 
@@ -915,7 +956,7 @@ private fun SeatTopViewCanvas(
             for (s in bizSeats) {
                 val leftX = if (s.gridCol == 0) cx - bizW - w * 0.07f else cx + w * 0.07f
                 val topY = bizAreaTop + s.gridRow * bizPitch
-                val r = drawSeatShape(s, leftX, topY, bizW, bizH, isBusiness = true, selected = s.id == selectedSeat.id, density = density)
+                val r = drawSeatShape(s, leftX, topY, bizW, bizH, isBusiness = true, selected = s.id == selectedSeat.id, density = density, seatTex = seatBizTex)
                 seatRects.add(SeatRect(s, r))
                 drawNativeText("${s.priceCoins}", leftX + bizW / 2, topY + bizH + 8.dp.toPx() * 0.85f, 7.5f, density, if (s.id == selectedSeat.id) 0xFF5EEAD4.toInt() else 0xFFE2C275.toInt())
             }
@@ -950,7 +991,7 @@ private fun SeatTopViewCanvas(
             val centerX = cx + (s.gridCol - (cols - 1) / 2f) * colSpacing
             val leftX = centerX - ecoW / 2
             val topY = ecoAreaTop + s.gridRow * pitch + (pitch - ecoH) * 0.3f
-            val r = drawSeatShape(s, leftX, topY, ecoW, ecoH, isBusiness = false, selected = s.id == selectedSeat.id, density = density)
+            val r = drawSeatShape(s, leftX, topY, ecoW, ecoH, isBusiness = false, selected = s.id == selectedSeat.id, density = density, seatTex = seatEcoTex)
             seatRects.add(SeatRect(s, r))
             drawNativeText("${s.priceCoins}", centerX, topY + ecoH + 7.5.dp.toPx() * 0.85f, 7.2f, density, if (s.id == selectedSeat.id) 0xFF5EEAD4.toInt() else 0xFF94A3B8.toInt())
         }
@@ -967,7 +1008,7 @@ private fun SeatTopViewCanvas(
 
 private fun DrawScope.drawSeatShape(
     s: AstroCatalog.CabinSeat, left: Float, top: Float, w: Float, h: Float,
-    isBusiness: Boolean, selected: Boolean, density: Float
+    isBusiness: Boolean, selected: Boolean, density: Float, seatTex: androidx.compose.ui.graphics.ImageBitmap? = null
 ): Rect {
     val r = Rect(left, top, left + w, top + h)
     val bg = when {
@@ -977,10 +1018,13 @@ private fun DrawScope.drawSeatShape(
         else -> Color(0xFF1F6E7C)
     }
     drawRoundRect(Color(0x66000000), topLeft = Offset(left + 2f, top + 4f), size = Size(w, h), cornerRadius = CornerRadius(8f))
+    val drewSeatTex = drawTextureRect(seatTex, left, top, w, h, alpha = 1f)
+    if (!drewSeatTex) {
     drawRoundRect(if (isBusiness) Color(0xFFB7791F) else Color(0xFF155A66), topLeft = Offset(left - w * 0.11f, top + h * 0.28f), size = Size(w * 0.10f, h * 0.62f), cornerRadius = CornerRadius(3f))
     drawRoundRect(if (isBusiness) Color(0xFFB7791F) else Color(0xFF155A66), topLeft = Offset(left + w * 1.01f, top + h * 0.28f), size = Size(w * 0.10f, h * 0.62f), cornerRadius = CornerRadius(3f))
     drawRoundRect(bg, topLeft = Offset(left, top), size = Size(w, h), cornerRadius = CornerRadius(if (isBusiness) 9f else 7f))
     drawRoundRect(bg.darkenSeat(0.16f), topLeft = Offset(left + w * 0.12f, top + h * 0.08f), size = Size(w * 0.76f, h * 0.42f), cornerRadius = CornerRadius(5f))
+    }
     if (selected) {
         drawRoundRect(Color(0xFFFFFFFF), topLeft = Offset(left - 2.5f, top - 2.5f), size = Size(w + 5f, h + 5f), cornerRadius = CornerRadius(10f), style = Stroke(width = 2.2f * density * 0.6f))
     }
@@ -1173,13 +1217,22 @@ private fun TicketPaper(
     durationMin: Int, ticketNo: String, alias: String, depositText: String, badgeText: String?, footerText: String,
     rocketShortName: String, boosterShortName: String
 ) {
-    // 圆角深色星航票面 + 固定高对比浅字（整张固定内容刚体抽出，深浅色模式都清晰）
+    val ticketBgTex = rememberStarshipTexture(StarshipTextureCatalog.TICKET_BG)
+    // 圆角深色星航票面（独立全息底纹贴图 ticket_bg.png）+ 固定高对比浅字
     Box(
         Modifier.fillMaxWidth().height(304.dp).clip(RoundedCornerShape(16.dp))
             .border(1.2.dp, Color(0xFF7CB5FF), RoundedCornerShape(16.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF16224A), Color(0xFF254586)))).padding(horizontal = 16.dp, vertical = 12.dp)
+            .background(Brush.linearGradient(listOf(Color(0xFF16224A), Color(0xFF254586))))
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (ticketBgTex != null) {
+            Image(
+                bitmap = ticketBgTex,
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("星舰航程票 · STARSHIP PASSAGE", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Lime)
                 if (badgeText == "预览样票") {
@@ -1206,6 +1259,8 @@ private fun TicketPaper(
                 Text("$rocketShortName·$boosterShortName", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Lime, maxLines = 1)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                StarshipBodyIcon(dest, Modifier.size(28.dp))
+                Spacer(Modifier.width(7.dp))
                 Text(dest.nameZh, fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(6.dp))
                 Box(Modifier.clip(RoundedCornerShape(6.dp)).background(if (seat.seatClass == AstroCatalog.SeatClass.BUSINESS) Color(0xFFD99A2B) else Color(0xFF0B7D6A)).padding(horizontal = 7.dp, vertical = 3.dp)) {

@@ -978,3 +978,43 @@ Android 16（API 36）模拟器**正式非调试签名包**实测 6/6 模块全�
 - **模拟器与残留清理**：验证完成后已执行 `adb emu kill` 关闭模拟器并确认 `qemu-system` 进程不再残留；种子用的重签 debug 包与测试脚本/日志/截图/单测 XML 全部归档至 D 盘 `Zhaoxi_迭代过程档案`，未上传任何测试私钥或邀请码明文到仓库。
 
 - **Git 与 GitHub Release 发布记录**：Release 源码 tag `v2.26.0` 指向功能提交 `f5eec98273b955e9156fe661b3d7d67b6e19d92a`；Release 页面 `https://github.com/Songyuanhong-nnn/zhaoxi/releases/tag/v2.26.0`（`/releases/latest` 已指向 v2.26.0）。Release 资产按 id 顺序为 `zhaoxi-v2.26.0.apk`（arm64 主包 29,509,312 B，id `981968403`，首位）与 `zhaoxi-v2.26.0.x86_64.apk`（30,070,890 B，id `981969155`），服务端 `state` 均为 `uploaded`；已核对 tag commit 与本地一致。macOS DMG 工作流随 main push 自动执行（历史惯例，不影响 `.apk` 首位顺序）；iOS 工作流纯手动未触发。D 盘全量档案同步至 `Zhaoxi_迭代过程档案`（台账第 62 行）。
+
+
+## v2.26.1（versionCode 316，2027-01-01）
+
+### 用户诉求与范围决策
+用户提出：「这些所有的贴图做素材 texture 也要单独弄个文件夹」（原话「这些所有的一个贴图做素材texture也要单独弄个文件节」）。
+核查工程现状：此前星舰的火箭缩略图、天体图标、座椅、安检图标、尾焰、降落伞、船票底色全部靠代码即时 Canvas 绘制或直接用 emoji（🛰🌙🪐✨🌌）充当，工程内没有任何独立的星舰 PNG 贴图素材文件。
+
+因此本轮同时满足两层含义：
+1. **App 内独立纹理素材文件夹**：新建 `app/src/main/assets/textures/starship/`（细分 `rockets/`、`boosters/`、`bodies/`、`ui/` 四个子目录），附 `manifest.json` 清单；所有贴图作为真实 PNG 文件打入安装包，代码通过 `assets.open(...)` 加载渲染。
+2. **D 盘独立可查看/可替换素材包**：同步导出一份完整文件夹到工作区 `星舰贴图素材包_textures/`（含 `README.md` 说明每个目录含义与替换方法），方便用户直接在文件管理器里翻看和替换素材，并随版本归档进 `Zhaoxi_迭代过程档案`。
+
+### 贴图资产清单（共 63 张原创 PNG，合计未压缩约 1.8 MB）
+全部由自研 Python 脚本 `gen_starship_textures.py`（numpy + PIL，2 倍超采样抗锯齿 + 真实 Lambert 光照球面渲染 + 多倍频噪声表面 + 舷窗式深空底衬）原创生成，零第三方版权素材、零个人身份信息：
+- `rockets/`（4 张，256×680）：`liuying`（流萤白绿紧凑）、`qingluan`（青鸾银灰流线）、`chixiao`（赤霄白红重推）、`yaoguang`（瑶光蓝金旗舰）四款**不含侧助推器的火箭本体**透明贴图，便于运行期叠装助推器并支持助推分离动画。
+- `boosters/`（8 张）：`option_b_solo/b_dual/b_quad/b_heavy.png`（4 张 256×256 助推构型示意贴图，直观展示单芯 / 1+2 / 1+4 / 1+6 剪影）；`unit_b_solo/b_dual/b_quad/b_heavy.png`（4 张 96×512 侧挂助推器单体透明贴图）。
+- `bodies/`（41 张，256×256）：与 `AstroCatalog.destinations` 的 **36 个真实目的地 id 一一对应**的 36 张专属贴图（修正此前文案中把目的地数误写为 34 的口径，实际为 36 个；天宫 T 字构型、ISS 桁架太阳毯、地球轨道环、地月/日地拉格朗日点、月球环形山、帕克探测器近日段、水星/金星/火星/谷神星/木卫二/土卫二/天王/海王、带前后遮挡环的土星、塞德娜、日球层顶弓形激波、奥尔特云壳层彗星尾、比邻星等恒星、TRAPPIST-1 多行星轨道、昴宿星团、猎户座星云、人马座 A* 黑洞吸积盘等）+ 5 张类型兜底贴图（`kind_station/kind_moon/kind_planet/kind_star/kind_core.png`）。自发光恒星/星云/黑洞/彗星壳类统一加「舷窗式深空圆底 + 光谱色描边」，保证在浅色白卡与深色太空背景下都清晰鲜明。
+- `ui/`（10 张）：`ticket_bg.png`（768×912 圆角全息星空船票底纹，外角透明、中心深色高对比不干扰文字）、`seat_business.png` / `seat_economy.png`（160×100 横向座椅俯视贴图，与舱位槽比例一致铺满，头枕在上、座位号在下清晰不重叠）、`plume_flame.png`（128×256 尾焰贴图）、`parachute_canopy.png`（512×360 橙白 12 瓣伞盖贴图）、`safety_suit/helmet/belt/pressure.png`（4 张 128×128 白色透明底安检图标贴图，运行期用 `ColorFilter.tint` 按状态着色）、`arrived_badge.png`（256×256 抵达徽章）。
+
+### 代码接线（全部有缺失兜底，绝不崩溃）
+- **路径与加载**：新增纯 Kotlin 路径目录 `rocket/StarshipTextureCatalog.kt`（`ROOT = "textures/starship/"`、`EXPECTED_FILE_COUNT = 63`、`expectedTexturePaths()` 等，无 Android 依赖可直接 JVM 单测）与 Compose 助手 `ui/screens/StarshipTextures.kt`（`StarshipTextureCache` LinkedHashMap LRU 内存缓存上限 140 项；`rememberStarshipTexture`；`drawTextureRect` / `drawTextureCentered` / `drawTextureKeepAspect` 保持比例绘制助手；`StarshipBodyIcon`（专属贴图 → 类型兜底贴图 → 符号兜底三级回退）；`StarshipBoosterOptionIcon`）。`BitmapFactory.decodeStream` 读取异常全部 `catch (_: Throwable)` 返回 null，调用方回退原有矢量绘制，永不因缺图崩溃。
+- **接入位置（10 处）**：
+  1. 第一步火箭卡 `RocketMiniBadge`：改为「助推器单体贴图 + 火箭本体贴图 + 尾焰贴图」三层叠装（保宽高比），助推数量随所选构型变化。
+  2. 助推构型卡：新增 `StarshipBoosterOptionIcon` 构型贴图。
+  3. 目的地列表行：移除 `Text(destEmoji(d.kind))` emoji，换为 34dp `StarshipBodyIcon` 专属贴图。
+  4. 目的地详情卡：新增 46dp 专属贴图头像行。
+  5. 选座俯视图 `SeatTopViewCanvas` / `drawSeatShape`：座椅改用商务/经济座椅贴图（保留选中白框与舱位号文字）。
+  6. 圆角船票 `TicketPaper`：铺 `ticket_bg.png` 底纹贴图（`ContentScale.FillBounds` + 外层 16dp 圆角裁剪），目的地行加 28dp 专属贴图；整张票刚体抽纸逻辑不变，`乘客代号` 仍在 `dest.nameZh` 之前。
+  7. 航行画面 `StarshipVoyageCanvas` / `drawVoyageScene`：舷窗外逼近的目的地改画该目的地专属贴图（叠加在平滑淡入图层内）；`drawRocketWithModel` 主火箭与助推器改画 PNG 贴图，**完整保留原有助推二次加速外抛分离旋转物理与整流罩双瓣分离露出金色载荷物理**（分离前画完整本体贴图，p≥0.125 截取贴图箭体下段配合载荷与分离半瓣），主尾焰仍按节流与真空膨胀动态绘制。
+  8. 伞降动画 `ParachuteAbortCanvas`：叠加 `parachute_canopy.png` 伞盖贴图，保留下方程序伞绳汇聚与摆动物理。
+  9. 四段安检 `SafetyStepSymbolCanvas`：圆环进度状态保留，图标改为 4 张安检贴图 `ColorFilter.tint` 着色（仍无 ✓ 打钩符号，无手动勾选）。
+  10. 点火喊号页尾焰 + 结果卡 `StageResultCard`：点火蓄力尾焰用 `plume_flame.png` 贴图；结果卡头部原 🛰/🌙/🪐 emoji 换为 66dp `StarshipBodyIcon` 专属贴图。
+
+### 测试与构建验证
+- **JVM 全量单测**：全新移走旧 XML 后执行 `testDebugUnitTest assembleRelease`，**66 个测试类、507 项测试，0 failures / 0 errors / 0 skipped**（日志 `_work/v2260/test_and_release_2261_4.log`）。新增 `V2261TexturePackTest`（7 项：63 张贴图逐一存在 + PNG 魔数签名 + IHDR 尺寸读取校验与关键尺寸精确断言；`manifest.json` 短路径集合与磁盘实际文件完全一致、无孤儿贴图；36 个目的地全部有各自独立贴图路径且 5 个类型兜底齐全；四火箭四助推贴图路径与未知 id 安全回退；座椅/安检/尾焰/船票/降落伞独立文件检查；UI 源码已切换为贴图加载且安检无 ✓、异常捕获兜底；manifest 与新代码隐私词 0 命中）。`AppCoverBrandV2202Test` 版本断言同步 316 / 2.26.1；测试全部使用仓库内相对路径，兼容 GitHub CI 干净检出。
+- **APK 打包核验**：arm64 包内 `assets/textures/starship/` 下实测包含 **63 个 PNG + manifest.json**，x86_64 包同样 63 个 PNG + manifest.json；两包 DEX 与 JSON/JS/HTML 中姓名全拼/真实姓名/学号 0 命中。
+- **包指纹**：arm64 31414741 B SHA-256 `da7cc373a0a3bbd592dd0f0bfe15013c5fe75e70e546f7d644820ff5f33ddc87`；x86_64 31976319 B SHA-256 `61ec8eb9d153b7240107240fbf475674a0abb5205a75ab4f0d0c53d6a8229b1e`；证书 SHA-256 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与历史一致，可直接覆盖安装）。
+- **正式非调试包 E2E 与视觉验收**：详见 `_work/v2260/e2e_2261_result.json` 与 D 盘归档截图（验证 `run-as` 被拒、真实贴图渲染在选航线/助推图标/天体列表/选座/圆角船票/安检/点火等画面正常显示）。
+
+- **贴图比例精修与正式包二次实测（最终发布包以此为准）**：首轮截图抽查发现 3 处比例问题并已修正后重新全量测试（66 类 507 项仍 0 失败）：① 座椅槽为横向矩形，座椅贴图改为 **160×100** 横向比例用 `drawTextureRect` 铺满槽位（上为头枕、下为座位号纯色区，实测 `TX20` 截图清晰不重叠）；② `drawRocketWithModel` 贴图模式与矢量模式分支彻底分离，全程绘制完整火箭本体 PNG（分离前完整箭体、分离后仍一体箭体，不再截取半段导致矢量锥体与箭体脱节），主尾焰先画在箭体背后且喷口起点精确对齐 `hullTop + 0.91*hullH`，助推器贴图按分离轨迹外抛旋转（实测 `TX21`/`TX22` 截图箭体连贯尾焰贴口）；③ 伞降动画 `if (chuteCanopyTex != null)` 分支只画贴图伞盖，16 根伞绳上端统一从 `canopyBottomBaseY - ch*0.05f` 起笔收于裙摆下方，贴图裙摆下缘精确落在该高度且不透明宽度恰为 `cw`（实测 `TX23` 截图无程序色块露边）。目的地列表远行星段截图 `TX12`/`TX13` 确认全部使用专属贴图且可视行无 🪐/✨/🛰 emoji 文本节点（脚本初判 `not has_text("🛰")` 误命中屏幕上方母港文字「🛰 母港定位地球」，已辨明非列表 emoji）。E2E 结果归档于 `_work/v2260/e2e_2261_refined_result.json` 与 `textures_e2e_screens/`。

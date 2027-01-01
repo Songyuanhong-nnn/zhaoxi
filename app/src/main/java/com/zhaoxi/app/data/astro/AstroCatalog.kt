@@ -465,7 +465,7 @@ object AstroCatalog {
         )
     )
 
-    /** 全量真实天文目的地（34 个，覆盖均匀距离档 D1–D12）；min/default 字段与今日距离公式对齐。 */
+    /** 全量真实天文目的地（36 个，覆盖均匀距离档 D1–D12）；min/default 字段与今日距离公式对齐。 */
     val destinations: List<Destination> = rawDestinations.map { d ->
         val m = suggestedMinutesForDistanceKm(d.distanceKmOn(LocalDate.now()))
         d.copy(minMinutes = m, defaultMinutes = m)

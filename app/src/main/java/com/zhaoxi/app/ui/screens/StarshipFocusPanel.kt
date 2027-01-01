@@ -922,7 +922,7 @@ private fun StageResultCard(
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.5.dp, accent, RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(Color(0xFF0F172A), Color(0xFF1E293B)))), contentAlignment = Alignment.Center) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (dest.kind == AstroCatalog.DestKind.SPACE_STATION) "🛰" else if (dest.kind == AstroCatalog.DestKind.MOON) "🌙" else "🪐", fontSize = 42.sp)
+                StarshipBodyIcon(dest, Modifier.height(66.dp).width(66.dp))
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text(title, fontFamily = Display, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)

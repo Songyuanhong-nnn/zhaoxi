@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhaoxi.app.data.astro.AstroCatalog
 import com.zhaoxi.app.rocket.RocketFlightLogic
+import androidx.compose.ui.graphics.ColorFilter
+import com.zhaoxi.app.rocket.StarshipTextureCatalog
 import com.zhaoxi.app.ui.components.Text
 import com.zhaoxi.app.ui.theme.CardWhite
 import com.zhaoxi.app.ui.theme.Ink
@@ -170,23 +172,32 @@ internal fun StageSafetyView(
 
 @Composable
 private fun SafetyStepSymbolCanvas(stepIdx: Int, done: Boolean, activeProgress: Float) {
+    val iconTex = rememberStarshipTexture(StarshipTextureCatalog.safety(stepIdx))
     Canvas(Modifier.size(36.dp)) {
         val c = center
         val r = size.minDimension * 0.42f
+        val iconColor = when {
+            done -> Color.White
+            activeProgress > 0f -> TealStrong
+            else -> InkFaint
+        }
         if (done) {
             drawCircle(Teal, r, c)
-            drawSafetyPictogram(stepIdx, c, r * 0.58f, Color.White)
         } else if (activeProgress > 0f) {
             drawCircle(PaperDeep, r, c)
             drawArc(
                 color = Teal, startAngle = activeProgress * 360f, sweepAngle = 300f, useCenter = false,
                 topLeft = Offset(c.x - r, c.y - r), size = Size(r * 2, r * 2), style = Stroke(width = 3f)
             )
-            drawSafetyPictogram(stepIdx, c, r * 0.58f, TealStrong)
         } else {
             drawCircle(PaperDeep, r, c)
             drawCircle(Line, r, c, style = Stroke(width = 2f))
-            drawSafetyPictogram(stepIdx, c, r * 0.58f, InkFaint)
+        }
+        if (iconTex != null) {
+            // 独立安检图标贴图，用 ColorFilter.tint 按完成/进行/未开始状态着色
+            drawTextureCentered(iconTex, c.x, c.y, r * 1.24f, r * 1.24f, alpha = 1f, colorFilter = ColorFilter.tint(iconColor))
+        } else {
+            drawSafetyPictogram(stepIdx, c, r * 0.58f, iconColor)
         }
     }
 }
