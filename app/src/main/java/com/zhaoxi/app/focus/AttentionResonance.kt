@@ -92,7 +92,11 @@ data class SpectrumShard(
             }
             val rawHue = o.optDouble("hue", 180.0).toFloat()
             val hue = if (rawHue < 0f || rawHue >= 360f) ((rawHue % 360f) + 360f) % 360f else rawHue
-            val bandsFixed = if (bands.size == 5) bands else List(5) { idx -> ((hue.toInt() + idx * 22) % 360 + 360) % 360 }
+            val bandsFixed = when {
+                bands.size == AttentionResonance.CRYSTAL_TIER_COUNT -> bands
+                bands.isNotEmpty() -> List(AttentionResonance.CRYSTAL_TIER_COUNT) { idx -> bands[(idx * bands.size / AttentionResonance.CRYSTAL_TIER_COUNT).coerceIn(bands.indices)] }
+                else -> List(AttentionResonance.CRYSTAL_TIER_COUNT) { idx -> ((hue.toInt() + (idx - 3) * 12) % 360 + 360) % 360 }
+            }
             SpectrumShard(
                 id = o.optString("id", "s_${o.optLong("epochMs", 0L)}").ifBlank { "s_${o.optLong("epochMs", 0L)}" },
                 epochMs = o.optLong("epochMs", System.currentTimeMillis()),
@@ -120,6 +124,56 @@ data class SpectrumShard(
 }
 
 object AttentionResonance {
+
+    // ------------------------------------------------------------ 小镇晶石台晶体档次（7 档宽区间 + 越长越偏紫）
+
+    const val CRYSTAL_TIER_COUNT = 7
+
+    data class CrystalTier(
+        val index: Int,          // 1..7
+        val nameZh: String,
+        val rangeLabel: String,
+        val minMinutes: Int,     // 含下界
+        val maxMinutes: Int,     // 含上界（最后一档为 180+）
+        val baseHue: Float
+    )
+
+    /** 7 个档次（原 5 档扩充 2 档）：低档时间切分更密，整体覆盖 1–180 分钟更宽区间，色相从青绿一路递进至深紫。 */
+    val crystalTiers: List<CrystalTier> = listOf(
+        CrystalTier(1, "微光青晶", "1–14 分钟", 1, 14, 166f),
+        CrystalTier(2, "浅青晶", "15–21 分钟", 15, 21, 188f),
+        CrystalTier(3, "湖蓝晶", "22–27 分钟", 22, 27, 213f),   // 25 分钟落此档（20 分钟在第 2 档，不再同档）
+        CrystalTier(4, "星蓝晶", "28–39 分钟", 28, 39, 239f),
+        CrystalTier(5, "靛紫晶", "40–59 分钟", 40, 59, 265f),
+        CrystalTier(6, "紫晶", "60–89 分钟", 60, 89, 287f),
+        CrystalTier(7, "深紫星晶", "90–180 分钟", 90, 180, 312f)
+    )
+
+    fun crystalTierIndexForMinutes(minutes: Int): Int = when {
+        minutes < 15 -> 0
+        minutes < 22 -> 1
+        minutes < 28 -> 2
+        minutes < 40 -> 3
+        minutes < 60 -> 4
+        minutes < 90 -> 5
+        else -> 6
+    }
+
+    fun crystalTierForMinutes(minutes: Int): CrystalTier = crystalTiers[crystalTierIndexForMinutes(minutes)]
+
+    /** 随时间严格单调递增的晶体色相（164° 青绿 → 316° 深紫，时间越长越偏紫，区间跨度拉大）。 */
+    fun crystalHueForMinutes(minutes: Int): Float {
+        val m = minutes.coerceAtLeast(1)
+        return when {
+            m < 15 -> 164f + (m - 1) * (6f / 14f)
+            m < 22 -> 184f + (m - 15) * (6f / 7f)
+            m < 28 -> 210f + (m - 22) * 1.0f
+            m < 40 -> 236f + (m - 28) * 0.5f
+            m < 60 -> 262f + (m - 40) * 0.3f
+            m < 90 -> 284f + (m - 60) * 0.2f
+            else -> 306f + (m - 90).coerceIn(0, 120) * 0.1f
+        }
+    }
 
     /** 三阶段比例：调谐 0–12%，共鸣 12%–85%，收束 85%–100%。 */
     fun phaseFor(elapsedSec: Int, totalSec: Int): ResonancePhase {
@@ -198,14 +252,15 @@ object AttentionResonance {
         val cleanAnchor = anchor.trim().ifBlank { "自由专注" }.take(120)
         val facets = 4 + score / 12 // 4..12
         val heightRatio = (0.52f + 0.48f * (cleanMinutes.coerceIn(1, 120) / 120f))
-        val baseHue = when (purity) {
-            FocusPurity.DEEP -> 166f
-            FocusPurity.STEADY -> 198f
-            FocusPurity.STRUGGLE -> 34f
+        val tierHue = crystalHueForMinutes(cleanMinutes)
+        val purityShift = when (purity) {
+            FocusPurity.DEEP -> 0f
+            FocusPurity.STEADY -> -12f
+            FocusPurity.STRUGGLE -> -46f
         }
-        val hashShift = ((cleanAnchor.fold(0) { acc, c -> acc * 31 + c.code }) % 29 + 29) % 29 - 14
-        val hue = (((baseHue + (score - 60) * 0.45f + hashShift) % 360f) + 360f) % 360f
-        val bands = List(5) { idx -> (((hue.toInt() + (idx - 2) * 24 + notes.size * 5) % 360) + 360) % 360 }
+        val hashShift = ((cleanAnchor.fold(0) { acc, c -> acc * 31 + c.code }) % 7 + 7) % 7 - 3
+        val hue = (((tierHue + purityShift + hashShift * 0.5f) % 360f) + 360f) % 360f
+        val bands = List(CRYSTAL_TIER_COUNT) { idx -> (((hue.toInt() + (idx - 3) * 12 + notes.size) % 360) + 360) % 360 }
         return SpectrumShard(
             id = "shard_$sessionId",
             epochMs = epochMs,

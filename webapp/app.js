@@ -16,7 +16,7 @@ const todayIso=()=>iso(new Date());
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const KEY='zhaoxi_web_v1';
-const APP_VERSION='2.15.0';
+const APP_VERSION='2.27.0';
 // 朝夕 MCP 服务（小爱同学等 AI Agent 用；App/网页版通过同一份状态做双向同步）
 const MCP_URL='https://zhaoxi-mcp.app.workbuddy.host/mcp';
 
@@ -112,13 +112,13 @@ async function pollPcRelease(){
   try{
     const r=await fetch(RELEASES_LATEST,{headers:{'Accept':'application/vnd.github+json'},cache:'no-store'}); if(!r.ok) return;
     const rel=await r.json(); const ver=String(rel.tag_name||'').replace(/^v/i,'');
-    if(cmpVer(ver,APP_VERSION)>0){ const exe=(rel.assets||[]).find(a=>/\.exe$/i.test(a.name)); if(exe) showUpdateBar(ver,'',exe.browser_download_url); }
+    if(cmpVer(ver,APP_VERSION)>0){ const exe=(rel.assets||[]).find(a=>/\.exe$/i.test(a.name)); if(exe) showUpdateBar(ver,'',exe?'local':''); }
   }catch(e){}
 }
 function showUpdateBar(ver,notes,url){
   if(document.getElementById('updateBar')) return;
   const link=url||''; const el=document.createElement('div'); el.id='updateBar'; el.className='update-bar';
-  el.innerHTML=`<span class="ub-txt">🎉 ${t('发现新版本 v'+ver,'New version v'+ver)}</span>${link?`<a class="ub-btn" href="${esc(link)}" target="_blank" rel="noopener">${t('下载新版 PC 安装包','Download new PC build')}</a><button class="ub-x" data-act="dismissUpdate" aria-label="dismiss">✕</button>`:`<button class="ub-btn" data-act="applyUpdate">${t('立即更新','Update now')}</button><button class="ub-x" data-act="dismissUpdate" aria-label="dismiss">✕</button>`}`;
+  el.innerHTML=`<span class="ub-txt">🎉 ${t('发现新版本 v'+ver,'New version v'+ver)}</span>${link?`<a class="ub-btn" href="install.html">${t('下载新版安装包','Download new build')}</a><button class="ub-x" data-act="dismissUpdate" aria-label="dismiss">✕</button>`:`<button class="ub-btn" data-act="applyUpdate">${t('立即更新','Update now')}</button><button class="ub-x" data-act="dismissUpdate" aria-label="dismiss">✕</button>`}`;
   document.body.appendChild(el);
 }
 async function applyUpdate(){
@@ -2349,7 +2349,7 @@ function renderMe(){
   <div class="tool-grid">
     <button class="tool" data-act="openWords" type="button"><span class="ticon" style="background:#FFE7DF;color:#E0556F">英</span><b>${t('英语背诵','Word Studio')}</b><span>${t('默写 · 闪卡 · 答对攒工分','Spell · Cards · earn coins')}</span></button>
     <a class="tool" href="assets/matrix.html" target="_blank" rel="noopener"><span class="ticon" style="background:#EFEDFF;color:#6C63FF">矩</span><b>${t('矩阵化简器','Matrix Tool')}</b><span>${t('离线行变换','Offline RREF')}</span></a>
-    <a class="tool" href="https://github.com/Songyuanhong-nnn/zhaoxi" target="_blank" rel="noopener"><span class="ticon" style="background:#E3F4EF;color:#0E9B82">悬</span><b>${t('悬浮译','Float Trans')}</b><span>${t('屏幕取词','Screen reading')}</span></a>
+    <div class="tool" style="opacity:.62;cursor:not-allowed"><span class="ticon" style="background:#E3F4EF;color:#0E9B82">悬</span><b>敬请期待</b><span>${t('暂未开放','Coming soon')}</span></div>
   </div>
   <div class="sec-title">${t('账号与排行榜','Account & leaderboards')}<small>${t('工分榜 · 使用时长榜','Coins · usage time')}</small><span class="bar"></span></div>
   ${window.ZhaoxiRank?window.ZhaoxiRank.cardHtml():''}
@@ -2402,8 +2402,8 @@ function renderSettings(){
   <div class="sec-title">${t('开源与支持','Open source & support')}</div>
   <section class="card">
     <div class="kv"><div><b>${t('关于朝夕','About Zhaoxi')}</b><small>${t('Android / 网页 PWA · 中文 / English','Android / Web PWA · 中文 / English')}</small></div><span style="font-size:11px;color:var(--ink3)">v${APP_VERSION}</span></div>
-    <div class="kv"><div><b>${t('GitHub 仓库与发布','GitHub repo & releases')}</b><small>Songyuanhong-nnn/zhaoxi</small></div><a class="btn sm soft" href="https://github.com/Songyuanhong-nnn/zhaoxi" target="_blank" rel="noopener">${t('打开','Open')}</a></div>
-    <div class="kv"><div><b>${t('请我喝一杯咖啡','Buy me a coffee')}</b><small>${t('开源不易，一杯咖啡就是继续更新的动力','A coffee keeps the updates coming')}</small></div><a class="btn sm soft" href="https://github.com/Songyuanhong-nnn/zhaoxi#请我喝一杯咖啡" target="_blank" rel="noopener">☕ ${t('请一杯','Buy')}</a></div>
+    <div class="kv"><div><b>${t('版本与下载','Versions & download')}</b><small>${t('前往官网下载页获取安装包','Get installers on the official download page')}</small></div><a class="btn sm soft" href="../index.html#download">${t('去下载','Download')}</a></div>
+    <div class="kv"><div><b>${t('请我喝一杯咖啡','Buy me a coffee')}</b><small>${t('赞助完全自愿','Sponsorship is entirely voluntary')}</small></div><span style="font-size:11px;color:var(--ink3)">敬请期待</span></div>
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn soft sm" data-act="introReplay">${t('功能导览（30 秒）','Feature tour (30s)')}</button><button class="btn soft sm" data-act="openTutorial">${t('小朝向导教程','Xiaochao tutorial')}</button><button class="btn soft sm" data-act="installPwa">${t('安装到主屏幕 / 桌面','Install to home screen / desktop')}</button></div>
     <div class="info-line">${t('安装：iPhone Safari 点分享 → 添加到主屏幕；Android Chrome 点菜单 → 安装应用；Windows / macOS / Linux Chrome 或 Edge 地址栏右侧安装图标。','Install: iPhone Safari Share → Add to Home Screen; Android Chrome menu → Install app; Windows/macOS/Linux Chrome or Edge install icon in the address bar.')}</div>
   </section>`;
@@ -2607,7 +2607,26 @@ function chatReply(line){ chatPush(false,line.zh,line.en); if(town&&town.agents)
 
 /* ============================== 检查更新（GitHub Releases） ============================== */
 const RELEASES_LATEST='https://api.github.com/repos/Songyuanhong-nnn/zhaoxi/releases/latest';
-const RELEASES_PAGE='https://github.com/Songyuanhong-nnn/zhaoxi/releases';
+const REPO_ASSET_BASE=RELEASES_LATEST.replace(/\/releases\/latest.*$/,'');
+window.__zxBlobDl=async function(assetId,btn,fileName){
+  if(!assetId||(btn&&btn.__zxBusy))return false;
+  const orig=btn?btn.textContent:'';
+  if(btn){btn.__zxBusy=true;btn.textContent=t('准备下载…','Preparing…');}
+  const done=(ms,label)=>{if(!btn)return;if(label)btn.textContent=label;setTimeout(()=>{btn.textContent=orig;btn.__zxBusy=false;},ms);};
+  try{
+    const res=await fetch(REPO_ASSET_BASE+'/releases/assets/'+assetId,{headers:{Accept:'application/octet-stream'},credentials:'omit'});
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    const total=parseInt(res.headers.get('Content-Length')||'0',10)||0;
+    let blob;
+    if(res.body&&res.body.getReader){
+      const reader=res.body.getReader(),chunks=[];let got=0;
+      for(;;){const r=await reader.read();if(r.done)break;chunks.push(r.value);got+=r.value.byteLength;if(btn&&total>0)btn.textContent=t('下载中 ','Downloading ')+Math.min(99,Math.floor(got*100/total))+'%';}
+      blob=new Blob(chunks,{type:'application/octet-stream'});
+    }else blob=await res.blob();
+    const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=fileName||'zhaoxi-download';a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),120000);
+    done(1200,t('已开始保存','Saving started'));return true;
+  }catch(e){done(2600,t('下载未完成 · 重试','Retry download'));return false;}
+};
 function cmpVer(a,b){
   const pa=String(a||'').replace(/^v/i,'').split(/[-+ ]/)[0].split('.').map(x=>parseInt(x,10)||0);
   const pb=String(b||'').replace(/^v/i,'').split(/[-+ ]/)[0].split('.').map(x=>parseInt(x,10)||0);
@@ -2627,20 +2646,20 @@ function checkUpdate(){
   }).then(rel=>{
     if(!rel||!rel.tag_name||rel.draft||rel.prerelease) return fail(t('还没有已发布的正式版本。','No published release found yet.'));
     const ver=String(rel.tag_name).replace(/^v/i,'');
-    const assets=(rel.assets||[]).map(a=>({name:a.name,url:a.browser_download_url}));
-    const apk=assets.find(a=>/\.apk$/i.test(a.name)), zip=assets.find(a=>/\.zip$/i.test(a.name));
+    const assets=(rel.assets||[]).map(a=>({id:a.id,name:a.name}));
+    const apks=assets.filter(a=>/\.apk$/i.test(a.name)), apk=apks.find(a=>!/x86_64|x86-64|amd64/i.test(a.name))||apks[0], zip=assets.find(a=>/\.zip$/i.test(a.name));
     if(cmpVer(ver,APP_VERSION)<=0){ if(updateInfo&&cmpVer(updateInfo.version,APP_VERSION)>0){ applyUpdate(); }
-      return finish(`<h3>${t('检查更新','Check for updates')}</h3><div class="msub">${t(`已是最新版本 v${APP_VERSION}`,'You are on the latest version v'+APP_VERSION)}</div><div class="kv" style="background:var(--paper);border-radius:14px;padding:10px 12px"><div><b>${t('当前版本','Current version')}</b><small>v${APP_VERSION} · ${t('网页 / PWA 跨端版','Web / PWA')}</small></div><span class="chip on">${esc(rel.tag_name)}</span></div><div class="foot"><button class="btn soft" data-act="closeModal">${t('好的','Done')}</button><a class="btn sm soft" href="${esc(RELEASES_PAGE)}" target="_blank" rel="noopener">${t('查看发布记录','Release notes')}</a></div>`);
+      return finish(`<h3>${t('检查更新','Check for updates')}</h3><div class="msub">${t(`已是最新版本 v${APP_VERSION}`,'You are on the latest version v'+APP_VERSION)}</div><div class="kv" style="background:var(--paper);border-radius:14px;padding:10px 12px"><div><b>${t('当前版本','Current version')}</b><small>v${APP_VERSION} · ${t('网页 / PWA 跨端版','Web / PWA')}</small></div><span class="chip on">${esc(rel.tag_name)}</span></div><div class="foot"><button class="btn soft" data-act="closeModal">${t('好的','Done')}</button></div>`);
     }
     const notes=String(rel.body||'').trim();
     return finish(`<h3>${t('发现新版本','Update available')} ${esc(rel.tag_name)}</h3><div class="msub">${t(`当前 v${APP_VERSION} → 最新 v${ver}`,'Current v'+APP_VERSION+' → latest v'+ver)}</div>
       ${notes?`<div class="update-notes">${esc(notes.slice(0,1200))}</div>`:''}
       <div class="foot" style="justify-content:flex-start">
-        ${apk?`<a class="btn sm ${(DEV&&(DEV.android||DEV.ios))?'':'soft'}" href="${esc(apk.url)}" target="_blank" rel="noopener">⬇ ${t('下载 Android APK','Download Android APK')}</a>`:''}
-        ${(()=>{const exe=assets.find(a=>/\.exe$/i.test(a.name)); return exe?`<a class="btn sm ${(DEV&&(DEV.win||DEV.pcClient))?'':'soft'}" href="${esc(exe.url)}" target="_blank" rel="noopener">⬇ ${t('下载 Windows 桌面版 exe','Download Windows desktop exe')}</a>`:'';})()}
+        ${apk?`<button type="button" class="btn sm ${(DEV&&(DEV.android||DEV.ios))?'':'soft'}" onclick='window.__zxBlobDl($apk.id, this, ${JSON.stringify(apk.name)})'>⬇ ${t('下载 Android APK','Download Android APK')}</button>`:''}
+        ${(()=>{const exe=assets.find(a=>/\.exe$/i.test(a.name)); return exe?`<button type="button" class="btn sm ${(DEV&&(DEV.win||DEV.pcClient))?'':'soft'}" onclick='window.__zxBlobDl(exe.id, this, ${JSON.stringify(exe.name)})'>⬇ ${t('下载 Windows 桌面版 exe','Download Windows desktop exe')}</button>`:'';})()}
         ${(DEV&&DEV.ios)?`<a class="btn sm" href="install.html" target="_blank" rel="noopener">📲 ${t('iPhone 安装到主屏幕','Install on iPhone')}</a>`:''}
-        ${zip?`<a class="btn sm soft" href="${esc(zip.url)}" target="_blank" rel="noopener">⬇ ${t('下载跨端网页版 ZIP','Download web ZIP')}</a>`:''}
-        <a class="btn sm soft" href="${esc(rel.html_url||RELEASES_PAGE)}" target="_blank" rel="noopener">${t('打开发布页','Open release')}</a>
+        ${zip?`<button type="button" class="btn sm soft" onclick='window.__zxBlobDl($zip.id, this, ${JSON.stringify(zip.name)})'>⬇ ${t('下载跨端网页版 ZIP','Download web ZIP')}</button>`:''}
+        
         <button class="btn sm soft" data-act="closeModal">${t('稍后再说','Later')}</button>
       </div>
       <div class="info-line">${t('网页版无需安装：关闭页面后重新打开即可加载新版本；若已「安装到主屏幕 / 桌面」，刷新或重开一次即可更新。','Web needs no install: close and reopen the page to load the new version; if installed to home screen/desktop, refresh or reopen once.')}</div>`);

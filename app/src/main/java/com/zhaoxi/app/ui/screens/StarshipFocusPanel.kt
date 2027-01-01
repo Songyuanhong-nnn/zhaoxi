@@ -1,6 +1,7 @@
 package com.zhaoxi.app.ui.screens
 
 import android.Manifest
+import androidx.compose.ui.text.style.TextAlign
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.content.Intent
@@ -66,6 +67,7 @@ import com.zhaoxi.app.rocket.BluetoothCabinBridge
 import com.zhaoxi.app.rocket.PairedCabinDevice
 import com.zhaoxi.app.rocket.RocketFlightLogic
 import com.zhaoxi.app.rocket.StarshipEnvMonitor
+import com.zhaoxi.app.rocket.StarshipFlightGuard
 import com.zhaoxi.app.rocket.StarshipLogStore
 import com.zhaoxi.app.state.ZhaoxiState
 import com.zhaoxi.app.ui.components.Text
@@ -123,6 +125,8 @@ fun StarshipFocusPanel(
     var trialStartCoins by rememberSaveable { mutableIntStateOf(0) }
     var lastRefundedPrincipal by rememberSaveable { mutableIntStateOf(0) }
     var lastStakeProfitPaid by rememberSaveable { mutableIntStateOf(0) }
+    var lastForfeitedStake by rememberSaveable { mutableIntStateOf(0) }
+    var showStartRuleDialog by remember { mutableStateOf(false) }
     var inviteCredits by remember { mutableIntStateOf(com.zhaoxi.app.rocket.StarshipInviteStore.credits(ctx)) }
     var ticketInviteFreeUsed by rememberSaveable { mutableStateOf(false) }
     var ticketInlineHint by remember(stage) { mutableStateOf("") }
@@ -200,8 +204,43 @@ fun StarshipFocusPanel(
         stage = "map"
     }
 
+    fun voidFlightByBackgroundKill(snap: StarshipFlightGuard.Snapshot?, reason: String) {
+        val lost = snap?.depositPaid ?: depositPaid
+        lastForfeitedStake = lost
+        if (FocusEngine.running) runCatching { FocusEngine.abandon() }
+        FocusOverlay.hide()
+        val silentSnap = snap?.isSilent ?: freeTrialMode
+        StarshipFlightGuard.clear(ctx)
+        // 抵押本金此前已扣除，此处绝不 refund、绝不发放抵押回报
+        depositPaid = 0
+        ticketInviteFreeUsed = false
+        ejectReason = reason
+        ejectProgress = 1f
+        if (!silentSnap) {
+            StarshipLogStore.add(
+                ctx,
+                RocketFlightLogic.VoyageLog(
+                    (snap?.ticketNo ?: ticketNo).ifBlank { "ZXS-LOCAL" },
+                    (snap?.destId ?: dest.id), (snap?.destName ?: dest.nameZh), (snap?.seatCode ?: seat.code),
+                    0, (snap?.durationMin ?: effectiveDurationMin), today.toString(), "EJECTED", dest.distanceLabelOn(today)
+                )
+            )
+            logVersion++
+        } else {
+            freeTrialMode = true
+            starshipPrefs.edit().putBoolean("starship_trial_active", true).apply()
+        }
+        BluetoothCabinBridge.closeAll()
+        stage = "aborted"
+        onBanner(if (silentSnap) "免费体验因后台被清理终止（正式账户仍零影响）" else "检测到 App 后台被删除/划掉：本次航程直接作废，抵押 $lost 工分已全部扣除")
+    }
+
     LaunchedEffect(Unit) {
-        if (FocusEngine.running && FocusEngine.taskTitle.startsWith("🚀 星舰")) {
+        val guardSnap = StarshipFlightGuard.readSnapshot(ctx)
+        if (guardSnap != null && StarshipFlightGuard.isFlightVoid(true, guardSnap.taskRemoved || StarshipFlightGuard.isTaskRemovedNow(ctx), FocusEngine.running)) {
+            // 后台被划掉或进程被杀：立即作废且没收抵押（回报与后台存活挂钩，未存活则无回报）
+            voidFlightByBackgroundKill(guardSnap, "检测到星舰航行期间 App 后台被划掉/删除或进程退出，本次航程直接作废，抵押全部扣除")
+        } else if (FocusEngine.running && FocusEngine.taskTitle.startsWith("🚀 星舰")) {
             FocusOverlay.hide()
             if (stage in listOf("map", "dive", "cabin", "ticket", "safety", "preflight")) {
                 stage = "in_flight"
@@ -242,6 +281,8 @@ fun StarshipFocusPanel(
         ejectProgress = 0f
         stage = "ejecting"
         val actualMin = FocusEngine.lastSession?.minutes ?: ((FocusEngine.totalSec - FocusEngine.remainSec) / 60).coerceAtLeast(0)
+        lastForfeitedStake = depositPaid
+        StarshipFlightGuard.clear(ctx)
         if (FocusEngine.running) FocusEngine.abandon() // 免费体验会话 silent=true，主结算器会跳过扣分与中断记录
         FocusOverlay.hide()
         depositPaid = 0 // 抵押本金已于出票时扣除，失败一律归零不退（体验票为 0）
@@ -265,6 +306,10 @@ fun StarshipFocusPanel(
         if (stage == "in_flight") {
             BluetoothCabinBridge.startListening(ctx)
             while (stage == "in_flight") {
+                if (StarshipFlightGuard.isTaskRemovedNow(ctx)) {
+                    voidFlightByBackgroundKill(StarshipFlightGuard.readSnapshot(ctx), "检测到 App 任务卡片被划掉（后台被删除），本次航程直接作废，抵押全部扣除")
+                    break
+                }
                 env = StarshipEnvMonitor.read(ctx)
                 val snap = tracker.update(env, System.currentTimeMillis(), armed = FocusEngine.running)
                 violationActive = snap.violating
@@ -279,6 +324,7 @@ fun StarshipFocusPanel(
                         triggerEject("强制专注中途被外部中止")
                         break
                     } else if (ls != null || FocusEngine.result != null) {
+                        StarshipFlightGuard.clear(ctx)
                         val refunded = depositPaid
                         val profitBonus = if (rideQuote.mode == RocketFlightLogic.TicketMode.NORMAL_DEPOSIT) rideQuote.stakeProfitCoins else 0
                         ticketInviteFreeUsed = false // 已起飞抵达，邀请免费额度正式核销不退回
@@ -287,7 +333,7 @@ fun StarshipFocusPanel(
                         clearFlightReservation(refundDeposit = true)
                         if (!freeTrialMode && profitBonus > 0) state.awardStakeProfit(profitBonus)
                         if (freeTrialMode) FocusEngine.clearLastSession() else writeLog("COMPLETED", ls?.minutes ?: durationMin)
-                        stage = "arrived"
+                        stage = "landing" // 先播放对接/着陆动画，完成后自动进入圆满完成页
                         arrivedStampScale = 0f
                         BluetoothCabinBridge.closeAll()
                         onBanner(
@@ -326,7 +372,12 @@ fun StarshipFocusPanel(
         }
     }
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF1D2C58), Color(0xFF2A3166))))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         AnimatedContent(
             targetState = stage,
             transitionSpec = { (fadeIn(tween(260)) + scaleIn(tween(280), initialScale = 0.985f)) togetherWith fadeOut(tween(160)) },
@@ -363,13 +414,16 @@ fun StarshipFocusPanel(
                             onBanner("切换助推后原目的地超出射程，已自动切到当前组合最远可达航线")
                         }
                     },
-                    durationMin = effectiveDurationMin, onDurationChange = { durationMin = RocketFlightLogic.normalizeCustomDurationAllowTrial(it, freeTrialMode) },
+                    durationMin = effectiveDurationMin,
+                    onDurationChange = { m ->
+                        durationMin = if (freeTrialMode) 1 else RocketFlightLogic.enforceMinRecommendedDuration(m, dest.recommendedMinutesOn(today))
+                    },
                     unlocked = unlocked, inviteCredits = inviteCredits,
                     onInviteChanged = { inviteCredits = com.zhaoxi.app.rocket.StarshipInviteStore.credits(ctx) },
                     onHint = { msg -> onBanner(msg) },
                     logsOpen = logsOpen, onToggleLogs = { logsOpen = !logsOpen }, logVersion = logVersion,
                     freeTrial = freeTrialMode, onExitFreeTrial = { exitFreeTrialFlow() }, onStartFreeTrial = { startFreeTrialFlow() },
-                    onNext = { stage = "dive" }
+                    onNext = { showStartRuleDialog = true }
                 )
                 "dive" -> CloudDiveTransitionView(
                     dest = dest, rocketModel = rideRocketModel,
@@ -381,8 +435,8 @@ fun StarshipFocusPanel(
                     rideQuote = rideQuote,
                     booster = booster, userCoins = state.data.focus.coins,
                     customDeposit = customDeposit, onDepositChange = { customDeposit = it; ticketNo = "" },
-                    inviteCredits = inviteCredits, useInviteTicket = useInviteTicket,
-                    onUseInviteTicketChange = { useInviteTicket = it; ticketNo = "" },
+                    inviteCredits = 0, useInviteTicket = false,
+                    onUseInviteTicketChange = { },
                     freeTrial = freeTrialMode,
                     onStartFreeTrial = { startFreeTrialFlow() },
                     onBack = { if (depositPaid > 0 || ticketInviteFreeUsed) clearFlightReservation(refundDeposit = true); stage = "map" },
@@ -408,7 +462,7 @@ fun StarshipFocusPanel(
                             val q = RocketFlightLogic.quoteRide(
                                 seat, rocketModel, state.data.focus.coins, state.data.focus.minutes, inviteCredits,
                                 booster = booster, customDeposit = customDeposit.takeIf { it > 0 },
-                                useInviteCredit = useInviteTicket, freeTrial = freeTrialMode, durationMin = effectiveDurationMin
+                                useInviteCredit = false, freeTrial = freeTrialMode, durationMin = effectiveDurationMin
                             )
                             when {
                                 !q.canIssue -> onBanner("当前这张票暂不可出：请返回第二步调低抵押金额、换低价座或免费体验 1 分钟")
@@ -418,16 +472,6 @@ fun StarshipFocusPanel(
                                     safetyKeysCsv = ""
                                     stage = "safety"
                                     onBanner("已领取免费体验船票（0 押金，全程不影响正式账户）")
-                                }
-                                q.mode == RocketFlightLogic.TicketMode.INVITE_FREE -> {
-                                    if (com.zhaoxi.app.rocket.StarshipInviteStore.consumeCredit(ctx)) {
-                                        inviteCredits = com.zhaoxi.app.rocket.StarshipInviteStore.credits(ctx)
-                                        ticketInviteFreeUsed = true
-                                        depositPaid = 0
-                                        safetyKeysCsv = ""
-                                        stage = "safety"
-                                        onBanner("已核销 1 次邀请免费额度领船票（免抵押，本码已起飞不退回），进入自动安检")
-                                    } else onBanner("邀请免费额度不足，请返回底部重新兑换或正常交抵押出票")
                                 }
                                 else -> {
                                     val ok = if (q.depositCoins > 0) state.spendTownCoins(q.depositCoins) else true
@@ -459,6 +503,7 @@ fun StarshipFocusPanel(
                 }
                 "preflight" -> StagePreflightView(
                     dest = dest, seat = seat, date = today, durationMin = effectiveDurationMin, env = env,
+                    depositTextZh = if (freeTrialMode) "0 工分（免费体验）" else "$depositPaid 工分（失败全扣）",
                     onOpenAirplane = { StarshipEnvMonitor.openAirplaneModeSettings(ctx) },
                     onOpenWifi = { StarshipEnvMonitor.openWifiSettings(ctx) },
                     onOpenSystemBt = { ctx.startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) },
@@ -481,6 +526,7 @@ fun StarshipFocusPanel(
                         if (!RocketFlightLogic.isNetworkViolation(env) && !FocusEngine.running) {
                             if (FocusOverlay.canDraw(ctx)) FocusOverlay.attach(ctx)
                             FocusEngine.start(effectiveDurationMin, true, "🚀 星舰航程 · ${dest.nameZh}", "专注航行至 ${dest.nameZh}", silent = freeTrialMode)
+                            StarshipFlightGuard.start(ctx, depositPaid, freeTrialMode, dest.id, dest.nameZh, seat.code, effectiveDurationMin, ticketNo, rideRocketModel.shortName, seat.seatClass.labelZh)
                             FocusOverlay.hide()
                             tracker.reset()
                             violationActive = false
@@ -513,6 +559,10 @@ fun StarshipFocusPanel(
                     ParachuteAbortCanvas(progress01 = ejectProgress, reasonText = ejectReason, modifier = Modifier.fillMaxWidth().height(440.dp))
                     Text("紧急中止程序执行中 · 按强制专注放弃规则结算，船票押金不予退还…", fontFamily = Sans, fontSize = 11.sp, color = Color(0xFFFFCCBC), modifier = Modifier.align(Alignment.CenterHorizontally))
                 }
+                "landing" -> StageLandingDockingView(
+                    dest = dest, rocketModel = rideRocketModel,
+                    onFinished = { stage = "arrived"; arrivedStampScale = 0f }
+                )
                 "aborted" -> StageResultCard(
                     title = if (freeTrialMode) "体验火箭已伞降安全着陆" else "返回舱已伞降安全着陆",
                     subtitle = if (freeTrialMode) "免费体验演练中止（正式账户无任何影响）" else "本次航程失败：已交抵押全部扣除，不返还本金与回报",
@@ -525,7 +575,7 @@ fun StarshipFocusPanel(
                     ) else listOf(
                         "触发原因：$ejectReason",
                         "本次有效专注时长：${FocusEngine.lastSession?.minutes ?: 0} 分钟（未完成全程，记入中断）。",
-                        "抵押与工分处理：本次抵押的工分全部没收消失；专注引擎按强制模式中断规则结算。",
+                        "抵押与回报处理：本次抵押的 $lastForfeitedStake 工分全部没收消失、一分不退；阶梯抵押回报为 0（未发放）。" + if (ejectReason.contains("后台")) "（触发后台删除作废检测）" else "专注引擎按强制中断规则结算。",
                         "下次可把抵押调低些稳妥尝试，或用更高回报档位挑战长线。"
                     ),
                     actionLabel = if (freeTrialMode) "完成体验 · 返回正式星图" else "返回星图重新规划航线",
@@ -558,6 +608,11 @@ fun StarshipFocusPanel(
                             "航迹已收录至星图页「星舰航空日志」，默认展示最新 5 条。"
                         ),
                         actionLabel = if (freeTrialMode) "完成体验 · 返回正式星图" else "再规划一次星舰航程",
+                        isSuccess = !freeTrialMode,
+                        durationMin = durationMin,
+                        alias = passengerAlias.ifBlank { state.data.name.take(6).ifBlank { "星际旅客" } },
+                        rocketModel = rideRocketModel,
+                        boosterShortName = booster.shortName,
                         onAction = {
                             if (freeTrialMode) {
                                 starshipPrefs.edit().putBoolean("starship_trial_active", false).apply()
@@ -570,6 +625,34 @@ fun StarshipFocusPanel(
                     )
                 }            }
         }
+
+        if (showStartRuleDialog) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showStartRuleDialog = false },
+                containerColor = CardWhite, shape = RoundedCornerShape(24.dp),
+                title = { Text("进入第一步前请确认航行规则", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("1. 本次星舰强制专注过程需要开启飞行模式并关闭 WiFi 与移动数据，过程中会断网，微信/消息/联网功能将暂时无法使用。", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = Ink)
+                        Text("2. 强制专注期间不得切去使用其他软件；网络违规超时或后台划掉/删除 App，本次航程立即作废，已交抵押全部消失。", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = CoralStrong)
+                        Text("3. 星舰挑战最低航行 30 分钟，且设定时长只能多于或等于所选目的地的推荐时长。", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = InkSoft)
+                    }
+                },
+                confirmButton = {
+                    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(InkSolid).clickable {
+                        showStartRuleDialog = false
+                        stage = "dive"
+                    }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Text("我已知晓并确认，开始第一步", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
+                    }
+                },
+                dismissButton = {
+                    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(PaperDeep).clickable { showStartRuleDialog = false }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text("先不开始", fontFamily = Sans, fontSize = 12.sp, color = Ink)
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -579,30 +662,80 @@ fun StarshipFocusPanel(
 private fun StagePreflightView(
     dest: AstroCatalog.Destination, seat: AstroCatalog.CabinSeat, date: LocalDate, durationMin: Int,
     env: RocketFlightLogic.NetworkEnv, onOpenAirplane: () -> Unit, onOpenWifi: () -> Unit, onOpenSystemBt: () -> Unit,
-    onRefresh: () -> Unit, onBack: () -> Unit, onIgnite: () -> Unit
+    onRefresh: () -> Unit, onBack: () -> Unit, onIgnite: () -> Unit,
+    depositTextZh: String = ""
 ) {
     val violation = RocketFlightLogic.isNetworkViolation(env)
+    var showIgniteConfirm by remember { mutableStateOf(false) }
+
+    if (showIgniteConfirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showIgniteConfirm = false },
+            containerColor = CardWhite, shape = RoundedCornerShape(24.dp),
+            title = { Text("确认点火发射？", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("目的地：${dest.nameZh}", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                    Text("航行时长：$durationMin 分钟（强制专注）｜本次抵押：${depositTextZh.ifBlank { "已交抵押" }}", fontFamily = Sans, fontSize = 11.5.sp, color = Ink)
+                    Text("确认后将立即进入「点火待命与喊号程序」（各号报告 → 10..1 倒计时 → 点火），全部喊完才正式起飞计时。途中请保持飞行模式、关闭 WiFi 与移动数据，不要切去使用其他软件；后台划掉 App 将直接作废并没收抵押。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                }
+            },
+            confirmButton = {
+                Box(Modifier.clip(RoundedCornerShape(12.dp)).background(InkSolid).clickable {
+                    showIgniteConfirm = false
+                    onIgnite()
+                }.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                    Text("确认点火 · 进入喊号", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
+                }
+            },
+            dismissButton = {
+                Box(Modifier.clip(RoundedCornerShape(12.dp)).background(PaperDeep).clickable { showIgniteConfirm = false }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text("再检查一下", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                }
+            }
+        )
+    }
+
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, if (!violation) Teal else Line, RoundedCornerShape(24.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("📡 发射前飞行模式硬自检", fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
             Text(if (!violation) "准予发射" else "条件未满足", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (!violation) TealStrong else CoralStrong)
         }
-        Text("星舰强制规则：必须开启飞行模式、关闭 WiFi、关闭移动数据。App 无权替你直接改系统开关，点下方按钮去系统面板操作，状态自动实时同步。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+        Text("星舰强制规则：必须开启飞行模式、关闭 WiFi、关闭移动数据。状态自动实时同步；确认点火后从下一步开始进入待命与喊号。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
 
         GuardRow("1 · 开启飞行模式", env.airplaneModeOn, if (env.airplaneModeOn) "飞行模式已开启" else "飞行模式尚未开启（去系统开启）", "去开启飞行模式", onOpenAirplane)
         GuardRow("2 · 关闭 WiFi", !env.wifiEnabled, if (!env.wifiEnabled) "WiFi 已关闭" else "WiFi 仍处于开启状态", "去关闭 WiFi", onOpenWifi)
         GuardRow("3 · 关闭移动数据", !env.cellularOn, if (!env.cellularOn) "移动数据已关闭" else "检测到移动数据仍开启/可用", "去网络设置关闭", onOpenAirplane)
 
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (env.bluetoothOn) LimeSoft else Paper).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("🎧 蓝牙：${if (env.bluetoothOn) "已开启（可用于航行中舱内蓝牙简报室，开启不判违规）" else "已关闭（航行中也可在 App 内开启，不影响通行）"}", fontFamily = Sans, fontSize = 10.5.sp, color = Ink, modifier = Modifier.weight(1f))
+            Text("🎧 蓝牙：${if (env.bluetoothOn) "已开启（舱内可用，不判违规）" else "已关闭（不影响通行）"}", fontFamily = Sans, fontSize = 10.5.sp, color = Ink, modifier = Modifier.weight(1f))
             Text("系统蓝牙", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TealStrong, modifier = Modifier.clickable(onClick = onOpenSystemBt).padding(4.dp))
         }
 
-        Text("航段：${dest.nameZh} ｜ 座位 ${seat.code}（${seat.seatClass.labelZh}）｜ $durationMin 分钟", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+        Text("航段：${dest.nameZh} ｜ 座位 ${seat.code} ｜ $durationMin 分钟", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+        // 未达标原因单独放在按钮上方一行提示，绝不塞进按钮导致文字超框
+        Text(
+            if (violation) "未达标原因：" + RocketFlightLogic.violationReasons(env).joinToString("、") + "（达标后点右侧按钮确认点火）" else "待命就绪：点击下方「确认是否点火」，弹窗确认后进入点火喊号",
+            fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = if (violation) CoralStrong else TealStrong
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Text("← 返回安检", fontFamily = Sans, fontSize = 12.sp, color = Ink) }
-            Box(Modifier.weight(2.2f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(if (!violation) InkSolid else PaperDeep).clickable { if (!violation) onIgnite() }, contentAlignment = Alignment.Center) {
-                Text(if (violation) "未达标不可点火：" + RocketFlightLogic.violationReasons(env).joinToString("、") else "🚀 点火发射 · 开始强制专注", fontFamily = Sans, fontSize = if (violation) 10.5.sp else 13.sp, fontWeight = FontWeight.Bold, color = if (violation) CoralStrong else Lime, maxLines = 2)
+            Box(Modifier.weight(1f).height(60.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Text("返回安检", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, textAlign = TextAlign.Center)
+            }
+            Box(
+                Modifier.weight(1.35f).height(60.dp).clip(RoundedCornerShape(14.dp)).background(if (!violation) InkSolid else PaperDeep)
+                    .clickable {
+                        if (!violation) showIgniteConfirm = true
+                        else onRefresh()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                // 提前用换行符写死为短两行，保证固定 60.dp 高度内绝不超出按钮
+                Text(
+                    if (violation) "确认是否点火\n未达标不可点火" else "确认是否点火\n已达标 · 点此确认",
+                    fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
+                    color = if (violation) CoralStrong else Lime, maxLines = 2, softWrap = false, textAlign = TextAlign.Center
+                )
             }
         }
     }
@@ -917,7 +1050,9 @@ private fun TeleFadeBox(label: String, value: String, modifier: Modifier = Modif
 private fun StageResultCard(
     title: String, subtitle: String, dest: AstroCatalog.Destination, seat: AstroCatalog.CabinSeat,
     ticketNo: String, accent: Color, bgColor: Color, bodyLines: List<String>, actionLabel: String, onAction: () -> Unit,
-    stampScale: Float = 1f
+    stampScale: Float = 1f, isSuccess: Boolean = false, durationMin: Int = 30, alias: String = "",
+    rocketModel: AstroCatalog.RocketModel = AstroCatalog.rocketModels.first(),
+    boosterShortName: String = "单芯直推"
 ) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.5.dp, accent, RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(Color(0xFF0F172A), Color(0xFF1E293B)))), contentAlignment = Alignment.Center) {
@@ -948,6 +1083,12 @@ private fun StageResultCard(
             ) {
                 Text(if (accent == Teal) "已抵达" else "已中止", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (accent == Teal) TealStrong else CoralStrong)
             }
+        }
+        if (isSuccess) {
+            StarshipNewsPaperCard(
+                dest = dest, rocketModel = rocketModel, boosterShortName = boosterShortName,
+                seat = seat, durationMin = durationMin, alias = alias, ticketNo = ticketNo, date = LocalDate.now()
+            )
         }
         Box(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable(onClick = onAction), contentAlignment = Alignment.Center) {
             Text(actionLabel, fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Lime)

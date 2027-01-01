@@ -492,14 +492,14 @@ object AstroCatalog {
         return "D$b（" + formatDistanceKm(rangeBandLowerKm(b)) + " ~ " + formatDistanceKm(rangeBandUpperKm(b)) + "）"
     }
 
-    /** 距离正比航行专注时长公式：按 log10(距离) 从 390 km→15 分钟平滑映射到银心 26,670 光年→180 分钟，5 分钟取整。 */
+    /** 距离正比航行专注时长公式：按 log10(距离) 从 390 km→30 分钟平滑映射到银心 26,670 光年→180 分钟，5 分钟取整（星舰最低 30 分钟）。 */
     fun suggestedMinutesForDistanceKm(km: Double): Int {
         val safeKm = if (km.isNaN() || km <= 0.0) 390.0 else km
         val logMin = kotlin.math.log10(390.0)
         val logSpan = kotlin.math.log10(26_670.0 * LY_KM) - logMin
         val u = ((kotlin.math.log10(safeKm) - logMin) / logSpan).coerceIn(0.0, 1.0)
-        val raw = 15.0 + 165.0 * Math.pow(u, 0.94)
-        return (kotlin.math.round(raw / 5.0).toInt() * 5).coerceIn(15, 180)
+        val raw = 30.0 + 150.0 * Math.pow(u, 0.94)
+        return (kotlin.math.round(raw / 5.0).toInt() * 5).coerceIn(30, 180)
     }
 
     fun destination(id: String): Destination = destinations.firstOrNull { it.id == id } ?: destinations.first()
@@ -556,7 +556,8 @@ object AstroCatalog {
         val isTrialRocket: Boolean = false,
         val ecoColumns: Int = 4,
         val depositFactor: Double = 1.0,
-        val maxRangeBand: Int = 2
+        val maxRangeBand: Int = 2,
+        val thrustValue: Double = 60.0
     )
 
     /** 列表按 Rank 1 → Rank 4 升序排列，便于用户一眼看出由小到大、由近及远的等级梯度。 */
@@ -564,22 +565,22 @@ object AstroCatalog {
         RocketModel(
             "liuying", "流萤 · 小型近轨灵巧舰", "流萤", "灵巧小型箭体 · 低押入场 · 近地轨道主力", 0xFFFFFFFFL, 0xFF10B981L, 0xFFFFCA28L, 0, 1, 0.86f, false,
             rank = 1, maxRangeTier = 1, rangeLabelZh = "D1–D2 近地轨道（天宫/ISS/太阳同步）", isTrialRocket = false, ecoColumns = 3,
-            depositFactor = 0.4, maxRangeBand = 2
+            depositFactor = 0.4, maxRangeBand = 1, thrustValue = 60.0
         ),
         RocketModel(
             "qingluan", "青鸾 · 银翼单芯星舰", "青鸾", "银灰金属流线箭体 · 地月与平动点航线", 0xFFCFD8DCL, 0xFF37474FL, 0xFF4FC3F7L, 0, 3, 1.14f, true,
             rank = 2, maxRangeTier = 2, rangeLabelZh = "D1–D4 近地轨道、月球与拉格朗日门户", isTrialRocket = false, ecoColumns = 4,
-            depositFactor = 0.8, maxRangeBand = 4
+            depositFactor = 0.8, maxRangeBand = 3, thrustValue = 98.0
         ),
         RocketModel(
             "chixiao", "赤霄 · 双助推行星际火箭", "赤霄", "白身朱纹重推 · 五机并联行星际主力", 0xFFF8FAFCL, 0xFFE53935L, 0xFFFF7043L, 2, 5, 1.0f, true,
             rank = 3, maxRangeTier = 3, rangeLabelZh = "D1–D6 地月系、内行星与木土外行星", isTrialRocket = false, ecoColumns = 4,
-            depositFactor = 1.0, maxRangeBand = 6
+            depositFactor = 1.0, maxRangeBand = 5, thrustValue = 140.0
         ),
         RocketModel(
             "yaoguang", "瑶光 · 四助推深空巡天舰", "瑶光", "靛蓝金环四助推 · 高推重比跨星际旗舰构型", 0xFFF1F5F9L, 0xFF2563EBL, 0xFF818CF8L, 4, 7, 1.08f, false,
             rank = 4, maxRangeTier = 6, rangeLabelZh = "D1–D12 全射程 · 外行星、恒星际至银心", isTrialRocket = false, ecoColumns = 4,
-            depositFactor = 1.2, maxRangeBand = 12
+            depositFactor = 1.2, maxRangeBand = 12, thrustValue = 210.0
         )
     )
 
@@ -591,28 +592,31 @@ object AstroCatalog {
         val shortName: String,
         val boosterCount: Int,
         val rangeBandBonus: Int,
+        val thrustValue: Double,
         val depositFactor: Double,
         val profitRateBonus: Double,
         val plumeColorArgb: Long,
         val taglineZh: String
     ) {
-        /** 把所选助推构型映射到火箭外观与射程参数（座位舱布局仍由原火箭决定）。 */
+        /** 把所选助推构型映射到火箭外观与组合推力射程参数（射程由「火箭推力+助推推力」组合决定，非固定绑定）。 */
         fun applyTo(rocket: RocketModel): RocketModel {
-            val effBand = (rocket.maxRangeBand + rangeBandBonus).coerceAtMost(RANGE_BAND_COUNT)
+            val maxKm = maxReachableKmFor(rocket, this)
+            val effBand = rangeBandOf(maxKm)
             return rocket.copy(
                 boosterCount = boosterCount,
                 plumeColorArgb = plumeColorArgb,
                 maxRangeBand = effBand,
-                maxRangeTier = (effBand + 1) / 2
+                maxRangeTier = (effBand + 1) / 2,
+                taglineZh = rocket.taglineZh.substringBefore(" ·") + " · 组合推力 ${combinedThrust(rocket, this).toInt()}"
             )
         }
     }
 
     val boosterOptions: List<BoosterOption> = listOf(
-        BoosterOption("b_solo", "单芯轻装助推组", "单芯直推", 0, 0, 1.00, 0.00, 0xFF4FC3F7, "无外挂助推 · 押金门槛最低 · 干净流线尾焰"),
-        BoosterOption("b_dual", "双翼并联助推组", "双助推", 2, 0, 1.15, 0.05, 0xFFFFCA28, "2 台对称助推器 · 抵押回报利率 +5%"),
-        BoosterOption("b_quad", "四束深空助推组", "四助推", 4, 1, 1.35, 0.10, 0xFFFF7043, "4 台深空助推器 · 射程扩展 1 档 · 回报利率 +10%"),
-        BoosterOption("b_heavy", "六联远航助推组", "六助推", 6, 2, 1.60, 0.16, 0xFF818CF8, "6 台重型助推器 · 射程扩展 2 档 · 回报利率 +16%")
+        BoosterOption("b_solo", "单芯轻装助推组", "单芯直推", 0, 0, 0.0, 1.00, 0.00, 0xFF4FC3F7, "附加推力 0 · 0 台外挂 · 干净流线尾焰"),
+        BoosterOption("b_dual", "双翼并联助推组", "双助推", 2, 0, 15.0, 1.15, 0.05, 0xFFFFCA28, "附加推力 +15 · 2 台对称助推 · 回报利率 +5%"),
+        BoosterOption("b_quad", "四束深空助推组", "四助推", 4, 1, 55.0, 1.35, 0.10, 0xFFFF7043, "附加推力 +55 · 4 台深空助推 · 回报利率 +10%"),
+        BoosterOption("b_heavy", "六联远航助推组", "六助推", 6, 2, 130.0, 1.60, 0.16, 0xFF818CF8, "附加推力 +130 · 6 台重型助推 · 回报利率 +16%")
     )
 
     fun boosterOption(id: String): BoosterOption = boosterOptions.firstOrNull { it.id == id } ?: boosterOptions.first()
@@ -632,8 +636,28 @@ object AstroCatalog {
     fun canReach(rocket: RocketModel, dest: Destination, date: LocalDate = LocalDate.now()): Boolean =
         rangeBandOf(dest.distanceKmOn(date)) <= rocket.maxRangeBand
 
+    // ------------------------------------------------------------ 组合推力射程模型（推力数值组合决定可达距离，非按火箭固定排序）
+
+    /** 组合总推力：火箭本征推力数值 + 助推附加推力数值（两者自由搭配，可交叉组合）。 */
+    fun combinedThrust(rocket: RocketModel, booster: BoosterOption): Double = rocket.thrustValue + booster.thrustValue
+
+    /**
+     * 由组合推力连续映射的最大可达距离（km）：总推力 60 → 450 km（近地天宫/ISS），总推力 340 → 1e18 km（超越银心）。
+     * 不是「R1 固定配 4 个距离、R2 再配一套」的查表，而是推力数值组合经同一物理映射曲线得出距离上限。
+     */
+    fun maxReachableKmFor(rocket: RocketModel, booster: BoosterOption): Double {
+        val t = combinedThrust(rocket, booster)
+        val u = ((t - 60.0) / (340.0 - 60.0)).coerceIn(0.0, 1.0)
+        val logMin = kotlin.math.log10(450.0)
+        val logMax = 18.0
+        return Math.pow(10.0, logMin + u * (logMax - logMin))
+    }
+
+    fun maxReachableLabelFor(rocket: RocketModel, booster: BoosterOption): String =
+        "组合推力 ${combinedThrust(rocket, booster).toInt()} · 射程上限 " + formatDistanceKm(maxReachableKmFor(rocket, booster)) + "（D" + rangeBandOf(maxReachableKmFor(rocket, booster)) + " 档）"
+
     fun canReachWithBooster(rocket: RocketModel, booster: BoosterOption, dest: Destination, date: LocalDate = LocalDate.now()): Boolean =
-        rangeBandOf(dest.distanceKmOn(date)) <= (rocket.maxRangeBand + booster.rangeBandBonus).coerceAtMost(RANGE_BAND_COUNT)
+        maxReachableKmFor(rocket, booster) >= dest.distanceKmOn(date)
 
     fun recommendedDestIdForRocket(rocket: RocketModel): String = when (rocket.id) {
         "liuying" -> "tianhe"

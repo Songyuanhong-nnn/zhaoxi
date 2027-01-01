@@ -113,8 +113,10 @@ fun ShardCrystalGlyph(shard: SpectrumShard, modifier: Modifier = Modifier) {
         val barH = h * 0.075f
         val barTop = h * 0.90f
         val gap = w * 0.022f
-        val barW = (w * 0.84f - gap * 4) / 5f
-        shard.bandHues.take(5).forEachIndexed { i, bh ->
+        val bandList = shard.bandHues.ifEmpty { listOf(shard.hue.toInt()) }
+        val nBands = bandList.size
+        val barW = (w * 0.84f - gap * (nBands - 1)) / nBands
+        bandList.forEachIndexed { i, bh ->
             drawRoundRect(
                 color = Color.hsv(bh.toFloat(), 0.68f, 0.86f),
                 topLeft = Offset(w * 0.08f + i * (barW + gap), barTop),
@@ -1102,15 +1104,31 @@ fun TownFocusFusionPanel(
 
                 // 时长
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(15, 25, 45, 60).forEach { m ->
+                    listOf(15, 20, 25, 45, 60).forEach { m ->
                         val on = duration == m
-                        PressBox(onClick = { onDurationChange(m) }, modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) InkSolid else PaperDeep).padding(vertical = 9.dp)) {
-                            Text("${m}分", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft)
+                        PressBox(onClick = { onDurationChange(m) }, modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) InkSolid else PaperDeep).padding(vertical = 8.dp)) {
+                            Text("${m}分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft)
                         }
                     }
-                    val isC = duration !in listOf(15, 25, 45, 60)
+                    val isC = duration !in listOf(15, 20, 25, 45, 60)
                     PressBox(onClick = onCustomDuration, modifier = Modifier.weight(1.15f).clip(RoundedCornerShape(50)).background(if (isC) InkSolid else PaperDeep).padding(vertical = 9.dp)) {
                         Text(if (isC) "${duration}分" else "自定义", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (isC) Lime else InkSoft)
+                    }
+                }
+                // 晶石台 7 档晶体档次实时预览：时间越长越偏紫，20 分与 25 分明确分属不同档
+                run {
+                    val ct = AttentionResonance.crystalTierForMinutes(duration)
+                    val ch = AttentionResonance.crystalHueForMinutes(duration)
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(Color.hsv(ch, 0.58f, 0.92f)))
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("第 ${ct.index}/7 档 · ${ct.nameZh}（时长区间 ${ct.rangeLabel}）", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            Text("共 7 档 · 时间越长越偏紫（青绿→蓝→紫）", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
+                        }
                     }
                 }
                 PressBox(

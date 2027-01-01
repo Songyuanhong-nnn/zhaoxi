@@ -15,7 +15,7 @@ object RocketFlightLogic {
 
     // v2.25.0 星舰解锁步骤：正式大火箭需累计专注满 60 分钟（不再设工分门槛）；流萤小型火箭全员免费试用；邀请码可兑换一次免费正式票。
     const val UNLOCK_MIN_FOCUS_MINUTES = 60
-    const val MIN_DURATION_MIN = 15
+    const val MIN_DURATION_MIN = 30
     const val MAX_DURATION_MIN = 180
 
     fun isSectionUnlocked(totalFocusMinutes: Int, coins: Int): Boolean =
@@ -30,7 +30,59 @@ object RocketFlightLogic {
     fun normalizeCustomDurationAllowTrial(rawMinutes: Int, freeTrial: Boolean): Int =
         if (freeTrial) 1 else normalizeCustomDuration(rawMinutes)
 
-    /** 自定义专注时长规范化：最小 15 分钟、最大 180 分钟，且必须为 5 的倍数（就近取整）。 */
+    /** 用户选定航行时长：必须 ≥ 目的地推荐时长（只能比推荐多、不能比推荐少，且不低于 30 分钟）。 */
+    fun enforceMinRecommendedDuration(rawMinutes: Int, recommendedMinutes: Int): Int {
+        val norm = normalizeCustomDuration(rawMinutes)
+        val recNorm = normalizeCustomDuration(recommendedMinutes)
+        return maxOf(norm, recNorm)
+    }
+
+    // ------------------------------------------------------------ 固定 5 档等距非赌博抵押（只能选档位，不能自由输入）
+
+    /** 5 个固定档位倍数：底押 ×1.0 / ×1.5 / ×2.0 / ×2.5 / ×3.0（最低=座位底押，最高上限=3 倍底押）。 */
+    val STAKE_TIER_MULTIPLIERS: List<Double> = listOf(1.0, 1.5, 2.0, 2.5, 3.0)
+
+    fun stakeTierDeposits(minDeposit: Int): List<Int> {
+        val base = minDeposit.coerceAtLeast(100)
+        val raw = STAKE_TIER_MULTIPLIERS.map { kotlin.math.round(base * it).toInt().coerceAtMost(MAX_STAKE_DEPOSIT) }
+        // 保证严格递增且无重复（底押极小时逐档 +5 兜底）
+        val out = ArrayList<Int>()
+        for (v in raw) {
+            val prev = out.lastOrNull() ?: 0
+            out.add(if (out.isEmpty()) base else maxOf(v, prev + 5))
+        }
+        return out
+    }
+
+    data class StakeTierOption(
+        val tierIndex: Int,          // 0..4（共 5 档）
+        val depositCoins: Int,
+        val stakeProfitCoins: Int,   // 抵押净回报（不含本金）
+        val focusRewardCoins: Int,   // 基础专注工分
+        val netGainCoins: Int,       // 每次成功净赚 = 抵押回报 + 专注工分（本金退回不算赚）
+        val totalArriveCoins: Int    // 抵达总回账 = 本金 + 净赚
+    )
+
+    fun stakeTierOptions(
+        minDeposit: Int,
+        booster: AstroCatalog.BoosterOption,
+        durationMin: Int
+    ): List<StakeTierOption> {
+        val focusReward = WorkshopRef.rewardCoins(durationMin.coerceIn(1, 180), true)
+        return stakeTierDeposits(minDeposit).mapIndexed { idx, dep ->
+            val profit = stakeProfitFor(dep, booster)
+            StakeTierOption(idx, dep, profit, focusReward, profit + focusReward, dep + profit + focusReward)
+        }
+    }
+
+    /** 5 档平均每次净赚工分（用于界面提示「平均每次净赚多少」）。 */
+    fun averageStakeNetGain(minDeposit: Int, booster: AstroCatalog.BoosterOption, durationMin: Int): Int {
+        val opts = stakeTierOptions(minDeposit, booster, durationMin)
+        if (opts.isEmpty()) return 0
+        return kotlin.math.round(opts.map { it.netGainCoins }.average()).toInt()
+    }
+
+    /** 自定义专注时长规范化：最小 30 分钟（星舰挑战起点半小时）、最大 180 分钟，且必须为 5 的倍数。 */
     fun normalizeCustomDuration(rawMinutes: Int): Int {
         val c = rawMinutes.coerceIn(MIN_DURATION_MIN, MAX_DURATION_MIN)
         return (kotlin.math.round(c / 5.0).toInt() * 5).coerceIn(MIN_DURATION_MIN, MAX_DURATION_MIN)
@@ -138,7 +190,7 @@ object RocketFlightLogic {
         seat: AstroCatalog.CabinSeat,
         rocket: AstroCatalog.RocketModel,
         booster: AstroCatalog.BoosterOption
-    ): Int = kotlin.math.round(seat.priceCoins * rocket.depositFactor * booster.depositFactor).toInt().coerceIn(10, MAX_STAKE_DEPOSIT)
+    ): Int = kotlin.math.round(seat.priceCoins * rocket.depositFactor * booster.depositFactor).toInt().coerceIn(100, MAX_STAKE_DEPOSIT)
 
     /**
      * 抵押回报递增曲线（连续分段线性积分，边际收益率随抵押额上升：20% → 35% → 55% → 80%，再乘助推加成）。
@@ -208,7 +260,7 @@ object RocketFlightLogic {
         } else {
             RideQuote(
                 TicketMode.NORMAL_DEPOSIT, required, false,
-                "当前抵押设定 $required 工分（最低 $minDep），你的工分 $userCoins 不足（还差 ${required - userCoins}）。可调低抵押档位、换低押金舱位，或点下方按钮进入设置页同款 1 分钟免费体验。",
+                "当前抵押设定 $required 工分（最低 $minDep），你的工分 $userCoins 不足（还差 ${required - userCoins}）。可调低抵押档位，或点下方按钮免费体验 1 分钟全流程（0 押金不影响正式数据）。",
                 insufficient = true,
                 minDepositCoins = minDep, stakeProfitCoins = profit, focusRewardCoins = profitMultFocus, totalArriveGainCoins = arriveTotal
             )
@@ -404,14 +456,14 @@ object RocketFlightLogic {
     // ------------------------------------------------------------ 打印机走纸时间轴（圆角票纸：先一卡一卡步进，再顺滑吐出，整体放慢）
 
     const val PRINT_TOTAL_MS = 5_800L
-    const val PRINT_STEP_COUNT = 7
-    const val PRINT_STEP_PHASE_END_MS = 3_000L
-    const val PRINT_STEP_SPAN = 0.72f
+    const val PRINT_STEP_COUNT = 3
+    const val PRINT_STEP_PHASE_END_MS = 2_100L
+    const val PRINT_STEP_SPAN = 0.62f
 
     /**
      * 走纸刚体平移进度 0..1（单调不减）：
-     * - 0..3000 ms：7 格棘轮步进（每格约 428.6 ms：前 42% 快速推出一格、后 58% 机械停稳，形成「一卡一卡」节奏），出到 72% 纸长；
-     * - 3000..5800 ms：后 28% 纸长用 smoothstep 顺滑慢速吐出，总时长 5.8 秒（较旧版 1.85 秒放慢约 3.1 倍）。
+     * - 0..2100 ms：只卡 3 下（3 格棘轮步进，每格 700 ms：前 42% 推进一格、后 58% 停稳，形成「卡两三下」机械节奏），出到 62% 纸长；
+     * - 2100..5800 ms：剩余 38% 纸长用 3.7 秒 smoothstep 顺滑慢速滑出（用户要求卡两三下后顺畅往下滑）。
      */
     fun ticketPrintProgressAt(elapsedMs: Long): Float {
         val t = elapsedMs.coerceIn(0L, PRINT_TOTAL_MS)
@@ -469,9 +521,10 @@ object RocketFlightLogic {
         )
         val cnNums = listOf("十", "九", "八", "七", "六", "五", "四", "三", "二", "一")
         val counts = (0 until 10).map { i ->
+            val nText = cnNums[i]
             IgnitionCallout(
                 IGNITION_COUNT_START_MS + i * IGNITION_COUNT_STEP_MS,
-                "口令席", "$cnNums[i] —— 各系统准备保持！", cnNums[i], countdownValue = 10 - i
+                "口令席", "倒计时 $nText —— 各号准备！", nText, countdownValue = 10 - i
             )
         }
         pre + counts + IgnitionCallout(

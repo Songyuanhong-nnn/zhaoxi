@@ -179,6 +179,13 @@ class MainActivity : ComponentActivity() {
     internal val pendingText = mutableStateOf<String?>(null)
     internal val pendingExpenseDraft = mutableStateOf<com.zhaoxi.app.clue.ExpenseClueParser.ExpenseDraft?>(null)
 
+    /** 消费掉一次性弹窗 Intent 的 action 与 extras：防止旋转/重建时 onCreate 重放旧 Intent 导致弹窗重弹。 */
+    private fun consumeIntentExtras(intent: Intent) {
+        intent.action = Intent.ACTION_MAIN
+        val keys = intent.extras?.keySet()?.toList().orEmpty()
+        for (k in keys) intent.removeExtra(k)
+    }
+
     /** v2.5：支持系统分享（ACTION_SEND）与深链 zhaoxi://capture?text=… 把文本送进拆解页。 */
     private fun applyIntent(intent: Intent?) {
         if (intent == null) return
@@ -236,23 +243,43 @@ class MainActivity : ComponentActivity() {
             if (!pt.isNullOrBlank()) { open = "capture"; text = pt }
         } else if (intent.action == com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_CLUE_CONFIRM) {
             val ct = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_TEXT).orEmpty()
-            com.zhaoxi.app.clue.ClueHandoff.latestIntentId = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_ID).orEmpty()
-            if (ct.isNotBlank()) { open = "clue"; text = ct }
+            val cid = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_CLUE_ID).orEmpty()
+            val dismissedId = applicationContext.getSharedPreferences("zhaoxi_open_clue_v1", Context.MODE_PRIVATE).getString("dismissed_clue_id", null)
+            com.zhaoxi.app.clue.ClueHandoff.latestIntentId = cid
+            // 已关闭过的同一线索不再因旧 Intent 重放而重弹
+            if (ct.isNotBlank() && !(cid.isNotBlank() && cid == dismissedId)) { open = "clue"; text = ct }
+            consumeIntentExtras(intent)
+        } else if (intent.action == com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_EXPENSE_OPEN_SAVED) {
+            val pid = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_PAY_EVENT_ID).orEmpty()
+            if (pid.isNotBlank()) com.zhaoxi.app.clue.PendingPaymentCenter.promote(applicationContext, pid)
+            consumeIntentExtras(intent)
         } else if (intent.action == com.zhaoxi.app.clue.ZhaoxiNotificationListener.ACTION_EXPENSE_CONFIRM) {
-            val amt = intent.getDoubleExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_AMOUNT, -1.0)
-            if (amt > 0.0 && amt.isFinite()) {
-                pendingExpenseDraft.value = com.zhaoxi.app.clue.ExpenseClueParser.ExpenseDraft(
-                    amount = amt,
-                    merchant = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MERCHANT).orEmpty(),
-                    category = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_CATEGORY).orEmpty(),
-                    sourceLabel = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SOURCE).orEmpty(),
-                    direction = (intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_DIRECTION) ?: "expense").ifBlank { "expense" },
-                    isWeekendPayout = intent.getBooleanExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_WEEKEND, false),
-                    isMonthlyPattern = intent.getBooleanExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MONTHLY, false),
-                    monthlyDay = intent.getIntExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MONTHLY_DAY, -1).takeIf { it in 1..31 },
-                    bankName = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_BANK).orEmpty()
-                )
+            val pid = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_PAY_EVENT_ID).orEmpty()
+            if (pid.isNotBlank()) {
+                com.zhaoxi.app.clue.PendingPaymentCenter.promote(applicationContext, pid)
+            } else {
+                val amt = intent.getDoubleExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_AMOUNT, -1.0)
+                if (amt > 0.0 && amt.isFinite()) {
+                    val d = com.zhaoxi.app.clue.ExpenseClueParser.ExpenseDraft(
+                        amount = amt,
+                        merchant = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MERCHANT).orEmpty(),
+                        category = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_CATEGORY).orEmpty(),
+                        sourceLabel = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SOURCE).orEmpty(),
+                        direction = (intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_DIRECTION) ?: "expense").ifBlank { "expense" },
+                        isWeekendPayout = intent.getBooleanExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_WEEKEND, false),
+                        isMonthlyPattern = intent.getBooleanExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MONTHLY, false),
+                        monthlyDay = intent.getIntExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MONTHLY_DAY, -1).takeIf { it in 1..31 },
+                        bankName = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_BANK).orEmpty()
+                    )
+                    val isSim = intent.getBooleanExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SIM, false)
+                    val nKey = intent.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_NOTIFICATION_KEY).orEmpty()
+                    com.zhaoxi.app.clue.PendingPaymentCenter.submit(
+                        applicationContext, d, notifKey = nKey.ifBlank { if (isSim) "sim_${System.nanoTime()}" else "" },
+                        postTimeMs = System.currentTimeMillis(), serial = "", isSimulation = isSim
+                    )
+                }
             }
+            consumeIntentExtras(intent)
         } else if (intent.action == Intent.ACTION_VIEW) {
             val data = intent.data
             if (data != null && (data.scheme == "zhaoxi" || data.host == "capture")) {
@@ -356,23 +383,19 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var calendarFocus by remember { mutableStateOf<String?>(null) }
     var smartPlanPreview by remember { mutableStateOf<com.zhaoxi.app.parser.AdaptivePlanner.PlanResult?>(null) }
-    var clueConfirmText by remember { mutableStateOf<String?>(null) }
-    var clueConfirmSource by remember { mutableStateOf("") }
-    var clueHandoffId by remember { mutableStateOf("") }
-    var expenseDraft by remember { mutableStateOf<com.zhaoxi.app.clue.ExpenseClueParser.ExpenseDraft?>(null) }
-    var expenseSim by remember { mutableStateOf(false) }
-    LaunchedEffect(context) {
-        val act = context as? MainActivity ?: return@LaunchedEffect
-        while (true) {
-            val d = act.pendingExpenseDraft.value
-            if (d != null) {
-                if (expenseDraft == null && clueConfirmText == null) {
-                    expenseDraft = d
-                    expenseSim = false
-                }
-                act.pendingExpenseDraft.value = null
-            }
-            kotlinx.coroutines.delay(200L)
+    val openCluePrefs = remember { context.getSharedPreferences("zhaoxi_open_clue_v1", Context.MODE_PRIVATE) }
+    var clueConfirmText by remember {
+        mutableStateOf(openCluePrefs.getString("open_text", null)?.takeIf { it.isNotBlank() })
+    }
+    var clueConfirmSource by remember { mutableStateOf(openCluePrefs.getString("open_source", "") ?: "") }
+    var clueHandoffId by remember { mutableStateOf(openCluePrefs.getString("open_handoff", "") ?: "") }
+    // 未消去的线索弹窗持久化；关闭/消费时写 dismissed_clue_id 防重弹
+    LaunchedEffect(clueConfirmText, clueConfirmSource, clueHandoffId) {
+        val t = clueConfirmText
+        if (!t.isNullOrBlank()) {
+            openCluePrefs.edit().putString("open_text", t).putString("open_source", clueConfirmSource).putString("open_handoff", clueHandoffId).commit()
+        } else {
+            openCluePrefs.edit().remove("open_text").remove("open_source").remove("open_handoff").commit()
         }
     }
     var showImapFromClue by remember { mutableStateOf(false) }
@@ -383,7 +406,10 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     DisposableEffect(lifecycleOwnerForClue) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> com.zhaoxi.app.clue.ZhaoxiNotificationListener.appInForeground = true
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
+                    com.zhaoxi.app.clue.ZhaoxiNotificationListener.appInForeground = true
+                    com.zhaoxi.app.clue.PendingPaymentCenter.refreshFromDisk()
+                }
                 androidx.lifecycle.Lifecycle.Event.ON_PAUSE, androidx.lifecycle.Lifecycle.Event.ON_STOP -> com.zhaoxi.app.clue.ZhaoxiNotificationListener.appInForeground = false
                 else -> {}
             }
@@ -418,20 +444,24 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                 val i = intent ?: return
                 val amt = i.getDoubleExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_AMOUNT, -1.0)
                 if (amt <= 0.0 || !amt.isFinite()) return
-                if (expenseDraft == null && clueConfirmText == null) {
-                    expenseDraft = com.zhaoxi.app.clue.ExpenseClueParser.ExpenseDraft(
-                        amount = amt,
-                        merchant = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MERCHANT).orEmpty(),
-                        category = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_CATEGORY).orEmpty(),
-                        sourceLabel = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SOURCE).orEmpty(),
+                val isSim = i.getBooleanExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SIM, true)
+                val draft = com.zhaoxi.app.clue.ExpenseClueParser.ExpenseDraft(
+                    amount = amt,
+                    merchant = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MERCHANT).orEmpty(),
+                    category = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_CATEGORY).orEmpty(),
+                    sourceLabel = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SOURCE).orEmpty(),
                     direction = (i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_DIRECTION) ?: "expense").ifBlank { "expense" },
                     isWeekendPayout = i.getBooleanExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_WEEKEND, false),
                     isMonthlyPattern = i.getBooleanExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MONTHLY, false),
                     monthlyDay = i.getIntExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_MONTHLY_DAY, -1).takeIf { it in 1..31 },
                     bankName = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_BANK).orEmpty()
-                    )
-                    expenseSim = i.getBooleanExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_EXP_SIM, false)
-                }
+                )
+                // 统一走持久化弹窗中心：判重、入队或显示、原子持久化（弹窗未消去不叠弹，模拟两笔同额依次展示）
+                com.zhaoxi.app.clue.PendingPaymentCenter.submit(
+                    context, draft,
+                    notifKey = i.getStringExtra(com.zhaoxi.app.clue.ZhaoxiNotificationListener.EXTRA_NOTIFICATION_KEY).orEmpty().ifBlank { "sim_${System.nanoTime()}" },
+                    postTimeMs = System.currentTimeMillis(), serial = "", isSimulation = isSim
+                )
             }
         }
         androidx.core.content.ContextCompat.registerReceiver(
@@ -846,22 +876,30 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             senderHint = handoff?.sender.orEmpty(),
             sourceLabel = srcLabel,
             existingTasks = state.data.tasks,
-            onClose = { clueConfirmText = null },
+            onClose = {
+                if (clueHandoffId.isNotBlank()) openCluePrefs.edit().putString("dismissed_clue_id", clueHandoffId).apply()
+                clueConfirmText = null
+            },
             onAddTasks = { list ->
                 if (list.isNotEmpty()) {
                     state.addTasks(list)
                     banner = "已加入 ${list.size} 条行程：" + (list.first().date + " " + (list.first().time ?: "")).trim()
                 }
+                if (clueHandoffId.isNotBlank()) openCluePrefs.edit().putString("dismissed_clue_id", clueHandoffId).apply()
+                clueConfirmText = null
             },
             onOpenImapSettings = { showImapFromClue = true }
         )
     }
-    expenseDraft?.takeIf { clueConfirmText == null }?.let { d ->
+    val payCenterVer = com.zhaoxi.app.clue.PendingPaymentCenter.version.intValue
+    val activePayItem = remember(payCenterVer) { com.zhaoxi.app.clue.PendingPaymentCenter.activeRecord(context) }
+    activePayItem?.let { payItem ->
+        val d = payItem.draft
         com.zhaoxi.app.ui.screens.ExpenseConfirmDialog(
             draft = d,
-            sourceLabel = if (expenseSim) "朝夕模拟" else d.sourceLabel,
-            isSimulation = expenseSim,
-            onDismiss = { expenseDraft = null },
+            sourceLabel = if (payItem.isSimulation) "朝夕模拟" else d.sourceLabel,
+            isSimulation = payItem.isSimulation,
+            onDismiss = { com.zhaoxi.app.clue.PendingPaymentCenter.completeActive(context) },
             onConfirm = { amt, merchant, cat, dateIso, dirOpt, monthlyRemind, monthlyDayOpt ->
                 if (dirOpt == "income") {
                     var reminderAdded = false
@@ -885,7 +923,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     state.addLedger(dateIso, amt, cat, note = merchant)
                     banner = "已记入记账：$cat ¥" + "%.2f".format(amt) + "（" + merchant + "）"
                 }
-                expenseDraft = null
+                com.zhaoxi.app.clue.PendingPaymentCenter.completeActive(context)
             }
         )
     }
@@ -952,6 +990,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     },
                     onOpenHabits = { showHabits = true },
                     onOpenCourses = { showCourses = true },
+                    onOpenWidget = { showWidget = true },
                     onToggleImportant = { state.toggleImportant(it) },
                     notebookRequestTick = calendarNotebookTick,
                     onOpenTown = { tab = "rhythm" }
@@ -979,13 +1018,13 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onOpenProfileEdit = { showProfileEdit = true },
                     onCheckUpdate = { checkForUpdates(true) },
                     onOpenReleases = {
-                        if (com.zhaoxi.app.data.ExternalEntrySwitch.enabled(context)) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(releasesUrl))) } else banner = "敬请期待"
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(releasesUrl))) }.onFailure { banner = "当前设备没有可用的浏览器" }
                     },
                     onOpenRepo = {
-                        if (com.zhaoxi.app.data.ExternalEntrySwitch.enabled(context)) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(repoUrl))) } else banner = "敬请期待"
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(repoUrl))) }.onFailure { banner = "当前设备没有可用的浏览器" }
                     },
                     onOpenSponsor = {
-                        if (com.zhaoxi.app.data.ExternalEntrySwitch.enabled(context)) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(sponsorUrl))) } else banner = "敬请期待"
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(sponsorUrl))) }.onFailure { banner = "当前设备没有可用的浏览器" }
                     },
                     onBanner = { banner = it },
                     cloudEmail = if (cloudLoggedIn) com.zhaoxi.app.sync.CloudAuth.email(context) else "",

@@ -501,7 +501,6 @@ fun TodayScreen(
                         ) {
                             Text("🧰 常用小工具", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
                             val cells = listOf(
-                                ToolShortcut("📡", "行程扫描", onOpenClueScan),
                                 ToolShortcut("📅", "课表考试", onOpenCourses),
                                 ToolShortcut("✅", "习惯打卡", onOpenHabits),
                                 ToolShortcut("🧩", "桌面组件", onOpenWidget),

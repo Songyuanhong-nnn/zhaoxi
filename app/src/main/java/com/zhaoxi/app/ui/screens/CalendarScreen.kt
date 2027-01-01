@@ -1,5 +1,6 @@
 package com.zhaoxi.app.ui.screens
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
 
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -97,6 +99,7 @@ import com.zhaoxi.app.ui.theme.Paper
 import com.zhaoxi.app.ui.theme.PaperDeep
 import com.zhaoxi.app.ui.theme.Sans
 import com.zhaoxi.app.ui.theme.Teal
+import com.zhaoxi.app.ui.theme.TealStrong
 import com.zhaoxi.app.ui.theme.TealSoft
 import com.zhaoxi.app.ui.theme.Violet
 import com.zhaoxi.app.ui.theme.longLabel
@@ -125,6 +128,7 @@ fun CalendarScreen(
     onToggleImportant: (String) -> Unit = {},
     notebookRequestTick: Int = 0,
     onOpenTown: () -> Unit = {},
+    onOpenWidget: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val today = remember { LocalDate.now() }
@@ -279,8 +283,13 @@ fun CalendarScreen(
                     Spacer(Modifier.width(6.dp))
                     com.zhaoxi.app.ui.components.PressBox(
                         onClick = { showCalSyncSettings = true },
-                        modifier = Modifier.size(38.dp).clip(CircleShape).background(CardWhite).border(1.dp, Line, CircleShape)
-                    ) { Text("⚙", fontFamily = Sans, fontSize = 16.sp, color = Ink) }
+                        modifier = Modifier.height(38.dp).clip(RoundedCornerShape(50)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(50)).padding(horizontal = 10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Icon(Icons.Rounded.Settings, contentDescription = "日历设置", tint = TealStrong, modifier = Modifier.size(15.dp))
+                            Text("设置", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(11.dp))
@@ -636,15 +645,18 @@ fun CalendarScreen(
             items = com.zhaoxi.app.data.HolidayExperience.townItemsForDef(h.def),
             linkedTasks = selectedTasks.filter { it.date == h.date.toString() },
             onOpenTown = { festivalGuideItem = null; onOpenTown() },
-            onClose = { festivalGuideItem = null }
+            onClose = { festivalGuideItem = null },
+            zhaoxiState = state,
+            festivalKey = h.def.key,
+            dateIso = h.date.toString()
         )
     }
 
     if (showCalSyncSettings) {
         com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { showCalSyncSettings = false }) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 660.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).clip(RoundedCornerShape(24.dp)).background(CardWhite).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("日历小工具", fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                    Text("日历设置 · 日历小工具", fontFamily = Sans, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
                     Text("关闭", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clickable { showCalSyncSettings = false }.padding(6.dp))
                 }
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(if (calGranted) TealSoft else AmberSoft).clickable {
@@ -675,6 +687,53 @@ fun CalendarScreen(
                 }
                 if (calSyncMsg.isNotBlank()) {
                     Text(calSyncMsg, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = Teal, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+                }
+                // 与手机日历同步方向：完全由用户自选（只读 / 只推送 / 双向 / 关闭）
+                var syncDirTick by remember { mutableIntStateOf(0) }
+                val curDir = remember(syncDirTick) { com.zhaoxi.app.data.CalendarSyncDirectionStore.mode(calCtx) }
+                Text("与手机日历同步方向（当前：${curDir.title}）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.padding(top = 4.dp))
+                com.zhaoxi.app.data.CalendarSyncMode.values().forEach { m ->
+                    val on = curDir == m
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) TealSoft else PaperDeep)
+                            .clickable {
+                                com.zhaoxi.app.data.CalendarSyncDirectionStore.setMode(calCtx, m)
+                                autoImportOn = com.zhaoxi.app.data.DeviceCalendarAutoSync.isEnabled(calCtx)
+                                syncDirTick++
+                                if (com.zhaoxi.app.data.CalendarSyncMode.allowsRead(m)) {
+                                    calScope.launch { calSyncMsg = com.zhaoxi.app.data.DeviceCalendarAutoSync.syncNow(calCtx, state, force = true) }
+                                } else {
+                                    calSyncMsg = "已切换为「${m.title}」：不再自动读取手机日历日程"
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(16.dp).clip(CircleShape).background(if (on) Teal else Line), contentAlignment = Alignment.Center) {
+                            if (on) Box(Modifier.size(6.dp).clip(CircleShape).background(CardWhite))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(m.title, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (on) TealStrong else Ink)
+                            Text(m.desc, fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 13.sp, color = InkSoft)
+                        }
+                    }
+                }
+                if (com.zhaoxi.app.data.CalendarSyncMode.allowsWrite(curDir)) {
+                    Box(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(12.dp)).background(TealSoft).clickable {
+                        calScope.launch {
+                            calSyncMsg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.zhaoxi.app.sync.CalendarSync.sync(calCtx, state.data.tasks)
+                            }
+                        }
+                    }, contentAlignment = Alignment.Center) {
+                        Text("立即把朝夕自建日程推送到手机日历", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealStrong)
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable {
+                    showCalSyncSettings = false; onOpenWidget()
+                }, contentAlignment = Alignment.Center) {
+                    Text("日历小工具（桌面小组件）：查看与管理桌面组件", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink)
                 }
                 Text("行程结束后或任务完成后自动结束的进程不会重复生成；你在朝夕删除过的手机日程不会反复加回；朝夕写回手机日历的事件已自动排除不会翻倍。", fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 14.sp, color = InkSoft, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp))
                 Box(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep).clickable {

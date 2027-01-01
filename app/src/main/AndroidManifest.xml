@@ -167,6 +167,9 @@
 
         <!-- v2.7.6 手机远控：被控端前台服务（UDP 发现 + TCP / 蓝牙会话） -->
         <service
+            android:name=".rocket.StarshipGuardService"
+            android:exported="false" />
+        <service
             android:name=".remote.RemoteControlService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />

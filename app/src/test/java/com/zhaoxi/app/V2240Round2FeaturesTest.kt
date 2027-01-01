@@ -54,28 +54,30 @@ class V2240Round2FeaturesTest {
         val panel = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipFocusPanel.kt")
         assertTrue(panel.contains("isSectionUnlocked"))
         assertTrue("已出真票后点火只查飞行模式网络守卫（小火箭试用与邀请码票不被 60 分钟卡死）", panel.contains("if (!RocketFlightLogic.isNetworkViolation(env) && !FocusEngine.running)"))
-        assertTrue("禁用态按钮必须消费点击防穿透", panel.contains(".clickable { if (!violation) onIgnite() }"))
+        assertTrue("点火需先弹用户确认框（未达标先刷新状态不直接点火）", panel.contains("if (!violation) showIgniteConfirm = true") && panel.contains("onIgnite()"))
         val preMap = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipPreFlightViews.kt")
         assertTrue("船票禁用出票按钮也须消费点击并提示原因", preMap.contains("if (canIssue) onIssue()") && preMap.contains("onHint("))
-        assertTrue("预览票使用小徽章不遮挡字段且座位号完整显示", preMap.contains("Text(\"预览样票\"") && !preMap.contains("预 览 样 票") && preMap.contains("TicketCell(\"座位号\", seat.code"))
+        assertTrue("预览票使用小徽章不遮挡字段且座位号完整显示", preMap.contains("!quote.canIssue -> \"预览样票\"") && preMap.contains("Text(badgeText") && !preMap.contains("预 览 样 票") && preMap.contains("TicketCell(\"座位号\", seat.code"))
     }
 
     @Test
-    fun customDurationIsMultipleOfFiveAndAtLeast15IncludingDirectInput() {
-        assertEquals(15, RocketFlightLogic.normalizeCustomDuration(5))
-        assertEquals(15, RocketFlightLogic.normalizeCustomDuration(15))
-        assertEquals(15, RocketFlightLogic.normalizeCustomDuration(17))
-        assertEquals(20, RocketFlightLogic.normalizeCustomDuration(18))
-        assertEquals(25, RocketFlightLogic.normalizeCustomDuration(25))
-        assertEquals(25, RocketFlightLogic.normalizeCustomDuration(26))
+    fun customDurationIsMultipleOfFiveAndAtLeast30IncludingDirectInput() {
+        // v2.27.0 用户要求：星舰挑战最低从半小时（30 分钟）开始算
+        assertEquals(30, RocketFlightLogic.normalizeCustomDuration(5))
+        assertEquals(30, RocketFlightLogic.normalizeCustomDuration(15))
+        assertEquals(30, RocketFlightLogic.normalizeCustomDuration(25))
+        assertEquals(30, RocketFlightLogic.normalizeCustomDuration(32))
+        assertEquals(35, RocketFlightLogic.normalizeCustomDuration(33))
+        assertEquals(45, RocketFlightLogic.normalizeCustomDuration(45))
         assertEquals(180, RocketFlightLogic.normalizeCustomDuration(500))
         for (raw in -20..300) {
             val v = RocketFlightLogic.normalizeCustomDuration(raw)
-            assertTrue("raw=$raw normalized=$v", v >= 15 && v <= 180 && v % 5 == 0)
+            assertTrue("raw=$raw normalized=$v", v >= 30 && v <= 180 && v % 5 == 0)
         }
         val mapSrc = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipPreFlightViews.kt")
         assertTrue("时长必须支持直接键盘输入", mapSrc.contains("KeyboardType.Number"))
         assertTrue(mapSrc.contains("commitDurationInput"))
+        assertTrue("时长只能多于或等于推荐值", mapSrc.contains("safeDurationChange") && mapSrc.contains("不少于推荐值"))
     }
 
     @Test

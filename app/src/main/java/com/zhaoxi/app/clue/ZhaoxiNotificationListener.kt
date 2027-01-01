@@ -24,6 +24,8 @@ class ZhaoxiNotificationListener : NotificationListenerService() {
         const val EXTRA_CLUE_SOURCE_LABEL = "clue_source_label"
         const val EXTRA_CLUE_ID = "clue_handoff_id"
         const val EXTRA_NOTIFICATION_KEY = "clue_notification_key"
+        const val ACTION_EXPENSE_OPEN_SAVED = "com.zhaoxi.app.action.EXPENSE_OPEN_SAVED"
+        const val EXTRA_PAY_EVENT_ID = "pay_event_id"
         const val ACTION_EXPENSE_CONFIRM = "com.zhaoxi.app.action.EXPENSE_CONFIRM"
         const val ACTION_EXPENSE_LIVE = "com.zhaoxi.app.action.EXPENSE_LIVE"
         const val EXTRA_EXP_AMOUNT = "exp_amount"
@@ -82,13 +84,14 @@ class ZhaoxiNotificationListener : NotificationListenerService() {
             if (prefs.getBoolean("expense_clue_enabled", true) && ExpenseClueParser.isExpenseSource(info.packageName)) {
                 val expDraft = ExpenseClueParser.parse(info.packageName, title, bigText.ifBlank { text }, ticker)
                 if (expDraft != null) {
-                    val expHash = ClueNotificationTracker.hashOf(info.key + "|" + expDraft.amount + "|" + expDraft.merchant)
-                    val recent = HashSet(prefs.getStringSet("exp_recent_sigs", emptySet()) ?: emptySet())
-                    if (!tracker.onPosted(info.key, expHash) || expHash in recent) return
-                    if (recent.size >= 40) recent.remove(recent.first())
-                    recent.add(expHash)
-                    prefs.edit().putStringSet("exp_recent_sigs", recent).apply()
-                    emitExpense(draft = expDraft, srcLabel = expDraft.sourceLabel, infoKey = info.key, notifId = info.key.hashCode(), sim = false)
+                    val serial = PaymentDialogDedup.extractSerial(title + "\n" + bigText + "\n" + text)
+                    val (decision, recId) = PendingPaymentCenter.submit(
+                        this, expDraft, info.key, if (info.postTime > 0L) info.postTime else System.currentTimeMillis(),
+                        serial, isSimulation = false
+                    )
+                    if (decision == PaymentDialogDedup.Decision.DROP_DUPLICATE) return
+                    // App 前台时 Compose 直接观察 PendingPaymentCenter.version 立即弹出；后台时发一条不叠重复的系统通知供点击唤出持久化弹窗
+                    if (!appInForeground) notifySavedPayment(recId, expDraft, expDraft.sourceLabel)
                     return
                 }
             }
@@ -98,13 +101,13 @@ class ZhaoxiNotificationListener : NotificationListenerService() {
                 val bd = BankNoticeParser.parse(info.packageName, title, bigText.ifBlank { text }, ticker, java.time.LocalDate.now())
                 if (bd != null) {
                     val expDraft = BankNoticeParser.toExpenseDraft(bd)
-                    val expHash = ClueNotificationTracker.hashOf(info.key + "|bank|" + bd.direction + "|" + bd.amount + "|" + bd.counterparty)
-                    val recent = HashSet(prefs.getStringSet("exp_recent_sigs", emptySet()) ?: emptySet())
-                    if (!tracker.onPosted(info.key, expHash) || expHash in recent) return
-                    if (recent.size >= 40) recent.remove(recent.first())
-                    recent.add(expHash)
-                    prefs.edit().putStringSet("exp_recent_sigs", recent).apply()
-                    emitExpense(draft = expDraft, srcLabel = expDraft.sourceLabel, infoKey = info.key, notifId = info.key.hashCode(), sim = false)
+                    val serial = PaymentDialogDedup.extractSerial(title + "\n" + bigText + "\n" + text)
+                    val (decision, recId) = PendingPaymentCenter.submit(
+                        this, expDraft, info.key, if (info.postTime > 0L) info.postTime else System.currentTimeMillis(),
+                        serial, isSimulation = false
+                    )
+                    if (decision == PaymentDialogDedup.Decision.DROP_DUPLICATE) return
+                    if (!appInForeground) notifySavedPayment(recId, expDraft, expDraft.sourceLabel)
                     return
                 }
             }
@@ -179,6 +182,30 @@ class ZhaoxiNotificationListener : NotificationListenerService() {
                 .build()
             runCatching { NotificationManagerCompat.from(this).notify(notifId, notif) }
         }
+    }
+
+    private fun notifySavedPayment(recordId: String, draft: ExpenseClueParser.ExpenseDraft, srcLabel: String) {
+        val appIntent = Intent(this, Class.forName("com.zhaoxi.app.MainActivity")).apply {
+            action = ACTION_EXPENSE_OPEN_SAVED
+            putExtra(EXTRA_PAY_EVENT_ID, recordId)
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val pi = PendingIntent.getActivity(
+            this, recordId.hashCode(), appIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val isInc = draft.direction == "income"
+        val preview = if (isInc) "${draft.merchant} · 入账 ¥%.2f".format(draft.amount) else "${draft.merchant} · ¥%.2f".format(draft.amount)
+        val notif = NotificationCompat.Builder(this, "zhaoxi_reminders")
+            .setSmallIcon(com.zhaoxi.app.R.mipmap.ic_launcher)
+            .setContentTitle(if (isInc) "🏦 银行打款线索 · $srcLabel" else "💰 消费线索 · $srcLabel")
+            .setContentText(preview.take(60))
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(pi)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        runCatching { NotificationManagerCompat.from(this).notify(recordId.hashCode(), notif) }
     }
 
     private fun emitExpense(draft: ExpenseClueParser.ExpenseDraft, srcLabel: String, infoKey: String, notifId: Int, sim: Boolean) {

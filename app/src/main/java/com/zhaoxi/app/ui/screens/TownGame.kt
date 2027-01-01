@@ -1615,6 +1615,9 @@ fun TownGame(
             dateText = (fInfo?.dateText ?: todayIsoStr) + " · 小镇今日节日氛围",
             customTip = fInfo?.activityZh ?: fDef?.tip ?: "小镇广场已换上节日布置，去主展台与副展台逛逛吧。",
             items = com.zhaoxi.app.data.HolidayExperience.townItemsForTheme(activeTheme),
+            zhaoxiState = zhaoxiState,
+            festivalKey = activeTheme.name,
+            dateIso = todayIsoStr,
             linkedTasks = tasks.filter { it.date == todayIsoStr && (it.type == com.zhaoxi.app.data.TaskType.ANNIVERSARY || it.source == "festival" || com.zhaoxi.app.data.HolidayExperience.matchByTitle(it.title) != null) },
             onWalkToItem = { x, y -> state.walkTo(x, y) },
             onPartyCheer = { doPartyCheer() },
@@ -2215,24 +2218,29 @@ fun TownGame(
 
 
 
-    val worldModifier = if (landscape) Modifier.fillMaxSize() else Modifier.fillMaxSize().pointerInput(state.scene, landscape, pulse) {
+    val latestSpotsForTap by androidx.compose.runtime.rememberUpdatedState(spots)
+    val worldModifier = if (landscape) Modifier.fillMaxSize() else Modifier.fillMaxSize().pointerInput(state.scene, landscape, wideView) {
+        // 注意：key 中绝不放每 280ms 自增的 pulse（否则 detectTapGestures 协程每 0.28 秒被取消重启，竖屏点击被吞）
         detectTapGestures { off ->
             if (landscape) return@detectTapGestures // 横屏只认摇杆和互动键，点画面绝不触发控制
+            val isTownScene = state.scene == TownScene.TOWN
             val s = min(size.width / (if (wideView) 520f else 360f), size.height / (if (wideView) 346f else 240f))
             val vw = size.width / s
             val vh = size.height / s
-            val cam = if (!state.camX.isNaN()) Pair(state.camX, state.camY) else townCamera(state.px, state.py, vw, vh)
-            val wx = off.x / s + cam.first
-            val wy = off.y / s + cam.second
+            val ox = if (isTownScene) 0f else (size.width - 360f * s) / 2f
+            val oy = if (isTownScene) 0f else (size.height - 240f * s) / 2f
+            val cam = if (isTownScene && !state.camX.isNaN()) Pair(state.camX, state.camY) else (if (isTownScene) townCamera(state.px, state.py, vw, vh) else Pair(0f, 0f))
+            val wx = (off.x - ox) / s + cam.first
+            val wy = (off.y - oy) / s + cam.second
 
             // 统一使用 relax 后且包含节日/生活/日程摆件的同一 spots 列表，点到的对象与到达后互动的对象完全一致
-            val hit = spots.filter { hs ->
+            val curSpots = latestSpotsForTap
+            val hit = curSpots.filter { hs ->
                 val dx = hs.x - wx; val dy = hs.y - wy
-                val r = maxOf(hs.radius + 10f, 20f)
+                val r = maxOf(hs.radius + 14f, 26f)
                 dx * dx + dy * dy <= r * r
             }.minByOrNull { hs ->
                 val dx = hs.x - wx; val dy = hs.y - wy
-                // 建筑/门/设施略优先于旁边的路人，减少误点路人导致不进店
                 val bonus = if (hs.id.startsWith("local:") || hs.id.startsWith("peer:") || hs.id.startsWith("bdayNpc:")) 64f else 0f
                 (dx * dx + dy * dy) - bonus
             }

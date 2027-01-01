@@ -424,7 +424,12 @@ fun RhythmScreen(
 
     val focusShardsList = remember(state.data.focus.shards) { com.zhaoxi.app.focus.SpectrumShard.decodeList(state.data.focus.shards) }
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(Paper).sectionTransition(focusMode),
+        modifier = modifier.fillMaxSize()
+            .then(
+                if (focusMode == "rocket") Modifier.background(Brush.verticalGradient(listOf(Color(0xFF182447), Color(0xFF263368))))
+                else Modifier.background(Paper)
+            )
+            .sectionTransition(focusMode),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -437,7 +442,7 @@ fun RhythmScreen(
                             "rocket" -> AppLang.t("专注 · 星舰航程", "Focus · Starship")
                             else -> AppLang.t("专注 · 小镇", "Focus · Town")
                         },
-                        fontFamily = Sans, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        fontFamily = Sans, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = if (focusMode == "rocket") Color(0xFFF1F5F9) else Ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     Text(
                         (when (focusMode) {
@@ -445,7 +450,7 @@ fun RhythmScreen(
                             "rocket" -> AppLang.t("飞行模式硬守卫 · 真实星图航线", "Airplane guard & astronomy")
                             else -> AppLang.t("小镇实景专注 · 晶石台 · 今日行程氛围", "Town focus, crystal stand & daily itinerary props")
                         }),
-                        fontFamily = Sans, fontSize = 11.sp, color = InkSoft, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        fontFamily = Sans, fontSize = 11.sp, color = if (focusMode == "rocket") Color(0xFFBAC8F5) else InkSoft, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
                 Row(
@@ -470,8 +475,8 @@ fun RhythmScreen(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(AppLang.t("工分", "Coins"), fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
-                    Text(focus.coins.toString(), fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Teal)
+                    Text(AppLang.t("工分", "Coins"), fontFamily = Sans, fontSize = 9.5.sp, color = if (focusMode == "rocket") Color(0xFFBAC8F5) else InkFaint)
+                    Text(focus.coins.toString(), fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = if (focusMode == "rocket") Color(0xFF67E8F9) else Teal)
                 }
             }
         }
@@ -479,7 +484,7 @@ fun RhythmScreen(
         item(key = "focusVersionSwitch") {
             val sh = RoundedCornerShape(18.dp)
             Row(
-                Modifier.fillMaxWidth().clip(sh).background(PaperDeep).padding(4.dp),
+                Modifier.fillMaxWidth().clip(sh).background(if (focusMode == "rocket") Color(0xFF2A3866) else PaperDeep).padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf("town" to "🏡 小镇专注", "classic" to "⏱ 极简计时", "rocket" to "🚀 星舰").forEach { (k, label) ->
@@ -492,7 +497,7 @@ fun RhythmScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(label, fontFamily = Sans, fontSize = if (label.contains("星舰") || label.contains("小镇") || label.contains("极简")) 11.5.sp else 12.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(label, fontFamily = Sans, fontSize = if (label.contains("星舰") || label.contains("小镇") || label.contains("极简")) 11.5.sp else 12.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else if (focusMode == "rocket") Color(0xFFE2E8F0) else Ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -625,7 +630,7 @@ fun RhythmScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.OpenInFull, null, tint = Lime, modifier = Modifier.size(12.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(AppLang.t("横屏游玩", "Play in landscape"), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Lime)
+                            Text(AppLang.t("横屏", "Landscape"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Lime)
                         }
                     }
                 }

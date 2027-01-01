@@ -259,7 +259,29 @@ private fun DrawScope.drawVoyageScene(
         }
     }
 
-    // 7) 舱内前景遮罩（5 种舱位视角）
+    // 6.5) 飞船上升至舱外不可见后：在舷窗远景留下一道淡淡星舰线稿轮廓（宇航员视角遥看伴飞轮廓）
+    if (seat.viewKind != AstroCatalog.ViewKind.ENGINE_AFT) {
+        val outAlpha = smoothstep(0.30f, 0.46f, p) * 0.24f
+        if (outAlpha > 0.005f) {
+            val ocX = w * (0.68f + sin(t * 0.4f) * 0.04f)
+            val ocY = h * (0.30f + cos(t * 0.35f) * 0.03f)
+            val oH = min(w, h) * 0.13f
+            val oW = oH * 0.34f
+            val outline = Path().apply {
+                moveTo(ocX, ocY - oH * 0.5f)
+                lineTo(ocX + oW * 0.45f, ocY - oH * 0.22f)
+                lineTo(ocX + oW * 0.5f, ocY + oH * 0.38f)
+                lineTo(ocX + oW * 0.85f, ocY + oH * 0.5f)
+                lineTo(ocX - oW * 0.85f, ocY + oH * 0.5f)
+                lineTo(ocX - oW * 0.5f, ocY + oH * 0.38f)
+                lineTo(ocX - oW * 0.45f, ocY - oH * 0.22f)
+                close()
+            }
+            drawPath(outline, Color(0xFF7DD3FC).copy(alpha = outAlpha), style = Stroke(width = 1.4f * density))
+        }
+    }
+
+    // 7) 舱内前景遮罩（5 种舱位视角）+ 宇航员形象
     drawCabinInterior(seat, tel, t, density, paused)
 }
 
@@ -694,6 +716,46 @@ private fun DrawScope.drawCabinInterior(
             drawRect(hullCol, topLeft = Offset(0f, h - plateH * 2.2f), size = Size(w, plateH * 2.2f))
             lbl("尾舱观察窗 " + seat.code + " · 发动机尾焰马赫环", w * 0.5f, h - plateH * 0.8f, 11f, density, 0xFFFDBA74.toInt(), Paint.Align.CENTER, true)
         }
+    }
+
+    // 宇航员视角角色：舱内左下角露出的同行宇航员（呼吸起伏 + 反光面窗 + 橙色颈环 + 生命维持背包 + 胸前操控盒）
+    run {
+        val bob = sin(t * 1.7f).toFloat() * 1.6f
+        val ax = w * 0.135f
+        val ayBottom = h - plateH * 2.15f
+        val sc = min(w, h) * 0.00105f
+        val s2 = sc.coerceIn(0.6f, 1.45f)
+        val suitW = 40.dp.toPx() * s2
+        val packH = 44.dp.toPx() * s2
+        // 生命维持背包
+        drawRoundRect(Color(0xFF94A3B8), topLeft = Offset(ax - suitW * 0.56f, ayBottom - packH * 0.95f - bob), size = Size(suitW * 1.12f, packH), cornerRadius = CornerRadius(10f))
+        // 躯干宇航服（白蓝渐变质感）
+        drawRoundRect(Color(0xFFE2E8F0), topLeft = Offset(ax - suitW * 0.48f, ayBottom - packH * 0.82f - bob), size = Size(suitW * 0.96f, packH * 0.95f), cornerRadius = CornerRadius(14f))
+        drawRoundRect(Color(0xFFF8FAFC), topLeft = Offset(ax - suitW * 0.44f, ayBottom - packH * 0.80f - bob), size = Size(suitW * 0.55f, packH * 0.86f), cornerRadius = CornerRadius(10f))
+        // 两侧手臂
+        drawRoundRect(Color(0xFFCBD5E1), topLeft = Offset(ax - suitW * 0.62f, ayBottom - packH * 0.70f - bob), size = Size(suitW * 0.22f, packH * 0.72f), cornerRadius = CornerRadius(8f))
+        drawRoundRect(Color(0xFFCBD5E1), topLeft = Offset(ax + suitW * 0.40f, ayBottom - packH * 0.70f - bob), size = Size(suitW * 0.22f, packH * 0.72f), cornerRadius = CornerRadius(8f))
+        // 橙色颈环
+        drawCircle(Color(0xFFF59E0B), suitW * 0.34f, Offset(ax, ayBottom - packH * 0.84f - bob))
+        // 头盔外壳
+        val helmR = suitW * 0.43f
+        val helmC = Offset(ax, ayBottom - packH * 0.84f - helmR * 0.78f - bob)
+        drawCircle(Color(0xFFF8FAFC), helmR, helmC)
+        drawCircle(Color(0xFFCBD5E1), helmR, helmC, style = Stroke(width = 2f * density))
+        // 深色反光面窗
+        val visR = helmR * 0.74f
+        drawCircle(Brush.radialGradient(listOf(Color(0xFF334155), Color(0xFF0B1324)), Offset(helmC.x - visR * 0.25f, helmC.y - visR * 0.3f), visR * 1.3f), visR, helmC)
+        // 面窗高光与目的地星光倒影
+        drawArc(
+            color = Color(0xFF7DD3FC).copy(alpha = 0.75f), startAngle = -145f, sweepAngle = 65f, useCenter = false,
+            topLeft = Offset(helmC.x - visR * 0.72f, helmC.y - visR * 0.72f), size = Size(visR * 1.44f, visR * 1.44f), style = Stroke(width = 2.2f * density)
+        )
+        drawCircle(Color(0xFFFFD54F).copy(alpha = 0.85f), visR * 0.14f, Offset(helmC.x + visR * 0.34f, helmC.y - visR * 0.18f))
+        // 胸前操控小盒
+        drawRoundRect(Color(0xFF1E293B), topLeft = Offset(ax - suitW * 0.22f, ayBottom - packH * 0.55f - bob), size = Size(suitW * 0.44f, packH * 0.28f), cornerRadius = CornerRadius(5f))
+        drawCircle(Color(0xFF34D399), 2.2f * density, Offset(ax - suitW * 0.11f, ayBottom - packH * 0.43f - bob))
+        drawCircle(Color(0xFF38BDF8), 2.2f * density, Offset(ax + suitW * 0.02f, ayBottom - packH * 0.43f - bob))
+        drawRect(Color(0xFFF59E0B), topLeft = Offset(ax + suitW * 0.08f, ayBottom - packH * 0.45f - bob), size = Size(4.dp.toPx() * s2 * 0.5f, 3.dp.toPx() * s2 * 0.5f))
     }
 }
 

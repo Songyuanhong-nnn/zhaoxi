@@ -58,16 +58,16 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 /**
- * 项目 App 内直接下载弹窗：打开即自动下载安装包，完成后直接调系统安装器。
+ * 项目 App 内直接下载弹窗：先展示确认页，用户点「确认下载并开始」后才下载安装包，完成后调系统安装器。
  * 页面内没有任何跳转到外部网站或 GitHub 仓库页面的按钮。
  */
 @Composable
 fun ProjectDirectDownloadDialog(projectKey: String, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
-    var status by remember { mutableStateOf("正在准备直接下载安装包…") }
+    var status by remember { mutableStateOf("尚未开始下载：请先阅读下方说明，点击「确认下载」后才会开始下载安装包（不会点一下就自动下载）。") }
     var apkFile by remember { mutableStateOf<File?>(null) }
     var htmlFile by remember { mutableStateOf<File?>(null) }
     var retryTick by remember { mutableIntStateOf(0) }
@@ -76,6 +76,7 @@ fun ProjectDirectDownloadDialog(projectKey: String, onClose: () -> Unit) {
     val title = if (projectKey == "battery") "Battery Link 电量共享" else "矩阵化简器 · MatrixReducer"
 
     LaunchedEffect(retryTick) {
+        if (retryTick == 0) return@LaunchedEffect // 首次打开仅展示确认界面，用户点击确认后才下载
         busy = true
         progress = 0
         apkFile = null
@@ -142,8 +143,9 @@ fun ProjectDirectDownloadDialog(projectKey: String, onClose: () -> Unit) {
                     ) {
                         Text(
                             when {
-                                busy -> "直接下载中 $progress%"
+                                busy -> "下载中 $progress%"
                                 apkFile != null -> "继续安装"
+                                retryTick == 0 -> "确认下载并开始"
                                 else -> "重新下载"
                             },
                             fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (busy) InkSoft else Lime

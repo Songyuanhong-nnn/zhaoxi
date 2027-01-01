@@ -109,7 +109,8 @@ object DeviceCalendarAutoSync {
      */
     suspend fun syncNow(ctx: Context, state: ZhaoxiState, force: Boolean = false): String {
         val appCtx = ctx.applicationContext
-        val canReadSystemCalendar = DeviceCalendar.hasPermission(appCtx) && (force || isEnabled(appCtx))
+        val allowReadByMode = CalendarSyncMode.allowsRead(CalendarSyncDirectionStore.mode(appCtx))
+        val canReadSystemCalendar = allowReadByMode && DeviceCalendar.hasPermission(appCtx) && (force || isEnabled(appCtx))
 
         return mutex.withLock {
             val nowMs = System.currentTimeMillis()

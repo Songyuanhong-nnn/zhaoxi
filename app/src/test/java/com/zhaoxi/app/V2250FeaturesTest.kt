@@ -230,7 +230,8 @@ class V2250FeaturesTest {
         val panel = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipFocusPanel.kt")
         val preMap = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipPreFlightViews.kt")
         assertFalse("面板已彻底去掉助学金开关", panel.contains("allowScholarship") || preMap.contains("allowScholarship"))
-        assertTrue(panel.contains("consumeCredit(ctx)") && panel.contains("refundCredit(ctx)"))
+        assertFalse("底部星舰邀请码免费体验兑换卡已按用户要求删除", preMap.contains("星舰邀请码免费体验"))
+        assertTrue(panel.contains("refundCredit(ctx)"))
     }
 
     // 7) 邀请码：20 个哈希白名单、代码零明文、每码只能核销一次
@@ -363,7 +364,7 @@ class V2250FeaturesTest {
 
         val dlg = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/ProjectDirectDownloadDialog.kt")
         assertFalse("直下载弹窗内不得启动外部浏览器跳转 ACTION_VIEW", dlg.contains("ACTION_VIEW"))
-        assertTrue("弹窗打开即自动执行下载 LaunchedEffect", dlg.contains("LaunchedEffect(retryTick)") && dlg.contains("DirectProjectDownloader.downloadApk"))
+        assertTrue("弹窗保留下载实现但首次打开 retryTick=0 不下载，须用户点确认下载", dlg.contains("LaunchedEffect(retryTick)") && dlg.contains("DirectProjectDownloader.downloadApk") && dlg.contains("if (retryTick == 0) return@LaunchedEffect") && dlg.contains("确认下载并开始"))
         val catSrc = readSrc("app/src/main/java/com/zhaoxi/app/data/ProjectCatalog.kt")
         assertTrue("Battery Link 直下载项目已提供且不改变历史 all 列表", catSrc.contains("val batteryDownload") && catSrc.contains("battery_link"))
         val md = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/MatrixDownloadDialog.kt")
@@ -379,9 +380,9 @@ class V2250FeaturesTest {
         assertTrue(star.contains("ExternalEntrySwitch.enabled(ctx)") && star.contains("敬请期待"))
         assertTrue("Star 原功能代码保留未删", star.contains("openUrl(GitHubStarVerifier.HTML_URL)") && star.contains("checkByToken"))
         val prof = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/ProfileScreen.kt")
-        assertTrue(prof.contains("if (promoOn) \"请我喝一杯咖啡\" else \"敬请期待\"") && prof.contains("onOpenSponsor"))
+        assertTrue(prof.contains("\"请我喝一杯咖啡\"") && prof.contains("敬请期待") && prof.contains("onClick = { onOpenSponsor() }"))
         val main = readSrc("app/src/main/java/com/zhaoxi/app/MainActivity.kt")
-        assertTrue(main.contains("ExternalEntrySwitch.enabled(context)") && main.contains("sponsorUrl"))
+        assertTrue(main.contains("onOpenSponsor = {") && main.contains("Uri.parse(sponsorUrl)"))
     }
 
     // 13) 提醒与专注任务分类分流：携带/准点提醒 vs 作业/项目/截止
@@ -448,17 +449,19 @@ class V2250FeaturesTest {
 
 
     @Test
-    fun promoCallbacksGuardedInMainActivityAndProfileScreen() {
+    fun openSourceSupportEntriesOpenAndMarkedComingSoonWithoutExposingUrls() {
         val main = readSrc("app/src/main/java/com/zhaoxi/app/MainActivity.kt")
         for (key in listOf("releasesUrl", "repoUrl", "sponsorUrl")) {
-            val guardSnippet = "if (com.zhaoxi.app.data.ExternalEntrySwitch.enabled(context)) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(" + key + "))) } else banner = \"敬请期待\""
-            assertTrue("MainActivity 回调缺少运行期开关守卫: $key", main.contains(guardSnippet))
+            assertTrue(main.contains("Uri.parse(" + key + ")"))
+            assertFalse("界面/banner 不得显示解密网址: " + key, main.contains("banner = " + key) || main.contains("banner = releasesUrl") || main.contains("banner = repoUrl"))
         }
         val prof = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/ProfileScreen.kt")
-        assertTrue(prof.contains("onClick = { if (promoOn) onOpenRepo() }"))
-        assertTrue(prof.contains("onClick = { if (promoOn) onOpenReleases() }"))
-        assertTrue(prof.contains("onClick = { if (promoOn) onOpenSponsor() }"))
-        assertFalse("禁用态 SettingRow 不再直接传无守卫回调引用", prof.contains("onClick = onOpenSponsor,") || prof.contains("onClick = onOpenRepo,"))
+        val rs = prof.indexOf("item(key = \"repo\") {")
+        assertTrue(rs > 0)
+        val block = prof.substring(rs, prof.indexOf("} // end page1 settings", rs))
+        assertFalse("开源与支持界面不得把 LinkResolver.open 明文 URL 放进 subtitle/Text", block.contains("LinkResolver.open"))
+        assertTrue(block.contains("onClick = { onOpenRepo() }") && block.contains("onClick = { onOpenReleases() }") && block.contains("onClick = { onOpenSponsor() }"))
+        assertTrue(block.contains("敬请期待"))
     }
 
     @Test
@@ -479,7 +482,7 @@ class V2250FeaturesTest {
         assertEquals(DeviceCalendarImportPlan.SOURCE_FESTIVAL, ny.source)
         assertEquals("🎆", ScheduleEmoji.forTask(ny))
         val syncSrc = readSrc("app/src/main/java/com/zhaoxi/app/data/DeviceCalendarAutoSync.kt")
-        assertTrue(syncSrc.contains("val canReadSystemCalendar = DeviceCalendar.hasPermission(appCtx) && (force || isEnabled(appCtx))"))
+        assertTrue(syncSrc.contains("val canReadSystemCalendar = allowReadByMode && DeviceCalendar.hasPermission(appCtx) && (force || isEnabled(appCtx))"))
         assertFalse("权限判断不再提前 return 跳过内置节日", syncSrc.contains("未授权读取手机日历（授权后普通日程"))
         assertTrue("节流只作用于系统日历读取", syncSrc.contains("if (!force && canReadSystemCalendar && nowMs - lastMs in 0L until 60_000L)"))
         val calScr = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/CalendarScreen.kt")

@@ -28,7 +28,7 @@ object HomeLayout {
         Spec(AGENDA, "今日安排与任务列表", "Agenda", false, "今日安排标题、可勾选任务一览与最近安排"),
         Spec(LIFE_ENGLISH, "生活与英语", "Life & English", false, "每日英语、今晚吃什么、健康折叠卡"),
         Spec(DAILY_FEED, "每日推荐", "Daily feed", false, "按个人档案推荐的新闻与实用知识"),
-        Spec(TOOLS_QUICK, "小工具宫格", "Tools grid", true, "行程扫描、课表、习惯、组件、日程本（日历内）、复盘直达"),
+        Spec(TOOLS_QUICK, "小工具宫格", "Tools grid", true, "课表、习惯、组件、日程本、复盘与建议直达"),
         Spec(COURSES_CARD, "今日课程与考试", "Today's classes", true, "今天正在上的课与近期考试一览"),
         Spec(HABITS_CARD, "习惯打卡摘要", "Habits summary", true, "今日习惯完成数与一键去打卡"),
         Spec(ENGLISH_CARD, "英语阅读频次卡", "Reading count", true, "按自己的频率手动记录今日阅读次数"),

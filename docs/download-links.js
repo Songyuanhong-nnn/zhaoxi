@@ -67,36 +67,35 @@ function __mkVault() {
 
   var __vaultOpen = __mkVault();
   function unseal(s) { try { return __vaultOpen(s); } catch (e) { return ''; } }
+  // 仅请求公开 Releases JSON 接口（地址栏不显示，亦不跳转）；仓库页面 URL 不在本站使用
   var REPO_API = unseal('-ffvTIAhxtP_HN9qL0Mw5IeLqVLaKZAzPzyXCg0URGl7J1_3cFTCkEXuzJ2-3BcHkSvhFtdsiZbiIefFcFxG8Ymyi4es6EJBOiYZUX');
-  var LATEST_PAGE = unseal('-ffvTIAhcDUxhpdnZnbZ8EEr4QwXu78a8bHTN_-9q9VpO3uXIa-dmO9fEw2Z_NalDJwwgYh9vRbOiIh44YN');
-  var ALL_PAGE = unseal('-ffvTIAhlcgwrQaQtR8IKcGhvgJgI_EHsBFHxjP-xF0fBBygu21FQEyNPr6I1dfJssGlzHJw4I');
-  var CACHE_KEY = 'zx_release_assets_v2';
+  var REPO_BASE = String(REPO_API || '').replace(/\/releases.*$/, '');
+  var CACHE_KEY = 'zx_release_assets_v3';
   var CACHE_TTL = 10 * 60 * 1000;
+  var statePromise = null;
 
   function isX86Asset(name) {
     return /x86_64|x86-64|amd64/i.test(name || '');
   }
 
-  /** 纯函数：从 release 列表中挑选各平台最新可用资产（便于 node 直接单测）。 */
+  /** 纯函数：从 release 列表中挑选各平台最新可用资产（返回资产元数据，不含跳转链接）。 */
   function pickAssets(releases) {
     var list = Array.isArray(releases) ? releases.filter(function (r) { return r && !r.draft && !r.prerelease; }) : [];
-    var result = { apk: null, x86Apk: null, exe: null, dmg: null, zip: null, releasePage: LATEST_PAGE };
+    var result = { apk: null, x86Apk: null, exe: null, dmg: null, zip: null, tag: list.length ? (list[0].tag_name || '') : '' };
     if (!list.length) return result;
 
     function assetsOf(r) { return Array.isArray(r.assets) ? r.assets : []; }
 
-    // Android 主包：优先取第一个带非 x86 APK 的正式 Release（最新发布即最新 APK）
     for (var i = 0; i < list.length; i++) {
       var apks = assetsOf(list[i]).filter(function (a) { return /\.apk$/i.test(a.name || ''); });
       var arm = apks.filter(function (a) { return !isX86Asset(a.name); })[0];
       if (arm) {
         result.apk = arm;
+        result.tag = list[i].tag_name || result.tag;
         result.x86Apk = apks.filter(function (a) { return isX86Asset(a.name); })[0] || null;
-        result.releasePage = list[i].html_url || LATEST_PAGE;
         break;
       }
     }
-    // Windows / macOS / 源码 ZIP：在最近 8 个 Release 里找最新一个真实存在的资产，避免装到过时版本或 404
     for (var j = 0; j < list.length; j++) {
       var as = assetsOf(list[j]);
       if (!result.exe) result.exe = as.filter(function (a) { return /\.exe$/i.test(a.name || ''); })[0] || null;
@@ -111,42 +110,50 @@ function __mkVault() {
     return (asset.size / (1024 * 1024)).toFixed(1) + ' MB';
   }
 
+  /** 旧加密链接 token 一律不写入 href：外部 http(s) 链接绝不落进 DOM，避免引导到外部仓库页面。 */
   function applyEncodedTokens() {
     if (typeof document === 'undefined') return;
     var nodes = document.querySelectorAll('[data-zx-tok]');
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
-      if (el.getAttribute('data-zx-promo-lock') === '1') {
-        el.setAttribute('href', '');
-        el.setAttribute('aria-disabled', 'true');
-      } else {
-        var real = unseal(el.getAttribute('data-zx-tok') || '');
-        if (real) el.setAttribute('href', real);
-      }
+      var cur = el.getAttribute('href') || '';
+      if (cur.indexOf('http') === 0) el.setAttribute('href', '#');
+      if (el.getAttribute('data-zx-promo-lock') === '1') el.setAttribute('aria-disabled', 'true');
     }
   }
 
+  function assetMap(picked) {
+    return { apk: picked.apk, x86apk: picked.x86Apk, exe: picked.exe, dmg: picked.dmg, zip: picked.zip };
+  }
+
+  function localHrefFor(el) {
+    var h = el.getAttribute('href') || '';
+    if (h.indexOf('http') === 0 || h.indexOf('//') === 0) return '#download';
+    if (!h || h.indexOf('javascript:') === 0) return '#download';
+    return h;
+  }
+
   function applyToDom(picked) {
-    var map = { apk: picked.apk, x86apk: picked.x86Apk, exe: picked.exe, dmg: picked.dmg, zip: picked.zip };
+    var map = assetMap(picked);
     var nodes = document.querySelectorAll('[data-zx-dl]');
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
       var kind = (el.getAttribute('data-zx-dl') || '').toLowerCase();
       var asset = map[kind];
-      if (asset && asset.browser_download_url) {
-        el.setAttribute('href', asset.browser_download_url);
-        el.removeAttribute('target');
-        el.removeAttribute('rel');
-        el.setAttribute('data-resolved', '1');
-      } else {
-        el.setAttribute('href', kind === 'apk' ? (picked.releasePage || LATEST_PAGE) : ALL_PAGE);
-      }
+      el.__zxAsset = asset || null;
+      el.setAttribute('href', localHrefFor(el));
+      el.removeAttribute('target');
+      el.removeAttribute('rel');
+      el.removeAttribute('data-zx-tok');
+      el.setAttribute('data-resolved', asset ? '1' : '0');
+      if (asset) el.style.opacity = '';
+      else if (kind !== 'apk') el.style.opacity = '.62';
     }
     var tags = document.querySelectorAll('[data-zx-ver]');
     for (var v = 0; v < tags.length; v++) {
       var kindV = (tags[v].getAttribute('data-zx-ver') || '').toLowerCase();
       var aV = map[kindV];
-      var label = aV && aV.name ? (aV.name.match(/v\d+\.\d+\.\d+/i) || [picked.releasePage ? '' : ''])[0] : '';
+      var label = aV && aV.name ? (aV.name.match(/v\d+\.\d+\.\d+/i) || [''])[0] : '';
       if (label) tags[v].textContent = label;
     }
     var sizes = document.querySelectorAll('[data-zx-size]');
@@ -160,11 +167,10 @@ function __mkVault() {
       var kindN = (names[n].getAttribute('data-zx-name') || '').toLowerCase();
       if (map[kindN] && map[kindN].name) names[n].textContent = map[kindN].name;
     }
-    // 兜底提示文本：没有对应资产时告知去 Releases 页获取，而非保留过时版本号
     var hints = document.querySelectorAll('[data-zx-fallback-hint]');
     for (var h = 0; h < hints.length; h++) {
       var kindH = (hints[h].getAttribute('data-zx-fallback-hint') || '').toLowerCase();
-      if (!map[kindH]) hints[h].textContent = '最新桌面版请在 Releases 列表选择对应系统安装包';
+      if (!map[kindH]) hints[h].textContent = '该格式最新版暂未提供安装包';
     }
   }
 
@@ -172,10 +178,124 @@ function __mkVault() {
     var nodes = document.querySelectorAll('[data-zx-dl]');
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
-      if (el.getAttribute('data-resolved') === '1') continue;
-      var kind = (el.getAttribute('data-zx-dl') || '').toLowerCase();
-      el.setAttribute('href', kind === 'apk' ? LATEST_PAGE : ALL_PAGE);
+      el.setAttribute('href', localHrefFor(el));
+      el.removeAttribute('target');
+      el.removeAttribute('rel');
     }
+  }
+
+  /** 页内 Blob 下载：通过资产 API（Accept: application/octet-stream）拉取二进制并本地保存，浏览器地址栏始终停留在本站。 */
+  function downloadAsset(asset, btn) {
+    if (!asset || !asset.id || !global.fetch) return Promise.resolve(false);
+    if (btn && btn.__zxBusy) return Promise.resolve(false);
+    var apiUrl = REPO_BASE + '/releases/assets/' + asset.id;
+    var origHtml = btn ? (btn.__zxOrigHtml || btn.innerHTML) : '';
+    if (btn) {
+      btn.__zxBusy = true;
+      if (!btn.__zxOrigHtml) btn.__zxOrigHtml = origHtml;
+      btn.textContent = '准备下载…';
+    }
+    function resetLater(ms, label) {
+      if (!btn) return;
+      if (label) btn.textContent = label;
+      setTimeout(function () { btn.innerHTML = btn.__zxOrigHtml || origHtml; btn.__zxBusy = false; }, ms);
+    }
+    return global.fetch(apiUrl, { headers: { 'Accept': 'application/octet-stream' }, credentials: 'omit' })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        var total = parseInt(resp.headers.get('Content-Length') || '0', 10) || (asset.size || 0);
+        if (!resp.body || !resp.body.getReader) {
+          return resp.blob().then(function (b) { return { blob: b }; });
+        }
+        var reader = resp.body.getReader();
+        var chunks = [], received = 0;
+        function pump() {
+          return reader.read().then(function (r) {
+            if (r.done) return { chunks: chunks, total: total };
+            chunks.push(r.value);
+            received += r.value.byteLength;
+            if (btn && total > 0) {
+              var pct = Math.min(99, Math.floor(received * 100 / total));
+              btn.textContent = '下载中 ' + pct + '%';
+            } else if (btn) {
+              btn.textContent = '下载中 ' + (received / 1048576).toFixed(1) + 'MB';
+            }
+            return pump();
+          });
+        }
+        return pump();
+      })
+      .then(function (out) {
+        var blob = out.blob || new Blob(out.chunks, { type: 'application/octet-stream' });
+        var objUrl = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = objUrl;
+        a.download = asset.name || 'zhaoxi-download';
+        a.style.display = 'none';
+        (document.body || document.documentElement).appendChild(a);
+        a.click();
+        setTimeout(function () { if (a.parentNode) a.parentNode.removeChild(a); }, 2000);
+        setTimeout(function () { try { URL.revokeObjectURL(objUrl); } catch (e) {} }, 120000);
+        resetLater(1200, '已开始保存');
+        return true;
+      })
+      .catch(function () {
+        resetLater(2800, '下载未完成 · 点此重试');
+        return false;
+      });
+  }
+
+  function flashUnavailable(el) {
+    if (!el || el.__zxBusy) return;
+    var orig = el.__zxOrigHtml || el.innerHTML;
+    el.__zxOrigHtml = orig;
+    el.textContent = '该格式暂未发布安装包';
+    setTimeout(function () { el.innerHTML = el.__zxOrigHtml; }, 2400);
+  }
+
+  function ensureDataLoaded() {
+    if (statePromise) return statePromise;
+    if (typeof global.fetch !== 'function' || !REPO_API) return Promise.resolve(null);
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 8000);
+    statePromise = global.fetch(REPO_API, {
+      headers: { 'Accept': 'application/vnd.github+json' },
+      credentials: 'omit',
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (resp) {
+      clearTimeout(timer);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return resp.json();
+    }).then(function (json) {
+      var list = Array.isArray(json) ? json : [];
+      writeCache(list);
+      var picked = pickAssets(list);
+      applyToDom(picked);
+      return picked;
+    }).catch(function () {
+      clearTimeout(timer);
+      return null;
+    });
+    return statePromise;
+  }
+
+  function bindClicks() {
+    if (typeof document === 'undefined' || global.__zxDlDelegatedBound) return;
+    global.__zxDlDelegatedBound = true;
+    document.addEventListener('click', function (ev) {
+      var t = ev.target;
+      var el = (t && t.closest) ? t.closest('[data-zx-dl]') : null;
+      if (!el) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      var kind = (el.getAttribute('data-zx-dl') || '').toLowerCase();
+      if (el.__zxAsset) { downloadAsset(el.__zxAsset, el); return; }
+      ensureDataLoaded().then(function (picked) {
+        var map = picked ? assetMap(picked) : {};
+        if (map[kind]) downloadAsset(map[kind], el);
+        else flashUnavailable(el);
+      });
+    }, true);
   }
 
   function readCache() {
@@ -191,38 +311,23 @@ function __mkVault() {
   function writeCache(releases) {
     try {
       if (global.sessionStorage) global.sessionStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), releases: releases }));
-    } catch (e) { /* 隐私模式下 sessionStorage 不可写时忽略 */ }
+    } catch (e) { /* 隐私模式下忽略 */ }
   }
 
   function boot() {
     applyEncodedTokens();
+    bindClicks();
     fallbackDom();
     var cached = readCache();
     if (cached) {
       applyToDom(pickAssets(cached));
+      ensureDataLoaded();
       return;
     }
-    if (typeof global.fetch !== 'function') return;
-    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 6000);
-    global.fetch(REPO_API, {
-      headers: { 'Accept': 'application/vnd.github+json' },
-      signal: ctrl ? ctrl.signal : undefined
-    }).then(function (resp) {
-      clearTimeout(timer);
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
-      return resp.json();
-    }).then(function (json) {
-      var list = Array.isArray(json) ? json : [];
-      writeCache(list);
-      applyToDom(pickAssets(list));
-    }).catch(function () {
-      clearTimeout(timer);
-      fallbackDom();
-    });
+    ensureDataLoaded();
   }
 
-  var api = { isX86Asset: isX86Asset, pickAssets: pickAssets };
+  var api = { isX86Asset: isX86Asset, pickAssets: pickAssets, downloadAsset: downloadAsset };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.ZhaoxiDownloadLinks = api;
   if (typeof document !== 'undefined') {

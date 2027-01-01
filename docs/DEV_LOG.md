@@ -1019,3 +1019,70 @@ Android 16（API 36）模拟器**正式非调试签名包**实测 6/6 模块全�
 
 - **贴图比例精修与正式包二次实测（最终发布包以此为准）**：首轮截图抽查发现 3 处比例问题并已修正后重新全量测试（66 类 507 项仍 0 失败）：① 座椅槽为横向矩形，座椅贴图改为 **160×100** 横向比例用 `drawTextureRect` 铺满槽位（上为头枕、下为座位号纯色区，实测 `TX20` 截图清晰不重叠）；② `drawRocketWithModel` 贴图模式与矢量模式分支彻底分离，全程绘制完整火箭本体 PNG（分离前完整箭体、分离后仍一体箭体，不再截取半段导致矢量锥体与箭体脱节），主尾焰先画在箭体背后且喷口起点精确对齐 `hullTop + 0.91*hullH`，助推器贴图按分离轨迹外抛旋转（实测 `TX21`/`TX22` 截图箭体连贯尾焰贴口）；③ 伞降动画 `if (chuteCanopyTex != null)` 分支只画贴图伞盖，16 根伞绳上端统一从 `canopyBottomBaseY - ch*0.05f` 起笔收于裙摆下方，贴图裙摆下缘精确落在该高度且不透明宽度恰为 `cw`（实测 `TX23` 截图无程序色块露边）。目的地列表远行星段截图 `TX12`/`TX13` 确认全部使用专属贴图且可视行无 🪐/✨/🛰 emoji 文本节点（脚本初判 `not has_text("🛰")` 误命中屏幕上方母港文字「🛰 母港定位地球」，已辨明非列表 emoji）。E2E 结果归档于 `_work/v2260/e2e_2261_refined_result.json` 与 `textures_e2e_screens/`。
 - **Git 与 GitHub Release 发布记录（v2.26.1）**：tag `v2.26.1` 指向提交 `1f9251261524aebadfece376cff579b99e8aa5a9`，Release 地址 `https://github.com/Songyuanhong-nnn/zhaoxi/releases/tag/v2.26.1`（`/releases/latest` 已指向 v2.26.1）。资产按 id 顺序为 `zhaoxi-v2.26.1.apk`（arm64 31,414,741 B，id `982238912` 第一）与 `zhaoxi-v2.26.1.x86_64.apk`（31,976,319 B，id `982239833` 第二），均 `uploaded`。D 盘归档台账第 64 行。
+
+## 2027-01-01（v2.27.0 / versionCode 317）小镇互动与彩蛋、支付弹窗持久化、星舰全流程规则重做、日历方向与隐私降噪
+
+### 用户诉求来源与范围
+本轮来自用户口述大批需求（先要求完成上一任务独立贴图素材库后再做本批），并在收尾阶段追加两条即时要求：① App 内过程性解释不要标在界面上（点名 GitHub 仓库副标题的括号「密文存储…」删掉、「请我喝一杯咖啡」直接写赞助完全自愿即可）；② 做的网站不要指引到用户的那个 GitHub 仓库（因为 GitHub 用户名在上面）。全部纳入 `v2.27.0` 同一版本交付。
+
+### 根因定位与关键修复
+1. **小镇小屏竖屏点击不互动**：根因是 `TownGame.kt` 画布手势键写成 `pointerInput(state.scene, landscape, pulse)`，`agentPulse` 每 280ms 自增导致 `detectTapGestures` 协程每 0.28 秒被取消重启，点按事件被吞。改为 `pointerInput(state.scene, landscape, wideView)` + `rememberUpdatedState(spots)`，并扣除室内 `ox/oy` 偏移、映射 `cam`；按钮文案只留「横屏」。晶石台 `CRYSTAL_TIER_COUNT=7`（区间 1–14 / 15–21 / 22–27 / 28–39 / 40–59 / 60–89 / 90–180 分），色相 164°→312°+ 单调偏紫，`bandHues` 7 段兼容旧 5 段解码；`FlowResonanceView` 加 `[15,20,25,45,60]` 时长芯片与「第 X/7 档」实时预览卡。
+2. **节日隐藏彩蛋**：新增 `data/FestivalEggLogic.kt`（`REVEAL_HOLD_MS=2000`、`COMPLETE_BONUS_COINS=10`）与 `data/FestivalEggStore.kt`（`synchronized` + `.commit()` 持久化 `found_` 集合与 `bonus_` 领奖标记），重写 `FestivalSpotDialog.kt`：未解锁行只显示 0.20 透明度剪影 + `隐藏物件（未显形）`，不输出 `itItem.label` 文字；行框在滚动视口可见高度 `overlapH >= rb.height * 0.5f` 才累计 40ms 步进计时，不足 2 秒移出视口清零重计；集齐首次触发 `zhaoxiState?.addTownCoins(10)` 并发 `bonusJustAwarded`。`CalendarScreen` 与 `TownGame` 两处入口均传入 `zhaoxiState/festivalKey/dateIso`。
+3. **支付/银行确认弹窗持久化与同额同人两笔区分**：新增 `clue/PaymentDialogDedup.kt` 与 `clue/PendingPaymentCenter.kt`。`active/queue/recent` 全量 JSON `commit()` 持久化，Compose 观察 `version` 只渲染单 `active` 弹窗；同通知 key 30 分钟、同流水号 12 小时判重。**单测抓出并修正一处真实缺陷**：原 `isSamePaymentEvent` 在双方流水号不同（SERIAL_A vs SERIAL_B）时仍落入 45 秒同额兜底规则而误判 `DROP_DUPLICATE`；已改为双方均有流水号时严格按流水号判定（不同流水号直接 `return false`，绝不进 45 秒兜底）。无流水号时同来源同方向同金额同收款人 45 秒内判重、超 45 秒视为另一笔。确认/关闭 `completeActive()` 推进队列并写入 `recent`；`ZhaoxiNotificationListener` 银行/消费分支改走中心，后台发 `ACTION_EXPENSE_OPEN_SAVED` 独立通知（id=`recordId.hashCode()`）；`MainActivity` 加 `consumeIntentExtras` 防重建重放 Intent、线索 `dismissed_clue_id`/`open_text` 持久化。
+4. **星舰流程与规则重做**：
+   - 免费体验移入 `StageMapView` 内部小卡（`onStartFreeTrial`），删除设置页入口、星舰底部邀请码兑换卡与第二步邀请勾选（`onIssue` 去 `INVITE_FREE` 分支）。
+   - 船票 `PRINT_STEP_COUNT=3`、步进段至 `2_100ms`、后段顺滑至 `5_800ms`；`StageTicketView` 在 `graphicsLayer` 内读 `printAnim.value` + `derivedStateOf(statusStageMs)`，固定 `20.dp` 提示槽、按钮 `maxLines=1, softWrap=false`，窗口不动。
+   - 自检页只留「返回安检」「确认是否点火\n未达标不可点火 / 已达标 · 点此确认」双键（`height(60.dp)`、`softWrap=false` 提前两行），未违规点击先 `showIgniteConfirm = true`，用户点「确认点火 · 进入喊号」才 `onIgnite()` 进入 `ignition` 喊号再 `onLiftoff` 起飞。进入第一步先弹 `showStartRuleDialog`（断网/禁其他软件/规则确认）。修复 `"$cnNums[i]"` 字面量乱码为 `val nText = cnNums[i]`。
+   - **固定 5 档非赌博抵押 + 最低 100 下限**：`STAKE_TIER_MULTIPLIERS=[1.0,1.5,2.0,2.5,3.0]`，去掉 Slider、金额输入框与 2倍押/5倍押/半仓/全押，只留 5 档卡与「平均每档净赚」。**正式包首轮 E2E 抓出真实缺陷**：`minDepositFor` 原下限为 10，低价舱位实测底押只有 40 工分（船票显示 `抵 40`）；已把 `minDepositFor` 下限改为 `coerceIn(100, MAX_STAKE_DEPOSIT)`、`stakeTierDeposits` 底数兜底 `coerceAtLeast(100)`，确保任意舱位/火箭/助推组合最低档都 ≥100 工分。同步清理工分不足提示里「进入设置页同款免费体验」的旧过程文案。
+   - **后台删除作废**：新增 `rocket/StarshipFlightGuard.kt`（快照 `commit()`）与 `rocket/StarshipGuardService.kt`（清单注册，`onTaskRemoved` 标记 `taskRemoved` + `FocusEngine.abandon()` + `FocusOverlay.hide()`）。在飞循环与重进面板 `LaunchedEffect(Unit)` 双重判 `StarshipFlightGuard.isFlightVoid`：`voidFlightByBackgroundKill` 绝不退本金、绝不 `awardStakeProfit`，免费体验 `silent` 仍走零影响分支；正常抵达/伞降 `StarshipFlightGuard.clear(ctx)`。
+   - **组合推力射程与时长**：火箭推力 60/98/140/210 + 助推推力增量 0/15/55/130 得 `thrustValue`，`maxReachableKmFor` 对数连续映射射程（60→450km 至 340→1e18km），`canReachWithBooster` 按组合推力判可达（小火箭配强助推可超中高火箭裸推）；UI 显示「推力+N」与组合推力射程说明。时长下限 `MIN_DURATION_MIN=30`，推荐 30–180 分，`enforceMinRecommendedDuration`/`safeDurationChange` 保证不少于推荐，chips `[30,45,60,90,120]`。
+   - **宇航员/轮廓/对接着陆/新闻号外**：`StarshipVoyageView` 增加宇航员（头盔反光面窗、橙色颈环等）与远景轮廓；新增 `ui/screens/StarshipLandingView.kt` 的 `StageLandingDockingView`（6.5 秒空间站对接/其他着陆缓冲动画，可点按钮提前进入）与 `StarshipNewsPaperCard`（《深 空 航 报》号外 EXTRA）。正常完成先 `stage="landing"` 再 `stage="arrived"`；`StageResultCard` 在票存根下方 `if (isSuccess)` 挂载号外卡。注意设计边界：`isSuccess = !freeTrialMode`，即**只有正式航程成功才刊出正式《深空航报》**（免费体验是零影响、不写正式日志的演练，保留票存根与工分对账，不发正式号外）。星舰外层加深蓝紫宇宙渐变背景（实测像素约 RGB(25,37,75)），卡片保持浅底深字高对比。
+5. **下载确认、建议上云、开源支持、日历与 MCP**：
+   - `ProjectDirectDownloadDialog` `retryTick==0` 直接 return 不下载，点「确认下载并开始」才执行。
+   - 行程扫描从主页 `TodayScreen` 小工具与 `ProfileScreen` 小工具宫格移除（设置页保留）；`HomeLayout` 描述同步去行程扫描。小工具宫格新增 `suggest_feedback`「提出建议」弹窗，调 `CloudSyncExtras.submitFeedback(sgCtx, "feature", ...)`。
+   - 开源与支持三条名称不变、可直接点（MainActivity 回调去掉 `ExternalEntrySwitch` 拦截直接打开 `LinkResolver` 解密链接），副标题按追加要求精简为「源码与版本说明」「历史版本与官方安装包」「赞助完全自愿」，尾部统一「敬请期待」胶囊（界面不出现密文/网址等过程说明）。
+   - 新增 `data/CalendarSyncDirection.kt`（`READ_ONLY/PUSH_ONLY/TWO_WAY/OFF` + Store），门禁接入 `CalendarSync.sync/cleanupStaleMirrors`（写方向 `allowsWrite`）与 `DeviceCalendarAutoSync.syncNow` 的系统日历读取分支（读方向 `allowsRead`，无权限或只读关闭时 `events=emptyList()`，内置节日本地照常生成）。`CalendarScreen` 右上角新增设置按钮，弹「日历设置 · 日历小工具」含四个方向单选与「日历小工具（桌面小组件）」入口（`onOpenWidget`）。MCP 入口副标题与弹窗标注「暂时只支持小爱同学（小米手机）」。
+6. **网站去个人 GitHub 指引与页内 Blob 下载（追加需求）**：
+   - 核查 GitHub Contents API 发现线上 GitHub Pages **实际服务根目录 `/`**（根 `index.html` 为 24,821 B 含大量明文 `github.com/<owner>/zhaoxi` 仓库/Releases/八国 README/CHANGELOG/个人主页链接与 v2.15.2 硬编码包链接，根 `webapp/app.js` 也含明文仓库与发布页跳转），而不仅 `docs/`。
+   - 把根目录线上 `index.html`、`webapp/app.js`、`webapp/install.html`、`webapp/sw.js`、`webapp/version.json` 按 API 原始字节（核对 git blob SHA 与索引一致）拉回工作区、保持原 CRLF 行尾后修改并解除 `assume-unchanged` 纳入版本管理。
+   - 重写 `download-links.js`（四份字节一致：`download-links.js`、`webapp/download-links.js`、`docs/download-links.js`、`docs/webapp/download-links.js`）：`pickAssets` 纯函数保留，DOM 绑定只做本地 `#download` href，点击在捕获阶段 `preventDefault` 后调 Releases **资产 API**（`Accept: application/octet-stream`）流式读取并 `URL.createObjectURL` 本地保存安装包（已验证 API 302 到 `release-assets.githubusercontent.com`，URL 路径不含用户名且全链路 `Access-Control-Allow-Origin: *`），**浏览器地址栏始终停留在官网、不打开任何 GitHub 页面**；缺失资产只提示「该格式暂未发布安装包」，绝不回退 Releases 页。
+   - 清除根 `index.html`、`webapp/app.js`、`webapp/install.html`、`docs/index.html`、`docs/install.html`、`docs/apple.html`、`docs/webapp/install.html`、`docs/webapp/app.js` 中所有 `https://github.com/` 链接与 `data-zx-tok` 外部 token（`applyEncodedTokens` 对 http 链接不写 `href`）；移除 `RELEASES_PAGE` / `查看发布记录` / `打开发布页` 跳转与个人昵称页脚署名；根 `webapp/app.js` 的仓库行改指官网 `#download`、赞助行改「赞助完全自愿」。网页版/语言入口指向不含个人用户名的官方云服务网页地址。双份 `docs/webapp/app.js` 与 `ios/Zhaoxi/Web/app.js` 保持字节一致。`V2220MotionAudienceGuestTest` 断言同步改为禁止 `browser_download_url` 直写 `href`，新增 `V2270FeaturesTest` 第 15 项锁定网站零 GitHub 页面链接与干净 UI 副标题。
+7. **维护者私有备份（不入库）**：链接加密参数、加解密脚本、token 映射与给下一任 AI Agent 的维护说明已存于 D 盘独立目录 `链接加密解密_维护者备份_勿上传GitHub/`（及 `Zhaoxi_迭代过程档案/链接加密维护备份/`），`decode_token.py --self-test` 已通过 12 个 VaultTokens 解码自检；未放入仓库目录、未提交 Git。
+
+### JVM 全量单元测试（全新 XML）
+- 清空旧 `app/build/test-results/testDebugUnitTest/*.xml` 后执行 `testDebugUnitTest`（构建正式包前联合执行 `testDebugUnitTest assembleRelease` 亦全过）。
+- 最终结果：**67 个测试类、522 项测试，0 failures / 0 errors / 0 skipped**（日志 `_work/v2270/test_2270_final_xml.log`，最终重跑 BUILD SUCCESSFUL 47s）。新增 `V2270FeaturesTest` 15 项；更新 `V2240Round2FeaturesTest`、`V2250FeaturesTest`、`V2260FeaturesTest`、`V2220MotionAudienceGuestTest`、`AppCoverBrandV2202Test`。
+
+### 正式非调试签名包模拟器 E2E（API 36 `Medium_Phone_API_36.0`，x86_64 release 包）
+- 种子注入方式：正式证书重签 debug 种子包生成 `zhaoxi_store_v1.xml` 等初始偏好（`coins=1000, minutes=120`，onboarding/隐私确认完成，未登录本地体验账号），拷入后 `install -r` 覆盖为正式 Release 包；实测 `adb shell run-as com.zhaoxi.app ls` 返回 `run-as: package not debuggable: com.zhaoxi.app`（非调试包成立）。
+- **非星舰部分（终包实测）**：
+  1. 小镇 `横屏` 按钮精确存在、`横屏游玩` 不存在；竖屏画布点按 `(470,1060)` 成功触发居民互动弹出对话面板（修复前 280ms 脉冲重启吞点击）；系统日历权限框不影响后续自动关闭。
+  2. 晶石时长点 `20分` 显示 `第 2/7 档 · 浅青晶（时长区间 15–21 分钟）`，点 `25分` 显示 `第 3/7 档 · 湖蓝晶（时长区间 22–27 分钟）` —— 7 档且 20 与 25 分档不同实测成立。
+  3. 节日彩蛋：日历入口打开 `元旦 · 今日氛围与物件`，0.55 秒截图实测 4 个框均为 `隐藏物件（未显形）`、进度文字 `还需 1.4 秒…`、物件名称（红灯笼架/福字斗方/舞狮头/夜空烟花）全部未出现在界面文本中（截图 `FEG00_hidden_initial_true.png`）；静置满 2 秒后 4 件全部显形并显示 `🎊 彩蛋集齐！+10 工分刚刚已入账`（截图 `FEG02_revealed_and_coin_tip.png`），工分实测 **1000 → 1010**，第三次重进显示 `已领取` 且工分保持 **1010** 不重复发放。
+  4. 支付弹窗：同额同商户两笔模拟事件 `66.30`（另一轮 `58.60`）第一笔显示时第二笔入队不叠窗（`确认记入记账` 按钮全屏恰 1 个）；旋转屏幕（`user_rotation 1`→`0`）弹窗保留；`am force-stop` 杀进程冷启动后弹窗从本地持久化恢复；确认第 1 笔后第 2 笔自动顶上，确认第 2 笔后全部关闭。非模拟同额同来源 45 秒内不同通知 key 重复推送第二次判 `DROP_DUPLICATE`，关闭后不叠弹（脚本选择「忽略不入账」避免污染测试账本）。
+  5. 我的→小工具：宫格含「提出建议」不含「行程扫描」；矩阵化简器弹窗打开后 `确认下载并开始` 存在且无自动下载；「提出建议」输入 `FeatureIdea2027` 提交后云端真实返回 **`已上传到云端反馈库，开发者会在数据库中查看处理，感谢你的反馈！`**（真实上传成功，云端反馈表会多出这条标记为测试的建议记录，未擅自删改云端数据）。
+  6. 日历设置：右上「日历设置」弹「日历设置 · 日历小工具」，四个方向文案与「日历小工具（桌面小组件）」入口齐全，点「只读取手机日历到朝夕」与小组件入口跳转正常，测后恢复双向同步；未授予日历权限下内置元旦任务与 `物件 ›` 按钮照常显示。设置页无「星舰免费体验（1 分钟）」，MCP 入口与弹窗均含「暂时只支持小爱同学（小米手机）」，页面文本零 `github.com` 网址泄露。三条开源支持副标题在终包已精简（无密文/已移入括号）。
+  7. 「全部 Releases」点击实测拉起系统 Chrome 并打开解密后的 GitHub 发布页（此前断言误用整份 `dumpsys window` 判前台失败，截图 `A13_releases_external_open.png` 已证实浏览器打开成功），App 内不显示解密 URL。注：用户追加「网站不要去指引到 GitHub 仓库」针对的是做的网站（官网/PWA），App 内开源与支持按前一条要求保留可点直接打开。
+- **星舰部分（含 100 底押下限修复后的最终正式包实测）**：
+  1. 星舰内小卡免费体验入口在、推力搭配与「推力+」数值显示、无邀请码兑换卡；宇宙背景边缘采样 RGB 约 `(25,37,75)/(27,39,79)` 深蓝紫。
+  2. 点「去第二步选座与抵押」先弹「进入第一步前请确认航行规则」（含断网、不得切去使用其他软件、30 分钟规则），点「先不开始」留在星图，再点确认才穿云进入第二步。
+  3. 第二步实测 `底押` 档「抵押投入 `100 工分`」，无 2倍/5倍/半仓/全押词、无 SeekBar 滑杆、金额 EditText 数为 0、「平均每档净赚」显示正常（截图 `F_B02_five_tiers_floor_100.png`）。
+  4. 船票打印采样 5 次（2.6s→12.2s）：按钮节点坐标从 `(705,1972)` 到 `(704,1972)`、高度恒为 61，窗口位置完全不动；文案由 `正在打印船票…` 变为 `领票（抵 100）· 安检 →`。
+  5. 自检页未达标时仅「返回安检」「确认是否点火\n未达标不可点火」双键，两键同一行对齐（`cy` 差 ≤20px），点击确认不弹点火确认框；开飞行模式关网后显示 `准予发射`，点确认弹 `确认点火发射？`，点「再检查一下」留在自检页，再次确认点「确认点火 · 进入喊号」才进 `点火喊号`。
+  6. 喊号页全部文本无 `cnNums`、无 `[`/`]` 列表字面量，含正确中文数字（十/九…）。
+  7. 正式航程在飞（`航行剩余` 出现）时执行 `am force-stop` 模拟后台被杀，重进 App 进入星舰：显示 `本次航程失败：已交抵押全部扣除，不返还本金与回报`、`本次抵押的 100 工分全部没收消失、一分不退；阶梯抵押回报为 0（未发放）`，工分实测 **1000 → 900**（恰好亏掉 100 抵押、无退款无回报），点「返回星图重新规划航线」后正常回星图不残留作废循环。
+  8. 1 分钟免费体验从星舰内小卡完整走通（规则确认→体验座位→抽纸→领体验票→安检→确认点火→喊号→起飞）：航行画面左下宇航员（头盔面窗+橙颈环）与宇宙背景清晰可见（截图 `FT_CLEAN_02_astronaut_flight.png`），完成后先进入 `与空间站对接中`（中国空间站·天宫，绿色对接环捕获动画与天宫/火箭贴图，截图 `FT_CLEAN_03_station_docking_anim.png`）再自动进入 `arrived` 页，票存根保留，结果卡工分对账为 `进入体验时 900 工分 → 当前 900 工分（差额 0）`，退出后小镇 HUD 工分仍为 **900**。
+- **明确未覆盖/边界说明**：
+  - 正式航程 30 分钟自然抵达未在模拟器里等满 30 分钟实飞（`FocusEngine` 为每秒递减计时，非墙钟跳变可快进）；正式完成后的本金退回、阶梯回报发放与 `if (isSuccess)` 新闻号外渲染由 `StageResultCard` 共用代码与单测第 11、12 项断言覆盖。免费体验按设计（`isSuccess=false`）不发正式新闻号外，已在 E2E 中核实其仅显示票存根与差额 0 对账。
+  - 免费体验在地图点「第 1 步完成」也会弹首步规则框（与正式共用 `onNext`），其中第 3 条文案统一写「星舰挑战最低航行 30 分钟」（免费体验时长仍由芯片区固定为 1 分钟，不受该条影响）。
+  - 部分国产 ROM 在极端内存回收下非前台 `StarshipGuardService` 可能被系统先杀而不回调 `onTaskRemoved`；此时只要任务卡片被划掉进程通常随之结束，重进 `LaunchedEffect` 的 `!FocusEngine.running` 快照兜底仍会作废并没收抵押。
+  - 官网 Blob 流式下载为前台 fetch 读取（约 31 MB APK 在浏览器内存中组 Blob 后保存），弱网大文件中途失败可点按钮重试；下载链路逻辑已通过单测断言与 CORS/302 头实测验证，线上 Pages 在 `main` 推送后生效（可在 GitHub Pages 发布后直接浏览器点击复验）。
+- **E2E 脚本经验记录（供后续复用）**：正式包无障碍节点里「安检完成 · 飞行模式自检 →」带箭头后缀，匹配须用 `startsWith` 而非 `exact`；`input swipe` 空白点易误触返回桌面，优先点已定位节点中心；`uiautomator dump` 严禁两个脚本并发调用，空 XML 时原地等待重读绝不补点/滚动；首启系统日历权限框会遮挡 Dock，须先检测并关闭权限弹窗。
+- 测试完成后已通过 `adb emu kill`（或关闭模拟器进程）释放内存，正式包恢复到正常网络状态。
+
+### 隐私、证书与产物指纹
+- 正式包两个 APK 内均含 **63 张 `assets/textures/starship/*.png` + `manifest.json`**；DEX 全文扫描个人姓名、姓名全拼、学号、校名、地名关键词 **0 命中**；隐私扫描在改动源码中的唯一命中为既有 `V2250FeaturesTest` 自身用于断言的禁词字面量。`vocab_seed.json`/`news_seed.json` 中的 英文水果词命中属词库正常单词，非昵称。
+- 证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与历史一致，可直接覆盖安装）；keytool DN 为历史既有 keystore 字段未改动。
+- arm64 正式包 `app-arm64-v8a-release.apk`（Release 命名 `zhaoxi-v2.27.0.apk`）：**31,431,157 B**，SHA-256 `945ccdccee66d66b35b200dd7b346cede62e073fbf53b044b785fa70b0ec16e6`。
+- x86_64 正式包 `app-x86_64-release.apk`（Release 命名 `zhaoxi-v2.27.0.x86_64.apk`）：**31,992,735 B**，SHA-256 `a23e039fcc3fd1ab17402d7278313b037effa4955524154d62beef6e7e973bdb`。
+- 版本同步：`build.gradle.kts` 317 / 2.27.0，`ProfileScreen` 更新日志 map，`AppCoverBrandV2202Test`，`docs/webapp/app.js`（与 `ios/Zhaoxi/Web/app.js` 字节一致）、`docs/webapp/sw.js`、`docs/webapp/version.json`，以及根 `webapp/version.json` / `webapp/sw.js`。

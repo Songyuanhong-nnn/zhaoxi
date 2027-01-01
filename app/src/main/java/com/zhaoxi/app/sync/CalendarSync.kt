@@ -1,5 +1,7 @@
 package com.zhaoxi.app.sync
 
+import com.zhaoxi.app.data.CalendarSyncMode
+
 import android.Manifest
 import android.content.ContentUris
 import android.content.ContentValues
@@ -133,6 +135,7 @@ object CalendarSync {
     /** 清理此前历史版本误写进手机日历的「日历导入项 / MCP 同步项」镜像，以及已删除任务的残留事件。 */
     @Synchronized
     fun cleanupStaleMirrors(ctx: Context, currentTasks: List<TaskItem>) {
+        if (!CalendarSyncMode.allowsWrite(com.zhaoxi.app.data.CalendarSyncDirectionStore.mode(ctx))) return
         if (!hasPermission(ctx)) return
         val p = prefs(ctx)
         val map = runCatching { JSONObject(p.getString("map", "{}") ?: "{}") }.getOrElse { JSONObject() }
@@ -152,6 +155,7 @@ object CalendarSync {
 
     /** 同步一次：新增 / 更新 / 删除镜像事件；返回给界面的一句话。 */
     fun sync(ctx: Context, tasks: List<TaskItem>): String {
+        if (!CalendarSyncMode.allowsWrite(com.zhaoxi.app.data.CalendarSyncDirectionStore.mode(ctx))) return "当前日历同步方向为「只读取/关闭」，不会写入手机日历（可在日历右上角设置中切换方向）"
         if (!hasPermission(ctx)) return "还没有日历权限，无法写入手机日历"
         val calId = pickCalendarId(ctx) ?: return "手机里没有可写入的日历账户（请先在系统日历里登录账户或新建本地日历）"
         val map = runCatching { JSONObject(prefs(ctx).getString("map", "{}") ?: "{}") }.getOrElse { JSONObject() }

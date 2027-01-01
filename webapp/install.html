@@ -40,13 +40,13 @@ h1{font-size:26px;margin:22px 0 6px;line-height:1.25}.sub{color:var(--ink2);font
     <li><b>从桌面图标打开</b><span>此时页面顶部会显示「已安装到主屏幕」，有新版本时自动出现「立即更新」</span></li>
   </ol>
   <a class="btn lime" href="index.html">打开朝夕网页版 →</a>
-  <div class="note">想要原生壳的 IPA：需要 macOS + Xcode + 你自己的 Apple 开发者证书签名；Releases 里提供了可直接构建的 Xcode 工程（zhaoxi-ios-source.zip），证书无法代签，所以本页不提供假 IPA。</div>
+  <div class="note">想要原生壳的 IPA：需要 macOS + Xcode + 你自己的 Apple 开发者证书签名；如需原生壳工程请在官方网页版说明中查看构建方式，证书无法代签，所以本页不提供假 IPA。</div>
 </div>
 
 <div class="card" id="cardAndroid">
   <h2>🤖 Android 直接安装 APK <span class="tag">推荐</span></h2>
   <p>下载 APK 后点开安装（首次需允许「安装未知来源应用」）。安装后 App 内「设置 → 检查更新」可联网检查并下载新版。</p>
-  <a class="btn lime" href="https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest/download/zhaoxi-v2.7.2.apk">下载 Android APK（v2.7.2）</a>
+  <a class="btn lime" href="#download" data-zx-dl="apk">下载 Android APK（<span data-zx-ver="apk">最新版</span>）</a>
   <a class="btn ghost" href="index.html">或者直接用网页版</a>
   <div class="note">也可以把网页版「添加到主屏幕」当 PWA 使用，和 APK 数据互不相通（各自存在本机）。</div>
 </div>
@@ -54,19 +54,19 @@ h1{font-size:26px;margin:22px 0 6px;line-height:1.25}.sub{color:var(--ink2);font
 <div class="card" id="cardWin">
   <h2>💻 Windows 桌面版直接安装 <span class="tag">推荐</span></h2>
   <p>单文件 exe，双击即用：自动释放内置网页版到本地并用 Edge / Chrome 的独立应用窗口打开（无地址栏），关闭窗口自动退出。</p>
-  <a class="btn lime" href="https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest/download/zhaoxi-pc-v2.7.2.exe">下载 Windows 桌面版 v2.7.2</a>
+  <a class="btn lime" href="#download" data-zx-dl="exe">下载 Windows 桌面版（<span data-zx-ver="exe">最近发布</span>）</a>
   <a class="btn ghost" href="index.html">或者用浏览器网页版</a>
-  <div class="note">桌面版会把自己识别为「Windows 桌面版」；启动后自动检查 GitHub Release，有新版本时顶部出现「下载新版 PC 安装包」。</div>
+  <div class="note">桌面版会把自己识别为「Windows 桌面版」；启动后自动检查新版本，有新版本时顶部出现「下载新版 PC 安装包」。</div>
 </div>
 
 <div class="card" id="cardMac">
   <h2>🍎 Mac / Linux</h2>
   <p>可直接用浏览器打开网页版并安装为 PWA（Chrome / Edge 地址栏右侧安装图标；Safari 用「添加到程序坞」）；也可以下载源码包，运行 <code>node server.mjs</code> 局域网开房与同学一起专注。</p>
   <a class="btn lime" href="index.html">打开朝夕网页版</a>
-  <a class="btn ghost" href="https://github.com/Songyuanhong-nnn/zhaoxi/releases/latest/download/zhaoxi-web-v2.7.2.zip">下载跨端源码包 ZIP</a>
+  <a class="btn ghost" href="#download" data-zx-dl="zip">下载跨端源码包 ZIP（最近发布）</a>
 </div>
 
-<div class="foot">朝夕 Zhaoxi · 自动识别设备 · <a href="index.html">网页版</a> · <a href="https://github.com/Songyuanhong-nnn/zhaoxi/releases">全部发布</a></div>
+<div class="foot">朝夕 Zhaoxi · 自动识别设备 · <a href="index.html">网页版</a> · <a href="#" data-zx-promo-lock="1" onclick="return false" aria-disabled="true" style="opacity:.6;cursor:not-allowed">敬请期待</a></div>
 </div>
 <script>
 (function(){
@@ -82,4 +82,4 @@ h1{font-size:26px;margin:22px 0 6px;line-height:1.25}.sub{color:var(--ink2);font
   if(wx) document.getElementById('wxWarn').style.display='block';
   try{ if(ios&&!stand){ var m=document.querySelector('meta[name=viewport]'); } }catch(e){}
 })();
-</script></body></html>
+</script><script src="download-links.js"></script></body></html>

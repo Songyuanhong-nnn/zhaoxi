@@ -134,6 +134,7 @@ import com.zhaoxi.app.ui.theme.Paper
 import com.zhaoxi.app.ui.theme.PaperDeep
 import com.zhaoxi.app.ui.theme.Sans
 import com.zhaoxi.app.ui.theme.Teal
+import com.zhaoxi.app.ui.theme.TealStrong
 import com.zhaoxi.app.ui.theme.TealSoft
 import com.zhaoxi.app.ui.theme.Violet
 import com.zhaoxi.app.ui.theme.VioletSoft
@@ -242,6 +243,7 @@ fun ProfileScreen(
     var toolLeaveOpen by remember { mutableStateOf(false) }
     var toolMeetOpen by remember { mutableStateOf(false) }
     var toolPlaceOpen by remember { mutableStateOf(false) }
+    var showSuggestDialog by remember { mutableStateOf(false) }
     var showDeviceLayout by remember { mutableStateOf(false) }
     var showToolsHub by remember { mutableStateOf(false) }
     var showHomeLayoutSettings by remember { mutableStateOf(false) }
@@ -600,7 +602,7 @@ fun ProfileScreen(
             )
             val groupB = listOf(
                 ToolCellData("ai_bridge", "AI 助手", "AI bridge", "记忆搬运", "Bridge", Icons.Rounded.AutoAwesome, Violet, VioletSoft) { toolAiBridgeOpen = true },
-                ToolCellData("clue_scan", "行程扫描", "Trip scan", "邮件/短信", "Scan", Icons.Rounded.TravelExplore, Teal, TealSoft) { toolPlaceOpen = true },
+                ToolCellData("suggest_feedback", "提出建议", "Suggest", "功能点子", "Idea", Icons.Rounded.Info, Amber, AmberSoft) { showSuggestDialog = true },
                 ToolCellData("remote", "远控互传", "Remote", "传文件", "Files", Icons.Rounded.TouchApp, Teal, TealSoft) { onOpenRemote() },
                 ToolCellData("av_tools", "音视频工具", "Media tools", "无损剪辑·广播", "Cut", Icons.Rounded.ContentCut, Violet, VioletSoft) { showToolsHub = true }
             )
@@ -713,18 +715,6 @@ fun ProfileScreen(
                         subtitle = AppLang.t("自由增减小工具卡片、调整主页模块顺序（天气/周历/签到/任务/小工具…）", "Add tool cards and reorder home modules"),
                         onClick = { showHomeLayoutSettings = true }
                     )
-                    SettingRow(
-                        icon = Icons.Rounded.Timer,
-                        iconTint = Teal,
-                        iconBg = TealSoft,
-                        title = AppLang.t("星舰免费体验（1 分钟）", "Starship free trial (1 min)"),
-                        subtitle = AppLang.t("简版单芯模型完整走一遍选座、圆角抽票、安检、点火喊号与抵达流程；0 押金，不影响工分、时长与正式记录", "1-minute full-flow rehearsal with simplest model; zero deposit and zero effect on coins, minutes or records"),
-                        onClick = {
-                            com.zhaoxi.app.rocket.StarshipTrialEntry.requestStart(context)
-                            onBanner("已为你开启 1 分钟星舰免费体验：跳转专注页后按提示一步步走完流程即可")
-                            onOpenFocus()
-                        }
-                    )
                     val celeOn = run { bannerTick; com.zhaoxi.app.state.TaskCelebration.enabled(context) }
                     SettingRow(
                         icon = Icons.Rounded.EmojiEvents,
@@ -792,8 +782,8 @@ fun ProfileScreen(
                         icon = Icons.Rounded.TravelExplore,
                         iconTint = Teal,
                         iconBg = TealSoft,
-                        title = AppLang.t("行程线索扫描与确认", "Trip clue scanning"),
-                        subtitle = AppLang.t("扫描重要邮件/短信/通知，弹窗确认后加入行程", "Scan important mail & notifications, confirm before adding"),
+                        title = AppLang.t("行程扫描", "Trip scan"),
+                        subtitle = AppLang.t("扫描重要邮件/短信/银行通知，弹窗确认后加入行程", "Scan mail, SMS & bank notices into trips"),
                         onClick = { toolPlaceOpen = true }
                     )
                     // 屏幕使用提醒（UsageStats：需要「使用情况访问」权限）
@@ -1167,7 +1157,7 @@ fun ProfileScreen(
                         iconTint = Teal,
                         iconBg = TealSoft,
                         title = "AI 智能体 · MCP 日程同步",
-                        subtitle = "手机 AI 助手（小爱同学等）帮你记日程：复制地址 → 填进 AI 助手的「MCP 服务」即可",
+                        subtitle = "暂时只支持小爱同学（小米手机）：复制地址 → 填进小爱同学的「MCP 服务」即可",
                         onClick = { showMcpSync = true },
                         trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
                     )
@@ -1202,51 +1192,43 @@ fun ProfileScreen(
                 Column(
                     modifier = Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shape).padding(horizontal = 14.dp, vertical = 4.dp)
                 ) {
-                    val promoCtx = androidx.compose.ui.platform.LocalContext.current
-                    val promoOn = com.zhaoxi.app.data.ExternalEntrySwitch.enabled(promoCtx)
                     SettingRow(
                         icon = Icons.Rounded.OpenInNew,
                         iconTint = Ink,
                         iconBg = PaperDeep,
-                        title = if (promoOn) "GitHub 仓库" else "敬请期待",
-                        subtitle = if (promoOn) com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.E2) + " · 源码与版本说明" else "仓库与支持入口暂未开放",
-                        onClick = { if (promoOn) onOpenRepo() },
+                        title = "GitHub 仓库",
+                        subtitle = "源码与版本说明",
+                        onClick = { onOpenRepo() },
                         trailing = {
-                            Row(
-                                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (promoOn) AmberSoft else PaperDeep).clickable { if (promoOn) onOpenRepo() }.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                if (promoOn) Icon(Icons.Rounded.Star, null, tint = Amber, modifier = Modifier.size(12.dp))
-                                Text(if (promoOn) "Star" else "敬请期待", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (promoOn) Ink else InkSoft)
-                            }
+                            Box(
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenRepo() }.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) { Text("敬请期待", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = InkSoft) }
                         }
                     )
                     SettingRow(
                         icon = Icons.Rounded.OpenInNew,
                         iconTint = Violet,
                         iconBg = VioletSoft,
-                        title = if (promoOn) "全部 Releases" else "敬请期待",
-                        subtitle = if (promoOn) "历史版本与官方 APK，作为备用下载通道" else "外部版本列表入口暂未开放",
-                        onClick = { if (promoOn) onOpenReleases() },
-                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = InkFaint, modifier = Modifier.size(20.dp)) }
+                        title = "全部 Releases",
+                        subtitle = "历史版本与官方安装包",
+                        onClick = { onOpenReleases() },
+                        trailing = {
+                            Box(
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { onOpenReleases() }.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) { Text("敬请期待", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = InkSoft) }
+                        }
                     )
                     SettingRow(
                         icon = Icons.Rounded.Coffee,
                         iconTint = Coral,
                         iconBg = CoralSoft,
-                        title = if (promoOn) "请我喝一杯咖啡" else "敬请期待",
-                        subtitle = if (promoOn) "纯个人项目，无广告无内购；赞助完全自愿，不影响任何功能" else "赞助打赏入口暂未开放，原功能保留后续恢复",
-                        onClick = { if (promoOn) onOpenSponsor() },
+                        title = "请我喝一杯咖啡",
+                        subtitle = "赞助完全自愿",
+                        onClick = { onOpenSponsor() },
                         trailing = {
-                            Row(
-                                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (promoOn) CoralSoft else PaperDeep).padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Rounded.Coffee, null, tint = if (promoOn) Coral else InkFaint, modifier = Modifier.size(12.dp))
-                                Text(if (promoOn) "一杯咖啡" else "敬请期待", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (promoOn) com.zhaoxi.app.ui.theme.CoralStrong else InkSoft)
-                            }
+                            Box(
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(CoralSoft).clickable { onOpenSponsor() }.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) { Text("敬请期待", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.CoralStrong) }
                         }
                     )
                 }
@@ -1273,6 +1255,7 @@ fun ProfileScreen(
     if (showWhatsNew) {
         val notes = listOf(
             "v2.22.0" to "英语阅读改为系统按有效前台时长、阅读覆盖与理解自测自动判定完成（后台暂停计时，无手动打卡）；日历与今日同一节日/生日只显示一次（物件导览内嵌到节日卡片上）；小镇烟花天景归入建筑后层修复与框穿模、移除中央许愿池、节日标题移出画面中央；接入现实天气具象化（下雨打伞、下雪穿厚呼白气、冰雹护头逃跑、大风流线落叶、多层软雾）与居民行为；模拟测试弹窗全部改为纯虚构脱敏数据并直接弹朝夕自家确认窗；新增微信/支付宝消费线索识别（过滤广告收款退款），经确认弹窗后记入记账。",
+            "v2.27.0" to "①小镇修复小屏竖屏点击不互动（修复手势协程每 280ms 被脉冲重启的根因），底部按钮简化为「横屏」；②节日「今日氛围与物件」物件默认隐藏，在框内被看到满 2 秒解锁新物件，全部找齐奖励 +10 工分；③支付/银行确认弹窗持久化保存防重弹（未消去不叠弹、旋转不丢），并区分同金额同一收款人的两笔真实支付（流水号+45秒窗口+队列依次确认）；④晶石台晶体扩为 7 档更宽时间区间（20 分与 25 分分属不同档），时间越长越偏紫；⑤星舰 1 分钟免费体验移入星舰第一步内小卡，删设置页入口与底部邀请码兑换卡；⑥船票改为卡 3 下后顺滑慢滑且窗口保持不动；自检底部改为「返回安检」「确认是否点火」（未达标提前换行不超框），点火先弹确认框，确认后进入待命与喊号再起飞；⑦第二步抵押改为最低底押至最高 3 倍底押的 5 个固定档位只能选（去 2倍/5倍/半仓与输入框），显示各档净赚与平均净赚；后台划掉 App 或杀进程本次直接作废、抵押全没且无回报；⑧R1–R4 与四种助推各有推力数值，射程由推力组合决定（小火箭配强助推可超中火箭弱助推），星舰时长最低 30 分钟且只能不少于目的地推荐值；⑨进入第一步弹断网与禁其他软件确认，星舰页换宇宙深蓝紫背景；航行舱内视角加宇航员与远景飞船轮廓，抵达前新增对接空间站/着陆缓冲动画，保留票存根并新增《深空航报》新闻号外记录成功；⑩仓库项目点击后须确认才下载；行程扫描移入设置，小工具加「提出建议」上传云端；开源与支持入口开放可直接用、尾部标「敬请期待」且不显示网址/姓名/住址；日历右上角设置含日历小工具与手机日历同步方向自选（只读/只推送/双向/关闭），MCP 标注暂时只支持小爱同学（小米手机）；修复口令席乱码。",
             "v2.26.1" to "新增星舰独立贴图素材库（assets/textures/starship/，共 63 张原创高清 PNG 纹理贴图 + manifest.json 索引）：火箭本体、助推器单体与四种助推构型、36 个天体/空间站专属贴图与 5 个类型兜底、船票全息底纹、商务/经济座椅、尾焰、降落伞伞盖、四枚安检图标与抵达徽章全部独立成文件。界面中的火箭缩略图、助推选项、目的地列表/详情/船票、座椅俯视图、航行火箭与天体逼近、伞降伞盖、安检图标、点火尾焰与结果卡均已切换为加载这些贴图渲染，不再用 emoji 代替，并保留贴图缺失时的矢量兜底。",
             "v2.26.0" to "①星舰船票改圆角票面，打印先「一卡一卡」机械步进再顺滑吐出并整体放慢；②四款火箭 × 四种助推（单芯/双/四/六助推）均可独立选择，常规航程一律需工分抵押，第二步自由设置抵押金额，抵得越多回报越高、失败抵押全扣（邀请码改为自主勾选免押）；③点火先走「点火喊号程序」（五战位口令→10..1 倒计时→点火轰鸣蓄力，支持语音播报）喊完才正式起飞；④目的地扩充到 34 个真实天体/站位并修正近地与月球距离单位，按 D1–D12 均匀对数距离区间分档，推荐专注时长随距离正比增长（越远越久）；⑤设置页新增「星舰免费体验（1 分钟）」按钮，用简版单芯模型完整跑完流程且对工分、时长、统计零影响；⑥全渠道任务同槽自动去重（保留冲突弹窗显式「都保留」选择），专注抽题池、月度打款提醒与跨天复制均避免重复。",
             "v2.25.1" to "①各大银行 App 动账弹窗接入记账：支出与入账严格分开——银行消费/扣款记入支出账本，工资代发/转账打款记为「收入」分类（不计入月支出总额，账本单独显示收入合计）；②周末打款照常抓取并标注「周末打款」，识别工资/月供/房租/定投等每月固定打款规律，确认弹窗可一键勾选生成下月对应日期的准点核对提醒（遇小月自动取月末）；③金额识别自动跳过「账户余额」只取交易金额，严格拦截银行贷款额度、理财营销、优惠券、验证码和扣款失败通知；④线索导入模拟测试区新增银行周末打款/每月工资/快捷扣款 3 个脱敏模拟按钮可一键体验确认弹窗。",
@@ -1413,6 +1396,9 @@ fun ProfileScreen(
             title = { Text("AI 智能体 · MCP 日程联动", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink) },
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(TealSoft).padding(10.dp)) {
+                        Text("📱 兼容说明：暂时只支持小爱同学（小米手机）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealStrong)
+                    }
                     Text("把日程工具开放给手机上的 AI Agent：只要聊天内容涉及日程任务（如「帮我记一下明天下午三点交报告」「今天下午五点前…」），你不需要说出「朝夕」两个字，Agent 就会自动调用写入。",
                         fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = Ink)
 
@@ -1534,6 +1520,64 @@ fun ProfileScreen(
         onBanner("已添加 ${items.size} 项到日程（今日/日历已按时间排好）")
     })
     if (toolPlaceOpen) ClueImportDialog(state = state, onClose = { toolPlaceOpen = false })
+    if (showSuggestDialog) {
+        val sgCtx = androidx.compose.ui.platform.LocalContext.current
+        val sgScope = androidx.compose.runtime.rememberCoroutineScope()
+        var sgTitle by remember { mutableStateOf("") }
+        var sgBody by remember { mutableStateOf("") }
+        var sgBusy by remember { mutableStateOf(false) }
+        var sgMsg by remember { mutableStateOf("") }
+        var sgOk by remember { mutableStateOf(false) }
+        com.zhaoxi.app.ui.components.AnimatedAppDialog(onDismissRequest = { if (!sgBusy) showSuggestDialog = false }) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("💡 提出建议", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                    Text("关闭", fontFamily = Sans, fontSize = 12.sp, color = Teal, modifier = Modifier.clickable(enabled = !sgBusy) { showSuggestDialog = false }.padding(6.dp))
+                }
+                Text("你的建议会像问题反馈一样上传到云端 feedback 表（标记为「功能推荐」），我们会通过后台数据汇总整理你的点子。未登录也可提交。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                OutlinedTextField(
+                    value = sgTitle, onValueChange = { sgTitle = it.take(80) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("一句话标题（选填）", fontSize = 11.sp) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Ink, unfocusedTextColor = Ink, cursorColor = Teal,
+                        focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper
+                    )
+                )
+                OutlinedTextField(
+                    value = sgBody, onValueChange = { sgBody = it.take(2000) }, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                    label = { Text("希望增加或改进什么？写具体点更好采纳", fontSize = 11.sp) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Ink, unfocusedTextColor = Ink, cursorColor = Teal,
+                        focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = Paper, unfocusedContainerColor = Paper
+                    )
+                )
+                if (sgMsg.isNotBlank()) {
+                    Text(sgMsg, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (sgOk) Teal else com.zhaoxi.app.ui.theme.CoralStrong)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp)).background(PaperDeep).clickable(enabled = !sgBusy) { showSuggestDialog = false }, contentAlignment = Alignment.Center) {
+                        Text("取消", fontFamily = Sans, fontSize = 12.sp, color = Ink)
+                    }
+                    Box(
+                        Modifier.weight(2f).height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (sgBusy || sgBody.isBlank()) PaperDeep else InkSolid)
+                            .clickable(enabled = !sgBusy && sgBody.isNotBlank()) {
+                                sgBusy = true; sgMsg = ""
+                                sgScope.launch {
+                                    val (ok, msg) = com.zhaoxi.app.sync.CloudSyncExtras.submitFeedback(sgCtx, "feature", sgTitle.trim(), sgBody.trim(), "", false)
+                                    sgBusy = false; sgOk = ok; sgMsg = msg
+                                    if (ok) { sgTitle = ""; sgBody = "" }
+                                }
+                            }, contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (sgBusy) "正在上传云端…" else "提交建议到云端", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (sgBusy || sgBody.isBlank()) InkSoft else Lime)
+                    }
+                }
+            }
+        }
+    }
     if (showDeviceLayout) DeviceLayoutDialog(onSaved = { msg -> showDeviceLayout = false; layoutModeTick++; onBanner(msg) }, onClose = { showDeviceLayout = false })
     if (showToolsHub) ToolsHubDialog(initialTab = 0, onClose = { showToolsHub = false }, onBanner = onBanner)
     if (showHomeLayoutSettings) HomeLayoutSettingsDialog(onClose = { showHomeLayoutSettings = false })

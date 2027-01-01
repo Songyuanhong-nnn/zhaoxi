@@ -42,7 +42,7 @@ class V2260FeaturesTest {
             prev = p
             t += 20L
         }
-        assertTrue("步进段必须出现多次机械停稳平台（实测 $flatCount 段，期望 ≥6）", flatCount >= 6)
+        assertTrue("步进段必须出现卡 3 下的机械停稳平台（实测 $flatCount 段，期望 2..3）", flatCount in 2..3)
 
         // 后段顺滑连续：每隔 40ms 都应前进，没有停格平台
         var st = RocketFlightLogic.PRINT_STEP_PHASE_END_MS + 80L
@@ -144,7 +144,9 @@ class V2260FeaturesTest {
         assertFalse(FocusResult(25, true, false).silent)
 
         val prof = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/ProfileScreen.kt")
-        assertTrue(prof.contains("星舰免费体验（1 分钟）") && prof.contains("StarshipTrialEntry.requestStart(context)") && prof.contains("onOpenFocus()"))
+        assertFalse("设置页里的星舰免费体验 SettingRow 已移除", prof.contains("title = AppLang.t(\"星舰免费体验（1 分钟）\""))
+        val preViews = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipPreFlightViews.kt")
+        assertTrue("免费体验入口移到星舰 Section 内部小卡直接触发", preViews.contains("星舰免费体验（1 分钟）") && preViews.contains("clickable(onClick = onStartFreeTrial)"))
 
         val fe = readSrc("app/src/main/java/com/zhaoxi/app/focus/FocusEngine.kt")
         assertTrue(fe.contains("sessionSilent") && fe.contains("silent: Boolean = false"))
@@ -222,11 +224,12 @@ class V2260FeaturesTest {
         for (d in sortedByKm) {
             val m = d.recommendedMinutesOn(today)
             assertTrue("${d.nameZh} 推荐时长 $m 应 ≥ 前一个目的地 $lastMin", m >= lastMin)
-            assertTrue(m in 15..180)
+            assertTrue("最低不少于 30 分钟: $m", m in 30..180)
             lastMin = m
         }
         val distinctRecs = sortedByKm.map { it.recommendedMinutesOn(today) }.toSet()
         assertTrue("推荐时长档位应丰富（≥10 种），实际 $distinctRecs", distinctRecs.size >= 10)
+        assertTrue(AstroCatalog.suggestedMinutesForDistanceKm(390.0) >= 30)
         assertTrue(AstroCatalog.suggestedMinutesForDistanceKm(390.0) < AstroCatalog.suggestedMinutesForDistanceKm(384_400.0))
         assertTrue(AstroCatalog.suggestedMinutesForDistanceKm(384_400.0) < AstroCatalog.suggestedMinutesForDistanceKm(1.0e8))
         assertTrue(AstroCatalog.suggestedMinutesForDistanceKm(1.0e8) < AstroCatalog.suggestedMinutesForDistanceKm(4.25 * AstroCatalog.LY_KM))

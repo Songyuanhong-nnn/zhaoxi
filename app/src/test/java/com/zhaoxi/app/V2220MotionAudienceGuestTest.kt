@@ -190,7 +190,8 @@ class V2220MotionAudienceGuestTest {
         val webJsFile = File(rootJsFile.parentFile, "webapp/download-links.js")
         assertTrue(rootJsFile.readBytes().contentEquals(webJsFile.readBytes()))
         val js = rootJsFile.readText(Charsets.UTF_8)
-        assertTrue(js.contains("browser_download_url"))
+        assertFalse("官网脚本不得把 browser_download_url 直接写入 href 引导去 GitHub", js.contains("browser_download_url"))
+        assertTrue(js.contains("application/octet-stream") && js.contains("createObjectURL"))
         assertFalse("脚本绝不拼 latest/download 硬编码资产名", js.contains("releases/latest/download/"))
 
         val webappJs = read("docs/webapp/download-links.js")
