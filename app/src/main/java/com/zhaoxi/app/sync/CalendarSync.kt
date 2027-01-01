@@ -112,8 +112,14 @@ object CalendarSync {
 
     /** 只把用户在朝夕自己创建的日程镜像进手机日历；手机日历导入项/MCP 同步项绝不回写（否则手机日历里会出现两份并回灌成双份）。 */
     fun shouldMirrorToSystemCalendar(t: TaskItem): Boolean {
-        if (t.source in setOf("device_calendar", "festival", "mcp", "mcp_agent")) return false
-        if (t.id.startsWith("dc_") || t.id.startsWith("mcp")) return false
+        // MOCK 模拟任务：不论日历同步方向如何设置（双向/只推/只读/关），一律只在 App 内，绝不写入手机日历
+        if (com.zhaoxi.app.data.MockTaskLogic.isMock(t)) return false
+        // 手机日历导入项、内置节日与内置触发生成项、MCP / 云端 Agent 来源项绝不回写手机日历（防双写回灌与节日进系统日历）
+        val nonMirrorSources = setOf("device_calendar", "festival", "holiday", "builtin_festival", "work_schedule")
+        if (t.source in nonMirrorSources) return false
+        if (t.source.startsWith("mcp") || t.source.startsWith("festival")) return false
+        if (t.id.startsWith("dc_") || t.id.startsWith("mcp") || t.id.startsWith("mock_")) return false
+        if (t.id.startsWith("t-") || t.id.startsWith("fest") || t.id.startsWith("holiday_")) return false
         return true
     }
 

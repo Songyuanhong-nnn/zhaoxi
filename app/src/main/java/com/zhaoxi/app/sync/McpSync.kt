@@ -127,6 +127,9 @@ object McpSync {
             ProcessSchedule.normalizeHm(it.groupValues[2])
         }
         val kindRaw = o.optString("itemKind", "")
+        val rawSource = o.optString("source", "").trim()
+        // 凡从云端 MCP 拉下来的任务统一保留/规范为 mcp 来源（即便远端误写 manual 或空串，也不回写本机日历且纳入自动源判重）
+        val normSource = if (rawSource.startsWith("mcp")) rawSource else "mcp"
         val baseItem = TaskItem(
             id = o.optString("id", TaskStore.newId()),
             title = o.optString("title", "未命名事项"),
@@ -139,7 +142,7 @@ object McpSync {
             createdAt = o.optLong("createdAt", System.currentTimeMillis()),
             remindMinutes = o.optInt("remindMinutes", 30),
             note = note,
-            source = o.optString("source", "mcp"),
+            source = normSource,
             updatedAt = o.optLong("updatedAt", 0L),
             advanceRemindMins = o.optString("advanceRemindMins", "").split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..10080 }.distinct().sorted(),
             memoryPhoto = o.optString("memoryPhoto", ""),
@@ -171,6 +174,7 @@ object McpSync {
         for (i in 0 until remote.length()) {
             val o = remote.optJSONObject(i) ?: continue
             val rt = taskFromJson(o)
+            if (com.zhaoxi.app.data.MockTaskLogic.isMock(rt)) continue  // mock 测试任务绝不从云端回流
             val d = deleted[rt.id]
             if (d != null && d > rt.updatedAt) continue
             remoteList.add(rt)
@@ -178,26 +182,38 @@ object McpSync {
         for (rt in remoteList) {
             val cur = map[rt.id]
             if (cur != null) {
-                if (rt.updatedAt > cur.updatedAt) map[rt.id] = rt
+                if (rt.updatedAt > cur.updatedAt) map[rt.id] = rt.copy(done = cur.done || rt.done)
                 continue
             }
-            // 跨 id 内容去重：与本地已有（或已并入的远端）未完成同槽事项合并
-            val sameSlotKey = map.entries.firstOrNull { (_, ex) -> ex.id != rt.id && !ex.done && !rt.done && com.zhaoxi.app.data.ScheduleDedup.sameSlot(ex, rt) }?.key
+            // 跨 id 内容级判重（含一方已完成但属自动来源的情形：已完成同槽项同样拦截未完成副本复活）
+            val sameSlotKey = map.entries.firstOrNull { (_, ex) ->
+                com.zhaoxi.app.data.ScheduleDedup.crossSourceDuplicate(ex, rt) ||
+                    (!ex.done && !rt.done && com.zhaoxi.app.data.ScheduleDedup.sameSlot(ex, rt) && ex.id != rt.id)
+            }?.key
             if (sameSlotKey != null) {
                 val keep = map[sameSlotKey]!!
-                if (rt.updatedAt > keep.updatedAt) {
-                    // 吸收远端较新的修改到本地保留 id 上
-                    map[sameSlotKey] = rt.copy(id = keep.id, createdAt = keep.createdAt, source = keep.source)
+                if (!keep.done && rt.done && rt.updatedAt >= keep.updatedAt) {
+                    map[sameSlotKey] = keep.copy(done = true, updatedAt = rt.updatedAt)
+                } else if (!keep.done && !rt.done && rt.updatedAt > keep.updatedAt) {
+                    // 吸收远端较新的修改到本地保留 id 上（保留本地来源与 id 稳定）
+                    map[sameSlotKey] = rt.copy(id = keep.id, createdAt = keep.createdAt, source = keep.source, done = false)
                 }
                 droppedIds.add(rt.id)
                 continue
             }
             map[rt.id] = rt
         }
-        // 若本地自身已经存在跨 id 重复（历史版本残留），也折叠一次
+        // 若本地自身已经存在跨 id 重复（历史版本残留），也折叠一次（保留完成状态）
         val finalList = ArrayList<TaskItem>()
         for (t in map.values) {
-            if (!t.done && finalList.any { !it.done && com.zhaoxi.app.data.ScheduleDedup.sameSlot(it, t) }) {
+            val idx = finalList.indices.firstOrNull { i ->
+                val k = finalList[i]
+                com.zhaoxi.app.data.ScheduleDedup.crossSourceDuplicate(k, t) ||
+                    (!k.done && !t.done && k.id != t.id && com.zhaoxi.app.data.ScheduleDedup.sameSlot(k, t))
+            }
+            if (idx != null) {
+                val k = finalList[idx]
+                if (!k.done && t.done) finalList[idx] = k.copy(done = true)
                 droppedIds.add(t.id)
                 continue
             }

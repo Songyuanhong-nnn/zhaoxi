@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.ui.theme.StarUi
 
 import android.graphics.Paint
 import androidx.compose.animation.AnimatedVisibility
@@ -149,48 +150,48 @@ internal fun StageMapView(
     }
 
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(StarUi.Card).border(1.dp, StarUi.Line, RoundedCornerShape(24.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("🚀 星舰航程 · 强制深空专注", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text("四火箭 × 四助推 · 阶梯抵押回报 · 圆角步进抽纸船票", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                Text("🚀 星舰航程 · 强制深空专注", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
+                Text("四火箭 × 四助推 · 阶梯抵押回报 · 圆角步进抽纸船票", fontFamily = Sans, fontSize = 10.5.sp, color = StarUi.InkSoft)
             }
-            Text("工分 ${state.data.focus.coins}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealStrong)
+            Text("工分 ${state.data.focus.coins}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
         }
 
         // 解锁步骤横幅：正式火箭需累计专注满 60 分钟（不设工分门槛）；小火箭全员免费试用
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                .background(if (unlocked) TealSoft else PaperDeep)
-                .border(1.dp, if (unlocked) Teal else Line, RoundedCornerShape(14.dp)).padding(10.dp)
+                .background(if (unlocked) StarUi.TealSoft else StarUi.Subtle)
+                .border(1.dp, if (unlocked) Teal else StarUi.Line, RoundedCornerShape(14.dp)).padding(10.dp)
         ) {
             if (freeTrial) {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("🎁 1 分钟免费体验模式 · 最简单芯模型", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealStrong)
-                    Text("已固定最简配置：流萤灵巧舱 · 天宫近地航线 · 单芯直推 · 1 分钟时长。跟着流程完整走一遍选座、圆角抽票、安检、点火喊号与起飞即可；0 押金，工分、累计时长、中断与日志全部零影响。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = Ink)
-                    Box(Modifier.clip(RoundedCornerShape(10.dp)).background(CardWhite).clickable(onClick = onExitFreeTrial).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                        Text("退出体验 · 回正式模式", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("🎁 1 分钟免费体验模式 · 最简单芯模型", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
+                    Text("已固定最简配置：流萤灵巧舱 · 天宫近地航线 · 单芯直推 · 1 分钟时长。跟着流程完整走一遍选座、圆角抽票、安检、点火喊号与起飞即可；0 押金，工分、累计时长、中断与日志全部零影响。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = StarUi.Ink)
+                    Box(Modifier.clip(RoundedCornerShape(10.dp)).background(StarUi.Card).clickable(onClick = onExitFreeTrial).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Text("退出体验 · 回正式模式", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
                     }
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("第 1 步 · 选目的地、火箭、助推与航程时长", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = TealStrong)
-                    Text("四款火箭、四种助推都能选，出票均需工分抵押：第二步在 5 个固定档位中选档，档位越高净赚越多，失败抵押全部消失。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = Ink)
-                    Text("想先免费跑一遍流程？直接点下方「星舰免费体验（1 分钟）」小卡即可在本页一键开启。", fontFamily = Sans, fontSize = 10.sp, color = TealStrong, fontWeight = FontWeight.SemiBold)
+                    Text("第 1 步 · 选目的地、火箭、助推与航程时长", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
+                    Text("四款火箭、四种助推都能选，出票均需工分抵押：第二步在 5 个固定档位中选档，档位越高净赚越多，失败抵押全部消失。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = StarUi.Ink)
+                    Text("想先免费跑一遍流程？直接点下方「星舰免费体验（1 分钟）」小卡即可在本页一键开启。", fontFamily = Sans, fontSize = 10.sp, color = StarUi.TealStrong, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
 
         // 星图切换
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PaperDeep).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            listOf(0 to "🌌 银河系图", 1 to "🪐 今日行星", 2 to "🛰 近地轨道").forEach { (m, label) ->
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(StarUi.Subtle).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            listOf(3 to "中国地图", 2 to "近地轨道", 1 to "行星", 0 to "银河").forEach { (m, label) ->
                 val on = mapMode == m
                 Box(
                     Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (on) InkSolid else Color.Transparent).clickable { onMapMode(m) }.padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
-                ) { Text(label, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft, maxLines = 1) }
+                ) { Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else StarUi.InkSoft, maxLines = 1, softWrap = false) }
             }
         }
         StarshipSkyMap(
@@ -199,38 +200,39 @@ internal fun StageMapView(
                 if (AstroCatalog.canReachWithBooster(rocketModel, booster, AstroCatalog.destination(id))) onSelectDest(id)
                 else onHint("该目的地超出 ${rocketModel.shortName}+${booster.shortName} 组合推力射程上限，请换更高推力搭配")
             },
-            selectedSite = site, modifier = Modifier.fillMaxWidth().height(265.dp)
+            selectedSite = site, modifier = Modifier.fillMaxWidth().height(285.dp),
+            onSelectSite = onSelectSite
         )
-        Text("提示：近地轨道图上方的地球会随下方母港选择平滑自转定位；点轨道星标也可选目的地（超射程目标会提示换更高 Rank 火箭）。", fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
+        Text("标准中国地图完整含台湾岛、海南岛、钓鱼岛与南海诸岛（右侧附图含南沙群岛与南海断续线）；点发射场可切换母港。", fontFamily = Sans, fontSize = 10.sp, color = StarUi.InkFaint)
 
         // 发射母港（含随动小地球）
-        Text("发射母港（切换后地球自动转向对应位置）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text("发射母港（切换后地球自动转向对应位置）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
         LaunchSiteGlobePreview(site = site, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             AstroCatalog.launchSites.forEach { s ->
                 val on = s.id == site.id
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .background(if (on) TealSoft else Paper)
-                        .border(if (on) 1.4.dp else 1.dp, if (on) Teal else Line, RoundedCornerShape(12.dp))
+                        .background(if (on) StarUi.TealSoft else StarUi.Surface)
+                        .border(if (on) 1.4.dp else 1.dp, if (on) Teal else StarUi.Line, RoundedCornerShape(12.dp))
                         .clickable { onSelectSite(s.id) }.padding(vertical = 7.dp, horizontal = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(s.nameZh.take(2), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) TealStrong else Ink)
-                    Text(String.format(Locale.US, "%.1f°N", s.latDeg), fontFamily = Sans, fontSize = 9.sp, color = InkFaint)
+                    Text(s.nameZh.take(2), fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) StarUi.TealStrong else StarUi.Ink)
+                    Text(String.format(Locale.US, "%.1f°N", s.latDeg), fontFamily = Sans, fontSize = 9.sp, color = StarUi.InkFaint)
                 }
             }
         }
 
         // 四款火箭任选（全部需工分抵押）
-        Text("运载火箭（四款任选 · 均需工分抵押，抵得越多回报越多）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text("运载火箭（四款任选 · 均需工分抵押，抵得越多回报越多）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             AstroCatalog.rocketModels.forEach { m ->
                 val on = m.id == rocketModel.id
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                        .background(if (on) TealSoft else Paper)
-                        .border(if (on) 1.6.dp else 1.dp, if (on) Teal else Line, RoundedCornerShape(14.dp))
+                        .background(if (on) StarUi.TealSoft else StarUi.Surface)
+                        .border(if (on) 1.6.dp else 1.dp, if (on) Teal else StarUi.Line, RoundedCornerShape(14.dp))
                         .clickable {
                             if (!freeTrial) onSelectRocketModel(m.id) else onHint("免费体验固定使用简版流萤单芯模型；退出体验后可任选火箭")
                         }.padding(vertical = 7.dp, horizontal = 3.dp),
@@ -241,32 +243,32 @@ internal fun StageMapView(
                         Modifier.clip(RoundedCornerShape(6.dp)).background(InkSolid).padding(horizontal = 5.dp, vertical = 1.dp)
                     ) { Text("R${m.rank}", fontFamily = Sans, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = Lime) }
                     RocketMiniBadge(model = if (on) booster.applyTo(m) else m, modifier = Modifier.size(width = 38.dp, height = 40.dp))
-                    Text(m.shortName, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (on) TealStrong else Ink, maxLines = 1)
-                    Text("${AstroCatalog.minSeatDepositForRocket(m)} 工分起", fontFamily = Sans, fontSize = 8.sp, color = if (on) TealStrong else InkFaint, maxLines = 1)
+                    Text(m.shortName, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (on) StarUi.TealStrong else StarUi.Ink, maxLines = 1)
+                    Text("${AstroCatalog.minSeatDepositForRocket(m)} 工分起", fontFamily = Sans, fontSize = 8.sp, color = if (on) StarUi.TealStrong else StarUi.InkFaint, maxLines = 1)
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).padding(9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(rocketModel.nameZh + " · Rank ${rocketModel.rank}（${AstroCatalog.cabinSeatsForRocket(rocketModel.id).size} 席专属座舱）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
-            Text("基础射程：${rocketModel.rangeLabelZh} ｜ ${rocketModel.taglineZh}", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = InkSoft)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(StarUi.Surface).padding(9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(rocketModel.nameZh + " · Rank ${rocketModel.rank}（${AstroCatalog.cabinSeatsForRocket(rocketModel.id).size} 席专属座舱）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
+            Text("基础射程：${rocketModel.rangeLabelZh} ｜ ${rocketModel.taglineZh}", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = StarUi.InkSoft)
         }
         // 组合推力决定射程（火箭推力数值 + 助推附加推力数值 → 射程上限）
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(TealSoft).padding(horizontal = 10.dp, vertical = 7.dp)) {
-            Text("⚙ 推力搭配：" + AstroCatalog.maxReachableLabelFor(rocketModel, booster), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = TealStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(StarUi.TealSoft).padding(horizontal = 10.dp, vertical = 7.dp)) {
+            Text("⚙ 推力搭配：" + AstroCatalog.maxReachableLabelFor(rocketModel, booster), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = StarUi.TealStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
 
         // 星舰免费体验（1 分钟）入口移至星舰 Section 内部小卡（设置页不再放）
         if (!freeTrial) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Brush.horizontalGradient(listOf(TealSoft, Paper)))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Brush.horizontalGradient(listOf(StarUi.TealSoft, StarUi.Surface)))
                     .border(1.dp, Teal.copy(alpha = 0.45f), RoundedCornerShape(14.dp)).clickable(onClick = onStartFreeTrial).padding(horizontal = 11.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("🎁", fontSize = 20.sp)
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("星舰免费体验（1 分钟）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealStrong)
-                    Text("最简单芯模型完整跑一遍流程 · 0 押金 · 正式工分/时长零影响", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
+                    Text("星舰免费体验（1 分钟）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
+                    Text("最简单芯模型完整跑一遍流程 · 0 押金 · 正式工分/时长零影响", fontFamily = Sans, fontSize = 9.5.sp, color = StarUi.InkSoft)
                 }
                 Box(Modifier.clip(RoundedCornerShape(50)).background(TealBtn).padding(horizontal = 10.dp, vertical = 5.dp)) {
                     Text("立即体验", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -275,14 +277,14 @@ internal fun StageMapView(
         }
 
         // 四种助推器独立可选
-        Text("助推构型（四种助推推力任选 · 与火箭推力相加组合决定射程）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text("助推构型（四种助推推力任选 · 与火箭推力相加组合决定射程）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             AstroCatalog.boosterOptions.forEach { b ->
                 val on = b.id == booster.id
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .background(if (on) TealSoft else Paper)
-                        .border(if (on) 1.4.dp else 1.dp, if (on) Teal else Line, RoundedCornerShape(12.dp))
+                        .background(if (on) StarUi.TealSoft else StarUi.Surface)
+                        .border(if (on) 1.4.dp else 1.dp, if (on) Teal else StarUi.Line, RoundedCornerShape(12.dp))
                         .clickable {
                             if (!freeTrial) onSelectBooster(b.id) else onHint("免费体验固定用最简单芯模型，不含外挂助推")
                         }.padding(vertical = 7.dp, horizontal = 3.dp),
@@ -290,39 +292,39 @@ internal fun StageMapView(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     StarshipBoosterOptionIcon(b.id, Modifier.size(38.dp))
-                    Text(b.shortName, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) TealStrong else Ink, maxLines = 1)
-                    Text("${b.boosterCount} 台助推", fontFamily = Sans, fontSize = 8.5.sp, color = InkFaint, maxLines = 1)
-                    Text("推力+${b.thrustValue.toInt()}", fontFamily = Sans, fontSize = 8.5.sp, color = if (on) TealStrong else InkFaint, maxLines = 1)
-                    Text(if (b.profitRateBonus > 0) "利率+${(b.profitRateBonus * 100).toInt()}%" else "基准利率", fontFamily = Sans, fontSize = 8.sp, color = InkSoft, maxLines = 1)
+                    Text(b.shortName, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) StarUi.TealStrong else StarUi.Ink, maxLines = 1)
+                    Text("${b.boosterCount} 台助推", fontFamily = Sans, fontSize = 8.5.sp, color = StarUi.InkFaint, maxLines = 1)
+                    Text("推力+${b.thrustValue.toInt()}", fontFamily = Sans, fontSize = 8.5.sp, color = if (on) StarUi.TealStrong else StarUi.InkFaint, maxLines = 1)
+                    Text(if (b.profitRateBonus > 0) "利率+${(b.profitRateBonus * 100).toInt()}%" else "基准利率", fontFamily = Sans, fontSize = 8.sp, color = StarUi.InkSoft, maxLines = 1)
                 }
             }
         }
 
         if (freeTrial) {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(TealSoft).padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("计划航行专注时长", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-                Text("1 分钟（免费体验固定）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealStrong)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(StarUi.TealSoft).padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("计划航行专注时长", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink, modifier = Modifier.weight(1f))
+                Text("1 分钟（免费体验固定）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
             }
         } else {
         // 专注时长：随目的地距离比例自动匹配推荐值，仍支持 5 的倍数微调与直接输入
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("计划航行专注时长", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-            Text("最低 30 分钟 · 不少于推荐值", fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
+            Text("计划航行专注时长", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink, modifier = Modifier.weight(1f))
+            Text("最低 30 分钟 · 不少于推荐值", fontFamily = Sans, fontSize = 10.sp, color = StarUi.InkFaint)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(30, 45, 60, 90, 120).forEach { m ->
                 val on = durationMin == m
                 val belowRec = m < recDurationMin
                 Box(
-                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) InkSolid else PaperDeep)
+                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) InkSolid else StarUi.Subtle)
                         .clickable { safeDurationChange(m) }.padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
-                ) { Text("${m}分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else if (belowRec) InkFaint else Ink) }
+                ) { Text("${m}分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else if (belowRec) StarUi.InkFaint else StarUi.Ink) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clip(RoundedCornerShape(10.dp)).background(PaperDeep).clickable { safeDurationChange(RocketFlightLogic.normalizeCustomDuration(durationMin - 5)) }.padding(horizontal = 13.dp, vertical = 9.dp)) {
-                Text("-5", fontSize = 11.sp, color = Ink, fontWeight = FontWeight.Bold)
+            Box(Modifier.clip(RoundedCornerShape(10.dp)).background(StarUi.Subtle).clickable { safeDurationChange(RocketFlightLogic.normalizeCustomDuration(durationMin - 5)) }.padding(horizontal = 13.dp, vertical = 9.dp)) {
+                Text("-5", fontSize = 11.sp, color = StarUi.Ink, fontWeight = FontWeight.Bold)
             }
             OutlinedTextField(
                 value = durationInput,
@@ -333,24 +335,24 @@ internal fun StageMapView(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 keyboardActions = KeyboardActions(onDone = { commitDurationInput() }),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Ink, unfocusedTextColor = Ink, focusedLabelColor = TealStrong, unfocusedLabelColor = InkSoft,
-                    cursorColor = Teal, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite
+                    focusedTextColor = StarUi.Ink, unfocusedTextColor = StarUi.Ink, focusedLabelColor = StarUi.TealStrong, unfocusedLabelColor = StarUi.InkSoft,
+                    cursorColor = Teal, focusedBorderColor = Teal, unfocusedBorderColor = StarUi.Line, focusedContainerColor = StarUi.Card, unfocusedContainerColor = StarUi.Card
                 )
             )
             Box(
                 Modifier.clip(RoundedCornerShape(10.dp)).background(InkSolid).clickable { commitDurationInput() }.padding(horizontal = 13.dp, vertical = 11.dp)
             ) { Text("设定", fontSize = 11.sp, color = Lime, fontWeight = FontWeight.Bold) }
-            Box(Modifier.clip(RoundedCornerShape(10.dp)).background(PaperDeep).clickable { safeDurationChange(RocketFlightLogic.normalizeCustomDuration(durationMin + 5)) }.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                Text("+5", fontSize = 11.sp, color = Ink, fontWeight = FontWeight.Bold)
+            Box(Modifier.clip(RoundedCornerShape(10.dp)).background(StarUi.Subtle).clickable { safeDurationChange(RocketFlightLogic.normalizeCustomDuration(durationMin + 5)) }.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                Text("+5", fontSize = 11.sp, color = StarUi.Ink, fontWeight = FontWeight.Bold)
             }
         }
 
         val recMin = selectedDest.recommendedMinutesOn(todayDate)
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (durationMin == recMin) TealSoft else Paper).padding(horizontal = 10.dp, vertical = 7.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (durationMin == recMin) StarUi.TealSoft else StarUi.Surface).padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("距离正比推荐：${recMin} 分钟（距离越远时长越长）", fontFamily = Sans, fontSize = 10.sp, color = if (durationMin == recMin) TealStrong else InkSoft, modifier = Modifier.weight(1f))
+            Text("距离正比推荐：${recMin} 分钟（距离越远时长越长）", fontFamily = Sans, fontSize = 10.sp, color = if (durationMin == recMin) StarUi.TealStrong else StarUi.InkSoft, modifier = Modifier.weight(1f))
             if (durationMin != recMin) {
                 Box(Modifier.clip(RoundedCornerShape(50)).background(TealBtn).clickable { safeDurationChange(recMin) }.padding(horizontal = 9.dp, vertical = 4.dp)) {
                     Text("采用推荐", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -361,7 +363,7 @@ internal fun StageMapView(
         }
         // 目的地列表：展开收起 + 按当前火箭射程可达性提示
         val canReachSelected = AstroCatalog.canReachWithBooster(rocketModel, booster, selectedDest)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paper).border(1.dp, Line, RoundedCornerShape(16.dp)), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StarUi.Surface).border(1.dp, StarUi.Line, RoundedCornerShape(16.dp)), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Row(
                 Modifier.fillMaxWidth().clickable { destListOpen = !destListOpen }.padding(horizontal = 11.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -371,15 +373,15 @@ internal fun StageMapView(
                 }
                 Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("目的地：" + selectedDest.nameZh, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("目的地：" + selectedDest.nameZh, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (canReachSelected) "今日距离 " + selectedDest.distanceLabelOn(todayDate) + " · D${selectedDest.rangeBandOn(todayDate)} 档 · 推荐 ${selectedDest.recommendedMinutesOn(todayDate)} 分（当前 $durationMin 分）"
                         else "超出 ${rocketModel.shortName}+${booster.shortName} 射程 · 点展开换目标或换高射程火箭/助推",
-                        fontFamily = Sans, fontSize = 10.sp, color = if (canReachSelected) InkSoft else CoralStrong, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        fontFamily = Sans, fontSize = 10.sp, color = if (canReachSelected) StarUi.InkSoft else StarUi.CoralStrong, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
-                Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    Text(if (destListOpen) "收起 ∧" else "展开列表 ∨", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TealStrong)
+                Box(Modifier.clip(RoundedCornerShape(50)).background(StarUi.TealSoft).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Text(if (destListOpen) "收起 ∧" else "展开列表 ∨", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
                 }
             }
             AnimatedVisibility(
@@ -396,15 +398,15 @@ internal fun StageMapView(
                             lastShownBand = dBand
                             Text(
                                 "距离区间 D$dBand · " + AstroCatalog.formatDistanceKm(AstroCatalog.rangeBandLowerKm(dBand)) + " ~ " + AstroCatalog.formatDistanceKm(AstroCatalog.rangeBandUpperKm(dBand)),
-                                fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TealStrong,
+                                fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong,
                                 modifier = Modifier.padding(top = 4.dp, bottom = 1.dp)
                             )
                         }
                         val on = d.id == selectedDest.id
                         val reachable = AstroCatalog.canReachWithBooster(rocketModel, booster, d)
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) TealSoft else CardWhite)
-                                .border(if (on) 1.4.dp else 1.dp, if (on) Teal else Line, RoundedCornerShape(12.dp))
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) StarUi.TealSoft else StarUi.Card)
+                                .border(if (on) 1.4.dp else 1.dp, if (on) Teal else StarUi.Line, RoundedCornerShape(12.dp))
                                 .clickable {
                                     if (reachable) {
                                         onSelectDest(d.id)
@@ -418,14 +420,14 @@ internal fun StageMapView(
                             StarshipBodyIcon(d, Modifier.size(34.dp))
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(d.nameZh, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (reachable) Ink else InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(d.nameZh, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (reachable) StarUi.Ink else StarUi.InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     if (reachable) "今日距离 " + d.distanceLabelOn(todayDate)
                                     else "距离档 D$dBand · 需更高 Rank 火箭或更强助推",
-                                    fontFamily = Sans, fontSize = 9.5.sp, color = if (reachable) InkSoft else CoralStrong, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    fontFamily = Sans, fontSize = 9.5.sp, color = if (reachable) StarUi.InkSoft else StarUi.CoralStrong, maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text("推荐 ${d.recommendedMinutesOn(todayDate)} 分", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = if (reachable) TealStrong else InkFaint)
+                            Text("推荐 ${d.recommendedMinutesOn(todayDate)} 分", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = if (reachable) StarUi.TealStrong else StarUi.InkFaint)
                         }
                     }
                 }
@@ -433,19 +435,19 @@ internal fun StageMapView(
         }
 
         // 选中目的地详细卡（真实参数与来源可溯源）
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paper).padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StarUi.Surface).padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StarshipBodyIcon(selectedDest, Modifier.size(46.dp))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(selectedDest.nameZh, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Text(selectedDest.orbitalHeightOrPeriodZh, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = TealStrong)
+                    Text(selectedDest.nameZh, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
+                    Text(selectedDest.orbitalHeightOrPeriodZh, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = StarUi.TealStrong)
                 }
             }
-            Text(selectedDest.descriptionZh, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
-            Text("数据来源：${selectedDest.sourceUrl}", fontFamily = Sans, fontSize = 9.sp, color = TealStrong)
-            Text("航线说明：距离为真实天文参数；航行过程按专注时长做时间尺度映射（不宣称几十分钟实飞数光年）。", fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 13.sp, color = InkFaint)
-            Text("建议航行时长：" + selectedDest.recommendedMinutesOn(todayDate) + " 分钟（随距离正比增长，距离越远专注用时越长）", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = TealStrong)
+            Text(selectedDest.descriptionZh, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = StarUi.InkSoft)
+            Text("数据来源：${selectedDest.sourceUrl}", fontFamily = Sans, fontSize = 9.sp, color = StarUi.TealStrong)
+            Text("航线说明：距离为真实天文参数；航行过程按专注时长做时间尺度映射（不宣称几十分钟实飞数光年）。", fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 13.sp, color = StarUi.InkFaint)
+            Text("建议航行时长：" + selectedDest.recommendedMinutesOn(todayDate) + " 分钟（随距离正比增长，距离越远专注用时越长）", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = StarUi.TealStrong)
         }
 
         Box(
@@ -468,22 +470,22 @@ internal fun StageMapView(
 
         // 星舰航空日志：展开默认仅最新 5 条，其余点击再展开
         Row(Modifier.fillMaxWidth().clickable(onClick = onToggleLogs).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("📔 星舰航空日志", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-            Text(if (logsOpen) "收起 ∧" else "展开 ∨", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealStrong)
+            Text("📔 星舰航空日志", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink, modifier = Modifier.weight(1f))
+            Text(if (logsOpen) "收起 ∧" else "展开 ∨", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
         }
         if (logsOpen) {
             val logs = remember(logVersion) { StarshipLogStore.load(ctx) }
             if (logs.isEmpty()) {
-                Text("还没有航空日志，完成一次星舰航程就会盖下第一枚抵达印章。", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+                Text("还没有航空日志，完成一次星舰航程就会盖下第一枚抵达印章。", fontFamily = Sans, fontSize = 11.sp, color = StarUi.InkSoft)
             } else {
                 val shown = if (logsShowAll) logs else logs.take(5)
                 shown.forEach { l ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("${l.destName} · 舱位 ${l.seatCode} · ${l.minutes} 分钟", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                            Text("${l.dateIso} · ${l.ticketNo}", fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
+                            Text("${l.destName} · 舱位 ${l.seatCode} · ${l.minutes} 分钟", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = StarUi.Ink)
+                            Text("${l.dateIso} · ${l.ticketNo}", fontFamily = Sans, fontSize = 9.5.sp, color = StarUi.InkFaint)
                         }
-                        Text(if (l.result == "COMPLETED") "已抵达" else "已伞降", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (l.result == "COMPLETED") TealStrong else com.zhaoxi.app.ui.theme.CoralStrong)
+                        Text(if (l.result == "COMPLETED") "已抵达" else "已伞降", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (l.result == "COMPLETED") StarUi.TealStrong else StarUi.CoralStrong)
                     }
                 }
                 if (logs.size > 5) {
@@ -493,7 +495,7 @@ internal fun StageMapView(
                     ) {
                         Text(
                             if (logsShowAll) "收起较早记录（仅留最新 5 条）∧" else "默认展示最新 5 条 · 再展开更早的 ${logs.size - 5} 条 ∨",
-                            fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = TealStrong
+                            fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = StarUi.TealStrong
                         )
                     }
                 }
@@ -743,16 +745,16 @@ internal fun StageCabinView(
     val effDep = customDeposit.takeIf { it > 0 } ?: minDep
 
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(StarUi.Card).border(1.dp, StarUi.Line, RoundedCornerShape(24.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (freeTrial) "💺 第 2 步 · 确认体验座位" else "💺 第 2 步 · 选座与工分抵押", fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-            Box(Modifier.clip(RoundedCornerShape(8.dp)).background(TealSoft).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                Text("Rank ${rocketModel.rank} · ${seats.size} 席", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TealStrong)
+            Text(if (freeTrial) "💺 第 2 步 · 确认体验座位" else "💺 第 2 步 · 选座与工分抵押", fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink, modifier = Modifier.weight(1f))
+            Box(Modifier.clip(RoundedCornerShape(8.dp)).background(StarUi.TealSoft).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                Text("Rank ${rocketModel.rank} · ${seats.size} 席", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
             }
         }
-        Text("$layoutDesc。当前助推：${booster.shortName}。直接在俯视图上点选座位。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkSoft)
+        Text("$layoutDesc。当前助推：${booster.shortName}。直接在俯视图上点选座位。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = StarUi.InkSoft)
 
         SeatTopViewCanvas(
             seats = seats,
@@ -765,7 +767,7 @@ internal fun StageCabinView(
 
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                .background(if (selectedSeat.seatClass == AstroCatalog.SeatClass.BUSINESS) Paper else TealSoft)
+                .background(if (selectedSeat.seatClass == AstroCatalog.SeatClass.BUSINESS) StarUi.Surface else StarUi.TealSoft)
                 .border(1.dp, if (selectedSeat.seatClass == AstroCatalog.SeatClass.BUSINESS) Color(0xFFD99A2B) else Teal, RoundedCornerShape(16.dp))
                 .padding(11.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -777,59 +779,59 @@ internal fun StageCabinView(
                     Text(selectedSeat.seatClass.labelZh, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
                 Spacer(Modifier.width(7.dp))
-                Text("${selectedSeat.code} · ${selectedSeat.nameZh}", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${selectedSeat.code} · ${selectedSeat.nameZh}", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(selectedSeat.descZh, fontFamily = Sans, fontSize = 11.sp, lineHeight = 15.sp, color = InkSoft)
-            Text("视角：${viewKindLabel(selectedSeat.viewKind)} ｜ 底押基准 ${minDep} 工分", fontFamily = Sans, fontSize = 10.5.sp, color = Ink)
+            Text(selectedSeat.descZh, fontFamily = Sans, fontSize = 11.sp, lineHeight = 15.sp, color = StarUi.InkSoft)
+            Text("视角：${viewKindLabel(selectedSeat.viewKind)} ｜ 底押基准 ${minDep} 工分", fontFamily = Sans, fontSize = 10.5.sp, color = StarUi.Ink)
         }
 
         // 第二步核心：5 个固定档位（只能选不能输入；最低底押、最高上限 = 3 倍底押）
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PaperDeep).padding(12.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StarUi.Subtle).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (!freeTrial) {
-                Text("选择抵押档位（最低 ${minDep} 工分 · 最高上限 ${tiers.lastOrNull()?.first ?: minDep} 工分，共 ${tiers.size} 个固定档位）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text("只能点选下面档位，不支持手动输入或滑杆；押得多回报高，失败抵押全部消失。", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                Text("选择抵押档位（最低 ${minDep} 工分 · 最高上限 ${tiers.lastOrNull()?.first ?: minDep} 工分，共 ${tiers.size} 个固定档位）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
+                Text("只能点选下面档位，不支持手动输入或滑杆；押得多回报高，失败抵押全部消失。", fontFamily = Sans, fontSize = 10.sp, color = StarUi.InkSoft)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     tiers.forEach { (dep, _, _) ->
                         val sel = effDep == dep || (!tiers.any { it.first == effDep } && dep == minDep)
                         Column(
                             Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                .background(if (sel) InkSolid else CardWhite)
-                                .border(1.dp, if (sel) Teal else Line, RoundedCornerShape(12.dp))
+                                .background(if (sel) InkSolid else StarUi.Card)
+                                .border(1.dp, if (sel) Teal else StarUi.Line, RoundedCornerShape(12.dp))
                                 .clickable { onDepositChange(dep) }.padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(if (dep == minDep) "底押" else if (dep == tiers.last().first) "最高" else "第 ${tierDeps.indexOf(dep) + 1} 档", fontFamily = Sans, fontSize = 8.5.sp, color = if (sel) Lime else InkSoft, maxLines = 1)
-                            Text("$dep", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (sel) Lime else Ink, maxLines = 1)
+                            Text(if (dep == minDep) "底押" else if (dep == tiers.last().first) "最高" else "第 ${tierDeps.indexOf(dep) + 1} 档", fontFamily = Sans, fontSize = 8.5.sp, color = if (sel) Lime else StarUi.InkSoft, maxLines = 1)
+                            Text("$dep", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (sel) Lime else StarUi.Ink, maxLines = 1)
                         }
                     }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(CardWhite).padding(8.dp)) {
-                        Text("抵押投入", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
-                        Text("${rideQuote.depositCoins} 工分", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(StarUi.Card).padding(8.dp)) {
+                        Text("抵押投入", fontFamily = Sans, fontSize = 9.5.sp, color = StarUi.InkSoft)
+                        Text("${rideQuote.depositCoins} 工分", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink, maxLines = 1)
                     }
-                    Column(Modifier.weight(1.35f).clip(RoundedCornerShape(10.dp)).background(TealSoft).padding(8.dp)) {
-                        Text("本档净赚（回报+专注）", fontFamily = Sans, fontSize = 9.sp, color = TealStrong, maxLines = 1)
-                        Text("+${rideQuote.stakeProfitCoins + rideQuote.focusRewardCoins} 工分", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealStrong, maxLines = 1)
+                    Column(Modifier.weight(1.35f).clip(RoundedCornerShape(10.dp)).background(StarUi.TealSoft).padding(8.dp)) {
+                        Text("本档净赚（回报+专注）", fontFamily = Sans, fontSize = 9.sp, color = StarUi.TealStrong, maxLines = 1)
+                        Text("+${rideQuote.stakeProfitCoins + rideQuote.focusRewardCoins} 工分", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong, maxLines = 1)
                     }
-                    Column(Modifier.weight(1.15f).clip(RoundedCornerShape(10.dp)).background(CoralSoft).padding(8.dp)) {
-                        Text("失败抵押损失", fontFamily = Sans, fontSize = 9.5.sp, color = CoralStrong)
-                        Text("-${rideQuote.depositCoins} 工分", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CoralStrong, maxLines = 1)
+                    Column(Modifier.weight(1.15f).clip(RoundedCornerShape(10.dp)).background(StarUi.CoralSoft).padding(8.dp)) {
+                        Text("失败抵押损失", fontFamily = Sans, fontSize = 9.5.sp, color = StarUi.CoralStrong)
+                        Text("-${rideQuote.depositCoins} 工分", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = StarUi.CoralStrong, maxLines = 1)
                     }
                 }
-                Text("平均每档净赚约 +$avgNetGain 工分（按 5 档平均：净赚 = 抵押回报 ${rideQuote.stakeProfitCoins} + 专注工分 ${rideQuote.focusRewardCoins}，本金另退）。", fontFamily = Sans, fontSize = 10.sp, color = Ink, lineHeight = 14.sp)
-                Text("抵达总计回账 ${rideQuote.totalArriveGainCoins} 工分 = 本金 ${rideQuote.depositCoins} + 净赚 ${rideQuote.stakeProfitCoins + rideQuote.focusRewardCoins}；后台划掉 App 或中途失败抵押全部扣除。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = CoralStrong)
+                Text("平均每档净赚约 +$avgNetGain 工分（按 5 档平均：净赚 = 抵押回报 ${rideQuote.stakeProfitCoins} + 专注工分 ${rideQuote.focusRewardCoins}，本金另退）。", fontFamily = Sans, fontSize = 10.sp, color = StarUi.Ink, lineHeight = 14.sp)
+                Text("抵达总计回账 ${rideQuote.totalArriveGainCoins} 工分 = 本金 ${rideQuote.depositCoins} + 净赚 ${rideQuote.stakeProfitCoins + rideQuote.focusRewardCoins}；后台划掉 App 或中途失败抵押全部扣除。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = StarUi.CoralStrong)
                 if (userCoins < rideQuote.depositCoins) {
-                    Text("当前工分 $userCoins 低于所选档位 ${rideQuote.depositCoins}，请改选更低的抵押档位。", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = CoralStrong)
+                    Text("当前工分 $userCoins 低于所选档位 ${rideQuote.depositCoins}，请改选更低的抵押档位。", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = StarUi.CoralStrong)
                 }
             } else {
-                Text("免费体验专用：0 工分抵押、0 回报，跑完流程正式数据零变化。", fontFamily = Sans, fontSize = 10.5.sp, color = TealStrong)
+                Text("免费体验专用：0 工分抵押、0 回报，跑完流程正式数据零变化。", fontFamily = Sans, fontSize = 10.5.sp, color = StarUi.TealStrong)
             }
-            Text(rideQuote.explainZh, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = InkSoft)
+            Text(rideQuote.explainZh, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = StarUi.InkSoft)
             if (!freeTrial && rideQuote.insufficient) {
                 Box(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(TealBtn).clickable(onClick = onStartFreeTrial).padding(vertical = 10.dp),
@@ -839,8 +841,8 @@ internal fun StageCabinView(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-                Text("← 换航线", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(StarUi.Subtle).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Text("← 换航线", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
             }
             Box(Modifier.weight(2f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable(onClick = onNext), contentAlignment = Alignment.Center) {
                 Text(if (rideQuote.canIssue) (if (freeTrial) "确认体验座位 · 去抽船票 →" else "确认座位与档位 · 去抽船票 →") else "预览抽纸船票动画 →", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime, maxLines = 1)
@@ -935,7 +937,7 @@ private fun SeatTopViewCanvas(
         val ecoBoxH = (yBot - ecoBoxTop).coerceAtLeast(120.dp.toPx())
         drawRoundRect(Color(0xFF0F2C38), topLeft = Offset(w * 0.12f, ecoBoxTop), size = Size(w * 0.76f, ecoBoxH), cornerRadius = CornerRadius(12f))
         drawNativeText(
-            if (isTrialCabin) "免费体验简版座舱 · 0 押金演练" else "经济舱 ECONOMY · 抵押金额第二步可调",
+            if (isTrialCabin) "免费体验简版座舱 · 0 押金演练" else "经济舱 ECONOMY · 固定 5 档抵押",
             cx, ecoBoxTop + 12.dp.toPx(), 8.5f, density, 0xFF7DD3FC.toInt()
         )
 
@@ -993,8 +995,15 @@ private fun DrawScope.drawSeatShape(
     if (selected) {
         drawRoundRect(Color(0xFFFFFFFF), topLeft = Offset(left - 2.5f, top - 2.5f), size = Size(w + 5f, h + 5f), cornerRadius = CornerRadius(10f), style = Stroke(width = 2.2f * density * 0.6f))
     }
-    val txtCol = if (selected || isBusiness) 0xFF1A1205.toInt() else 0xFFFFFFFF.toInt()
-    drawNativeText(s.code, left + w / 2, top + h * 0.74f, if (isBusiness) 9f else 8.2f, density, txtCol, bold = true)
+    // 座位贴图覆盖底色后，字色不能再按矢量 bg 计算：统一加高对比胶囊底衬保证任何贴图下都清晰可读
+    val pillW = (w * 0.88f).coerceAtMost(46.dp.toPx())
+    val pillH = 12.5.dp.toPx()
+    val cxCode = left + w / 2f
+    val cyCode = top + h * 0.74f - pillH * 0.34f
+    val pillBg = if (selected) Color(0xFFFFE082) else Color(0xE6121E36)
+    drawRoundRect(pillBg, topLeft = Offset(cxCode - pillW / 2f, cyCode - pillH / 2f), size = Size(pillW, pillH), cornerRadius = CornerRadius(pillH / 2f, pillH / 2f))
+    val txtCol = if (selected) 0xFF1A1205.toInt() else 0xFFFFFFFF.toInt()
+    drawNativeText(s.code, cxCode, cyCode + pillH * 0.34f, if (isBusiness) 8.8f else 8.0f, density, txtCol, bold = true)
     return r
 }
 
@@ -1102,7 +1111,7 @@ internal fun StageTicketView(
         }
 
         Box(
-            Modifier.fillMaxWidth().padding(horizontal = 5.dp).height(ticketH).clip(RoundedCornerShape(16.dp)).background(PaperDeep)
+            Modifier.fillMaxWidth().padding(horizontal = 5.dp).height(ticketH).clip(RoundedCornerShape(16.dp)).background(StarUi.Subtle)
         ) {
             Box(
                 Modifier.fillMaxWidth().height(ticketH)
@@ -1123,16 +1132,16 @@ internal fun StageTicketView(
             value = alias, onValueChange = onAliasChange, singleLine = true, modifier = Modifier.fillMaxWidth(),
             label = { Text("乘客代号（仅本机显示）", fontSize = 11.sp) },
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Ink, unfocusedTextColor = Ink, focusedLabelColor = TealStrong, unfocusedLabelColor = InkSoft,
-                cursorColor = Teal, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite
+                focusedTextColor = StarUi.Ink, unfocusedTextColor = StarUi.Ink, focusedLabelColor = StarUi.TealStrong, unfocusedLabelColor = StarUi.InkSoft,
+                cursorColor = Teal, focusedBorderColor = Teal, unfocusedBorderColor = StarUi.Line, focusedContainerColor = StarUi.Card, unfocusedContainerColor = StarUi.Card
             )
         )
 
-        Column(Modifier.fillMaxWidth().heightIn(min = 74.dp).clip(RoundedCornerShape(14.dp)).background(if (!quote.canIssue) CoralSoft else TealSoft).padding(11.dp)) {
-            Text(quote.explainZh, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = Ink)
+        Column(Modifier.fillMaxWidth().heightIn(min = 74.dp).clip(RoundedCornerShape(14.dp)).background(if (!quote.canIssue) StarUi.CoralSoft else StarUi.TealSoft).padding(11.dp)) {
+            Text(quote.explainZh, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = StarUi.Ink)
             if (quote.mode == RocketFlightLogic.TicketMode.NORMAL_DEPOSIT && quote.canIssue) {
                 Spacer(Modifier.height(3.dp))
-                Text("投入 ${quote.depositCoins} → 抵达到账 ${quote.totalArriveGainCoins}｜失败净亏 ${quote.depositCoins}", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("投入 ${quote.depositCoins} → 抵达到账 ${quote.totalArriveGainCoins}｜失败净亏 ${quote.depositCoins}", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
@@ -1144,17 +1153,17 @@ internal fun StageTicketView(
                 else -> ""
             }
             if (hintMsg.isNotEmpty()) {
-                Text(hintMsg, fontFamily = Sans, fontSize = 9.5.sp, color = if (inlineHint.isNotBlank()) CoralStrong else InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(hintMsg, fontFamily = Sans, fontSize = 9.5.sp, color = if (inlineHint.isNotBlank()) StarUi.CoralStrong else StarUi.InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(14.dp)).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-                Text("← 重选座位", fontFamily = Sans, fontSize = 11.5.sp, color = Ink, maxLines = 1)
+            Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(StarUi.Card).border(1.dp, StarUi.Line, RoundedCornerShape(14.dp)).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Text("← 重选座位", fontFamily = Sans, fontSize = 11.5.sp, color = StarUi.Ink, maxLines = 1)
             }
             val canIssue = quote.canIssue && printDone
             Box(
-                Modifier.weight(2f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(if (canIssue) InkSolid else PaperDeep)
+                Modifier.weight(2f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(if (canIssue) InkSolid else StarUi.Subtle)
                     .clickable {
                         if (canIssue) onIssue()
                         else onHint(
@@ -1174,7 +1183,7 @@ internal fun StageTicketView(
                     quote.depositCoins >= 1000 -> "领船票（抵 ${quote.depositCoins}）"
                     else -> "领票（抵 ${quote.depositCoins}）· 安检 →"
                 }
-                Text(label, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (canIssue) Lime else InkSoft, maxLines = 1, softWrap = false)
+                Text(label, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (canIssue) Lime else StarUi.InkSoft, maxLines = 1, softWrap = false)
             }
         }
     }

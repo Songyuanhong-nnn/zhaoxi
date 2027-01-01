@@ -71,11 +71,42 @@ object ScheduleDedup {
     fun fingerprintOfParts(date: String, title: String, time: String?): String =
         "$date|${cleanTitle(title)}|${normTime(time).orEmpty()}"
 
-    private val AUTO_SOURCES = setOf("device_calendar", "festival", "mcp", "mcp_agent", "clue", "clue_auto")
+    private val AUTO_SOURCES = setOf("device_calendar", "festival", "mcp", "mcp_agent", "mcp_cloud", "clue", "clue_auto", "work_schedule")
 
-    /** 是否为自动同步/外部线索来源（区别于用户在 App 里手输的 manual 任务）。 */
-    fun isAutoSyncSource(t: TaskItem): Boolean =
-        t.source in AUTO_SOURCES || t.source.startsWith("mcp") || t.id.startsWith("dc_") || t.id.startsWith("mcp")
+    /** 是否为自动同步/外部线索来源（区别于用户在 App 里手输的 manual 任务；mock 永不视为普通自动源）。 */
+    fun isAutoSyncSource(t: TaskItem): Boolean {
+        if (MockTaskLogic.isMock(t)) return false
+        return t.source in AUTO_SOURCES || t.source.startsWith("mcp") || t.id.startsWith("dc_") || t.id.startsWith("mcp") || t.id.startsWith("t-")
+    }
+
+    private fun minutesOfDay(hm: String?): Int? {
+        val n = normTime(hm) ?: return null
+        val parts = n.split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull() ?: return null
+        val m = parts.getOrNull(1)?.toIntOrNull() ?: return null
+        return h * 60 + m
+    }
+
+    /**
+     * 跨源同步判重（用于 MCP / 日历自动同步链路，比手动 partitionDuplicates 更防重）：
+     * - 同日期 + 清洗标题重叠；
+     * - 时间相容（相等或一方无时间），或双方均为自动源且一方为 MCP 来源、开始时间差 ≤ 20 分钟（容忍 Agent 两次解析微差）；
+     * - 纯手动两条不互相判重；mock 绝不参与跨源合并。
+     */
+    fun crossSourceDuplicate(a: TaskItem, b: TaskItem): Boolean {
+        if (a.id == b.id || a.date != b.date) return false
+        if (MockTaskLogic.isMock(a) || MockTaskLogic.isMock(b)) return false
+        if (!isAutoSyncSource(a) && !isAutoSyncSource(b)) return false
+        if (!titlesOverlap(a.title, b.title)) return false
+        if (timesCompatible(a.time, b.time)) return true
+        val ma = minutesOfDay(a.time)
+        val mb = minutesOfDay(b.time)
+        if (ma != null && mb != null) {
+            val oneMcp = a.source.startsWith("mcp") || b.source.startsWith("mcp")
+            if (oneMcp && kotlin.math.abs(ma - mb) <= 20) return true
+        }
+        return false
+    }
 
     /**
      * 折叠已存在的跨来源同槽重复（典型：MCP 同步一条 + 手机日历自动导入一条、或同一事件被写成「09:00 进程 + 全天任务」两份）。
@@ -85,20 +116,23 @@ object ScheduleDedup {
      * - 优先保留带具体开始时间、且为进程（自动结束）的条目，避免留下含糊的全天版本。
      * 返回 Pair(折叠后列表, 被丢弃 id -> 保留 id 映射)。
      */
-    fun collapseAutoSourceDuplicates(tasks: List<TaskItem>): Pair<List<TaskItem>, Map<String, String>> {
+    fun collapseAutoSourceDuplicates(tasks: List<TaskItem>, forceKeepIds: Set<String> = emptySet()): Pair<List<TaskItem>, Map<String, String>> {
         val kept = ArrayList<TaskItem>()
         val removedMap = LinkedHashMap<String, String>()
         fun score(t: TaskItem): Int =
-            (if (ProcessSchedule.normalizeHm(t.time) != null) 20 else 0) +
+            (if (t.done) 40 else 0) +   // 已完成状态优先保留，防止已完成日程/进程/节日被未完成副本顶掉或并存
+                (if (ProcessSchedule.normalizeHm(t.time) != null) 20 else 0) +
                 (if (t.isProcessItem) 6 else 0) +
                 (if (t.source != "device_calendar" && t.source != "festival") 3 else 0) +
                 (if (ProcessSchedule.normalizeHm(t.endTime) != null) 2 else 0)
 
         for (t in tasks) {
-            if (t.done) { kept.add(t); continue }
+            if (MockTaskLogic.isMock(t)) { kept.add(t); continue }
+            if (t.id in forceKeepIds) { kept.add(t); continue }
             val idx = kept.indices.firstOrNull { i ->
                 val k = kept[i]
-                !k.done && sameSlot(k, t) && (isAutoSyncSource(k) || isAutoSyncSource(t))
+                k.id !in forceKeepIds && (if (t.done) isAutoSyncSource(t) && isAutoSyncSource(k) else isAutoSyncSource(k) || isAutoSyncSource(t)) &&
+                    (crossSourceDuplicate(k, t) || (k.id != t.id && !k.done && !t.done && sameSlot(k, t) && (isAutoSyncSource(k) || isAutoSyncSource(t))))
             }
             if (idx == null) {
                 kept.add(t)
@@ -107,7 +141,9 @@ object ScheduleDedup {
                 val preferNew = score(t) > score(old)
                 val winner = if (preferNew) t else old
                 val loser = if (preferNew) old else t
-                val merged = if (winner.endTime.isNullOrBlank() && loser.endTime != null) winner.copy(endTime = loser.endTime) else winner
+                val mergedDone = winner.done || loser.done
+                val mergedBase = if (winner.endTime.isNullOrBlank() && loser.endTime != null) winner.copy(endTime = loser.endTime) else winner
+                val merged = if (mergedBase.done != mergedDone) mergedBase.copy(done = mergedDone) else mergedBase
                 kept[idx] = merged
                 removedMap[loser.id] = winner.id
                 val chainKeys = removedMap.entries.filter { it.value == loser.id }.map { it.key }

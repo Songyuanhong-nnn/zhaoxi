@@ -94,7 +94,7 @@ class V2220MotionAudienceGuestTest {
         assertTrue(ma.contains("AudienceStore.load(appContext)"))
         assertTrue(ma.contains("visible = showPermissionCheck"))
         val rhythm = read("src/main/java/com/zhaoxi/app/ui/screens/RhythmScreen.kt")
-        assertTrue(rhythm.contains(".sectionTransition(focusMode)"))
+        assertTrue(rhythm.contains(".sectionTransition(focusMode,") || rhythm.contains(".sectionTransition(focusMode)"))
         val course = read("src/main/java/com/zhaoxi/app/ui/screens/CourseScreen.kt")
         assertTrue(course.contains(".sectionTransition(tab)"))
         val cal = read("src/main/java/com/zhaoxi/app/ui/screens/CalendarScreen.kt")

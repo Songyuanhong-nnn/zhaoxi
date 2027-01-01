@@ -127,7 +127,7 @@ class V2145FixesTest {
             val src = f.readText(Charsets.UTF_8)
             assertTrue(src.contains("if (tk.done) { onToggleTask(tk.id); onOpenChange(\"__none__\") } else confirmDoneTask = tk"))
             assertTrue(src.contains("确认完成这个任务？"))
-            assertTrue(src.contains("if (t != null) { onToggleTask(t.id); onOpenChange(\"__none__\") }"))
+            assertTrue(src.contains("onToggleTask(t.id); onOpenChange(\"__none__\")") && src.contains("TodayCompletionGate.canMarkDoneFromSlot"))
         }
         assertFalse(false)
     }

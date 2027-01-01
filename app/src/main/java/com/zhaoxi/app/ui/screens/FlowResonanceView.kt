@@ -15,6 +15,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -575,22 +579,29 @@ fun FlowResonanceView(
                 }
 
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(15, 25, 45, 60).forEach { m ->
-                        val on = duration == m
-                        PressBox(
-                            onClick = { onDurationChange(m) },
-                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) InkSolid else PaperDeep).padding(vertical = 9.dp)
-                        ) {
-                            Text("${m}分", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(15, 25, 45, 60, 90).forEach { m ->
+                            val on = duration == m
+                            PressBox(
+                                onClick = { onDurationChange(m) },
+                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) InkSolid else PaperDeep).padding(vertical = 8.dp)
+                            ) { Text("${m}分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft) }
                         }
                     }
-                    val isC = duration !in listOf(15, 25, 45, 60)
-                    PressBox(
-                        onClick = onCustomDuration,
-                        modifier = Modifier.weight(1.2f).clip(RoundedCornerShape(50)).background(if (isC) InkSolid else PaperDeep).padding(vertical = 9.dp)
-                    ) {
-                        Text(if (isC) "${duration}分" else AppLang.t("自定义", "Custom"), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (isC) Lime else InkSoft)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(120, 180, 240, 300).forEach { m ->
+                            val on = duration == m
+                            PressBox(
+                                onClick = { onDurationChange(m) },
+                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) InkSolid else PaperDeep).padding(vertical = 8.dp)
+                            ) { Text("${m}分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft) }
+                        }
+                        val isC = duration !in listOf(15, 25, 45, 60, 90, 120, 180, 240, 300)
+                        PressBox(
+                            onClick = onCustomDuration,
+                            modifier = Modifier.weight(1.1f).clip(RoundedCornerShape(50)).background(if (isC) InkSolid else PaperDeep).padding(vertical = 8.dp)
+                        ) { Text(if (isC) "${duration}分" else AppLang.t("自定义", "Custom"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (isC) Lime else InkSoft) }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -1102,32 +1113,62 @@ fun TownFocusFusionPanel(
                     Text(if (FocusEngine.taskTitle.isBlank()) "或点我从今天的作业/任务里选一件 →" else "已选任务：${FocusEngine.taskTitle}（点我更换）", fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft, maxLines = 1)
                 }
 
-                // 时长
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(15, 20, 25, 45, 60).forEach { m ->
-                        val on = duration == m
-                        PressBox(onClick = { onDurationChange(m) }, modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) InkSolid else PaperDeep).padding(vertical = 8.dp)) {
-                            Text("${m}分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft)
+                // 时长（覆盖到 300 分钟，直接对应下方 9 档晶石色阶）
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(15, 20, 25, 45, 60).forEach { m ->
+                            val on = duration == m
+                            PressBox(onClick = { onDurationChange(m) }, modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) InkSolid else PaperDeep).padding(vertical = 8.dp)) {
+                                Text("${m}分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft)
+                            }
                         }
                     }
-                    val isC = duration !in listOf(15, 20, 25, 45, 60)
-                    PressBox(onClick = onCustomDuration, modifier = Modifier.weight(1.15f).clip(RoundedCornerShape(50)).background(if (isC) InkSolid else PaperDeep).padding(vertical = 9.dp)) {
-                        Text(if (isC) "${duration}分" else "自定义", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (isC) Lime else InkSoft)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(90, 120, 180, 300).forEach { m ->
+                            val on = duration == m
+                            PressBox(onClick = { onDurationChange(m) }, modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) InkSolid else PaperDeep).padding(vertical = 8.dp)) {
+                                Text("${m}分", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft)
+                            }
+                        }
+                        val isC = duration !in listOf(15, 20, 25, 45, 60, 90, 120, 180, 300)
+                        PressBox(onClick = onCustomDuration, modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (isC) InkSolid else PaperDeep).padding(vertical = 8.dp)) {
+                            Text(if (isC) "${duration}分" else "自定义", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (isC) Lime else InkSoft)
+                        }
                     }
                 }
-                // 晶石台 7 档晶体档次实时预览：时间越长越偏紫，20 分与 25 分明确分属不同档
+                // 晶石台 9 档晶体档次实时预览 + 15–300 分钟完整色带指示（时间越长越偏紫，20 与 25 分仍分属不同档）
                 run {
+                    val tierCount = AttentionResonance.CRYSTAL_TIER_COUNT
                     val ct = AttentionResonance.crystalTierForMinutes(duration)
                     val ch = AttentionResonance.crystalHueForMinutes(duration)
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(Color.hsv(ch, 0.58f, 0.92f)))
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("第 ${ct.index}/7 档 · ${ct.nameZh}（时长区间 ${ct.rangeLabel}）", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                            Text("共 7 档 · 时间越长越偏紫（青绿→蓝→紫）", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(Color.hsv(ch, 0.62f, 0.88f)))
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("第 ${ct.index}/$tierCount 档 · ${ct.nameZh}（时长区间 ${ct.rangeLabel}）", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                Text("共 $tierCount 档 · 覆盖到 300 分钟，时间越长越偏紫（青绿→蓝→深紫）", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
+                            }
+                        }
+                        // 9 档全色带（宽度按各档分钟跨度比例分配），圆点标出当前所选时长在 1–300 分钟中的精确位置
+                        BoxWithConstraints(Modifier.fillMaxWidth().height(24.dp)) {
+                            val fullW = maxWidth
+                            Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp))) {
+                                AttentionResonance.crystalTiers.forEach { tier ->
+                                    val span = (tier.maxMinutes - tier.minMinutes + 1).toFloat()
+                                    Box(Modifier.weight(span).fillMaxHeight().background(Color.hsv(tier.baseHue, 0.62f, 0.88f)))
+                                }
+                            }
+                            val posRatio = ((duration.coerceIn(1, 300) - 1) / 299f)
+                            Box(
+                                Modifier.offset(x = fullW * posRatio - 5.dp, y = (-2).dp).size(16.dp)
+                                    .clip(CircleShape).background(Color.White).border(3.dp, Color(0xFF1E293B), CircleShape)
+                            )
+                            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("15 分钟", fontFamily = Sans, fontSize = 8.sp, color = InkFaint)
+                                Text("180 分钟", fontFamily = Sans, fontSize = 8.sp, color = InkFaint)
+                                Text("300 分钟", fontFamily = Sans, fontSize = 8.sp, color = InkFaint)
+                            }
                         }
                     }
                 }

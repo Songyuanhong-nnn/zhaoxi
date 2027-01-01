@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.ui.theme.StarUi
 
 import android.Manifest
 import androidx.compose.ui.text.style.TextAlign
@@ -112,7 +113,7 @@ fun StarshipFocusPanel(
     val today = LocalDate.now()
 
     var stage by rememberSaveable { mutableStateOf("map") }
-    var mapMode by rememberSaveable { mutableIntStateOf(2) }
+    var mapMode by rememberSaveable { mutableIntStateOf(3) }
     var destId by rememberSaveable { mutableStateOf("tianhe") }
     var seatId by rememberSaveable { mutableStateOf("e_05c") }
     var siteId by rememberSaveable { mutableStateOf("wenchang") }
@@ -567,7 +568,7 @@ fun StarshipFocusPanel(
                     title = if (freeTrialMode) "体验火箭已伞降安全着陆" else "返回舱已伞降安全着陆",
                     subtitle = if (freeTrialMode) "免费体验演练中止（正式账户无任何影响）" else "本次航程失败：已交抵押全部扣除，不返还本金与回报",
                     dest = dest, seat = seat,
-                    ticketNo = ticketNo, accent = Coral, bgColor = CoralSoft,
+                    ticketNo = ticketNo, accent = Coral, bgColor = StarUi.CoralSoft,
                     bodyLines = if (freeTrialMode) listOf(
                         "触发原因：$ejectReason",
                         "免费体验专用 silent 结算：未扣任何工分、未记中断次数、未写累计专注时长。",
@@ -594,7 +595,7 @@ fun StarshipFocusPanel(
                         title = if (freeTrialMode) "1 分钟免费体验圆满完成" else "欢迎抵达 · ${dest.nameZh}",
                         subtitle = if (freeTrialMode) "全流程演练已走完，正式账户数据零改动" else "本次星舰航程圆满完成，欢迎回到现实世界",
                         dest = dest, seat = seat,
-                        ticketNo = ticketNo, accent = Teal, bgColor = TealSoft,
+                        ticketNo = ticketNo, accent = Teal, bgColor = StarUi.TealSoft,
                         stampScale = arrivedStampScale,
                         bodyLines = if (freeTrialMode) listOf(
                             "已完整走通：航线确认 → 穿云 → 选座 → 圆角步进抽纸船票 → 四段安检 → 发射自检 → 点火喊号 → 1 分钟飞行 → 抵达盖章。",
@@ -629,13 +630,13 @@ fun StarshipFocusPanel(
         if (showStartRuleDialog) {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { showStartRuleDialog = false },
-                containerColor = CardWhite, shape = RoundedCornerShape(24.dp),
-                title = { Text("进入第一步前请确认航行规则", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
+                containerColor = StarUi.Card, shape = RoundedCornerShape(24.dp),
+                title = { Text("进入第一步前请确认航行规则", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("1. 本次星舰强制专注过程需要开启飞行模式并关闭 WiFi 与移动数据，过程中会断网，微信/消息/联网功能将暂时无法使用。", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = Ink)
-                        Text("2. 强制专注期间不得切去使用其他软件；网络违规超时或后台划掉/删除 App，本次航程立即作废，已交抵押全部消失。", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = CoralStrong)
-                        Text("3. 星舰挑战最低航行 30 分钟，且设定时长只能多于或等于所选目的地的推荐时长。", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = InkSoft)
+                        Text("1. 本次星舰强制专注过程需要开启飞行模式并关闭 WiFi 与移动数据，过程中会断网，微信/消息/联网功能将暂时无法使用。", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = StarUi.Ink)
+                        Text("2. 强制专注期间不得切去使用其他软件；网络违规超时或后台划掉/删除 App，本次航程立即作废，已交抵押全部消失。", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = StarUi.CoralStrong)
+                        Text("3. 星舰挑战最低航行 30 分钟，且设定时长只能多于或等于所选目的地的推荐时长。", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = StarUi.InkSoft)
                     }
                 },
                 confirmButton = {
@@ -647,8 +648,8 @@ fun StarshipFocusPanel(
                     }
                 },
                 dismissButton = {
-                    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(PaperDeep).clickable { showStartRuleDialog = false }.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        Text("先不开始", fontFamily = Sans, fontSize = 12.sp, color = Ink)
+                    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(StarUi.Subtle).clickable { showStartRuleDialog = false }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text("先不开始", fontFamily = Sans, fontSize = 12.sp, color = StarUi.Ink)
                     }
                 }
             )
@@ -671,13 +672,13 @@ private fun StagePreflightView(
     if (showIgniteConfirm) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showIgniteConfirm = false },
-            containerColor = CardWhite, shape = RoundedCornerShape(24.dp),
-            title = { Text("确认点火发射？", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            containerColor = StarUi.Card, shape = RoundedCornerShape(24.dp),
+            title = { Text("确认点火发射？", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("目的地：${dest.nameZh}", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                    Text("航行时长：$durationMin 分钟（强制专注）｜本次抵押：${depositTextZh.ifBlank { "已交抵押" }}", fontFamily = Sans, fontSize = 11.5.sp, color = Ink)
-                    Text("确认后将立即进入「点火待命与喊号程序」（各号报告 → 10..1 倒计时 → 点火），全部喊完才正式起飞计时。途中请保持飞行模式、关闭 WiFi 与移动数据，不要切去使用其他软件；后台划掉 App 将直接作废并没收抵押。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                    Text("目的地：${dest.nameZh}", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = StarUi.Ink)
+                    Text("航行时长：$durationMin 分钟（强制专注）｜本次抵押：${depositTextZh.ifBlank { "已交抵押" }}", fontFamily = Sans, fontSize = 11.5.sp, color = StarUi.Ink)
+                    Text("确认后将立即进入「点火待命与喊号程序」（各号报告 → 10..1 倒计时 → 点火），全部喊完才正式起飞计时。途中请保持飞行模式、关闭 WiFi 与移动数据，不要切去使用其他软件；后台划掉 App 将直接作废并没收抵押。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = StarUi.InkSoft)
                 }
             },
             confirmButton = {
@@ -689,41 +690,41 @@ private fun StagePreflightView(
                 }
             },
             dismissButton = {
-                Box(Modifier.clip(RoundedCornerShape(12.dp)).background(PaperDeep).clickable { showIgniteConfirm = false }.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text("再检查一下", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Box(Modifier.clip(RoundedCornerShape(12.dp)).background(StarUi.Subtle).clickable { showIgniteConfirm = false }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text("再检查一下", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
                 }
             }
         )
     }
 
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, if (!violation) Teal else Line, RoundedCornerShape(24.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(StarUi.Card).border(1.dp, if (!violation) Teal else StarUi.Line, RoundedCornerShape(24.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("📡 发射前飞行模式硬自检", fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-            Text(if (!violation) "准予发射" else "条件未满足", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (!violation) TealStrong else CoralStrong)
+            Text("📡 发射前飞行模式硬自检", fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink, modifier = Modifier.weight(1f))
+            Text(if (!violation) "准予发射" else "条件未满足", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (!violation) StarUi.TealStrong else StarUi.CoralStrong)
         }
-        Text("星舰强制规则：必须开启飞行模式、关闭 WiFi、关闭移动数据。状态自动实时同步；确认点火后从下一步开始进入待命与喊号。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+        Text("星舰强制规则：必须开启飞行模式、关闭 WiFi、关闭移动数据。状态自动实时同步；确认点火后从下一步开始进入待命与喊号。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = StarUi.InkSoft)
 
         GuardRow("1 · 开启飞行模式", env.airplaneModeOn, if (env.airplaneModeOn) "飞行模式已开启" else "飞行模式尚未开启（去系统开启）", "去开启飞行模式", onOpenAirplane)
         GuardRow("2 · 关闭 WiFi", !env.wifiEnabled, if (!env.wifiEnabled) "WiFi 已关闭" else "WiFi 仍处于开启状态", "去关闭 WiFi", onOpenWifi)
         GuardRow("3 · 关闭移动数据", !env.cellularOn, if (!env.cellularOn) "移动数据已关闭" else "检测到移动数据仍开启/可用", "去网络设置关闭", onOpenAirplane)
 
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (env.bluetoothOn) LimeSoft else Paper).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("🎧 蓝牙：${if (env.bluetoothOn) "已开启（舱内可用，不判违规）" else "已关闭（不影响通行）"}", fontFamily = Sans, fontSize = 10.5.sp, color = Ink, modifier = Modifier.weight(1f))
-            Text("系统蓝牙", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TealStrong, modifier = Modifier.clickable(onClick = onOpenSystemBt).padding(4.dp))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (env.bluetoothOn) StarUi.LimeSoft else StarUi.Surface).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("🎧 蓝牙：${if (env.bluetoothOn) "已开启（舱内可用，不判违规）" else "已关闭（不影响通行）"}", fontFamily = Sans, fontSize = 10.5.sp, color = StarUi.Ink, modifier = Modifier.weight(1f))
+            Text("系统蓝牙", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong, modifier = Modifier.clickable(onClick = onOpenSystemBt).padding(4.dp))
         }
 
-        Text("航段：${dest.nameZh} ｜ 座位 ${seat.code} ｜ $durationMin 分钟", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+        Text("航段：${dest.nameZh} ｜ 座位 ${seat.code} ｜ $durationMin 分钟", fontFamily = Sans, fontSize = 11.sp, color = StarUi.InkSoft)
         // 未达标原因单独放在按钮上方一行提示，绝不塞进按钮导致文字超框
         Text(
             if (violation) "未达标原因：" + RocketFlightLogic.violationReasons(env).joinToString("、") + "（达标后点右侧按钮确认点火）" else "待命就绪：点击下方「确认是否点火」，弹窗确认后进入点火喊号",
-            fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = if (violation) CoralStrong else TealStrong
+            fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = if (violation) StarUi.CoralStrong else StarUi.TealStrong
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f).height(60.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-                Text("返回安检", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, textAlign = TextAlign.Center)
+            Box(Modifier.weight(1f).height(60.dp).clip(RoundedCornerShape(14.dp)).background(StarUi.Subtle).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Text("返回安检", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink, maxLines = 1, textAlign = TextAlign.Center)
             }
             Box(
-                Modifier.weight(1.35f).height(60.dp).clip(RoundedCornerShape(14.dp)).background(if (!violation) InkSolid else PaperDeep)
+                Modifier.weight(1.35f).height(60.dp).clip(RoundedCornerShape(14.dp)).background(if (!violation) InkSolid else StarUi.Subtle)
                     .clickable {
                         if (!violation) showIgniteConfirm = true
                         else onRefresh()
@@ -734,7 +735,7 @@ private fun StagePreflightView(
                 Text(
                     if (violation) "确认是否点火\n未达标不可点火" else "确认是否点火\n已达标 · 点此确认",
                     fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
-                    color = if (violation) CoralStrong else Lime, maxLines = 2, softWrap = false, textAlign = TextAlign.Center
+                    color = if (violation) StarUi.CoralStrong else Lime, maxLines = 2, softWrap = false, textAlign = TextAlign.Center
                 )
             }
         }
@@ -743,7 +744,7 @@ private fun StagePreflightView(
 
 @Composable
 private fun GuardRow(title: String, ok: Boolean, status: String, actionLabel: String, onClick: () -> Unit) {
-    val bg by animateColorAsState(if (ok) TealSoft else CoralSoft, tween(240), label = "guardBg")
+    val bg by animateColorAsState(if (ok) StarUi.TealSoft else StarUi.CoralSoft, tween(240), label = "guardBg")
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(bg).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.width(22.dp).height(22.dp).clip(CircleShape).background(if (ok) Teal else Coral),
@@ -751,8 +752,8 @@ private fun GuardRow(title: String, ok: Boolean, status: String, actionLabel: St
         ) { Box(Modifier.width(6.dp).height(6.dp).clip(CircleShape).background(Color.White)) }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-            Text(status, fontFamily = Sans, fontSize = 10.sp, color = if (ok) TealStrong else CoralStrong)
+            Text(title, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
+            Text(status, fontFamily = Sans, fontSize = 10.sp, color = if (ok) StarUi.TealStrong else StarUi.CoralStrong)
         }
         if (!ok) {
             Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable(onClick = onClick).padding(horizontal = 11.dp, vertical = 8.dp)) {
@@ -842,9 +843,7 @@ private fun StageInFlightView(
             Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xB80B1324)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (paused) "轨道滑行 " else "航行剩余 ", fontFamily = Sans, fontSize = 12.sp, color = Color(0xFFBAE6FD))
-                    Crossfade(targetState = remainClock, animationSpec = tween(600, easing = LinearEasing), label = "clockFade") { ck ->
-                        Text(ck, fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    }
+                    Text(remainClock, fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
                 }
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xB81E293B)).padding(horizontal = 9.dp, vertical = 5.dp)) {
@@ -852,9 +851,7 @@ private fun StageInFlightView(
                 }
             }
             Box(Modifier.align(Alignment.TopCenter).padding(top = 46.dp).clip(RoundedCornerShape(50)).background(Color(0xC41E293B)).padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
-                Crossfade(targetState = dispTel.phase.labelZh, animationSpec = tween(450, easing = LinearEasing), label = "phaseFade") { ph ->
-                    Text(ph, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7DD3FC), maxLines = 1)
-                }
+                Text(dispTel.phase.labelZh, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7DD3FC), maxLines = 1)
             }
         }
 
@@ -866,52 +863,50 @@ private fun StageInFlightView(
             TeleFadeBox("高度/轨道", altText, Modifier.weight(1f))
             TeleFadeBox("过载", gText, Modifier.weight(0.8f))
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CardWhite).padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(StarUi.Card).padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("航程进度", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("航程进度", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
                 Spacer(Modifier.width(4.dp))
-                Crossfade(targetState = "${(((FocusEngine.totalSec - FocusEngine.remainSec).coerceAtLeast(0) * 100) / maxOf(1, FocusEngine.totalSec))}%", animationSpec = tween(450), label = "pctFade") { pTxt ->
-                    Text(pTxt, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealStrong)
-                }
+                Text("${(((FocusEngine.totalSec - FocusEngine.remainSec).coerceAtLeast(0) * 100) / maxOf(1, FocusEngine.totalSec))}%", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong, maxLines = 1)
                 Spacer(Modifier.weight(1f))
                 Crossfade(targetState = "参考里程 ${AstroCatalog.formatDistanceKm(dispTel.remainingKm)}", animationSpec = tween(450), label = "remFade") { rTxt ->
-                    Text(rTxt, fontFamily = Sans, fontSize = 10.sp, color = TealStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(rTxt, fontFamily = Sans, fontSize = 10.sp, color = StarUi.TealStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
+            Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)).background(StarUi.Subtle)) {
                 Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(7.dp).clip(RoundedCornerShape(50)).background(Teal))
             }
-            Text(if (dest.kind == AstroCatalog.DestKind.SPACE_STATION) "近地轨道距离按真实轨道高度呈现；速度峰值 7.8 km/s 为第一宇宙速度。" else "行星/恒星距离为真实天文数值，航行速度按专注时长做时间尺度映射（模拟星舰时间流速）。", fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 13.sp, color = InkFaint)
+            Text(if (dest.kind == AstroCatalog.DestKind.SPACE_STATION) "近地轨道距离按真实轨道高度呈现；速度峰值 7.8 km/s 为第一宇宙速度。" else "行星/恒星距离为真实天文数值，航行速度按专注时长做时间尺度映射（模拟星舰时间流速）。", fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 13.sp, color = StarUi.InkFaint)
         }
 
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PaperDeep).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(StarUi.Subtle).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(0 to "🛰 航程态势与说明", 1 to "📻 舱内蓝牙通信").forEach { (k, label) ->
                 val on = subTab == k
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) InkSolid else Color.Transparent).clickable { subTab = k }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    Text(label, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else Ink)
+                    Text(label, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else StarUi.Ink)
                 }
             }
         }
 
         if (subTab == 0) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardWhite).padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(tel.phase.labelZh, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text(phaseExplain(tel.phase, dest), fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StarUi.Card).padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(tel.phase.labelZh, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
+                Text(phaseExplain(tel.phase, dest), fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = StarUi.InkSoft)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(PaperDeep).clickable(onClick = onTogglePause), contentAlignment = Alignment.Center) {
-                        Text(if (paused) "继续计时（守卫仍开）" else "暂停计时", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(StarUi.Subtle).clickable(onClick = onTogglePause), contentAlignment = Alignment.Center) {
+                        Text(if (paused) "继续计时（守卫仍开）" else "暂停计时", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
                     }
-                    Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(CoralSoft).clickable(onClick = onAbandonManual), contentAlignment = Alignment.Center) {
-                        Text("主动中止航程", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CoralStrong)
+                    Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(StarUi.CoralSoft).clickable(onClick = onAbandonManual), contentAlignment = Alignment.Center) {
+                        Text("主动中止航程", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.CoralStrong)
                     }
                 }
             }
         } else {
             // 一键式蓝牙舱内简报室：自动监听 + 附近扫描 + 已配对合并 + 自定义文字与快捷短语
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("📻 舱内蓝牙直连简报室（无需 WiFi / 流量，不触发违规）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(TealSoft).padding(9.dp)) {
-                    Text(BluetoothCabinBridge.statusText, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 14.sp, color = TealStrong)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StarUi.Card).border(1.dp, StarUi.Line, RoundedCornerShape(16.dp)).padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("📻 舱内蓝牙直连简报室（无需 WiFi / 流量，不触发违规）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(StarUi.TealSoft).padding(9.dp)) {
+                    Text(BluetoothCabinBridge.statusText, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 14.sp, color = StarUi.TealStrong)
                 }
 
                 Box(
@@ -943,13 +938,13 @@ private fun StageInFlightView(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(PaperDeep).clickable {
+                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(StarUi.Subtle).clickable {
                             runCatching { btEnableLauncher.launch(StarshipEnvMonitor.bluetoothEnableIntent()) }
                         }.padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
-                    ) { Text("打开蓝牙开关", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                    ) { Text("打开蓝牙开关", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink) }
                     Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(PaperDeep).clickable {
+                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(StarUi.Subtle).clickable {
                             runCatching {
                                 val it = Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
                                     .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 60)
@@ -957,13 +952,13 @@ private fun StageInFlightView(
                             }
                         }.padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
-                    ) { Text("让同伴搜到我（60秒）", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                    ) { Text("让同伴搜到我（60秒）", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink) }
                     Box(
-                        Modifier.clip(RoundedCornerShape(10.dp)).background(PaperDeep).clickable {
+                        Modifier.clip(RoundedCornerShape(10.dp)).background(StarUi.Subtle).clickable {
                             ctx.startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
                         }.padding(horizontal = 10.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center
-                    ) { Text("系统蓝牙", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                    ) { Text("系统蓝牙", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink) }
                 }
 
                 // 合并已配对与附近发现的设备（去重地址）
@@ -974,23 +969,23 @@ private fun StageInFlightView(
                     for (n in BluetoothCabinBridge.nearbyFound) if (out.none { it.address == n.address }) out.add(n)
                     out
                 }
-                Text("可连接设备（${mergedDevices.size}）：点击设备直接连，未配对设备由系统弹一次配对确认。已隐藏耳机/手表外设。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = InkSoft)
+                Text("可连接设备（${mergedDevices.size}）：点击设备直接连，未配对设备由系统弹一次配对确认。已隐藏耳机/手表外设。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = StarUi.InkSoft)
                 if (mergedDevices.isEmpty()) {
-                    Text(if (BluetoothCabinBridge.discovering) "正在搜索附近设备，请让同伴也停在星舰页并打开蓝牙…" else "暂未发现舱友设备：两台手机都进星舰页后点上方「一键准备并扫描」，对方点「让同伴搜到我」即可被找到（模拟器无蓝牙射频仅展示空列表）。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = InkFaint)
+                    Text(if (BluetoothCabinBridge.discovering) "正在搜索附近设备，请让同伴也停在星舰页并打开蓝牙…" else "暂未发现舱友设备：两台手机都进星舰页后点上方「一键准备并扫描」，对方点「让同伴搜到我」即可被找到（模拟器无蓝牙射频仅展示空列表）。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = StarUi.InkFaint)
                 } else {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         mergedDevices.take(10).forEach { d ->
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Paper).clickable { BluetoothCabinBridge.connect(ctx, d.address) }.padding(horizontal = 10.dp, vertical = 8.dp),
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(StarUi.Surface).clickable { BluetoothCabinBridge.connect(ctx, d.address) }.padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("📱", fontSize = 13.sp)
                                 Spacer(Modifier.width(7.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(d.name, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(if (d.isPaired) "已配对 · 蓝牙直连" else "附近新发现 · 点击配对并连接", fontFamily = Sans, fontSize = 9.sp, color = InkFaint)
+                                    Text(d.name, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = StarUi.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(if (d.isPaired) "已配对 · 蓝牙直连" else "附近新发现 · 点击配对并连接", fontFamily = Sans, fontSize = 9.sp, color = StarUi.InkFaint)
                                 }
-                                Text("连接 ›", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TealStrong)
+                                Text("连接 ›", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
                             }
                         }
                     }
@@ -999,14 +994,14 @@ private fun StageInFlightView(
                 // 消息列表（可滚动）
                 Column(Modifier.fillMaxWidth().heightIn(max = 150.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     BluetoothCabinBridge.messages.takeLast(14).forEach { m ->
-                        Text((if (m.isMine) "我：" else "${m.from}：") + m.text, fontFamily = Sans, fontSize = 11.sp, color = if (m.isMine) TealStrong else Ink)
+                        Text((if (m.isMine) "我：" else "${m.from}：") + m.text, fontFamily = Sans, fontSize = 11.sp, color = if (m.isMine) StarUi.TealStrong else StarUi.Ink)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = draft, onValueChange = { draft = it.take(120) }, singleLine = true,
                         modifier = Modifier.weight(1f).heightIn(min = 52.dp), placeholder = { Text("输入舱内简报…", fontSize = 11.sp) },
-                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Ink, unfocusedTextColor = Ink, cursorColor = Teal, focusedBorderColor = Teal, unfocusedBorderColor = Line, focusedContainerColor = CardWhite, unfocusedContainerColor = CardWhite)
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = StarUi.Ink, unfocusedTextColor = StarUi.Ink, cursorColor = Teal, focusedBorderColor = Teal, unfocusedBorderColor = StarUi.Line, focusedContainerColor = StarUi.Card, unfocusedContainerColor = StarUi.Card)
                     )
                     Box(
                         Modifier.clip(RoundedCornerShape(12.dp)).background(InkSolid).clickable {
@@ -1016,8 +1011,8 @@ private fun StageInFlightView(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf("一起加油！", "坚持到最后！", "状态很好！").forEach { s ->
-                        Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(TealSoft).clickable { BluetoothCabinBridge.send(s, myName) }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
-                            Text(s, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TealStrong)
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(StarUi.TealSoft).clickable { BluetoothCabinBridge.send(s, myName) }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                            Text(s, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
                         }
                     }
                 }
@@ -1038,11 +1033,9 @@ private fun phaseExplain(phase: RocketFlightLogic.FlightPhase, dest: AstroCatalo
 
 @Composable
 private fun TeleFadeBox(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(CardWhite).padding(8.dp)) {
-        Text(label, fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint)
-        Crossfade(targetState = value, animationSpec = tween(450, easing = LinearEasing), label = "teleFade") { v ->
-            Text(v, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(StarUi.Card).padding(8.dp)) {
+        Text(label, fontFamily = Sans, fontSize = 9.5.sp, color = StarUi.InkFaint)
+        Text(value, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
     }
 }
 
@@ -1054,7 +1047,7 @@ private fun StageResultCard(
     rocketModel: AstroCatalog.RocketModel = AstroCatalog.rocketModels.first(),
     boosterShortName: String = "单芯直推"
 ) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.5.dp, accent, RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(StarUi.Card).border(1.5.dp, accent, RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(Color(0xFF0F172A), Color(0xFF1E293B)))), contentAlignment = Alignment.Center) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StarshipBodyIcon(dest, Modifier.height(66.dp).width(66.dp))
@@ -1065,13 +1058,13 @@ private fun StageResultCard(
                 }
             }
         }
-        Text(subtitle, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-        bodyLines.forEach { Text("· $it", fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = InkSoft) }
+        Text(subtitle, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = StarUi.Ink)
+        bodyLines.forEach { Text("· $it", fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = StarUi.InkSoft) }
 
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bgColor).padding(14.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("星舰航程票存根 · $ticketNo", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text("座位 ${seat.code}（${seat.seatClass.labelZh}）｜ 视角 ${seat.viewKind.name}", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                Text("星舰航程票存根 · $ticketNo", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
+                Text("座位 ${seat.code}（${seat.seatClass.labelZh}）｜ 视角 ${seat.viewKind.name}", fontFamily = Sans, fontSize = 10.5.sp, color = StarUi.InkSoft)
             }
             Box(
                 Modifier.align(Alignment.CenterEnd).clip(CircleShape).border(2.dp, accent, CircleShape).padding(horizontal = 12.dp, vertical = 8.dp)
@@ -1081,7 +1074,7 @@ private fun StageResultCard(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Text(if (accent == Teal) "已抵达" else "已中止", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (accent == Teal) TealStrong else CoralStrong)
+                Text(if (accent == Teal) "已抵达" else "已中止", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (accent == Teal) StarUi.TealStrong else StarUi.CoralStrong)
             }
         }
         if (isSuccess) {

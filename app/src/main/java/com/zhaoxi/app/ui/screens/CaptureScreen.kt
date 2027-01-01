@@ -118,7 +118,10 @@ import com.zhaoxi.app.ui.theme.InkSolid
 private data class SampleLine(val label: String, val text: String)
 
 private val samples = listOf(
-    SampleLine("填入示例", "我需要在明天之前完成高数作业；这周六要开一个会议；周天要把这个任务告知某某人。")
+    SampleLine("填入示例", "我需要在明天之前完成高数作业；这周六要开一个会议；周天要把这个任务告知某某人。"),
+    SampleLine("示例·时段进程", "明天下午14:00到16:00在图书馆开项目评审会，后天上午10点前交实验报告。"),
+    SampleLine("示例·多任务拆解", "周五晚上7点和同学聚餐，周日晚上整理这周错题并背30个英语单词。"),
+    SampleLine("示例·考试与出行", "下周三上午考线性代数，下周一早上坐高铁去南京，提前一天收拾行李。")
 )
 
 @Composable
@@ -128,6 +131,8 @@ fun CaptureScreen(
     onOpenAiConfig: () -> Unit,
     onClose: () -> Unit,
     onCommit: (List<TaskItem>, List<String>, Set<String>) -> Unit,
+    onMockCommit: (List<TaskItem>) -> Unit = {},
+    onClearMock: () -> Unit = {},
     existingTasks: List<TaskItem> = emptyList(),
     onOpenCloudLogin: () -> Unit = {},
     onOpenCourses: () -> Unit = {}
@@ -144,6 +149,11 @@ fun CaptureScreen(
     var aiQuota by remember { mutableStateOf<com.zhaoxi.app.ai.AiQuotaClient.AiQuota?>(null) }
     var quotaCenterOpen by remember { mutableStateOf(false) }
     var cloudAiBusy by remember { mutableStateOf(false) }
+    var mockMode by remember { mutableStateOf(false) }
+    var mockTip by remember { mutableStateOf<String?>(null) }
+    var lastMockCommitMs by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    val mockScope = androidx.compose.runtime.rememberCoroutineScope()
+    val mockCount = existingTasks.count { com.zhaoxi.app.data.MockTaskLogic.isMock(it) }
     LaunchedEffect(Unit) { aiQuota = com.zhaoxi.app.ai.AiQuotaClient.status(capCtx) }
     val capLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(capLifecycleOwner) {
@@ -303,6 +313,28 @@ fun CaptureScreen(
                     .padding(bottom = 126.dp)
             ) {
                 Spacer(Modifier.height(8.dp))
+                // 正式拆解 / 模拟录入拆解 切换（同一套本地智能拆解管线，模拟模式可一键打 MOCK 标识入 App 试用）
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PaperDeep).padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(false to "正式智能拆解", true to "🧪 模拟录入拆解").forEach { (m, label) ->
+                        Box(
+                            Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (mockMode == m) InkSolid else PaperDeep)
+                                .clickable { mockMode = m; mockTip = null },
+                            contentAlignment = Alignment.Center
+                        ) { Text(label, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (mockMode == m) Lime else InkSoft) }
+                    }
+                }
+                if (mockMode) {
+                    Spacer(Modifier.height(8.dp))
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFFFFF3E0)).border(1.dp, Color(0xFFFFCC80), RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("模拟录入智能拆解 · 试用安全隔离", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE65100))
+                        Text("先用现有示例或自己的话体验拆解预览；点底部「模拟加入 App」的条目会打上 MOCK 标识写入本机，不论日历同步怎么设置都绝不写入手机日历，并可随时一键删除。", fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = Color(0xFF5D4037))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 Text(
                     "SMART CAPTURE",
                     fontFamily = Sans,
@@ -394,6 +426,44 @@ fun CaptureScreen(
                     }
                 }
 
+                if (mockMode) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        samples.take(3).forEachIndexed { idx, smp ->
+                            Box(
+                                Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Color(0xFFF3E5F5))
+                                    .clickable(enabled = phase != 1) { resetForNewText(smp.text); mockTip = null }
+                                    .padding(vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) { Text("示例 ${idx + 1}", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6A1B9A)) }
+                        }
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Color(0xFFF3E5F5))
+                                .clickable(enabled = phase != 1) { resetForNewText(samples[3].text); mockTip = null }
+                                .padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) { Text("示例 4", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6A1B9A)) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PaperDeep).padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("当前 MOCK 模拟条目：$mockCount 条", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).background(if (mockCount > 0) Color(0xFFB82E16) else InkSoft)
+                                .clickable(enabled = mockCount > 0) {
+                                    onClearMock()
+                                    mockTip = "已一键删除全部 MOCK 模拟任务（真实日程不受影响）"
+                                }.padding(horizontal = 11.dp, vertical = 6.dp)
+                        ) { Text("一键删除 MOCK", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+                    }
+                }
+                mockTip?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
+                }
+
                 Spacer(Modifier.height(14.dp))
                 val canAnalyze = text.isNotBlank() && phase != 1
                 Row(
@@ -403,7 +473,9 @@ fun CaptureScreen(
                         .shadow(10.dp, RoundedCornerShape(22.dp), clip = false, ambientColor = Ink.copy(alpha = 0.18f), spotColor = Ink.copy(alpha = 0.20f))
                         .clip(RoundedCornerShape(22.dp))
                         .background(if (canAnalyze || phase == 1) InkSolid else InkSolid.copy(alpha = 0.38f))
-                        .clickable(enabled = canAnalyze) { analyze() }
+                        .clickable(enabled = canAnalyze) {
+                            analyze()
+                        }
                         .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
@@ -418,7 +490,7 @@ fun CaptureScreen(
                         when (phase) {
                             1 -> "正在逐项过逻辑门…"
                             2 -> "重新拆解"
-                            else -> "开始拆解"
+                            else -> if (mockMode) "开始模拟拆解" else "开始拆解"
                         },
                         fontFamily = Sans,
                         fontSize = 15.5.sp,
@@ -624,17 +696,34 @@ fun CaptureScreen(
                     .imePadding()
                     .padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 12.dp)
             ) {
+              Column(Modifier.fillMaxWidth()) {
+                if (mockMode && mockTip != null) {
+                    Box(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFE8F5E9)).border(1.dp, Color(0xFF66BB6A), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(mockTip.orEmpty(), fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E7D32), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(58.dp)
                         .shadow(12.dp, RoundedCornerShape(22.dp), clip = false, ambientColor = Lime.copy(alpha = 0.25f), spotColor = Ink.copy(alpha = 0.18f))
                         .clip(RoundedCornerShape(22.dp))
-                        .background(Brush.horizontalGradient(listOf(Lime, Color(0xFFECF99B))))
+                        .background(if (mockMode) Brush.horizontalGradient(listOf(Color(0xFFFFD54F), Color(0xFFFFB74D))) else Brush.horizontalGradient(listOf(Lime, Color(0xFFECF99B))))
                         .clickable {
-                            val cf = com.zhaoxi.app.data.TaskConflictDetector.findConflicts(results, existingTasks)
-                            if (cf.isEmpty()) onCommit(results.toList(), emptyList(), emptySet())
-                            else pendingConflictCommit = results.toList()
+                            if (mockMode) {
+                                val nowMs = System.currentTimeMillis()
+                                if (nowMs - lastMockCommitMs >= 2000L) {
+                                    lastMockCommitMs = nowMs
+                                    val addedN = results.size
+                                    onMockCommit(results.toList())
+                                    mockTip = "✓ 已模拟录入 $addedN 条打 MOCK 标识的任务（仅在 App 内，不同步日历），可点上方「一键删除 MOCK」清除"
+                                    mockScope.launch { scrollState.animateScrollTo(0) }
+                                }
+                            } else {
+                                val cf = com.zhaoxi.app.data.TaskConflictDetector.findConflicts(results, existingTasks)
+                                if (cf.isEmpty()) onCommit(results.toList(), emptyList(), emptySet())
+                                else pendingConflictCommit = results.toList()
+                            }
                         }
                         .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -642,7 +731,7 @@ fun CaptureScreen(
                     Icon(Icons.Rounded.DoneAll, null, tint = Color(0xFF14231D), modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "添加到日程（任务+进程） · ${results.size} 项",
+                        if (mockMode) "模拟加入 App（MOCK 标识） · ${results.size} 项" else "添加到日程（任务+进程） · ${results.size} 项",
                         fontFamily = Sans,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
@@ -656,6 +745,7 @@ fun CaptureScreen(
                         Icon(Icons.Rounded.ArrowForward, null, tint = Lime, modifier = Modifier.size(16.dp))
                     }
                 }
+              }
             }
         }
     }

@@ -394,6 +394,27 @@ fun WidgetPreviewScreen(
             }
             Spacer(Modifier.height(12.dp))
 
+            // 3. 本周专注热力图组件（与一周复盘同一数据）
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(shape).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), shape).padding(16.dp)
+            ) {
+                Text("本周专注热力图", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("每日晶石色阶 + 时段×星期热力矩阵，点击直达一周复盘", fontFamily = Sans, fontSize = 11.sp, color = InkSoft, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(12.dp)).background(PaperDeep)
+                        .clickable {
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) onBanner("请长按桌面空白 → 小部件 → 本周专注热力图 手动添加")
+                            else {
+                                val mgr = AppWidgetManager.getInstance(context)
+                                val ok = mgr != null && mgr.isRequestPinAppWidgetSupported && mgr.requestPinAppWidget(ComponentName(context, com.zhaoxi.app.widget.FocusHeatmapWidgetProvider::class.java), null, null)
+                                onBanner(if (ok) "已发起添加「本周专注热力图」，请在桌面确认放置" else "当前桌面不支持一键添加，请长按桌面空白手动添加")
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) { Text("添加「本周专注热力图」到桌面", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink) }
+            }
+            Spacer(Modifier.height(12.dp))
+
             // 添加步骤
             Column(
                 modifier = Modifier

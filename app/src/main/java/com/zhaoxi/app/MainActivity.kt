@@ -354,6 +354,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     var showPermissionCheck by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf("today") }
     var showCapture by rememberSaveable { mutableStateOf(false) }
+    var showWeeklyReviewFromOpen by rememberSaveable { mutableStateOf(false) }
     var captureSeed by remember { mutableStateOf("") }
     var showWidget by rememberSaveable { mutableStateOf(false) }
     var showHabits by rememberSaveable { mutableStateOf(false) }
@@ -680,6 +681,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             }
             "checkin" -> handleCheckIn()
             "habits" -> showHabits = true
+            "review" -> showWeeklyReviewFromOpen = true
             "rhythm", "focus" -> tab = "rhythm"
             "remote_files" -> { remoteInitialTab = 2; showRemote = true }
             "clue" -> { clueHandoffId = com.zhaoxi.app.clue.ClueHandoff.latestIntentId; clueConfirmSource = "通知消息"; clueConfirmText = textRequest.value.orEmpty().ifBlank { null } }
@@ -694,38 +696,26 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         runCatching { com.zhaoxi.app.data.NewsStore.refreshFromSite(context) }
     }
 
-    LaunchedEffect(cloudLoggedIn, cloudTick) {
-        if (!cloudLoggedIn) return@LaunchedEffect
-        runCatching {
-            val r = com.zhaoxi.app.sync.CloudSyncExtras.fullSyncNow(context, state, force = true)
-            if (r.message.isNotBlank()) banner = r.message
-            if (r.remoteRevoked) { com.zhaoxi.app.sync.CloudAuth.setSkipped(context, true); cloudLoggedIn = false }
-        }
-        if (!cloudLoggedIn) return@LaunchedEffect
+    // 使用时长本地记录（每 15 秒纯本地累计，不登录也记、零网络占用）+ 每晚 23:00 统一上传一次云端
+    LaunchedEffect(Unit) {
         var n = 0
         while (true) {
             delay(15_000)
             com.zhaoxi.app.sync.CloudAuth.addUsage(context, 15)
+            com.zhaoxi.app.sync.DailyCloudBatchUploader.recordLocalUsage(context, 15)
             n++
             if (n % 4 == 0) {
-                com.zhaoxi.app.sync.CloudAuth.syncScore(
-                    context,
-                    com.zhaoxi.app.sync.CloudAuth.boardName(context).ifBlank { state.data.name },
-                    state.data.focus.earned.toLong(),
-                    com.zhaoxi.app.sync.CloudAuth.usageSec(context),
-                    state.data.focus.minutes.toLong(),
-                    stage = state.data.profile.stage
+                val nowDt = java.time.LocalDateTime.now()
+                val due = com.zhaoxi.app.sync.DailyCloudBatchUploader.isDueForUpload(
+                    nowDt,
+                    com.zhaoxi.app.sync.DailyCloudBatchUploader.lastUploadDate(context),
+                    com.zhaoxi.app.sync.DailyCloudBatchUploader.lastAttemptMs(context)
                 )
-            }
-            if (n % 4 == 1 && cloudLoggedIn) {
-                if (com.zhaoxi.app.sync.CloudSyncExtras.autoSyncEnabled(context)) {
+                if (due && com.zhaoxi.app.sync.CloudAuth.hasSession(context) && !com.zhaoxi.app.sync.CloudAuth.skipped(context)) {
                     runCatching {
-                        val r = com.zhaoxi.app.sync.CloudSyncExtras.fullSyncNow(context, state, force = false)
-                        if (r.remoteRevoked) { com.zhaoxi.app.sync.CloudAuth.setSkipped(context, true); cloudLoggedIn = false; banner = r.message }
+                        val msg = com.zhaoxi.app.sync.DailyCloudBatchUploader.uploadNow(context, state)
+                        if (msg.isNotBlank()) banner = msg
                     }
-                } else {
-                    val alive = runCatching { com.zhaoxi.app.sync.CloudSyncExtras.heartbeatDevice(context) }.getOrDefault(true)
-                    if (!alive) { com.zhaoxi.app.sync.CloudAuth.setSkipped(context, true); cloudLoggedIn = false; banner = "本设备已被远程下线" }
                 }
             }
         }
@@ -1100,10 +1090,16 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                 onOpenAiConfig = { showAiConfig = true },
                 onClose = { showCapture = false; captureSeed = "" },
                 onCommit = { toAdd, toRemove, keepIds -> handleCommit(toAdd, toRemove, keepIds) },
+                onMockCommit = { items -> state.addMockTasks(items); banner = "已模拟加入 ${items.size} 条 MOCK 任务（仅在 App 内，不同步日历）" },
+                onClearMock = { val n = state.clearAllMockTasks(); banner = "已一键删除 $n 条 MOCK 模拟任务" },
                 existingTasks = state.data.tasks,
                 onOpenCloudLogin = { showCloud = true },
                 onOpenCourses = { coursesInitialTab = 1; showCourses = true }
             )
+        }
+
+        if (showWeeklyReviewFromOpen) {
+            com.zhaoxi.app.ui.screens.WeeklyReviewScreen(state = state, onClose = { showWeeklyReviewFromOpen = false })
         }
 
         AnimatedVisibility(

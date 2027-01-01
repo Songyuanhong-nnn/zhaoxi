@@ -16,6 +16,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -378,13 +379,13 @@ fun RhythmScreen(
 
     fun requestStart() {
         if (running) return
-        if (duration !in 5..180) return
+        if (duration !in 5..300) return
         showStartConfirm = true
     }
 
     fun startFocusNow(anchorText: String = "") {
         if (FocusEngine.running) return
-        val mins = duration.coerceIn(1, 180)
+        val mins = duration.coerceIn(1, 300)
         if (enforcedPref) {
             if (!overlayOk) { goOverlaySettings(context, onBanner); return }
             FocusOverlay.attach(context)
@@ -423,13 +424,19 @@ fun RhythmScreen(
     }
 
     val focusShardsList = remember(state.data.focus.shards) { com.zhaoxi.app.focus.SpectrumShard.decodeList(state.data.focus.shards) }
+    // 三模式切换平滑过渡：背景色与标签色均随状态渐变，切换栏本身不做突兀闪烁，内容进场按模式顺序自动判断左右方向
+    val focusBgTop by androidx.compose.animation.animateColorAsState(
+        targetValue = if (focusMode == "rocket") Color(0xFF182447) else Paper,
+        animationSpec = tween(durationMillis = 320), label = "focusBgTop"
+    )
+    val focusBgBottom by androidx.compose.animation.animateColorAsState(
+        targetValue = if (focusMode == "rocket") Color(0xFF263368) else Paper,
+        animationSpec = tween(durationMillis = 320), label = "focusBgBottom"
+    )
     LazyColumn(
         modifier = modifier.fillMaxSize()
-            .then(
-                if (focusMode == "rocket") Modifier.background(Brush.verticalGradient(listOf(Color(0xFF182447), Color(0xFF263368))))
-                else Modifier.background(Paper)
-            )
-            .sectionTransition(focusMode),
+            .background(Brush.verticalGradient(listOf(focusBgTop, focusBgBottom)))
+            .sectionTransition(focusMode, durationMs = 300, slideDp = 14f),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -484,20 +491,24 @@ fun RhythmScreen(
         item(key = "focusVersionSwitch") {
             val sh = RoundedCornerShape(18.dp)
             Row(
-                Modifier.fillMaxWidth().clip(sh).background(if (focusMode == "rocket") Color(0xFF2A3866) else PaperDeep).padding(4.dp),
+                Modifier.fillMaxWidth().clip(sh).background(androidx.compose.animation.animateColorAsState(if (focusMode == "rocket") Color(0xFF2A3866) else PaperDeep, tween(280), label = "focusSegBg").value).padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf("town" to "🏡 小镇专注", "classic" to "⏱ 极简计时", "rocket" to "🚀 星舰").forEach { (k, label) ->
                     val on = focusMode == k
+                    val btnBg by androidx.compose.animation.animateColorAsState(if (on) InkSolid else Color.Transparent, tween(220), label = "focusTabBg")
+                    val txtColor by androidx.compose.animation.animateColorAsState(
+                        if (on) Lime else if (focusMode == "rocket") Color(0xFFE2E8F0) else Ink, tween(200), label = "focusTabTxt"
+                    )
                     Box(
-                        Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp)).background(if (on) InkSolid else Color.Transparent)
+                        Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp)).background(btnBg)
                             .clickable {
                                 focusMode = k
                                 focusUiPrefs.edit().putString("mode_v2", k).apply()
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(label, fontFamily = Sans, fontSize = if (label.contains("星舰") || label.contains("小镇") || label.contains("极简")) 11.5.sp else 12.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else if (focusMode == "rocket") Color(0xFFE2E8F0) else Ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(label, fontFamily = Sans, fontSize = if (label.contains("星舰") || label.contains("小镇") || label.contains("极简")) 11.5.sp else 12.5.sp, fontWeight = FontWeight.Bold, color = txtColor, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -706,7 +717,11 @@ fun RhythmScreen(
                 Spacer(Modifier.height(8.dp))
                 AnimatedContent(
                     targetState = manualTab,
-                    transitionSpec = { (fadeIn(tween(220)) + slideInHorizontally(tween(250)) { it / 8 } + scaleIn(tween(250), initialScale = 0.98f)) togetherWith (fadeOut(tween(150)) + scaleOut(tween(170), targetScale = 1.01f)) },
+                    transitionSpec = {
+                        val fwd = targetState > initialState
+                        (fadeIn(tween(220)) + slideInHorizontally(tween(250)) { if (fwd) it / 8 else -it / 8 } + scaleIn(tween(250), initialScale = 0.98f)) togetherWith
+                            (fadeOut(tween(150)) + slideOutHorizontally(tween(160)) { if (fwd) -it / 10 else it / 10 })
+                    },
                     label = "mergedTownManual"
                 ) { tab ->
                     when (tab) {
@@ -950,14 +965,14 @@ fun RhythmScreen(
     }
     if (showCustomDuration) {
         val parsed = customText.trim().toIntOrNull()
-        val valid = parsed != null && parsed in 5..180
+        val valid = parsed != null && parsed in 5..300
         AlertDialog(
             onDismissRequest = { showCustomDuration = false },
             containerColor = CardWhite, shape = RoundedCornerShape(28.dp),
             title = { Text(AppLang.t("自定义专注时长", "Custom focus length"), fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink) },
             text = {
                 Column {
-                    Text(AppLang.t("可填 5–180 分钟（最长 3 小时）。满 25 分钟 +10，满 50 分钟再 +10 工分。", "5–180 minutes (max 3 h). +10 coins at 25 min and another +10 at 50 min."), fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = InkSoft)
+                    Text(AppLang.t("可填 5–300 分钟（最长 5 小时）。满 25 分钟 +10，满 50 分钟再 +10 工分。", "5–300 minutes (max 5 h). +10 coins at 25 min and another +10 at 50 min."), fontFamily = Sans, fontSize = 11.5.sp, lineHeight = 17.sp, color = InkSoft)
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = customText,
@@ -976,7 +991,7 @@ fun RhythmScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        listOf(30, 90, 120, 150).forEach { preset ->
+                        listOf(30, 90, 120, 180, 300).forEach { preset ->
                             val on = parsed == preset
                             PressBox(
                                 onClick = { customText = preset.toString() },

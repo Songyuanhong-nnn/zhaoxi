@@ -53,9 +53,12 @@ object TownInteractGate {
         lastBusinessTriggerMs: Long,
         businessCdMs: Long,
         sessionKind: String,
-        sessionStartMs: Long
+        sessionStartMs: Long,
+        explicit: Boolean = false
     ): GateDecision {
-        if (nowMs - lastAnyTapMs < GLOBAL_TAP_DEBOUNCE_MS) return GateDecision(false, "debounce_global")
+        // 用户显式点击「互动」按钮（explicit=true）跳过纯防抖间隔，避免刚点过别处导致互动弹窗被吞/被取消；
+        // 但演出播放中与业务冷却仍保留拦截，防止重开动画或连刷奖励。
+        if (!explicit && nowMs - lastAnyTapMs < GLOBAL_TAP_DEBOUNCE_MS) return GateDecision(false, "debounce_global")
         // 演出热区在播放期间一律拦截；其他普通热区在全局锁基础上再按同点节流
         if (isShowPlaying(sessionKind, sessionStartMs, nowMs)) {
             if (hotspotId == com.zhaoxi.app.town.TownLifeConnect.CINEMA_HOTSPOT_ID ||
@@ -64,7 +67,7 @@ object TownInteractGate {
                 return GateDecision(false, "show_in_progress")
             }
         }
-        if (nowMs - lastSameSpotTapMs < SAME_SPOT_DEBOUNCE_MS) return GateDecision(false, "debounce_spot")
+        if (!explicit && nowMs - lastSameSpotTapMs < SAME_SPOT_DEBOUNCE_MS) return GateDecision(false, "debounce_spot")
         if (businessCdMs > 0L && nowMs - lastBusinessTriggerMs < businessCdMs) {
             return GateDecision(false, "business_cooldown")
         }

@@ -346,11 +346,23 @@ fun NewsReaderScreen(
                 Text(if (judgeRes.completed) "✓ 系统已自动判定完成本次阅读" else "自动判断完成情况（无需手动打卡）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (judgeRes.completed) Teal else Ink, modifier = Modifier.weight(1f))
                 Text("今日已完成 ${day.newsCount} 次", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
             }
-            Text(
-                (if (judgeRes.durationOk) "✓" else "○") + " 有效阅读 ${activeSeconds}s / ${judgeRes.requiredSeconds}s" + (if (!resumed) "（后台暂停）" else "") +
-                "   " + (if (judgeRes.progressOk) "✓" else "○") + " 覆盖 ${(maxScrollFraction * 100).toInt()}% / 85%",
-                fontFamily = Sans, fontSize = 10.5.sp, color = if (judgeRes.durationOk && judgeRes.progressOk) Teal else InkSoft
-            )
+            // 读秒数字直接变化、不用任何动画；等宽数字 + 固定宽度槽位保证 9→10、59→60 时不挤动右侧覆盖率文字
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val secColor = if (judgeRes.durationOk && judgeRes.progressOk) Teal else InkSoft
+                Text((if (judgeRes.durationOk) "✓" else "○") + " 有效阅读", fontFamily = Sans, fontSize = 10.5.sp, color = secColor, maxLines = 1)
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    "$activeSeconds",
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+                    color = secColor, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 1, softWrap = false,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                    modifier = Modifier.width(32.dp)
+                )
+                Text("/ ${judgeRes.requiredSeconds}s" + (if (!resumed) "（后台暂停）" else ""), fontFamily = Sans, fontSize = 10.5.sp, color = secColor, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                Text((if (judgeRes.progressOk) "✓" else "○") + " 覆盖 ${(maxScrollFraction * 100).toInt()}% / 85%", fontFamily = Sans, fontSize = 10.sp, color = secColor, maxLines = 1)
+            }
             Text(
                 (if (judgeRes.understandingOk) "✓ 理解核验已通过" else "○ 理解核验未完成：答对下方自测题，或查满 3 个生词"),
                 fontFamily = Sans, fontSize = 10.5.sp, color = if (judgeRes.understandingOk) Teal else InkSoft

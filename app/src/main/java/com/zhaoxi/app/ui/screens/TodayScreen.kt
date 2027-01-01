@@ -1696,6 +1696,9 @@ private fun makeupVisibleSafe(state: ZhaoxiState, today: LocalDate): Boolean =
     !state.data.checkins.contains(today.minusDays(1).iso()) && ((state.data.focus.dayMinutes[today.iso()] ?: 0) >= 10 && state.data.focus.coins >= 8)
 
 @Composable
+private fun StarUiSubtleGrey(): Color = PaperDeep
+
+@Composable
 private fun HighlightSlotCard(
     tag: String,
     item: com.zhaoxi.app.data.HighlightItem?,
@@ -1752,10 +1755,17 @@ private fun HighlightSlotCard(
                             val tk = tasks.firstOrNull { it.id == item.taskId }
                             if (tk != null) {
                                 if (!tk.isProcessItem) {
+                                val canDoneHere = com.zhaoxi.app.data.TodayCompletionGate.canMarkDoneFromSlot(tag, tk.date)
+                                if (canDoneHere) {
                                 Box(Modifier.clip(RoundedCornerShape(50)).background(Lime).clickable {
                                     if (tk.done) { onToggleTask(tk.id); onOpenChange("__none__") } else confirmDoneTask = tk
                                 }.padding(horizontal = 11.dp, vertical = 6.dp)) {
                                     Text(if (tk.done) "取消完成" else "标记完成", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = OnLime)
+                                }
+                                } else {
+                                    Box(Modifier.clip(RoundedCornerShape(50)).background(StarUiSubtleGrey()).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                        Text(com.zhaoxi.app.data.TodayCompletionGate.blockedReason(tag), fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                                    }
                                 }
                                 } else {
                                     Box(Modifier.clip(RoundedCornerShape(50)).background(TealSoft).padding(horizontal = 10.dp, vertical = 6.dp)) {
@@ -1799,7 +1809,7 @@ private fun HighlightSlotCard(
                                 .clickable {
                                     val t = confirmDoneTask
                                     confirmDoneTask = null
-                                    if (t != null) { onToggleTask(t.id); onOpenChange("__none__") }
+                                    if (t != null && com.zhaoxi.app.data.TodayCompletionGate.canMarkDoneFromSlot(tag, t.date)) { onToggleTask(t.id); onOpenChange("__none__") }
                                 }, contentAlignment = Alignment.Center
                         ) { Text("确认完成", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Lime) }
                     }

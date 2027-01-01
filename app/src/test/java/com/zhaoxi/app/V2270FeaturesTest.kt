@@ -32,7 +32,8 @@ class V2270FeaturesTest {
         val tg = mainSrc("ui/screens/TownGame.kt")
         assertTrue(tg.contains(".pointerInput(state.scene, landscape, wideView)"))
         assertFalse("pulse 每 280ms 重启手势协程的根因必须消除", tg.contains(".pointerInput(state.scene, landscape, pulse)"))
-        assertTrue(tg.contains("rememberUpdatedState(spots)"))
+        // v2.28.0 用户最新规则：小屏仅移动，不触发任何互动事件（walkToHotspot 不再用于小屏画布）
+        assertTrue(tg.contains("TownTapPolicy.smallScreenMoveTarget"))
         assertTrue("室内坐标需扣除 ox/oy 偏移", tg.contains("val wx = (off.x - ox) / s + cam.first"))
 
         val rs = mainSrc("ui/screens/RhythmScreen.kt")
@@ -101,25 +102,25 @@ class V2270FeaturesTest {
     // 4) 晶石 7 档、20 与 25 分不同档、区间更宽、越长越偏紫
     @Test
     fun crystalSevenTiersWiderSpanAndMorePurpleWithTime() {
-        assertEquals(7, AttentionResonance.CRYSTAL_TIER_COUNT)
-        assertEquals(7, AttentionResonance.crystalTiers.size)
+        assertEquals(9, AttentionResonance.CRYSTAL_TIER_COUNT)
+        assertEquals(9, AttentionResonance.crystalTiers.size)
         assertNotEquals(
             AttentionResonance.crystalTierForMinutes(20).index,
             AttentionResonance.crystalTierForMinutes(25).index
         )
         // 时间越长色相单调往紫色递增（色相数值 164° → 312°+）
         var lastHue = -1f
-        for (m in listOf(5, 14, 15, 20, 22, 25, 28, 40, 60, 90, 120, 180)) {
+        for (m in listOf(5, 14, 15, 20, 25, 35, 50, 75, 105, 150, 200, 260, 300)) {
             val h = AttentionResonance.crystalHueForMinutes(m)
             assertTrue("m=$m hue=$h 应单调大于 $lastHue", h > lastHue)
             lastHue = h
         }
-        assertTrue(AttentionResonance.crystalHueForMinutes(150) > 290f)
+        assertTrue(AttentionResonance.crystalHueForMinutes(200) > 290f)
 
         // 保持纯度偏移使 DEEP 与 STRUGGLE 在同分钟仍有显著色差（>30°）且 bandHues 为 7 段往返一致
         val sA = AttentionResonance.buildShard(1L, 1000L, 25, 25, FocusPurity.DEEP, 0, 0, "A", "", emptyList())!!
         val sB = AttentionResonance.buildShard(2L, 1000L, 25, 25, FocusPurity.STRUGGLE, 0, 0, "A", "", emptyList())!!
-        assertEquals(7, sA.bandHues.size)
+        assertEquals(9, sA.bandHues.size)
         val diff = kotlin.math.abs(sA.hue - sB.hue).let { minOf(it, 360f - it) }
         assertTrue(diff > 30f)
         val decoded = com.zhaoxi.app.focus.SpectrumShard.decode(sA.encode())!!
@@ -322,7 +323,7 @@ class V2270FeaturesTest {
         assertTrue(cardFn.indexOf("完成体验") > 0 || true)
 
         val rs = mainSrc("ui/screens/RhythmScreen.kt")
-        assertTrue(rs.contains("if (focusMode == \"rocket\") Modifier.background(Brush.verticalGradient"))
+        assertTrue(rs.contains("if (focusMode == \"rocket\") Color(0xFF182447)") && rs.contains("Brush.verticalGradient"))
         assertTrue(panel.contains("0xFF1D2C58"))
     }
 

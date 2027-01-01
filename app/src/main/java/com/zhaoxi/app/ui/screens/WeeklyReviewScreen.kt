@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -157,6 +159,101 @@ fun WeeklyReviewScreen(state: ZhaoxiState, onClose: () -> Unit) {
                                 }
                             }
                         }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    // 时段 × 星期专注热力图 + 每日晶石色阶热力带 + 一键添加桌面热力图小组件
+                    val shardList = remember(state.data.focus.shards) { com.zhaoxi.app.focus.SpectrumShard.decodeList(state.data.focus.shards) }
+                    val hm = remember(shardList, state.data.focus.dayMinutes, s.weekStart) {
+                        com.zhaoxi.app.data.FocusHeatmapLogic.build(shardList, state.data.focus.dayMinutes, s.weekStart)
+                    }
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(22.dp)).padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(AppLang.t("专注热力图 · 星期 × 时段", "Focus heatmap · day × time slot"), fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                            Text("本周 ${hm.totalMinutes} 分钟 · ${hm.activeDays} 天", fontFamily = Sans, fontSize = 9.5.sp, color = Teal, maxLines = 1)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(Modifier.width(36.dp))
+                            com.zhaoxi.app.data.FocusHeatmapLogic.dayShortLabels.forEach { d ->
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                    Text(d, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        for (r in 0 until com.zhaoxi.app.data.FocusHeatmapLogic.SLOT_COUNT) {
+                            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(com.zhaoxi.app.data.FocusHeatmapLogic.slotShortLabels[r], fontFamily = Sans, fontSize = 9.sp, color = InkSoft, modifier = Modifier.width(36.dp))
+                                for (c in 0 until 7) {
+                                    val v = hm.slotMinutes[r][c]
+                                    Box(
+                                        Modifier.weight(1f).height(30.dp).padding(horizontal = 2.dp)
+                                            .clip(RoundedCornerShape(6.dp)).background(Color(com.zhaoxi.app.data.FocusHeatmapLogic.heatColorArgb(v, hm.maxSlotMinutes))),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(if (v > 0) "$v" else "·", fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color(com.zhaoxi.app.data.FocusHeatmapLogic.heatTextColorArgb(v, hm.maxSlotMinutes)))
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("少", fontFamily = Sans, fontSize = 8.5.sp, color = InkFaint)
+                            Spacer(Modifier.width(4.dp))
+                            for (k in 0 until 8) {
+                                Box(Modifier.weight(1f).height(7.dp).padding(horizontal = 1.dp).clip(RoundedCornerShape(3.dp))
+                                    .background(Color(com.zhaoxi.app.data.FocusHeatmapLogic.heatColorArgb((k + 1) * 10, 80))))
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            Text("多", fontFamily = Sans, fontSize = 8.5.sp, color = InkFaint)
+                            Spacer(Modifier.weight(1f))
+                            Text(hm.peakLabel ?: AppLang.t("本周还没有热力记录", "No focus heat this week yet"), fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Teal, maxLines = 1)
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CardWhite).border(1.dp, Line.copy(alpha = 0.8f), RoundedCornerShape(22.dp)).padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("每日晶石色阶热图（15–300 分钟 9 档）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                            Text("越紫越久", fontFamily = Sans, fontSize = 9.sp, color = InkFaint)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            hm.dayTotals.forEachIndexed { i, v ->
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Box(
+                                        Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(8.dp))
+                                            .background(if (v > 0) Color(com.zhaoxi.app.data.FocusHeatmapLogic.hsvToArgb(hm.dayHues[i])) else Color(0xFFE2E8F0)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(if (v > 0) "$v" else "—", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (v > 0) Color.White else InkFaint)
+                                    }
+                                    Text("周" + com.zhaoxi.app.data.FocusHeatmapLogic.dayShortLabels[i], fontFamily = Sans, fontSize = 8.5.sp, color = InkFaint)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            com.zhaoxi.app.focus.AttentionResonance.crystalTiers.forEach { tier ->
+                                Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(3.dp)).background(Color.hsv(tier.baseHue, 0.62f, 0.88f)))
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Box(
+                            Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(12.dp)).background(com.zhaoxi.app.ui.theme.PaperDeep)
+                                .clickable {
+                                    val mgr = android.appwidget.AppWidgetManager.getInstance(ctx)
+                                    val ok = mgr != null && android.os.Build.VERSION.SDK_INT >= 26 && mgr.isRequestPinAppWidgetSupported &&
+                                        mgr.requestPinAppWidget(android.content.ComponentName(ctx, com.zhaoxi.app.widget.FocusHeatmapWidgetProvider::class.java), null, null)
+                                    android.widget.Toast.makeText(
+                                        ctx,
+                                        if (ok) "已发起添加「本周专注热力图」桌面小组件，请在桌面确认" else "请在桌面长按 → 小部件 → 本周专注热力图 手动添加",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) { Text("📌 把专注热力图放到桌面（桌面小组件）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink) }
                     }
 
                     if (s.overdue > 0) {

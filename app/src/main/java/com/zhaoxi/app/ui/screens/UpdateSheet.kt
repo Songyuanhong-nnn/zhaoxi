@@ -57,12 +57,14 @@ import com.zhaoxi.app.ui.theme.Coral
 import com.zhaoxi.app.ui.theme.Display
 import com.zhaoxi.app.ui.theme.Ink
 import com.zhaoxi.app.ui.theme.InkFaint
+import com.zhaoxi.app.ui.theme.InkSolid
 import com.zhaoxi.app.ui.theme.InkSoft
 import com.zhaoxi.app.ui.theme.Lime
 import com.zhaoxi.app.ui.theme.Line
 import com.zhaoxi.app.ui.theme.Paper
 import com.zhaoxi.app.ui.theme.PaperDeep
 import com.zhaoxi.app.ui.theme.Sans
+import com.zhaoxi.app.ui.theme.Teal
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -86,13 +88,15 @@ fun UpdateSheet(
     val sizeText = if (release.apkSize > 0) String.format(Locale.US, "%.1f MB", release.apkSize / 1048576.0) else "APK"
     var isError by remember { mutableStateOf(false) }
     var showPkgHandoff by remember { mutableStateOf(false) }
+    var channelMode by remember { mutableStateOf(com.zhaoxi.app.update.ReleaseMirrorAccelerator.channelMode(context)) }
+    var activeChannelLabel by remember { mutableStateOf("") }
     fun locError(e: Throwable?): String = when (e) {
         is com.zhaoxi.app.update.UpdateException -> AppLang.t(e.zh, e.en)
         else -> (e?.message ?: AppLang.t("请检查网络后重试", "Check your connection and try again")) +
             AppLang.t(" · 更新失败别着急，推荐换个时间段（清晨 6–8 点或深夜 23 点后）再试一次", " · If it fails, try again in a quieter time slot (6–8 am or after 11 pm)")
     }
 
-    fun startOrInstall() {
+    fun startOrInstall(overrideMode: String? = null) {
         val file = downloaded
         if (file != null && file.exists()) {
             if (UpdateChecker.installApk(context, file)) {
@@ -109,7 +113,8 @@ fun UpdateSheet(
         isError = false
         progress = 0f
         scope.launch {
-            val result = UpdateChecker.downloadApk(context, release) { pct -> progress = pct.toFloat() }
+            val result = UpdateChecker.downloadApk(context, release, channelMode = overrideMode ?: channelMode) { pct -> progress = pct.toFloat() }
+            activeChannelLabel = UpdateChecker.lastUsedChannelLabel
             result.onSuccess { f ->
                 downloaded = f
                 progress = 100f
@@ -124,7 +129,7 @@ fun UpdateSheet(
                 progress = -1f
                 isError = true
                 val detail = locError(e)
-                message = AppLang.t("下载失败：$detail。可能是网络高峰或镜像波动，推荐换个时间段（清晨 / 深夜）再试一次。", "Download failed: $detail. It may be network congestion — try again in a quieter time slot (early morning / late night).")
+                message = AppLang.t("下载失败：$detail。可点下方「⚡ 优先加速快捷下载」经 akams 加速中转重试，或用附近高版本手机互传。", "Download failed: $detail. Try the one-tap accelerated download below, or get it from a nearby newer device.")
             }
         }
     }
@@ -223,6 +228,47 @@ fun UpdateSheet(
                 )
                 Spacer(Modifier.height(10.dp))
             }
+            // akams 加速中转下载通道（自动回退 / 优先加速 / 仅直连），界面不展示任何仓库网址
+            Text(AppLang.t("下载通道（网络差可选加速中转）", "Download channel (use acceleration on slow networks)"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_AUTO to "自动（直连+加速回退）",
+                    com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_MIRROR_FIRST to "优先 akams 加速",
+                    com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_DIRECT_ONLY to "仅直连"
+                ).forEach { (mode, label) ->
+                    val on = channelMode == mode
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) InkSolid else PaperDeep)
+                            .clickable(enabled = !downloading) {
+                                channelMode = mode
+                                com.zhaoxi.app.update.ReleaseMirrorAccelerator.setChannelMode(context, mode)
+                            }.padding(vertical = 8.dp, horizontal = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) { Text(label, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft, maxLines = 1, softWrap = false) }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (activeChannelLabel.isNotBlank() && !downloading) {
+                Text(AppLang.t("本次已完成下载通道：$activeChannelLabel", "Last used channel: $activeChannelLabel"), fontFamily = Sans, fontSize = 10.sp, color = Teal)
+                Spacer(Modifier.height(6.dp))
+            }
+            if (channelMode != com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_MIRROR_FIRST || isError) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(13.dp))
+                        .background(if (downloading) PaperDeep else com.zhaoxi.app.ui.theme.TealBtn)
+                        .clickable(enabled = !downloading) {
+                            channelMode = com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_MIRROR_FIRST
+                            com.zhaoxi.app.update.ReleaseMirrorAccelerator.setChannelMode(context, channelMode)
+                            startOrInstall(overrideMode = com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_MIRROR_FIRST)
+                        },
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("⚡ 快捷下载最新 Release（优先 akams 加速中转）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (downloading) InkSoft else Color.White)
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+
             // 下载不了最新版时的备选通道：从附近装了高版本的朝夕手机通过 WiFi/热点/蓝牙互传安装包（不经云端）
             Row(
                 modifier = Modifier

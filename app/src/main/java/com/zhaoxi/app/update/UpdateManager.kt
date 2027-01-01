@@ -207,75 +207,131 @@ object UpdateChecker {
         return runCatching { sha256(file) == expected }.getOrDefault(false)
     }
 
-    /** 下载 APK 到应用缓存目录；校验长度与 GitHub 提供的 SHA-256，返回文件。 */
-    suspend fun downloadApk(context: Context, release: UpdateRelease, onProgress: (Int) -> Unit): Result<File> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-                val safeVersion = release.version.replace(Regex("[^0-9A-Za-z._-]"), "_")
-                val target = File(dir, "zhaoxi-" + safeVersion + ".apk")
-                val part = File(dir, "zhaoxi-" + safeVersion + ".apk.part")
-                if (matchesRelease(target, release)) {
-                    onProgress(100)
-                    return@runCatching target
-                }
-                if (target.exists()) target.delete()
-                if (part.exists()) part.delete()
-                var conn: HttpURLConnection? = null
-                try {
-                    conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "GET"
-                        connectTimeout = 15_000
-                        readTimeout = 45_000
-                        instanceFollowRedirects = true
-                        setRequestProperty("User-Agent", UA)
-                        setRequestProperty("Accept", "application/octet-stream")
-                    }
-                    val code = conn.responseCode
-                    if (code !in 200..299) throw UpdateException("下载失败：HTTP $code", "Download failed: HTTP $code")
-                    val expectedBytes = release.apkSize.takeIf { it > 0 } ?: conn.contentLengthLong
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    var read = 0L
-                    var lastPct = -1
-                    conn.inputStream.use { input ->
-                        part.outputStream().use { out ->
-                            val buf = ByteArray(64 * 1024)
-                            while (true) {
-                                val n = input.read(buf)
-                                if (n < 0) break
-                                out.write(buf, 0, n)
-                                digest.update(buf, 0, n)
-                                read += n
-                                if (expectedBytes > 0) {
-                                    val pct = ((read * 100) / expectedBytes).toInt().coerceIn(0, 100)
-                                    if (pct != lastPct) {
-                                        lastPct = pct
-                                        withContext(Dispatchers.Main) { onProgress(pct) }
-                                    }
-                                }
+    /** 最近一次 APK 下载实际使用的通道标签（只含「直连」或「akams 加速」，不含网址与 owner）。 */
+    @Volatile var lastUsedChannelLabel: String = ""
+        private set
+
+    /** 校验已下载临时文件：大小、PK zip 魔数（防代理返回 HTML 页）与 SHA-256。 */
+    private fun verifyPartApk(part: File, release: UpdateRelease): String? {
+        if (!part.exists() || part.length() < 100 * 1024) return "安装包体积异常（过小）"
+        if (release.apkSize > 0 && part.length() != release.apkSize) return "安装包大小校验不符"
+        val head = ByteArray(4)
+        val n = runCatching { part.inputStream().use { it.read(head) } }.getOrDefault(0)
+        if (!ReleaseMirrorAccelerator.isZipApkHeader(head.copyOf(maxOf(0, n)))) return "下载内容不是有效安装包"
+        if (release.apkSha256 != null) {
+            val actual = sha256(part)
+            if (actual != release.apkSha256) return "安装包 SHA-256 完整性校验不符"
+        }
+        return null
+    }
+
+    private suspend fun downloadOneUrl(
+        url: String, part: File, release: UpdateRelease,
+        connectMs: Int, readMs: Int, onProgress: (Int) -> Unit
+    ) {
+        if (part.exists()) part.delete()
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = connectMs
+                readTimeout = readMs
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", UA)
+                setRequestProperty("Accept", "application/octet-stream")
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) throw UpdateException("HTTP $code", "HTTP $code")
+            val expectedBytes = release.apkSize.takeIf { it > 0 } ?: conn.contentLengthLong
+            val digest = MessageDigest.getInstance("SHA-256")
+            var read = 0L
+            var lastPct = -1
+            conn.inputStream.use { input ->
+                part.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        digest.update(buf, 0, n)
+                        read += n
+                        if (expectedBytes > 0) {
+                            val pct = ((read * 100) / expectedBytes).toInt().coerceIn(0, 100)
+                            if (pct != lastPct) {
+                                lastPct = pct
+                                withContext(Dispatchers.Main) { onProgress(pct) }
                             }
                         }
                     }
-                    if (read < 100 * 1024) throw UpdateException("下载的文件不完整，请重试", "The downloaded file is incomplete — please retry")
-                    if (expectedBytes > 0 && read != expectedBytes) throw UpdateException("安装包大小校验失败，请重试", "Install package size check failed — please retry")
-                    val actualSha = digest.digest().joinToString("") { b -> "%02x".format(b.toInt() and 0xff) }
-                    if (release.apkSha256 != null && actualSha != release.apkSha256) throw UpdateException("安装包完整性校验失败，已丢弃，请重试", "Install package integrity check failed — discarded, please retry")
+                }
+            }
+        } finally {
+            conn?.disconnect()
+        }
+        val err = verifyPartApk(part, release)
+        if (err != null) throw UpdateException(err, err)
+        if (part.exists() && part.length() >= 100 * 1024) {
+            // 校验通过即交给调用方重命名
+        }
+    }
+
+    /**
+     * 下载最新 Release APK 到应用缓存目录：支持直连与 github.akams.cn 加速节点池自动回退；
+     * 全部包统一经 ZIP 魔数、字节大小与 SHA-256 校验，保证镜像下载同样安全可装。
+     */
+    suspend fun downloadApk(
+        context: Context,
+        release: UpdateRelease,
+        channelMode: String = ReleaseMirrorAccelerator.channelMode(context),
+        onProgress: (Int) -> Unit
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+            val safeVersion = release.version.replace(Regex("[^0-9A-Za-z._-]"), "_")
+            val target = File(dir, "zhaoxi-" + safeVersion + ".apk")
+            val part = File(dir, "zhaoxi-" + safeVersion + ".apk.part")
+            if (matchesRelease(target, release)) {
+                onProgress(100)
+                return@runCatching target
+            }
+            if (target.exists()) target.delete()
+
+            // 组装节点池：优先拉 github.akams.cn 当前推荐节点，叠加内置实测可用节点兜底
+            val needMirror = channelMode != ReleaseMirrorAccelerator.CHANNEL_DIRECT_ONLY
+            val remoteNodes = if (needMirror) runCatching { ReleaseMirrorAccelerator.fetchAkamsPreferredNodes() }.getOrDefault(emptyList()) else emptyList()
+            val mergedNodes = (remoteNodes + ReleaseMirrorAccelerator.DEFAULT_NODE_HOSTS).distinct()
+            val candidates = ReleaseMirrorAccelerator.candidateUrls(channelMode, release.apkUrl, mergedNodes)
+
+            var lastError: String? = null
+            for ((label, url) in candidates) {
+                try {
+                    val isDirect = label == "直连"
+                    downloadOneUrl(
+                        url, part, release,
+                        connectMs = if (isDirect) 9_000 else 11_000,
+                        readMs = if (isDirect) 22_000 else 35_000,
+                        onProgress = onProgress
+                    )
                     if (!part.renameTo(target)) {
                         part.copyTo(target, overwrite = true)
                         part.delete()
                     }
+                    lastUsedChannelLabel = label
                     withContext(Dispatchers.Main) { onProgress(100) }
-                    target
-                } catch (e: SocketTimeoutException) {
-                    throw UpdateException("下载超时，请检查网络后重试", "Download timed out — check your network and retry")
-                } catch (e: IOException) {
-                    throw UpdateException("网络中断，请检查连接后重试", "Network interrupted — check your connection and retry")
-                } finally {
+                    return@runCatching target
+                } catch (e: Exception) {
+                    lastError = e.message ?: e.javaClass.simpleName
                     if (part.exists()) part.delete()
-                    conn?.disconnect()
                 }
             }
+            throw UpdateException(
+                "直连与加速中转均未完成下载（$lastError）",
+                "Both direct and accelerated downloads failed ($lastError)"
+            )
+        }.onFailure {
+            File(context.cacheDir, "updates").listFiles()?.filter { f -> f.name.endsWith(".part") }?.forEach { f -> f.delete() }
         }
+    }
 
     fun canInstallPackages(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()

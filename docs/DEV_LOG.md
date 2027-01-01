@@ -1087,3 +1087,70 @@ Android 16（API 36）模拟器**正式非调试签名包**实测 6/6 模块全�
 - x86_64 正式包 `app-x86_64-release.apk`（Release 命名 `zhaoxi-v2.27.0.x86_64.apk`）：**31,992,735 B**，SHA-256 `a23e039fcc3fd1ab17402d7278313b037effa4955524154d62beef6e7e973bdb`。
 - 版本同步：`build.gradle.kts` 317 / 2.27.0，`ProfileScreen` 更新日志 map，`AppCoverBrandV2202Test`，`docs/webapp/app.js`（与 `ios/Zhaoxi/Web/app.js` 字节一致）、`docs/webapp/sw.js`、`docs/webapp/version.json`，以及根 `webapp/version.json` / `webapp/sw.js`。
 - **Git 与 GitHub Release 发布记录（v2.27.0）**：tag `v2.27.0` 指向提交 `cb41dedfd46ca26e71e47713723bcf3c7f2dee17`，Release 地址 `https://github.com/Songyuanhong-nnn/zhaoxi/releases/tag/v2.27.0`（`/releases/latest` 已指向 v2.27.0）。资产按上传顺序为 `zhaoxi-v2.27.0.apk`（arm64 31,431,157 B，id `982881352` 第一）与 `zhaoxi-v2.27.0.x86_64.apk`（31,992,735 B，id `982882635` 第二），均 `uploaded`。
+
+## 2027-01-01（v2.28.0 / versionCode 318）标准中国地图、小组件 Can't load 根治、日历/MCP/节日/MOCK 严格隔离、热力图与 23:00 统一上传
+
+### 用户诉求汇总（含三次过程追加）
+1. 空间站对接动画更细节；一周复盘加热力图（heat map）或其他 plot 美化；
+2. 借助 `https://github.akams.cn/`：安装更新因网络失效时（除附近伙伴高版本互传外），通过该网站中转配置到应用里快捷下载最新 Release；
+3. 专注三个模式切换动画僵硬需优化；
+4. 小镇小屏问题修正为：**小屏不要互动、只能点击移动、不得触发任何事件**（原「点击到对应区域会触发互动页取消」一并解决），并在**小镇里面加入星舰模式**；
+5. 「今日任务一览」桌面小组件显示不正常/显示不了修复；
+6. 今日「最近安排」非当天不可点击标记完成（等到那天或更新更近日期形成后再处理）；
+7. 星舰模式黑暗（深色）状态下仍有背景和字体同深同浅看不清；
+8. 英语新闻阅读跳动读秒不要用动画，直接变化数字；
+9. 核查 MCP 与 Agent/手机日历重复录入，并严格测试；内置节日/触发事件日程不要加到手机日历；
+10. 晶石 7 档区间小，从 15–300 分钟多分颜色档，做成热力图进一周复盘小工具，也可做成桌面小组件；
+11. （追加 1）智能拆解做一个「模拟录入」使用示例（含现有例子），生成物可一键删除并打上 mock 标识，**不论怎么设置都仅在 App 内、不同步到日历**；最后重点查日历与 App 的日程/进程/节日重复录入并严格测试；
+12. （追加 2）使用时长本地记录，每天晚上 23 点统一上传云端一次避免云端资源占用，其他需要上传云端的数据也一样；
+13. （追加 3）页面/设置切换动画都是一个方向不协调，需按方向协调；
+14. （追加 4）星舰模式的地图应该是在中国，中国地图画标准，把**南沙群岛和台湾全部完全加上**。
+
+### 关键根因与修复要点
+- **小组件 Can't load widget（真凶）**：模拟器桌面实拍黑底「Can't load widget」，`logcat` 明确报 `android.view.InflateException: Binary XML file line #16 in com.zhaoxi.app:layout/widget_tasks: Class not allowed to be inflated android.view.View` —— 裸 `<View>` 不在 RemoteViews 白名单。替换为 `<TextView>` 并重构布局（footer 移出横向表头至竖向根末尾、行内 View 高度改 wrap_content、去 null PendingIntent）后桌面实测完整显示。全仓扫描确认 60+ 布局中仅 `widget_tasks.xml` 有此违规标签；已加全部 `widget_*.xml` 标签白名单单测。
+- **MCP/日历/节日重复录入**：核心洞见是旧去重链普遍只查 `!done`（已完成项被忽略 → 已完成的日程/节日会再冒出一条未完成的重复项）、`timesCompatible` 过于刚性、远端 MCP 若 `source` 为空或 `manual` 会漏过日历回写排除、`forceKeepIds` 只当次有效下次同步又被折回。本轮以 `ScheduleDedup.crossSourceDuplicate`、候选池含已完成自动源锚点、`McpSync` 下行强制 mcp 来源规范、持久化 manualKeepIds、内置节日与 `work_schedule` 及 MCP/mock 全部禁止回写日历等完成闭环。
+- **MOCK 防外发与真实 UX 修复**：`MockTaskLogic` 统一打 `source="mock"` + `mock_<随机>` 唯一 id + `[MOCK 模拟]` note + 列表 MOCK 徽标。E2E 中抓到「模拟加入后提示在屏幕上方滚出视野导致用户以为没点上重复点击」与「同草稿固定 id 产生同 id 双份任务」两处问题，已改为唯一随机 id、2 秒防连点节流、按钮上方就地显示绿色成功提示并自动滚回顶部。`shouldMirrorToSystemCalendar` 与 MCP `pushBody` 对 mock 双保险恒排除，不受任何同步模式开关影响。
+- **星舰深色看不清三处实锤**：① 座位贴图绘制覆盖了矢量底色矩形，但座位号颜色仍按旧矢量底色逻辑算（非选中商务舱白字压琥珀贴图 lum=161 对比约 2.1:1、选中经济舱黑字压深青贴图 lum=101 对比约 2.2:1），改为固定高对比胶囊底衬+白/深字；② 在飞与遥测数值 `Crossfade(450–600ms)` 使数字几乎一直处于半透明叠加状态发虚，全部去掉直接变数字；③ 卡片颜色 `CardWhite/Paper/Ink/TealSoft` 随深色模式翻转与宇宙深蓝背景混杂，统一替换为固定高对比 `StarUi`（浅底深字，色板 WCAG 对比度单测 ≥ 4.5）。
+- **标准中国地图绘制**：为避免手绘国界不准，下载 GeoAtlas `100000_full.json`（34 省含台湾省 710000、海南省 460000 含 129 个岛屿环至 3.83°N、以及 `100000_JD` 10 段南海断续线）与 `100000.json`（全国外轮廓 73.5–135.1°E、3.4–53.56°N），Douglas-Peucker（ε=0.03°，国境线 0.035°）抽稀并保留 2 位小数烘焙为 `assets/china_standard_map.json`（161,263 B）。`StarshipSkyMap` 新增 `mapMode=3` 中国地图分支：Albers 等积圆锥投影主图只画平均纬度 ≥15.8°N 的省/国界环（台湾、海南岛、钓鱼岛、澎湖完整显示，避免低纬岛环投影外推成台湾下方散点），右侧竖长「南海诸岛」附图框画全部岛礁多边形 + 完整 10 段断续线（亮金）+ 11 个南沙主要礁点群与东沙/西沙/中沙/南沙群岛/曾母暗沙标注。首标签「中国地图」与默认 `mapMode=3` 生效；`StarshipSkyMap` 增加可选 `onSelectSite` 回调支持点发射场切母港。所有地图标签文字用固定高对比色并带深影，经两轮目视截图迭代消除了北京/太原、海南/文昌重叠与附图「台湾岛」右越界。
+- **akams 加速下载边界（实测依据）**：解析 akams Next.js 前端 chunk 得到真实链接格式 `https://<selectedDomain>/<browser_download_url>`；实测 `gh.dpik.top`、`github.tbap.top`、`ghproxy.net` 对 Release APK 请求返回 HTTP 206 与 `application/vnd.android.package-archive`（206 分片返回 1024 B 正确字节）；而 `github.akams.cn/https://...` 直连前缀返回 404、节点代理 `api.github.com` 返回 429、`releases.atom` 返回 403/404。据此只把 **APK 资产下载** 接入 akams 节点池（直连失败自动回退/优先加速/仅直连三种模式），下载后强制校验 ZIP `PK\x03\x04` 魔数 + 字节大小 + SHA-256 防假包，检查更新 JSON 保留直连。
+- **23:00 统一上传**：`MainActivity` 原前台循环（每 15 秒 `addUsage` 本地记，每 60 秒 `syncScore` + 每 60 秒 `fullSyncNow` 或 `heartbeatDevice`）重写为：`LaunchedEffect(Unit)` 全天候每 15 秒本地累加 `CloudAuth.addUsage` 与 `DailyCloudBatchUploader.recordLocalUsage`（分日 JSON 账本，未登录也记、零网络），每 60 秒仅做纯本地 `isDueForUpload` 判断，在每天 23:00–23:59 窗口内且今天未传过时执行一次 `uploadNow`（排行榜 `syncScore` 一次 + 开启自动同步时 `fullSyncNow` 一次 / 未开时心跳一次），成功落盘 `last_upload_date` 当天不再重传，失败 3 分钟节流重试。
+- **全局切换动画方向**：`sectionTransition` 新增 `prevTrigger` 记忆与 `direction` 参数（默认 `Float.NaN` 自动），`MotionSpec.orderIndexOf` 识别 `Int`（课程/日历分段 tab）、主 Tab（`today/calendar/rhythm/me`）、专注模式（`town/classic/rocket`）的顺序；序号差 `toIndex - fromIndex > 0` 得 `+1`（新页从右滑入），`<0` 得 `-1`（从左侧滑入），相等或无序 String 得 `0`（仅淡入微缩放、无横向跳动）。专注三模式切换 LazyColumn 背景用 `focusBgTop/Bottom` 做 320ms 颜色渐变、分段栏与按钮文字颜色用 `animateColorAsState` 平滑过渡，按钮状态色由 `btnBg`/`txtColor` 驱动。
+
+### JVM 全量单元测试（全新 XML）
+- 最后一次完整执行清空 `testDebugUnitTest` 后跑 `testDebugUnitTest assembleRelease`：**68 个测试类、538 项测试，0 failures / 0 errors / 0 skipped**（日志 `_work/v2280/test_and_release_2280_map3.log`，XML 汇总 `classes=68 tests=538 failures=0 errors=0 skipped=0`）。
+- 新增 `V2280FeaturesTest.kt`（15 项测试，覆盖小屏纯移动策略、小镇星舰入口、9 档晶石 1–299 逐点严格单调偏紫、热力图矩阵与色阶、小组件 XML DOM 结构与非白名单标签全仓扫描、akams 链接与 ZIP 校验、最近安排非当天门禁、方向判定、读秒去动画与在飞去 Crossfade 结构断言、StarUi WCAG 对比度、对接细节元素、MOCK 隔离与模拟 UI 源码约束、12 组跨源重复矩阵、23:00 批量上传规则、根 `webapp/app.js` 零明文 owner、中国地图台湾/钓鱼岛/南沙/曾母暗沙/10 段线数据完整性）；同步更新 `V2270FeaturesTest`（9 档晶石断言）、`V2270FeaturesTest` 小屏新规则断言、`V2220MotionAudienceGuestTest` 过渡断言、`V2145FixesTest` 确认门禁断言、`AppCoverBrandV2202Test` 版本 318/2.28.0 断言。
+
+### 正式非调试签名包模拟器 E2E（API 36 `Medium_Phone_API_36.0`，x86_64 release）
+- 非调试包验证：种子用正式证书重签 debug 种子包注入初始 prefs（工分 1000、明日 task+process 等精确场景）后覆盖安装正式 Release 包，`run-as` 返回 `package not debuggable`。
+- **重复录入与日历/MOCK 严格验证（直接 `content query` 系统日历数据库 + 本机 MCP HTTP JSON-RPC 直调 `127.0.0.1:18765/mcp` + UI 混合测试）**：
+  1. `MCP1` 同一句话连续两次调 `add_schedule`：第一次 `addedCount=1`，第二次 `addedCount=0, skippedCount=1`；跨多次调用持久化去重亦成立。
+  2. `MCP2` 往系统日历插入外部事件（明天 11:20「流体动力学实验」，修正列名 `eventTimezone`）→ 日历设置内点「✓ 手机日历已连接」导入 App 生成 `dc_06572148beb5a0`（MCP `list_schedule` 确认）→ 再调 MCP `add_schedule` 同名同时间：`addedCount=0, skippedCount=1` 拦截成功。
+  3. `CAL1` 在「双向同步」开启下连续执行读取与「立即把朝夕自建日程推送到手机日历」各两遍：系统日历 `events` 表最终共 5 条（1 条外部导入项 + 4 条 App 自建推送项），自建「高数课后习题」恰好 1 条、外部项恰好 1 条、MCP 来源「声学实验讲座」**0 条**进入系统日历、内置节日（`zhaoxi-owned` 及全部节日关键词）**0 条**进入系统日历（App 内元旦正常显示）。
+  4. `MOCK`：智能拆解切「🧪 模拟录入拆解」→「示例 1」→「开始模拟拆解」→ 拆出 3 项 → 点「模拟加入 App（MOCK 标识）」→ 底部就地显示绿色成功提示且顶部显示「当前 MOCK 模拟条目：3 条」，MCP `list_schedule` 验证 3 条全部落库且 **id 全部唯一**（分布在明天 2 条、后天周天 1 条）；主动点「推送到手机日历」后系统日历 `events` 中 mock 特征标题 **0 条**、内置节日 **0 条**；日历任务卡上实测显示「MOCK · 模拟任务（不同步日历）」徽标；点「一键删除 MOCK」后统计归零为 `当前 MOCK 模拟条目：0 条`，`force-stop` 冷启动再推日历后 App 内 mock 仍为 0、系统日历 mock 仍 0、预置真实任务完好。
+  - E2E 脚本经验：模拟器 `events` 表全清要用逐 id delete（`content delete` 无 `--where` 不可靠，`--where` 列名注意下划线/驼峰，事件时区列是驼峰 `eventTimezone`）；`list_schedule` 支持 `range="week"` 查一周任务计数。
+- **桌面小组件真实 pin 验证**：
+  - 修复前实拍桌面黑底「Can't load widget」（logcat 定位裸 `<View>`），替换后通过 `requestPinAppWidget` 系统弹窗确认放置到桌面，桌面真实节点与截图 `W_FIX_03_tasklist_widget_real_desktop.png` 显示：标题「今日任务一览 · 01-01」、进度「1/4 (25%)」、签到按钮「签到」、4 行任务（高数课后习题、英语精听训练、元旦、已完成晚间跑步锻炼）完整不重叠，`Can't load widget` 消失。后又加标题与进度 `paddingStart=6dp` 间距。
+  - 「本周专注热力图」小组件成功 pin 到桌面并完整显示标题、本周总分钟、5 时段 × 7 天热力网格、图例与点击提示（截图 `B04_heatmap_widget_on_desktop.png`），随后微调了位图内边距。
+- **小镇 / 晶石 / 复盘 / 最近安排 / 读秒 / 深色可读性验证**：
+  - 小镇小屏连点画布多处：`小屏仅移动` 提示在、无「互动」按钮、有「横屏」按钮、无互动弹窗关闭节点；点小镇内独立「🚀 星舰模式」胶囊打开「小镇太空港 · 星舰模式」完整面板，点「← 返回小镇」回到小镇。
+  - 晶石预览实测显示 `第 3/9 档 · 青碧晶（时长区间 21–30 分钟）`、色带刻度含 `300 分钟`（截图 `CF_02`）。
+  - 一周复盘实测显示「专注热力图 · 星期 × 时段」与「每日晶石色阶热图」与「把专注热力图放到桌面」按钮（`REVIEW_OK`）。
+  - 今日「最近安排」在明天「明日读书摘抄作业」（1月2日 10:30）上显示「非今日安排 · 到当天才能标记完成」且无「标记完成」按钮（截图 `MAP_03_today_recent_non_today_blocked.png`）。
+  - 英语新闻读秒连续 3 次采样值 `['9', '14', '17']`（位数字变化），数字节点 `cy`/`w` 与右侧「覆盖」节点 `cx` 偏移均在 ≤2px 内（位置固定不动，`posStable=true, covStable=true`）。
+  - 深色主题（种子 `theme_mode="dark"`）下星舰卡片像素采样为 `(255,255,255)` 与 `(244,247,251)` 固定高亮浅底，选座贴图字色加胶囊底衬，截图 `MAP_06` / 地图页深色截图可读性良好。
+- **标准中国地图实测**：星舰打开默认即「中国地图」标签选中（`china_default` 断言通过），截图 `MAP_FINAL_01_light_china_standard.png` 目视核验：完整雄鸡轮廓、台湾岛（本岛+澎湖+标注「台湾岛」）、海南岛与文昌、钓鱼岛标注、北京 ★、酒泉/太原/西昌/文昌 4 发射场标签零重叠；右侧「南海诸岛」附图框完整呈现金色南海 10 段断续线、东沙/西沙/中沙/南沙群岛亮点群与「南沙群岛」文字、底部「曾母暗沙」标注（全部在框内无越界，主图无外推岛点散点）。
+- **精细对接与宇航员实测**：通过 1 分钟免费体验完整实飞（`go ticket → get ticket → safety → ignite confirm → liftoff → 航行剩余` 全 True），抓得对接动画实拍 `DOCK_FINAL_01_telemetry_arm_corridor.png`（遥测三格 `0.0 m / 0.01 m/s / 0.0°`、地球大气弧、空间站太阳翼+机械臂、外环 12 个变绿捕获锁点、导引十字、阶段「③ 近距捕获 · 对接环缓冲与 12 锁闭合」与 5 段进度点）与结果页（工分核对 `进入体验时 1000 工分 → 当前 1000 工分（差额 0）`、票存根保留，免费演练按设计不发正式新闻号外）；宇航员在飞截图 `VOYAGE_FINAL_astronaut_bg.png`（宇航员反光面窗+橙颈环清晰，剩余时间 `00:53` 白字无叠影，遥测三格清晰）。
+- 测试结束后已关闭模拟器（`qemu/emulator` 进程数为 0），恢复飞行模式与网络。
+
+### 隐私、证书与产物指纹
+- 隐私审计：最终双 APK DEX 对姓名、姓名全拼、学号、校名与敏感地名关键词 **0 命中**；两份 `webapp/app.js`（根目录与 `docs/`、iOS 镜像）均已消除明文 owner 字面量（根 `webapp/app.js` 补引入了与 `docs` 一致的 `ZxVaultOpen` 密文解密器存储 `RELEASES_LATEST`），官网页内下载仍走资产 API + Blob 保存、不跳 GitHub 页面；私有维护备份目录继续放在仓库外 D 盘目录，未入库。
+- 证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与历史完全一致，可直接覆盖安装）。
+- 最终 arm64 包 `app-arm64-v8a-release.apk`（Release 资产名 `zhaoxi-v2.28.0.apk`）：**31,510,129 B**，SHA-256 `0502aa8339f1a3f0926a169cf4c1b17eeffb663d951600b139e1b6381134cae3`。
+- 最终 x86_64 包 `app-x86_64-release.apk`（Release 资产名 `zhaoxi-v2.28.0.x86_64.apk`）：**32,071,707 B**，SHA-256 `281fea8fb413ca020abc364f095684772f3f3555642f39bea4cdd9015230c1e4`。
+- 版本同步：`build.gradle.kts` 318 / 2.28.0，`ProfileScreen` 更新日志 map 新增 v2.28.0 条目，`AppCoverBrandV2202Test`，`docs/webapp/app.js`（与 `ios/Zhaoxi/Web/app.js` 字节一致）与根 `webapp/app.js` 的 `APP_VERSION='2.28.0'`，`docs/webapp/sw.js`、根 `webapp/sw.js` 缓存名与两处 `version.json`。
+
+### 明确未覆盖/边界说明（如实记录）
+- 正式 30 分钟航程未在模拟器等满 30 分钟自然抵达（`FocusEngine` 每秒递减计时不可外部快进）；已用 1 分钟免费体验实飞同一套「自然完成 → StageLandingDockingView 对接动画 → arrived 结果页」状态机，正式成功的本金退还/阶梯回报/《深空航报》号外由单测结构断言与共用代码覆盖。
+- 每晚 23:00 实际上传未在模拟器跨到真实 23:00 整点等待（测试执行于晚间 18–20 点且模拟器已按时关机）；23 点窗口边界（22:59/23:00/23:59/00:30）、当天只传一次、3 分钟失败节流与「无自动每分钟上传」源码约束均有 JVM 单测严格覆盖。
+- akams 加速通道已实测节点可用（206 APK MIME）与单测拼接/ZIP 校验，针对 v2.28.0 已发布资产的完整包端到端中转下载 SHA-256 比对在 Release 发布后补做并记录。
+- 官网 Blob 下载为内存组装安装包（约 31 MB），弱网中断需重试；github.akams.cn 节点池为第三方公益加速节点，速度随节点波动，故默认保留直连优先自动回退与附近伙伴互传两条备选通道。

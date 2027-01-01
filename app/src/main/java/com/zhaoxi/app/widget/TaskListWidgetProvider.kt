@@ -83,8 +83,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
-            // 根容器不绑整卡点击，避免部分 ROM 父 View 吞掉勾选圆圈/签到按钮的点击；标题与每行文字单独可点打开 App
-            rv.setOnClickPendingIntent(R.id.tasks_root, null)
+            // 根容器不绑任何点击（既不传 null PendingIntent 防部分 ROM 抛异常中断整个 updateAppWidget，也不绑 openPi 吞子按钮）
             rv.setOnClickPendingIntent(R.id.tasks_title, openPi)
             rv.setOnClickPendingIntent(R.id.tasks_progress, openPi)
 
@@ -102,7 +101,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                         val t = todayTasks[i]
                         rv.setViewVisibility(wrapIds[i], View.VISIBLE)
                         rv.setViewVisibility(boxIds[i], View.VISIBLE)
-                        rv.setTextViewText(boxIds[i], if (t.isProcessItem) (if (t.done) "✓" else "⏱") else (if (t.done) "✔" else "○"))
+                        rv.setTextViewText(boxIds[i], if (t.done) "✓" else "○")
                         rv.setTextColor(boxIds[i], if (t.done) Color.parseColor("#FF0A6E5C") else Color.parseColor("#FF6B7870"))
                         val prefix = if (t.done) (if (t.isProcessItem) "（已结束） " else "（已完成） ") else ""
                         rv.setTextViewText(textIds[i], "$prefix${t.timeLabel()}  ${t.title}")

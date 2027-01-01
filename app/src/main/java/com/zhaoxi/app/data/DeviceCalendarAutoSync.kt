@@ -161,8 +161,9 @@ object DeviceCalendarAutoSync {
                     if (n != t) normalizedCount++ else 0
                     n
                 }
-                // 先按跨源内容槽位折叠（09:00 进程 vs 全天任务、MCP vs 手机日历回灌），再按特殊节日/生日身份去重
-                val (collapsedTasks, collapseRemap) = ScheduleDedup.collapseAutoSourceDuplicates(normalizedMerged)
+                // 用户冲突弹窗显式选「都保留」的条目永不自动折叠；其余跨源同槽（含已完成拦截复活）折叠
+                val manualKeep = appCtx.getSharedPreferences("zhaoxi_manual_keep_ids", Context.MODE_PRIVATE).getStringSet("ids", emptySet())?.toSet() ?: emptySet()
+                val (collapsedTasks, collapseRemap) = ScheduleDedup.collapseAutoSourceDuplicates(normalizedMerged, manualKeep)
                 val dd = DeviceCalendarImportPlan.pruneManagedDuplicates(collapsedTasks)
                 val combinedRemap = HashMap<String, String>()
                 for ((k, v) in collapseRemap) combinedRemap[k] = ScheduleDedup.resolveKeptId(v, dd.remappedTaskIds)

@@ -153,6 +153,14 @@ fun TaskCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (com.zhaoxi.app.data.MockTaskLogic.isMock(task)) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFFFFF3E0)).border(1.dp, Color(0xFFFFB74D), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp)) {
+                            Text("MOCK · 模拟任务（不同步日历）", fontFamily = Sans, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE65100))
+                        }
+                    }
+                }
                 if (task.important && !task.done) {
                     Spacer(Modifier.height(3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -430,9 +438,9 @@ private fun TaskDetailContent(
             PillTag(text = if (task.type == TaskType.REMIND) "提醒" else if (task.isProcessItem) "进程" else "任务", background = if (task.isProcessItem) com.zhaoxi.app.ui.theme.TealSoft else PaperDeep, contentColor = if (task.isProcessItem) com.zhaoxi.app.ui.theme.Teal else InkSoft)
             Spacer(Modifier.width(6.dp))
             PillTag(
-                text = when (task.source) { "smart" -> "智能拆解"; "manual" -> "手动创建"; else -> "朝夕" },
-                background = PaperDeep,
-                contentColor = InkSoft
+                text = when (task.source) { "mock" -> "MOCK 模拟"; "smart" -> "智能拆解"; "manual" -> "手动创建"; else -> "朝夕" },
+                background = if (com.zhaoxi.app.data.MockTaskLogic.isMock(task)) Color(0xFFFFF3E0) else PaperDeep,
+                contentColor = if (com.zhaoxi.app.data.MockTaskLogic.isMock(task)) Color(0xFFE65100) else InkSoft
             )
             Spacer(Modifier.weight(1f))
             Box(

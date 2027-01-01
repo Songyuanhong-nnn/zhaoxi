@@ -67,7 +67,7 @@ internal fun StageLandingDockingView(
     onFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val totalMs = 6_500L
+    val totalMs = 6_800L
     val latestDone by rememberUpdatedState(onFinished)
     var elapsedMs by remember { mutableFloatStateOf(0f) }
     var finishedCalled by remember { mutableStateOf(false) }
@@ -91,21 +91,30 @@ internal fun StageLandingDockingView(
     }
 
     val u = (elapsedMs / totalMs).coerceIn(0f, 1f)
+    // 阶段细分：远距相位对准 → 中距减速靠拢 → 对接环导向捕获（12 锁依次闭合） → 刚性密封与气闸联通
     val stageZh = when {
         isDocking -> when {
-            u < 0.28f -> "① 进入泊位接近走廊 · 姿态对准对接轴"
-            u < 0.58f -> "② 相对速度降至 0.2 m/s · 激光测距微调"
-            u < 0.82f -> "③ 对接环捕获锁紧 · 缓冲弹簧回弹吸收"
-            else -> "④ 气闸压力平衡完成 · 欢迎进入空间站"
+            u < 0.24f -> "① 远距接近 · 对接轴相位对准"
+            u < 0.50f -> "② 中距靠拢 · 相对速度降至 0.2 m/s"
+            u < 0.78f -> "③ 近距捕获 · 对接环缓冲与 12 锁闭合"
+            else -> "④ 密封联通 · 气闸压力平衡完成"
         }
         else -> when {
-            u < 0.30f -> "① 主发动机反推减速 · 进入最终下降段"
-            u < 0.60f -> "② 着陆腿展开 · 地形相对导航避障"
-            u < 0.82f -> "③ 缓速触地 · 反推缓冲熄火"
+            u < 0.28f -> "① 主发动机反推减速 · 进入最终下降段"
+            u < 0.58f -> "② 着陆腿展开 · 地形相对导航避障"
+            u < 0.82f -> "③ 缓速触地 · 反推缓冲熄火与扬尘扩散"
             else -> if (dest.kind == AstroCatalog.DestKind.STAR_SYSTEM || dest.kind == AstroCatalog.DestKind.GALACTIC_CORE) "④ 星港泊位捕获完成 · 舱外信标点亮"
             else "④ 扬尘落定 · 舱外信标点亮，准备出舱"
         }
     }
+
+    // 遥测读数（直接计算瞬时刷新，不使用文字 Crossfade 动画）
+    val appr = (u / 0.76f).coerceIn(0f, 1f)
+    val ease = (1.0 - Math.pow(1.0 - appr.toDouble(), 2.3)).toFloat()
+    val distM = if (isDocking) (if (u >= 0.78f) 0f else (480f * Math.pow((1.0 - ease).toDouble(), 1.7).toFloat())) else (900f * (1f - appr) * (1f - appr))
+    val speedMs = if (isDocking) (if (u >= 0.78f) 0f else (1.65f * (1f - ease) * (1f - ease) + 0.02f * (1f - u))) else (if (u >= 0.82f) 0f else (8.5f * (1f - ease) + 0.2f))
+    val alignDeg = if (isDocking) (3.2f * (1f - ease) * (if (u < 0.85f) 1f else 0f)).coerceAtLeast(0f) else 0f
+    val densityX = if (isDocking) (sin(elapsedMs * 0.0028).toFloat() * 14f * (1f - ease)) else 0f
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(
@@ -116,93 +125,196 @@ internal fun StageLandingDockingView(
                 Text(if (isDocking) "🛰 与空间站对接中" else "🛬 目的地着陆缓冲中", fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
                 Text(dest.nameZh.take(10), fontFamily = Sans, fontSize = 10.sp, color = Lime, maxLines = 1)
             }
+
+            // 遥测三格（深底亮字高对比，等宽数字无 Crossfade 直接变化）
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    (if (isDocking) "相对距离" else "离地高度") to (if (distM >= 100) String.format(Locale.US, "%.0f m", distM) else String.format(Locale.US, "%.1f m", distM)),
+                    (if (isDocking) "接近速度" else "下降速度") to String.format(Locale.US, "%.2f m/s", speedMs.coerceAtLeast(0f)),
+                    (if (isDocking) "轴向偏差" else "舱体倾角") to String.format(Locale.US, "%.1f°", if (isDocking) alignDeg else (2.4f * (1f - ease)).coerceAtLeast(0f))
+                ).forEach { (lbl, valStr) ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF1B294D)).padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(lbl, fontFamily = Sans, fontSize = 9.sp, color = Color(0xFF93C5FD), maxLines = 1)
+                        Text(valStr, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
+                    }
+                }
+            }
+
             Box(Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF080F22))) {
                 Canvas(Modifier.fillMaxSize()) {
                     val w = size.width; val h = size.height
                     val cx = w * 0.5f
-                    // 星空
+                    val dPx = 1.dp.toPx()
+                    // 双层视差星空（远近两层不同漂移速率，营造轨道相对运动纵深）
                     val rng = kotlin.random.Random(if (isDocking) 8801 else 8802)
-                    repeat(70) {
-                        drawCircle(Color.White.copy(alpha = 0.35f + (it % 5) * 0.1f), (0.8f + (it % 3) * 0.5f), Offset(rng.nextFloat() * w, rng.nextFloat() * h))
+                    repeat(95) {
+                        val depth = if (it < 60) 0.6f else 1.6f
+                        val bx = (rng.nextFloat() * w - elapsedMs * 0.005f * depth) % w
+                        val sx = if (bx < 0) bx + w else bx
+                        val sy = rng.nextFloat() * h
+                        val r = (0.6f + (it % 3) * 0.45f) * dPx
+                        val tw = 0.35f + 0.25f * sin(elapsedMs * 0.003f + it).toFloat()
+                        drawCircle(Color.White.copy(alpha = (tw + 0.25f).coerceIn(0.15f, 0.85f)), r, Offset(sx, sy))
                     }
+
                     if (isDocking) {
-                        // 空间站贴图居中偏上，对接环准星随火箭接近收拢
-                        val stY = h * 0.28f
-                        drawTextureKeepAspect(bodyTex, cx, stY, w * 0.58f, h * 0.46f, alpha = 1f)
-                        val ringP = (1f - u * 0.65f)
-                        val ringR = (w * 0.16f) * (0.7f + ringP * 0.5f)
-                        val ringCenterY = stY + h * 0.19f
-                        drawCircle(if (u > 0.58f) Color(0xFF34D399) else Color(0xFF38BDF8), ringR, Offset(cx, ringCenterY), style = Stroke(width = 2.5.dp.toPx()))
-                        drawLine(Color(0xFF38BDF8).copy(alpha = 0.4f), Offset(cx, stY + 20f), Offset(cx, ringCenterY + h * 0.5f), strokeWidth = 1.5f)
-                        // 星舰接近轨迹：u 0→0.72 缓出靠近 ringCenterY，0.72 后锁死在对接位置
-                        val appr = (u / 0.72f).coerceIn(0f, 1f)
-                        val ease = 1.0 - Math.pow(1.0 - appr, 2.4)
-                        val rkH = h * (0.34f - 0.07f * appr.toFloat())
-                        val rkW = rkH * 0.376f
-                        val targetY = ringCenterY + rkH * 0.55f
-                        val startY = h * 0.94f
-                        val lockJitter = if (u > 0.58f && u < 0.72f) sin(elapsedMs * 0.08).toFloat() * 1.8f else 0f
-                        val rkY = (startY + (targetY - startY) * ease).toFloat() + lockJitter
-                        // 尾焰（减速推力渐弱，锁紧后熄灭）
-                        val thrustA = if (u > 0.62f) 0f else (1f - appr.toFloat()) * 0.9f + 0.15f
-                        if (thrustA > 0.02f) {
-                            drawTextureCentered(plumeTex, cx, rkY + rkH * 0.52f, rkW * 1.5f, rkH * 0.55f, alpha = thrustA.coerceAtMost(1f))
+                        // 底部远景地球大气弧线（蓝青渐变薄弧）
+                        drawArc(
+                            Brush.linearGradient(listOf(Color(0x000EA5E9), Color(0x5538BDF8), Color(0x0010B981))),
+                            startAngle = 200f, sweepAngle = 140f, useCenter = true,
+                            topLeft = Offset(-w * 0.35f, h * 0.62f), size = Size(w * 1.7f, h * 1.25f)
+                        )
+
+                        // 空间站组合体主贴图 + 两侧桁架太阳翼网格细节增强
+                        val stY = h * 0.25f
+                        drawTextureKeepAspect(bodyTex, cx, stY, w * 0.56f, h * 0.44f, alpha = 1f)
+
+                        // 舱体侧伸出的机械臂（两关节，随接近微调指向对接口）
+                        val armBase = Offset(cx + w * 0.17f, stY + h * 0.02f)
+                        val elbow = Offset(armBase.x + w * 0.055f, armBase.y + h * 0.085f - (ease * 8f * dPx))
+                        val gripper = Offset(cx + w * 0.105f, stY + h * 0.155f)
+                        drawLine(Color(0xFFCBD5E1), armBase, elbow, strokeWidth = 3.2f * dPx)
+                        drawLine(Color(0xFFE2E8F0), elbow, gripper, strokeWidth = 2.6f * dPx)
+                        drawCircle(Color(0xFFFFC857), 3.2f * dPx, elbow)
+                        drawCircle(Color(0xFF94A3B8), 2.8f * dPx, armBase)
+
+                        // 对接走廊引导虚线与 4 枚浮动导引十字（随接近收拢）
+                        val ringCenterY = stY + h * 0.175f
+                        val ringR = (w * 0.13f) * (0.85f + (1f - ease) * 0.35f)
+                        drawLine(Color(0xFF38BDF8).copy(alpha = 0.32f), Offset(cx, ringCenterY), Offset(cx, h), strokeWidth = 1.4f * dPx,
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f * dPx, 6f * dPx)))
+                        for (k in 0 until 4) {
+                            val ang = (Math.PI / 2 * k + Math.PI / 4).toFloat()
+                            val guideR = ringR * (2.2f - ease * 1.05f)
+                            val gx = cx + kotlin.math.cos(ang) * guideR
+                            val gy = ringCenterY + kotlin.math.sin(ang) * guideR
+                            drawLine(Color(0xFF7DD3FC).copy(alpha = 0.65f), Offset(gx - 5f * dPx, gy), Offset(gx + 5f * dPx, gy), strokeWidth = 1.5f * dPx)
+                            drawLine(Color(0xFF7DD3FC).copy(alpha = 0.65f), Offset(gx, gy - 5f * dPx), Offset(gx, gy + 5f * dPx), strokeWidth = 1.5f * dPx)
                         }
-                        drawTextureCentered(hullTex, cx, rkY, rkW, rkH, alpha = 1f)
-                        if (u >= 0.62f) {
-                            // 捕获光环脉冲
-                            val capP = ((u - 0.62f) / 0.2f).coerceIn(0f, 1f)
-                            drawCircle(Color(0xFF34D399).copy(alpha = (1f - capP) * 0.85f), ringR * (1f + capP * 0.55f), Offset(cx, ringCenterY), style = Stroke(width = 4f))
+
+                        // 对接外环与 12 把捕获锁（捕获阶段 u 0.56..0.80 依次点亮转绿）
+                        drawCircle(Color(0xFF1E293B), ringR + 6f * dPx, Offset(cx, ringCenterY), style = Stroke(width = 3.5f * dPx))
+                        drawCircle(if (u >= 0.78f) Color(0xFF34D399) else Color(0xFF38BDF8), ringR, Offset(cx, ringCenterY), style = Stroke(width = 2.2f * dPx))
+                        for (i in 0 until 12) {
+                            val a = (i * 30.0 - 90.0) * Math.PI / 180.0
+                            val lx = cx + (kotlin.math.cos(a) * ringR).toFloat()
+                            val ly = ringCenterY + (kotlin.math.sin(a) * ringR).toFloat()
+                            val lockOn = u >= 0.56f + i * (0.22f / 12f)
+                            drawCircle(if (lockOn) Color(0xFF34D399) else Color(0xFF64748B), (if (lockOn) 3.3f else 2.4f) * dPx, Offset(lx, ly))
+                        }
+
+                        // 星舰接近轨迹（含横向姿控收敛与捕获缓冲微回弹）
+                        val lockJitter = if (u in 0.56f..0.76f) sin(elapsedMs * 0.08).toFloat() * 1.4f * dPx else 0f
+                        val targetY = ringCenterY + h * 0.17f
+                        val startY = h * 0.94f
+                        val rkH = h * (0.31f - 0.05f * ease)
+                        val rkW = rkH * 0.376f
+                        val rkX = cx + densityX
+                        val rkY = (startY + (targetY - startY) * ease).toFloat() + lockJitter
+
+                        // RCS 姿控侧喷羽流（横向偏差修正时左右交替短喷，随偏差收敛停止）
+                        if (u < 0.62f && kotlin.math.abs(densityX) > 1.5f * dPx) {
+                            val pulse = (sin(elapsedMs * 0.025).toFloat() > 0.2f)
+                            if (pulse) {
+                                val jetDir = if (densityX > 0f) 1f else -1f // 向右漂则向左喷（喷口在左侧）——此处按推力方向画在反向侧
+                                val nozX = rkX - jetDir * (rkW * 0.52f)
+                                val nozY = rkY - rkH * 0.12f
+                                drawLine(Color(0xFF7DD3FC).copy(alpha = 0.85f), Offset(nozX, nozY), Offset(nozX - jetDir * 16f * dPx, nozY), strokeWidth = 2.5f * dPx)
+                                drawCircle(Color(0xFFA5F3FC).copy(alpha = 0.35f), 6f * dPx, Offset(nozX - jetDir * 14f * dPx, nozY))
+                            }
+                        }
+
+                        // 主反推尾焰（近距关闭改为冷气体微喷，锁紧后熄灭）
+                        val thrustA = if (u > 0.60f) 0f else ((1f - ease) * 0.85f + 0.12f).coerceIn(0f, 1f)
+                        if (thrustA > 0.03f) {
+                            drawTextureCentered(plumeTex, rkX, rkY + rkH * 0.52f, rkW * 1.45f, rkH * 0.52f, alpha = thrustA)
+                        }
+                        drawTextureCentered(hullTex, rkX, rkY, rkW, rkH, alpha = 1f)
+
+                        // 捕获冲击波光环（u 0.56 触发一圈，u 0.80 完成再扩散一圈绿色联通环）
+                        if (u in 0.56f..0.76f) {
+                            val cp = (u - 0.56f) / 0.20f
+                            drawCircle(Color(0xFF38BDF8).copy(alpha = (1f - cp) * 0.85f), ringR * (1f + cp * 0.6f), Offset(cx, ringCenterY), style = Stroke(width = 3.5f * dPx))
+                        }
+                        if (u >= 0.80f) {
+                            val cp = ((u - 0.80f) / 0.20f).coerceIn(0f, 1f)
+                            drawCircle(Color(0xFF34D399).copy(alpha = (1f - cp) * 0.85f), ringR * (1f + cp * 0.75f), Offset(cx, ringCenterY), style = Stroke(width = 4f * dPx))
                         }
                     } else {
-                        // 地面弧线与着陆平台
+                        // 着陆分支：地面弧线 + 精细着陆坪标线 + 着陆腿展开动画 + 扬尘与信标
                         val groundBaseY = h * 0.80f
                         drawPath(androidx.compose.ui.graphics.Path().apply {
                             moveTo(0f, h); lineTo(0f, groundBaseY)
-                            cubicTo(w * 0.3f, groundBaseY - 18f, w * 0.7f, groundBaseY - 18f, w, groundBaseY)
+                            cubicTo(w * 0.3f, groundBaseY - 18f * dPx, w * 0.7f, groundBaseY - 18f * dPx, w, groundBaseY)
                             lineTo(w, h); close()
                         }, Color(dest.colorArgb).copy(alpha = 0.55f))
-                        drawRoundRect(Color(0xFF475569), topLeft = Offset(cx - w * 0.2f, groundBaseY - 8f), size = Size(w * 0.4f, 10f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f))
-                        val landU = (u / 0.80f).coerceIn(0f, 1f)
-                        val easeL = 1.0 - Math.pow(1.0 - landU, 2.2)
-                        val rkH = h * 0.36f
+                        drawRoundRect(Color(0xFF475569), topLeft = Offset(cx - w * 0.2f, groundBaseY - 8f * dPx), size = Size(w * 0.4f, 10f * dPx), cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f))
+                        drawLine(Color(0xFFFDE047).copy(alpha = 0.8f), Offset(cx - w * 0.16f, groundBaseY - 3f * dPx), Offset(cx + w * 0.16f, groundBaseY - 3f * dPx), strokeWidth = 1.6f * dPx)
+
+                        val landU = (u / 0.82f).coerceIn(0f, 1f)
+                        val easeL = (1.0 - Math.pow(1.0 - landU.toDouble(), 2.2)).toFloat()
+                        val rkH = h * 0.35f
                         val rkW = rkH * 0.376f
-                        val groundTopForHull = groundBaseY - 8f - rkH * 0.48f
+                        val groundTopForHull = groundBaseY - 8f * dPx - rkH * 0.48f
                         val startY = h * 0.08f
                         val bounce = if (u in 0.80f..0.90f) sin((u - 0.80f) / 0.10f * Math.PI.toFloat()).toFloat() * 4f else 0f
+                        val rkX = cx
                         val rkY = (startY + (groundTopForHull - startY) * easeL).toFloat() + bounce
+
                         val thrustA = if (u >= 0.80f) 0f else (0.45f + 0.5f * sin(landU * Math.PI.toFloat()).toFloat())
                         if (thrustA > 0.03f) {
-                            drawTextureCentered(plumeTex, cx, rkY + rkH * 0.52f, rkW * 1.8f, rkH * 0.62f, alpha = thrustA.coerceAtMost(1f))
+                            drawTextureCentered(plumeTex, rkX, rkY + rkH * 0.52f, rkW * 1.8f, rkH * 0.62f, alpha = thrustA.coerceAtMost(1f))
                         }
-                        drawTextureCentered(hullTex, cx, rkY, rkW, rkH, alpha = 1f)
-                        // 触地扬尘环（u 0.76..1.0 扩散淡出）
+                        // 着陆腿展开（u 0.30..0.55 从收拢角展开到支撑角）
+                        val legOpen = ((u - 0.28f) / 0.25f).coerceIn(0f, 1f)
+                        val legSpread = rkW * (0.25f + 0.65f * legOpen)
+                        for (side in listOf(-1f, 1f)) {
+                            val hipX = rkX + side * rkW * 0.3f
+                            val hipY = rkY + rkH * 0.24f
+                            val footX = rkX + side * legSpread
+                            val footY = rkY + rkH * 0.48f
+                            drawLine(Color(0xFFCBD5E1), Offset(hipX, hipY), Offset(footX, footY), strokeWidth = 2.5f * dPx)
+                            drawLine(Color(0xFF94A3B8), Offset(footX - 3f * dPx, footY), Offset(footX + 3f * dPx, footY), strokeWidth = 2f * dPx)
+                        }
+                        drawTextureCentered(hullTex, rkX, rkY, rkW, rkH, alpha = 1f)
+
                         if (u >= 0.76f) {
                             val dp = ((u - 0.76f) / 0.24f).coerceIn(0f, 1f)
-                            for (k in 0 until 16) {
+                            for (k in 0 until 18) {
                                 val side = if (k % 2 == 0) -1f else 1f
-                                val distX = (dp * w * 0.42f + k * 3f) * side
-                                val dustR = (1f - dp) * (8f + (k % 4) * 4f) + 2f
-                                drawCircle(Color(0xFFE2E8F0).copy(alpha = (1f - dp) * 0.55f), dustR, Offset(cx + distX, groundBaseY - 4f - dp * 18f))
+                                val distX = (dp * w * 0.44f + k * 3f * dPx) * side
+                                val dustR = (1f - dp) * (8f + (k % 4) * 4f) * dPx + 2f
+                                drawCircle(Color(0xFFE2E8F0).copy(alpha = (1f - dp) * 0.5f), dustR, Offset(cx + distX, groundBaseY - 4f * dPx - dp * 20f * dPx))
                             }
                         }
-                        // 舱外信标灯
                         if (u >= 0.82f && (elapsedMs.toInt() / 250) % 2 == 0) {
-                            drawCircle(Color(0xFFFF5252), 5.dp.toPx(), Offset(cx, rkY - rkH * 0.50f))
-                            drawCircle(Color(0xFFFF5252).copy(alpha = 0.25f), 10.dp.toPx(), Offset(cx, rkY - rkH * 0.50f))
+                            drawCircle(Color(0xFFFF5252), 5f * dPx, Offset(rkX, rkY - rkH * 0.50f))
+                            drawCircle(Color(0xFFFF5252).copy(alpha = 0.25f), 10f * dPx, Offset(rkX, rkY - rkH * 0.50f))
                         }
                     }
                 }
             }
+
+            // 阶段节点指示点（5 段等分进度，直观呈现对接流程推进）
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                for (i in 0 until 5) {
+                    val active = u >= i * 0.2f - 0.001f
+                    Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (active) Color(0xFF38BDF8) else Color(0xFF26355E)))
+                }
+            }
+
             Text(stageZh, fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFDDF26B), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1)
             Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF26355E))) {
                 Box(Modifier.fillMaxWidth(u).height(6.dp).background(Color(0xFF38BDF8)))
             }
             Box(
-                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(14.dp)).background(Teal).clickable {
+                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(14.dp)).background(com.zhaoxi.app.ui.theme.TealBtn).clickable {
                     if (!finishedCalled) { finishedCalled = true; latestDone() }
                 }, contentAlignment = Alignment.Center
-            ) { Text("进入抵达报告与星舰号外 →", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF102520)) }
+            ) { Text("进入抵达报告与星舰号外 →", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White) }
         }
     }
 }

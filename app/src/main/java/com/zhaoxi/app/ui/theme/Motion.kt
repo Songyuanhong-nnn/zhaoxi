@@ -39,6 +39,24 @@ object MotionSpec {
         return 0.4f + 0.6f * p
     }
 
+    /** 按序号差判定切换方向：新序号更大（向后推进）返回 +1（新页从右侧滑入），更小（往回退）返回 -1（新页从左侧滑入），相等返回 0（仅淡入）。 */
+    fun directionForIndexChange(fromIndex: Int, toIndex: Int): Float = when {
+        toIndex > fromIndex -> 1f
+        toIndex < fromIndex -> -1f
+        else -> 0f
+    }
+
+    /** 已知有序切换容器的序号解析；未识别的无序 key 返回 null（不强行横移）。 */
+    fun orderIndexOf(trigger: Any?): Int? = when (trigger) {
+        is Int -> trigger
+        is String -> when {
+            trigger in listOf("today", "calendar", "rhythm", "me") -> listOf("today", "calendar", "rhythm", "me").indexOf(trigger)
+            trigger in listOf("town", "classic", "rocket") -> listOf("town", "classic", "rocket").indexOf(trigger)
+            else -> null
+        }
+        else -> null
+    }
+
     /** 方向性页面切换位移因子：前进向左滑入，后退向右滑入。 */
     fun directionalOffsetPx(widthPx: Int, forward: Boolean, progress: Float): Float {
         val p = clamp01(progress)

@@ -120,6 +120,7 @@ class ZhaoxiState(private val appContext: Context) {
             runCatching { com.zhaoxi.app.widget.TaskListWidgetProvider.refreshAll(appCtx) }
             runCatching { com.zhaoxi.app.widget.CheckInWidgetProvider.refreshAll(appCtx) }
             runCatching { com.zhaoxi.app.widget.DdlWidgetProvider.refreshAll(appCtx) }
+            runCatching { com.zhaoxi.app.widget.FocusHeatmapWidgetProvider.refreshAll(appCtx) }
         }
     }
 
@@ -151,6 +152,7 @@ class ZhaoxiState(private val appContext: Context) {
         val rm = removeIds.toSet()
         val kept = data.tasks.filterNot { it.id in rm }
         val incoming = items.filter { it.id !in rm }.distinctBy { it.id }.map { com.zhaoxi.app.data.ProcessSchedule.normalizeItem(it).copy(updatedAt = now) }
+        if (forceKeepIds.isNotEmpty()) rememberManualKeepIds(forceKeepIds)
         val (accepted, skipped) = com.zhaoxi.app.data.ScheduleDedup.partitionDuplicates(kept, incoming, forceKeepIds)
         lastSkippedDuplicateCount = skipped.size
         if (accepted.isNotEmpty() || removeIds.isNotEmpty()) commit(data.copy(tasks = kept + accepted))
@@ -167,6 +169,38 @@ class ZhaoxiState(private val appContext: Context) {
         commit(data.copy(tasks = data.tasks.map { if (it.id in idSet) it.copy(done = true, updatedAt = nowMs) else it }))
         expired.forEach { runCatching { ReminderScheduler.cancelNotificationsForTask(appContext, it) } }
         return expired.size
+    }
+
+    private val manualKeepPrefs by lazy { appContext.getSharedPreferences("zhaoxi_manual_keep_ids", Context.MODE_PRIVATE) }
+
+    private fun rememberManualKeepIds(ids: Set<String>) {
+        val cur = manualKeepPrefs.getStringSet("ids", emptySet())?.toMutableSet() ?: mutableSetOf()
+        cur.addAll(ids)
+        val list = cur.toList().takeLast(200)
+        manualKeepPrefs.edit().putStringSet("ids", list.toSet()).apply()
+    }
+
+    fun manualKeepIds(): Set<String> = manualKeepPrefs.getStringSet("ids", emptySet())?.toSet() ?: emptySet()
+
+    /** 模拟录入：把拆解草稿打上 MOCK 标识写入 App（独立追加，不进冲突替换，绝不同步到日历/云端）。 */
+    fun addMockTasks(items: List<TaskItem>): Int {
+        if (items.isEmpty()) return 0
+        val mocks = com.zhaoxi.app.data.MockTaskLogic.markMockAll(items, avoidIds = data.tasks.map { it.id }.toSet())
+        commit(data.copy(tasks = data.tasks + mocks))
+        return mocks.size
+    }
+
+    /** 一键删除全部 MOCK 模拟任务：写删除墓碑与取消提醒，绝不误删任何真实任务。 */
+    fun clearAllMockTasks(): Int {
+        val mockIds = data.tasks.filter { com.zhaoxi.app.data.MockTaskLogic.isMock(it) }.map { it.id }
+        if (mockIds.isEmpty()) return 0
+        val idSet = mockIds.toSet()
+        val now = System.currentTimeMillis()
+        mockIds.forEach { McpSync.rememberDeleted(appContext, it, now) }
+        data.tasks.filter { it.id in idSet }.forEach { runCatching { ReminderScheduler.cancelNotificationsForTask(appContext, it.id) } }
+        commit(data.copy(tasks = data.tasks.filterNot { it.id in idSet }))
+        runCatching { ReminderScheduler.rescheduleAll(appContext, data) }
+        return mockIds.size
     }
 
     fun removeTasks(ids: Collection<String>) {
@@ -202,7 +236,7 @@ class ZhaoxiState(private val appContext: Context) {
         val root = JSONObject()
         val dirty = McpSync.dirtyIds(appContext)
         val list = (if (dirtyOnly) data.tasks.filter { it.id in dirty } else data.tasks)
-            .filterNot { com.zhaoxi.app.data.DeviceCalendarAutoSync.isDeviceCalendarTask(it) || it.source == com.zhaoxi.app.data.DeviceCalendarImportPlan.SOURCE_FESTIVAL }
+            .filterNot { com.zhaoxi.app.data.DeviceCalendarAutoSync.isDeviceCalendarTask(it) || it.source == com.zhaoxi.app.data.DeviceCalendarImportPlan.SOURCE_FESTIVAL || com.zhaoxi.app.data.MockTaskLogic.isMock(it) }
         root.put("tasks", McpSync.tasksToArray(list))
         root.put("deleted", McpSync.deleted(appContext))
         return root.toString()
@@ -393,7 +427,7 @@ class ZhaoxiState(private val appContext: Context) {
                     if (added.isNotEmpty()) {
                         val now = System.currentTimeMillis()
                         val stamped = added.map { it.copy(createdAt = now, updatedAt = now) }
-                        addTasks(stamped)
+                        commit(data.copy(tasks = data.tasks + stamped))
                     }
                     added to skipped
                 }

@@ -315,7 +315,8 @@ fun AccountManagerDialog(
                                 Text("多设备数据同步", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
                                 Switch(checked = autoSync, onCheckedChange = { autoSync = it; CloudSyncExtras.setAutoSyncEnabled(ctx, it) }, colors = SwitchDefaults.colors(checkedTrackColor = Teal))
                             }
-                            Text("同一个邮箱支持多台设备同时在线。开启后每 90 秒自动合并同步任务日程、日程本日记与签到打卡（按修改时间合并，两边数据都不丢）。", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+                            Text("同一个邮箱支持多台设备同时在线。为节省云端资源，使用时长、排行榜数据与自动全量云同步都先在本机记录累积，统一在每天晚上 23:00 上传合并一次（不再每分钟自动上传）。点下方按钮可随时手动立即同步。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                            Text(com.zhaoxi.app.sync.DailyCloudBatchUploader.statusText(ctx), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong, modifier = Modifier.padding(top = 5.dp))
                             Spacer(Modifier.height(8.dp))
                             Box(
                                 Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(20.dp)).background(TealSoft).clickable(enabled = !busy) {

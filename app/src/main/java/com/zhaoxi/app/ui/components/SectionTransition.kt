@@ -23,16 +23,27 @@ import com.zhaoxi.app.ui.theme.MotionSpec
 fun Modifier.sectionTransition(
     trigger: Any?,
     durationMs: Int = MotionSpec.SECTION_ENTER_MS,
-    slideDp: Float = 22f
+    slideDp: Float = 14f,
+    direction: Float = Float.NaN
 ): Modifier {
     val anim = remember { Animatable(1f) }
     val initialDone = remember { mutableStateOf(false) }
+    val prevTrigger = remember { mutableStateOf<Any?>(null) }
+    val dirState = remember { mutableStateOf(0f) }
     val density = LocalDensity.current
     val slidePx = with(density) { slideDp.dp.toPx() }
     LaunchedEffect(trigger) {
         if (!initialDone.value) {
             initialDone.value = true
+            prevTrigger.value = trigger
         } else {
+            val resolvedDir = if (!direction.isNaN()) direction else {
+                val fromIdx = MotionSpec.orderIndexOf(prevTrigger.value)
+                val toIdx = MotionSpec.orderIndexOf(trigger)
+                if (fromIdx != null && toIdx != null) MotionSpec.directionForIndexChange(fromIdx, toIdx) else 0f
+            }
+            dirState.value = resolvedDir
+            prevTrigger.value = trigger
             anim.snapTo(0f)
             anim.animateTo(1f, tween(durationMillis = durationMs, easing = FastOutSlowInEasing))
         }
@@ -40,7 +51,7 @@ fun Modifier.sectionTransition(
     return this.graphicsLayer {
         val p = anim.value
         alpha = MotionSpec.screenAlpha(p)
-        translationX = MotionSpec.screenSlideFactor(p) * slidePx
+        translationX = MotionSpec.screenSlideFactor(p) * slidePx * dirState.value
         val s = MotionSpec.screenScale(p)
         scaleX = s
         scaleY = s

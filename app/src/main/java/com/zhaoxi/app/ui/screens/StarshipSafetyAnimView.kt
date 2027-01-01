@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.ui.theme.StarUi
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -104,15 +105,15 @@ internal fun StageSafetyView(
     val allOk = RocketFlightLogic.safetyReady(doneKeys)
 
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(StarUi.Card).border(1.dp, StarUi.Line, RoundedCornerShape(24.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("🦺 登舱自动安检", fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text("宇航服 / 头盔 / 安全带 / 舱压自动穿戴演示，无需手动打钩", fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
+                Text("🦺 登舱自动安检", fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
+                Text("宇航服 / 头盔 / 安全带 / 舱压自动穿戴演示，无需手动打钩", fontFamily = Sans, fontSize = 10.sp, color = StarUi.InkSoft)
             }
-            Text(seat.code, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealStrong)
+            Text(seat.code, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
         }
 
         Box(Modifier.fillMaxWidth().height(265.dp).clip(RoundedCornerShape(18.dp))) {
@@ -120,7 +121,7 @@ internal fun StageSafetyView(
         }
 
         // 四个符号节点（自绘图形符号 + 进度弧，纯图形符号节点）
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Paper).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(StarUi.Surface).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 val titles = listOf("宇航服", "头盔", "安全带", "舱压")
                 titles.forEachIndexed { idx, label ->
@@ -128,11 +129,11 @@ internal fun StageSafetyView(
                     val current = idx == stepIdx && !allOk
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         SafetyStepSymbolCanvas(stepIdx = idx, done = stateDone, activeProgress = if (current) localP else if (stateDone) 1f else 0f)
-                        Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = if (current || stateDone) FontWeight.Bold else FontWeight.Normal, color = if (stateDone) TealStrong else if (current) Ink else InkFaint)
+                        Text(label, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = if (current || stateDone) FontWeight.Bold else FontWeight.Normal, color = if (stateDone) StarUi.TealStrong else if (current) StarUi.Ink else StarUi.InkFaint)
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
+            Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(StarUi.Subtle)) {
                 val frac = (elapsedMs / (RocketFlightLogic.safetyItems.size * RocketFlightLogic.SAFETY_STEP_MS)).coerceIn(0f, 1f)
                 Box(Modifier.fillMaxWidth(frac).height(5.dp).clip(RoundedCornerShape(50)).background(Teal))
             }
@@ -143,12 +144,12 @@ internal fun StageSafetyView(
                         stepIdx in 0..3 -> RocketFlightLogic.safetyItems[stepIdx].second
                         else -> "正在完成最后检查…"
                     },
-                    fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink, modifier = Modifier.weight(1f)
+                    fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = StarUi.Ink, modifier = Modifier.weight(1f)
                 )
                 if (allOk) {
                     Text(
                         "重播动画",
-                        fontFamily = Sans, fontSize = 10.5.sp, color = TealStrong,
+                        fontFamily = Sans, fontSize = 10.5.sp, color = StarUi.TealStrong,
                         modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
                             onResetDone()
                             elapsedMs = 0f
@@ -160,11 +161,11 @@ internal fun StageSafetyView(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(PaperDeep).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-                Text("← 退票回票页", fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft)
+            Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(StarUi.Subtle).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Text("← 退票回票页", fontFamily = Sans, fontSize = 11.5.sp, color = StarUi.InkSoft)
             }
-            Box(Modifier.weight(2f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(if (allOk) InkSolid else PaperDeep).clickable { if (allOk) onNext() }, contentAlignment = Alignment.Center) {
-                Text(if (allOk) "安检完成 · 飞行模式自检 →" else "自动安检进行中（${doneKeys.size}/4）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (allOk) Lime else InkFaint)
+            Box(Modifier.weight(2f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(if (allOk) InkSolid else StarUi.Subtle).clickable { if (allOk) onNext() }, contentAlignment = Alignment.Center) {
+                Text(if (allOk) "安检完成 · 飞行模式自检 →" else "自动安检进行中（${doneKeys.size}/4）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (allOk) Lime else StarUi.InkFaint)
             }
         }
     }
@@ -178,20 +179,20 @@ private fun SafetyStepSymbolCanvas(stepIdx: Int, done: Boolean, activeProgress: 
         val r = size.minDimension * 0.42f
         val iconColor = when {
             done -> Color.White
-            activeProgress > 0f -> TealStrong
-            else -> InkFaint
+            activeProgress > 0f -> StarUi.TealStrong
+            else -> StarUi.InkFaint
         }
         if (done) {
             drawCircle(Teal, r, c)
         } else if (activeProgress > 0f) {
-            drawCircle(PaperDeep, r, c)
+            drawCircle(StarUi.Subtle, r, c)
             drawArc(
                 color = Teal, startAngle = activeProgress * 360f, sweepAngle = 300f, useCenter = false,
                 topLeft = Offset(c.x - r, c.y - r), size = Size(r * 2, r * 2), style = Stroke(width = 3f)
             )
         } else {
-            drawCircle(PaperDeep, r, c)
-            drawCircle(Line, r, c, style = Stroke(width = 2f))
+            drawCircle(StarUi.Subtle, r, c)
+            drawCircle(StarUi.Line, r, c, style = Stroke(width = 2f))
         }
         if (iconTex != null) {
             // 独立安检图标贴图，用 ColorFilter.tint 按完成/进行/未开始状态着色

@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.Spacer
 
 import androidx.compose.foundation.layout.fillMaxSize
 
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 
 import androidx.compose.foundation.layout.padding
@@ -1605,6 +1606,37 @@ fun TownGame(
 
 
 
+    var townStarshipOpen by remember { mutableStateOf(false) }
+
+    // 小镇内置星舰模式：在小镇里直接打开完整星舰航程（不离开小镇上下文，点「返回小镇」即回小镇画布）
+    val zStateForStarship = zhaoxiState
+    if (townStarshipOpen && zStateForStarship != null) {
+        Dialog(
+            onDismissRequest = { townStarshipOpen = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF182447), Color(0xFF263368))))) {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PressBox(
+                        onClick = { townStarshipOpen = false },
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF2A3866)).padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) { Text("← 返回小镇", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF1F5F9)) }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("小镇太空港 · 星舰模式", fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF1F5F9))
+                        Text("在小镇内直接启航星舰专注，航程记录照常计入", fontFamily = Sans, fontSize = 10.sp, color = Color(0xFFBAC8F5))
+                    }
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 28.dp)) {
+                    StarshipFocusPanel(state = zStateForStarship, onBanner = { msg -> state.say(msg) }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+
     if (noticeOpen) NoticeBoardDialog(onDismiss = { noticeOpen = false })
     if (festivalGuideOpen && activeTheme != com.zhaoxi.app.data.TownTheme.NONE) {
         val fInfo = remember(activeTheme, todayIsoStr) { com.zhaoxi.app.data.TownFestival.infoFor(java.time.LocalDate.parse(todayIsoStr)) }
@@ -1732,7 +1764,7 @@ fun TownGame(
 
 
 
-    fun interact(h: Hotspot) {
+    fun interact(h: Hotspot, explicit: Boolean = false) {
         if (h.id.startsWith("day_prop_")) {
             selectedDayProp = dayProps.firstOrNull { it.key == h.id }
             return@interact
@@ -1766,7 +1798,7 @@ fun TownGame(
 
             lastSameSpotTapMs = gateLastSameMs[h.id] ?: 0L, lastBusinessTriggerMs = bizLast,
 
-            businessCdMs = bizCd, sessionKind = state.lifeSessionKind, sessionStartMs = state.lifeSessionStartWallMs
+            businessCdMs = bizCd, sessionKind = state.lifeSessionKind, sessionStartMs = state.lifeSessionStartWallMs, explicit = explicit
 
         )
 
@@ -2218,11 +2250,10 @@ fun TownGame(
 
 
 
-    val latestSpotsForTap by androidx.compose.runtime.rememberUpdatedState(spots)
+    // 小屏（竖屏未横屏）严格规则：点击画布任何位置（含建筑/居民/节日物件热区）只做人走过去移动，不触发任何互动事件
     val worldModifier = if (landscape) Modifier.fillMaxSize() else Modifier.fillMaxSize().pointerInput(state.scene, landscape, wideView) {
-        // 注意：key 中绝不放每 280ms 自增的 pulse（否则 detectTapGestures 协程每 0.28 秒被取消重启，竖屏点击被吞）
         detectTapGestures { off ->
-            if (landscape) return@detectTapGestures // 横屏只认摇杆和互动键，点画面绝不触发控制
+            if (landscape || !com.zhaoxi.app.town.TownTapPolicy.canCanvasTapInteract(landscape)) return@detectTapGestures
             val isTownScene = state.scene == TownScene.TOWN
             val s = min(size.width / (if (wideView) 520f else 360f), size.height / (if (wideView) 346f else 240f))
             val vw = size.width / s
@@ -2233,27 +2264,14 @@ fun TownGame(
             val wx = (off.x - ox) / s + cam.first
             val wy = (off.y - oy) / s + cam.second
 
-            // 统一使用 relax 后且包含节日/生活/日程摆件的同一 spots 列表，点到的对象与到达后互动的对象完全一致
-            val curSpots = latestSpotsForTap
-            val hit = curSpots.filter { hs ->
-                val dx = hs.x - wx; val dy = hs.y - wy
-                val r = maxOf(hs.radius + 14f, 26f)
-                dx * dx + dy * dy <= r * r
-            }.minByOrNull { hs ->
-                val dx = hs.x - wx; val dy = hs.y - wy
-                val bonus = if (hs.id.startsWith("local:") || hs.id.startsWith("peer:") || hs.id.startsWith("bdayNpc:")) 64f else 0f
-                (dx * dx + dy * dy) - bonus
-            }
-            if (hit != null) {
-                state.actionEffects.add(ActionEffect("tap", hit.x, hit.y, System.currentTimeMillis(), "", "", 0xFF69F0AEL))
-                while (state.actionEffects.size > 18) state.actionEffects.removeAt(0)
-                state.walkToHotspot(hit)
-            } else if (state.scene == TownScene.TOWN) {
-                state.actionEffects.add(ActionEffect("tap", wx, wy, System.currentTimeMillis(), "", "", 0xFFFFFFFFL))
-                while (state.actionEffects.size > 18) state.actionEffects.removeAt(0)
-                state.walkTo(wx.coerceIn(14f, TOWN_W - 14f), wy.coerceIn(46f, TOWN_H - 8f))
+            val target = com.zhaoxi.app.town.TownTapPolicy.smallScreenMoveTarget(wx, wy, isTownScene, TOWN_W, TOWN_H)
+            // 仅普通地面波纹反馈，绝不写 autoHotspotObj/autoHotspotId/actionRequest，绝不开互动页也不打断已有页面
+            state.actionEffects.add(ActionEffect("tap", target.first, target.second, System.currentTimeMillis(), "", "", 0xFFFFFFFFL))
+            while (state.actionEffects.size > 18) state.actionEffects.removeAt(0)
+            if (isTownScene) {
+                state.walkTo(target.first, target.second)
             } else {
-                val w = com.zhaoxi.app.town.TownNav.nearestAllowedPoint(state.scene, wx.coerceIn(20f, 340f), wy.coerceIn(110f, 224f), 50f)
+                val w = com.zhaoxi.app.town.TownNav.nearestAllowedPoint(state.scene, target.first, target.second, 50f)
                 state.walkTo(w.x, w.y)
             }
         }
@@ -2649,7 +2667,7 @@ fun TownGame(
 
                         val h = nearestSpot(spots, state.px, state.py)
 
-                        if (h != null) interact(h) else state.say(AppLang.t("再走近一点：居民、门、新闻栏都能互动", "Step a little closer — residents, doors and the notice board all respond"))
+                        if (h != null) interact(h, explicit = true) else state.say(AppLang.t("再走近一点：居民、门、新闻栏都能互动", "Step a little closer — residents, doors and the notice board all respond"))
 
                     },
 
@@ -2693,7 +2711,7 @@ fun TownGame(
 
             if (state.scene == TownScene.TOWN) Text(
 
-                AppLang.t("点建筑/居民走过去互动 · 小地图可传送", "Tap buildings or residents to interact · tap minimap"),
+                AppLang.t("小屏仅移动：点哪里走到哪里 · 横屏可互动", "Small screen: tap to walk only · landscape for actions"),
 
                 fontFamily = Sans, fontSize = 8.4.sp, color = Color.White.copy(alpha = 0.88f),
 
@@ -2702,20 +2720,7 @@ fun TownGame(
                     .clip(RoundedCornerShape(50)).background(Color(0x990B1F20)).padding(horizontal = 8.dp, vertical = 4.dp)
 
             )
-
-            if (near != null) {
-
-                PressBox(
-
-                    onClick = { near?.let { interact(it) } },
-
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp)
-
-                        .clip(RoundedCornerShape(50)).background(Lime).padding(horizontal = 12.dp, vertical = 8.dp)
-
-                ) { Text("互动", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = OnLime) }
-
-            }
+            // 小屏不显示互动按钮，也不触发任何互动事件
 
         }
 
@@ -2788,6 +2793,11 @@ fun TownGame(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+
+                if (zhaoxiState != null) {
+                    Text("🚀 星舰模式", fontFamily = Sans, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF67E8F9),
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xCC0B1F20)).clickable { townStarshipOpen = true }.padding(horizontal = 7.dp, vertical = 4.dp))
+                }
 
                 if (state.scene == TownScene.TOWN) {
 

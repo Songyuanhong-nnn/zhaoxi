@@ -336,7 +336,11 @@ object ZhaoxiLocalMcpServer {
         val now = System.currentTimeMillis()
         if (added.isNotEmpty()) {
             val stamped = added.map { it.copy(updatedAt = now) }
-            TaskStore.save(ctx, data.copy(tasks = data.tasks + stamped))
+            val saved = data.copy(tasks = data.tasks + stamped)
+            TaskStore.save(ctx, saved)
+            runCatching { com.zhaoxi.app.widget.TaskListWidgetProvider.refreshAll(ctx) }
+            runCatching { com.zhaoxi.app.widget.TodayWidgetProvider.refreshAll(ctx) }
+            runCatching { com.zhaoxi.app.widget.FocusHeatmapWidgetProvider.refreshAll(ctx) }
             return stamped to skipped
         }
         return added to skipped
@@ -344,12 +348,17 @@ object ZhaoxiLocalMcpServer {
 
     /** 供 ZhaoxiState 在主线程复用的纯函数式原子去重（与云端合并、日历导入共用 ScheduleDedup 内容槽位判重）。 */
     fun computeDedup(existing: List<TaskItem>, incoming: List<TaskItem>): Pair<List<TaskItem>, List<TaskItem>> {
-        val pool = existing.filter { !it.done }.toMutableList()
+        // 未完成任务 + 已完成的自动源任务均作判重锚点（已完成的手动任务不阻止用户新安排同名事）；
+        // 用跨源判重（含 MCP 与手机日历来源 ≤20 分钟解析容差），防止 Agent 既写手机日历又调 MCP 造成两条。
+        val pool = existing.filter { !it.done || com.zhaoxi.app.data.ScheduleDedup.isAutoSyncSource(it) }.toMutableList()
         val added = ArrayList<TaskItem>()
         val skipped = ArrayList<TaskItem>()
         for (it in incoming) {
-            if (pool.any { ex -> com.zhaoxi.app.data.ScheduleDedup.sameSlot(ex, it) }) skipped.add(it)
-            else { pool.add(it); added.add(it) }
+            if (pool.any { ex -> ex.id != it.id && (com.zhaoxi.app.data.ScheduleDedup.crossSourceDuplicate(ex, it) || (!ex.done && !it.done && com.zhaoxi.app.data.ScheduleDedup.sameSlot(ex, it))) }) {
+                skipped.add(it)
+            } else {
+                pool.add(it); added.add(it)
+            }
         }
         return added to skipped
     }

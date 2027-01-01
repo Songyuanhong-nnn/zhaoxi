@@ -53,8 +53,9 @@ object DeviceCalendarImportPlan {
     /** 特殊事项（节假日/生日/纪念日）身份去重键：同日期 + 同节日 key / 同寿星 / 同纪念日标题，绝不受 00:00 或全天时间差影响。 */
     private fun specialGroupOf(t: TaskItem): String? {
         if (t.source !in listOf(SOURCE_DEVICE, SOURCE_FESTIVAL)) return null
-        if (!t.done) {
+        run {
             val hk = HolidayExperience.matchByTitle(t.title)?.key
+            // 内置节日与日历节日即使已完成也纳入同组折叠（避免「已完成 1 条 + 又同步出 1 条未完成」并存）
             if (t.source == SOURCE_FESTIVAL || (hk != null && t.title.length <= 14)) {
                 return if (hk != null) "H|${t.date}|$hk" else "H|${t.date}|${cleanTitle(t.title)}"
             }
@@ -81,7 +82,7 @@ object DeviceCalendarImportPlan {
         for (t in passThrough) result.add(t)
         for ((_, list) in groups) {
             if (list.size == 1) { result.add(list[0]); continue }
-            val sorted = list.sortedWith(compareBy({ it.done }, { if (it.source == SOURCE_FESTIVAL) 0 else 1 }, { it.createdAt }))
+            val sorted = list.sortedWith(compareByDescending<TaskItem> { it.done }.thenBy { if (it.source == SOURCE_FESTIVAL) 0 else 1 }.thenBy { it.createdAt })
             val keep = sorted[0]
             result.add(keep)
             for (i in 1 until sorted.size) removed[sorted[i].id] = keep.id
@@ -278,8 +279,8 @@ object DeviceCalendarImportPlan {
         val toUpdate = ArrayList<TaskItem>()
         var addedSpecialCount = 0
 
-        // 用于同槽去重的候选池（现有未完成 + 本次已计划新增），标题兼容 + 时间相容即视为同一事项
-        val activePool = ArrayList<TaskItem>(existingTasks.filter { !it.done })
+        // 候选池含现有全部条目（含已完成自动源与节日）：已有同槽事项即挂接/跳过新增，杜绝一完成一未完成双份并存
+        val activePool = ArrayList<TaskItem>(existingTasks)
 
         for (d in sortedDrafts) {
             val key = d.key
@@ -326,7 +327,7 @@ object DeviceCalendarImportPlan {
                 when {
                     d.holidayKey != null -> {
                         val exHk = HolidayExperience.matchByTitle(ex.title)?.key
-                        val exIsHolidayish = ex.source in listOf(SOURCE_DEVICE, SOURCE_FESTIVAL) || (ex.time == null && !ex.isProcessItem && ex.title.length <= 14)
+                        val exIsHolidayish = ex.source in listOf(SOURCE_DEVICE, SOURCE_FESTIVAL) || (ex.time == null && ex.title.length <= 14)
                         exIsHolidayish && exHk == d.holidayKey
                     }
                     d.personKey != null -> {
@@ -334,9 +335,10 @@ object DeviceCalendarImportPlan {
                     }
                     d.special -> titlesOverlap(ex.title, d.item.title)
                     else -> {
-                        // 跨来源同槽强判重：双方都有开始时间须相同；任一方为全天/无时间即视为相容（拦截 ICS/日历与 MCP 双写产生 1 条变 2 条）
-                        ScheduleDedup.timesCompatible(ex.time, d.item.time) &&
-                            ScheduleDedup.titlesOverlap(ex.title, d.item.title)
+                        // 跨来源同槽强判重（含已完成同槽项拦截复活，以及 MCP 解析微差容差）
+                        (ScheduleDedup.timesCompatible(ex.time, d.item.time) &&
+                            ScheduleDedup.titlesOverlap(ex.title, d.item.title)) ||
+                            ScheduleDedup.crossSourceDuplicate(ex, d.item)
                     }
                 }
             }

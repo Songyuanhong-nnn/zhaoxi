@@ -125,54 +125,68 @@ data class SpectrumShard(
 
 object AttentionResonance {
 
-    // ------------------------------------------------------------ 小镇晶石台晶体档次（7 档宽区间 + 越长越偏紫）
+    // ------------------------------------------------------------ 小镇晶石台晶体档次（9 档细分，15–300 分钟多档颜色 + 越长越偏紫）
 
-    const val CRYSTAL_TIER_COUNT = 7
+    const val CRYSTAL_TIER_COUNT = 9
+    const val CRYSTAL_MAX_MINUTES = 300
 
     data class CrystalTier(
-        val index: Int,          // 1..7
+        val index: Int,          // 1..9
         val nameZh: String,
         val rangeLabel: String,
         val minMinutes: Int,     // 含下界
-        val maxMinutes: Int,     // 含上界（最后一档为 180+）
+        val maxMinutes: Int,     // 含上界
         val baseHue: Float
     )
 
-    /** 7 个档次（原 5 档扩充 2 档）：低档时间切分更密，整体覆盖 1–180 分钟更宽区间，色相从青绿一路递进至深紫。 */
+    /**
+     * 9 个档次：15–300 分钟拆成 8 个细分颜色档（外加 1–14 分钟微光档），
+     * 20 分在第 2 档、25 分在第 3 档依然不同档；色相从青绿 164° 一路单调递进到深紫 318°。
+     */
     val crystalTiers: List<CrystalTier> = listOf(
         CrystalTier(1, "微光青晶", "1–14 分钟", 1, 14, 166f),
-        CrystalTier(2, "浅青晶", "15–21 分钟", 15, 21, 188f),
-        CrystalTier(3, "湖蓝晶", "22–27 分钟", 22, 27, 213f),   // 25 分钟落此档（20 分钟在第 2 档，不再同档）
-        CrystalTier(4, "星蓝晶", "28–39 分钟", 28, 39, 239f),
-        CrystalTier(5, "靛紫晶", "40–59 分钟", 40, 59, 265f),
-        CrystalTier(6, "紫晶", "60–89 分钟", 60, 89, 287f),
-        CrystalTier(7, "深紫星晶", "90–180 分钟", 90, 180, 312f)
+        CrystalTier(2, "浅青晶", "15–20 分钟", 15, 20, 183f),
+        CrystalTier(3, "青碧晶", "21–30 分钟", 21, 30, 199f),   // 25 分钟落此档（20 分钟在第 2 档，不同档）
+        CrystalTier(4, "湖蓝晶", "31–45 分钟", 31, 45, 215f),
+        CrystalTier(5, "星蓝晶", "46–60 分钟", 46, 60, 233f),
+        CrystalTier(6, "靛蓝晶", "61–90 分钟", 61, 90, 252f),
+        CrystalTier(7, "紫罗兰晶", "91–120 分钟", 91, 120, 272f),
+        CrystalTier(8, "深紫晶", "121–180 分钟", 121, 180, 293f),
+        CrystalTier(9, "星冕紫晶", "181–300 分钟", 181, 300, 313f)
     )
 
     fun crystalTierIndexForMinutes(minutes: Int): Int = when {
         minutes < 15 -> 0
-        minutes < 22 -> 1
-        minutes < 28 -> 2
-        minutes < 40 -> 3
-        minutes < 60 -> 4
-        minutes < 90 -> 5
-        else -> 6
+        minutes < 21 -> 1
+        minutes < 31 -> 2
+        minutes < 46 -> 3
+        minutes < 61 -> 4
+        minutes < 91 -> 5
+        minutes < 121 -> 6
+        minutes < 181 -> 7
+        else -> 8
     }
 
     fun crystalTierForMinutes(minutes: Int): CrystalTier = crystalTiers[crystalTierIndexForMinutes(minutes)]
 
-    /** 随时间严格单调递增的晶体色相（164° 青绿 → 316° 深紫，时间越长越偏紫，区间跨度拉大）。 */
+    /** 随时间严格单调递增的晶体色相（164° 青绿 → 318° 深紫，15–300 分钟跨度内持续偏紫）。 */
     fun crystalHueForMinutes(minutes: Int): Float {
-        val m = minutes.coerceAtLeast(1)
-        return when {
-            m < 15 -> 164f + (m - 1) * (6f / 14f)
-            m < 22 -> 184f + (m - 15) * (6f / 7f)
-            m < 28 -> 210f + (m - 22) * 1.0f
-            m < 40 -> 236f + (m - 28) * 0.5f
-            m < 60 -> 262f + (m - 40) * 0.3f
-            m < 90 -> 284f + (m - 60) * 0.2f
-            else -> 306f + (m - 90).coerceIn(0, 120) * 0.1f
+        val m = minutes.coerceIn(1, 300)
+        // 以各档中点作为色相锚点做分段线性插值，保证跨档、档内均严格递增
+        val anchors = listOf(
+            Pair(1, 164f), Pair(10, 170f), Pair(15, 179f), Pair(20, 186f), Pair(25, 196f), Pair(30, 203f),
+            Pair(40, 214f), Pair(45, 220f), Pair(55, 231f), Pair(60, 237f), Pair(75, 248f), Pair(90, 258f),
+            Pair(105, 269f), Pair(120, 278f), Pair(150, 290f), Pair(180, 298f), Pair(240, 309f), Pair(300, 318f)
+        )
+        for (i in 0 until anchors.size - 1) {
+            val (m0, h0) = anchors[i]
+            val (m1, h1) = anchors[i + 1]
+            if (m <= m1) {
+                val f = (m - m0).toFloat() / (m1 - m0)
+                return h0 + (h1 - h0) * f
+            }
         }
+        return 318f
     }
 
     /** 三阶段比例：调谐 0–12%，共鸣 12%–85%，收束 85%–100%。 */

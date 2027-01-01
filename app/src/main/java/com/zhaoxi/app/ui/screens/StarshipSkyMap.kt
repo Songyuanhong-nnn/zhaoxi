@@ -57,9 +57,12 @@ fun StarshipSkyMap(
     onSelectDest: (String) -> Unit,
     modifier: Modifier = Modifier,
     date: LocalDate = LocalDate.now(),
-    selectedSite: AstroCatalog.LaunchSite? = null
+    selectedSite: AstroCatalog.LaunchSite? = null,
+    onSelectSite: (String) -> Unit = {}
 ) {
     val density = LocalDensity.current.density
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val chinaMap = if (mapMode == 3) remember { com.zhaoxi.app.rocket.ChinaStandardMapData.load(context) } else null
     val hitTargets = remember { mutableMapOf<String, Pair<Offset, Float>>() }
 
     // 母港切换时地球视角平滑自转到对应发射场经纬度（经度走最短弧插值，不绕远路）
@@ -96,7 +99,9 @@ fun StarshipSkyMap(
                         val d = (pos - v.first).getDistance()
                         d <= max(v.second, 22.dp.toPx())
                     }
-                    if (hit != null) onSelectDest(hit.key)
+                    if (hit != null) {
+                        if (hit.key.startsWith("site:")) onSelectSite(hit.key.removePrefix("site:")) else onSelectDest(hit.key)
+                    }
                 }
             }
         ) {
@@ -116,6 +121,7 @@ fun StarshipSkyMap(
             when (mapMode) {
                 0 -> drawGalaxyMap(density, selectedDest, date, hitTargets, labelPaint, smallPaint)
                 1 -> drawSolarTodayMap(density, selectedDest, date, hitTargets, labelPaint, smallPaint)
+                3 -> if (chinaMap != null) drawStandardChinaMap(chinaMap, selectedSite, density, hitTargets)
                 else -> drawOrbitMap(density, selectedDest, date, hitTargets, labelPaint, smallPaint, selectedSite, latAnim.value.toDouble(), lonAnim.value.toDouble(), tickMs)
             }
         }
@@ -639,3 +645,224 @@ fun LaunchSiteGlobePreview(site: AstroCatalog.LaunchSite, modifier: Modifier = M
         }
     }
 }
+
+// ================================================================ 标准中国地图（含台湾岛、南海诸岛附图与 10 段断续线）
+
+private class AlbersChinaProjection(
+    lonMin: Double, lonMax: Double, latMin: Double, latMax: Double,
+    private val areaLeft: Float, private val areaTop: Float, private val areaW: Float, private val areaH: Float
+) {
+    private val phi1 = Math.toRadians(25.0)
+    private val phi2 = Math.toRadians(47.0)
+    private val phi0 = Math.toRadians(35.0)
+    private val lam0 = Math.toRadians(105.0)
+    private val n = 0.5 * (kotlin.math.sin(phi1) + kotlin.math.sin(phi2))
+    private val c = kotlin.math.cos(phi1) * kotlin.math.cos(phi1) + 2 * n * kotlin.math.sin(phi1)
+    private val rho0 = kotlin.math.sqrt(c - 2 * n * kotlin.math.sin(phi0)) / n
+
+    private fun raw(lon: Double, lat: Double): Pair<Double, Double> {
+        val phi = Math.toRadians(lat)
+        val lam = Math.toRadians(lon)
+        val rho = kotlin.math.sqrt(kotlin.math.max(0.0, c - 2 * n * kotlin.math.sin(phi))) / n
+        val theta = n * (lam - lam0)
+        return Pair(rho * kotlin.math.sin(theta), rho0 - rho * kotlin.math.cos(theta))
+    }
+
+    private val minX: Double
+    private val maxX: Double
+    private val minY: Double
+    private val maxY: Double
+    val scale: Float
+
+    init {
+        var x0 = Double.MAX_VALUE; var x1 = -Double.MAX_VALUE; var y0 = Double.MAX_VALUE; var y1 = -Double.MAX_VALUE
+        for (lon in listOf(lonMin, (lonMin+lonMax)/2, lonMax)) {
+            for (lat in listOf(latMin, (latMin+latMax)/2, latMax)) {
+                val (x, y) = raw(lon, lat)
+                if (x < x0) x0 = x; if (x > x1) x1 = x
+                if (y < y0) y0 = y; if (y > y1) y1 = y
+            }
+        }
+        minX = x0; maxX = x1; minY = y0; maxY = y1
+        scale = kotlin.math.min(areaW / (maxX - minX).toFloat(), areaH / (maxY - minY).toFloat())
+    }
+
+    fun project(lon: Double, lat: Double): Offset {
+        val (x, y) = raw(lon, lat)
+        val px = (x - minX).toFloat() * scale + areaLeft + (areaW - (maxX - minX).toFloat() * scale) / 2f
+        val py = (maxY - y).toFloat() * scale + areaTop + (areaH - (maxY - minY).toFloat() * scale) / 2f
+        return Offset(px, py)
+    }
+}
+
+private fun DrawScope.drawChinaPoly(
+    ring: List<Pair<Double, Double>>,
+    proj: (Double, Double) -> Offset,
+    fillColor: Color?,
+    strokeColor: Color?,
+    strokeWidthPx: Float
+) {
+    if (ring.size < 3) return
+    val path = androidx.compose.ui.graphics.Path()
+    val p0 = proj(ring[0].first, ring[0].second)
+    path.moveTo(p0.x, p0.y)
+    for (i in 1 until ring.size) {
+        val p = proj(ring[i].first, ring[i].second)
+        path.lineTo(p.x, p.y)
+    }
+    path.close()
+    if (fillColor != null) drawPath(path, fillColor)
+    if (strokeColor != null) {
+        drawPath(path, strokeColor, style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeWidthPx, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+}
+
+private fun DrawScope.drawStandardChinaMap(
+    data: com.zhaoxi.app.rocket.ChinaStandardMapData,
+    selectedSite: AstroCatalog.LaunchSite?,
+    density: Float,
+    hitTargets: MutableMap<String, Pair<Offset, Float>>
+) {
+    val w = size.width; val h = size.height
+    val landFill = Color(0xFF1C5C52)
+    val provinceStroke = Color(0xFF5EEAD4).copy(alpha = 0.42f)
+    val borderStroke = Color(0xFF6EE7B7)
+
+    // 1) 主图：标准 Albers 投影（中央经线 105°E，标准纬线 25°N/47°N），放置在画布左侧约 69% 宽度，右侧专放南海诸岛附图避免遮挡台湾与文昌
+    val mainProj = AlbersChinaProjection(73.0, 135.5, 17.0, 54.2, 6f * density, 8f * density, w * 0.66f, h * 0.94f)
+    val projFn: (Double, Double) -> Offset = { lon, lat -> mainProj.project(lon, lat) }
+
+    // 经纬网参考细线
+    for (lon in listOf(80.0, 90.0, 100.0, 110.0, 120.0, 130.0)) {
+        val a = projFn(lon, 17.5); val b = projFn(lon, 53.5)
+        drawLine(Color(0xFF93C5FD).copy(alpha = 0.12f), a, b, strokeWidth = 1f)
+    }
+    for (lat in listOf(20.0, 30.0, 40.0, 50.0)) {
+        val a = projFn(74.0, lat); val b = projFn(134.5, lat)
+        drawLine(Color(0xFF93C5FD).copy(alpha = 0.12f), a, b, strokeWidth = 1f)
+    }
+
+    // 主图只绘制纬度 >= 15.8°N 的陆地与岛屿（完整含台湾岛、海南岛、澎湖列岛、钓鱼岛），低纬度南海岛礁统一由右侧标准附图呈现，防止投影外推散点
+    for (prov in data.provinces) {
+        for (ring in prov.rings) {
+            if (ring.averageOfSecond() < 15.8) continue
+            drawChinaPoly(ring, projFn, landFill, provinceStroke, 0.7f * density)
+        }
+    }
+    // 国境线与海岸线（含台湾岛、海南岛、钓鱼岛外轮廓）统一加粗高亮
+    for (ring in data.nationalRings) {
+        if (ring.averageOfSecond() < 15.8) continue
+        drawChinaPoly(ring, projFn, null, borderStroke, 1.7f * density)
+    }
+
+    // 图名小徽标
+    drawChinaLabel("标准中国疆域图 · 台湾/南海诸岛完整", 10f * density, 14f * density, 0xFFB8F5E8.toInt(), density, align = android.graphics.Paint.Align.LEFT, sizeSp = 8.8f, bold = true)
+
+    // 首都北京与重要地名标注
+    val bj = projFn(116.407, 39.904)
+    drawCircle(Color(0xFFFF5252), 4.2f * density, bj)
+    drawChinaLabel("北京", bj.x + 6f * density, bj.y - 7f * density, 0xFFFFFFFF.toInt(), density, sizeSp = 9f, bold = true)
+
+    val twPos = projFn(122.5, 23.4)
+    drawChinaLabel("台湾岛", twPos.x, twPos.y, 0xFFE0F2FE.toInt(), density, sizeSp = 8.2f, align = android.graphics.Paint.Align.LEFT, bold = true)
+    val hnPos = projFn(109.4, 18.6)
+    drawChinaLabel("海南岛", hnPos.x, hnPos.y, 0xFFE0F2FE.toInt(), density, sizeSp = 8.0f, align = android.graphics.Paint.Align.CENTER)
+    val diaoyu = projFn(123.47, 25.74)
+    drawCircle(Color(0xFF6EE7B7), 2.4f * density, diaoyu)
+    drawChinaLabel("钓鱼岛", diaoyu.x - 5f * density, diaoyu.y - 4f * density, 0xFFA7F3D0.toInt(), density, sizeSp = 7.5f, align = android.graphics.Paint.Align.RIGHT)
+
+    // 中国四大航天发射场精确经纬度标注（可点击切换母港）
+    for (site in AstroCatalog.launchSites) {
+        val p = projFn(site.lonDeg, site.latDeg)
+        val selected = selectedSite?.id == site.id
+        if (selected) drawCircle(Color(0xFFFDE047).copy(alpha = 0.35f), 10f * density, p)
+        drawCircle(if (selected) Color(0xFFFDE047) else Color(0xFF22D3EE), 4.4f * density, p)
+        drawCircle(Color(0xFF0B1324), 1.8f * density, p)
+        // 文昌标签往左上偏避免靠近附图；其余向右偏
+        val labelText = when (site.id) {
+            "wenchang" -> "文昌"; "jiuquan" -> "酒泉"; "xichang" -> "西昌"; "taiyuan" -> "太原"; else -> site.nameZh.take(2)
+        }
+        val (dx, dy, align) = when (site.id) {
+            "wenchang" -> Triple(8f * density, 11f * density, android.graphics.Paint.Align.LEFT)
+            "jiuquan" -> Triple(-8f * density, -4f * density, android.graphics.Paint.Align.RIGHT)
+            "taiyuan" -> Triple(-8f * density, 11f * density, android.graphics.Paint.Align.RIGHT)
+            else -> Triple(-8f * density, 4f * density, android.graphics.Paint.Align.RIGHT)
+        }
+        drawChinaLabel(labelText, p.x + dx, p.y + dy, if (selected) 0xFFFDE047.toInt() else 0xFFFFFFFF.toInt(), density, sizeSp = 8.4f, align = align, bold = true)
+        hitTargets["site:" + site.id] = Pair(p, 16f * density)
+    }
+
+    // 2) 右侧标准南海诸岛附图框（完整 10 段南海断续线 + 东沙/西沙/中沙/南沙群岛 + 曾母暗沙标注）
+    val boxL = w * 0.705f
+    val boxT = h * 0.06f
+    val boxW = w * 0.275f
+    val boxH = h * 0.88f
+    drawRoundRect(Color(0xFF0B1B33), topLeft = Offset(boxL, boxT), size = Size(boxW, boxH), cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f * density))
+    drawRoundRect(Color(0xFF5EEAD4).copy(alpha = 0.7f), topLeft = Offset(boxL, boxT), size = Size(boxW, boxH), cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f * density), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f * density))
+
+    val lonA = 105.5; val lonB = 123.0
+    val latA = 2.5; val latB = 24.5
+    val padX = 5f * density
+    val titleH = 16f * density
+    val innerL = boxL + padX
+    val innerT = boxT + titleH
+    val innerW = boxW - padX * 2
+    val innerH = boxH - titleH - 5f * density
+    val sx = innerW / (lonB - lonA).toFloat()
+    val sy = innerH / (latB - latA).toFloat()
+    val insetProj: (Double, Double) -> Offset = { lon, lat ->
+        Offset(innerL + ((lon - lonA) * sx).toFloat(), innerT + ((latB - lat) * sy).toFloat())
+    }
+
+    // 南海诸岛岛屿多边形（从省份多边形里过滤落在南海附图框内的多边形）
+    val insetFill = Color(0xFF2DD4BF).copy(alpha = 0.85f)
+    for (prov in data.provinces) {
+        for (ring in prov.rings) {
+            val inBox = ring.all { it.first in (lonA - 0.5)..(lonB + 0.5) && it.second in (latA - 0.5)..(latB + 0.5) }
+            if (inBox) drawChinaPoly(ring, insetProj, insetFill, null, 1f)
+        }
+    }
+    // 南沙群岛主要群岛岛礁点群加亮（确保南沙群岛成片清晰可见）
+    for (rc in com.zhaoxi.app.rocket.ChinaStandardMapData.nanshaReefs) {
+        val rp = insetProj(rc.first, rc.second)
+        drawCircle(Color(0xFF5EEAD4), 1.6f * density, rp)
+    }
+
+    // 完整 10 段南海断续线（亮金色短粗段）
+    for (seg in data.dashedLinePolys) {
+        drawChinaPoly(seg, insetProj, Color(0xFFFDE047), null, 1f)
+    }
+
+    // 附图内文字标注（全部固定高对比浅色，不随主题翻转）
+    drawChinaLabel("南海诸岛", boxL + boxW / 2f, boxT + 11f * density, 0xFFFDE047.toInt(), density, sizeSp = 8.8f, align = android.graphics.Paint.Align.CENTER, bold = true)
+    drawChinaLabel("海南岛", insetProj(109.8, 19.2).x, insetProj(109.8, 19.2).y, 0xFFE0F2FE.toInt(), density, sizeSp = 6.5f, align = android.graphics.Paint.Align.CENTER)
+    val lNansha = insetProj(116.4, 7.6)
+    drawChinaLabel("南沙群岛", lNansha.x, lNansha.y, 0xFFFFFFFF.toInt(), density, sizeSp = 7.2f, align = android.graphics.Paint.Align.CENTER, bold = true)
+    val lXisha = insetProj(111.2, 16.4)
+    drawChinaLabel("西沙", lXisha.x, lXisha.y, 0xFFE0F2FE.toInt(), density, sizeSp = 6.4f, align = android.graphics.Paint.Align.RIGHT)
+    val lZhongsha = insetProj(119.4, 15.0)
+    drawChinaLabel("中沙", lZhongsha.x, lZhongsha.y, 0xFFE0F2FE.toInt(), density, sizeSp = 6.4f, align = android.graphics.Paint.Align.LEFT)
+    val lDongsha = insetProj(117.2, 20.7)
+    drawChinaLabel("东沙", lDongsha.x, lDongsha.y, 0xFFE0F2FE.toInt(), density, sizeSp = 6.4f, align = android.graphics.Paint.Align.LEFT)
+    val zengmu = insetProj(112.3, 3.97)
+    drawCircle(Color(0xFFFDE047), 2f * density, zengmu)
+    val lZeng = insetProj(113.0, 3.6)
+    drawChinaLabel("曾母暗沙", lZeng.x, lZeng.y, 0xFFFDE047.toInt(), density, sizeSp = 6.4f, align = android.graphics.Paint.Align.CENTER)
+}
+
+private fun DrawScope.drawChinaLabel(
+    s: String, x: Float, y: Float, colorInt: Int, density: Float,
+    sizeSp: Float = 8.5f, align: android.graphics.Paint.Align = android.graphics.Paint.Align.LEFT, bold: Boolean = false
+) {
+    val p = android.graphics.Paint().apply {
+        isAntiAlias = true
+        textSize = sizeSp * density
+        color = colorInt
+        textAlign = align
+        if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setShadowLayer(3f * density, 0f, 0f, 0xCC020617.toInt())
+    }
+    drawContext.canvas.nativeCanvas.drawText(s, x, y, p)
+}
+
+private fun List<Pair<Double, Double>>.averageOfSecond(): Double = if (isEmpty()) 0.0 else map { it.second }.average()
