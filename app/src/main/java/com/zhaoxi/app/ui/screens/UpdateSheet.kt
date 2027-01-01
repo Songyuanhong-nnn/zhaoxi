@@ -129,7 +129,7 @@ fun UpdateSheet(
                 progress = -1f
                 isError = true
                 val detail = locError(e)
-                message = AppLang.t("下载失败：$detail。可点下方「⚡ 优先加速快捷下载」经 akams 加速中转重试，或用附近高版本手机互传。", "Download failed: $detail. Try the one-tap accelerated download below, or get it from a nearby newer device.")
+                message = AppLang.t("下载没成功（$detail）。可换另一种方式重试，或用下方附近手机互传。", "Download failed ($detail). Try the other method or nearby device handoff.")
             }
         }
     }
@@ -228,46 +228,50 @@ fun UpdateSheet(
                 )
                 Spacer(Modifier.height(10.dp))
             }
-            // akams 加速中转下载通道（自动回退 / 优先加速 / 仅直连），界面不展示任何仓库网址
-            Text(AppLang.t("下载通道（网络差可选加速中转）", "Download channel (use acceleration on slow networks)"), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(
-                    com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_AUTO to "自动（直连+加速回退）",
-                    com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_MIRROR_FIRST to "优先 akams 加速",
-                    com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_DIRECT_ONLY to "仅直连"
-                ).forEach { (mode, label) ->
-                    val on = channelMode == mode
-                    Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) InkSolid else PaperDeep)
-                            .clickable(enabled = !downloading) {
-                                channelMode = mode
-                                com.zhaoxi.app.update.ReleaseMirrorAccelerator.setChannelMode(context, mode)
-                            }.padding(vertical = 8.dp, horizontal = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) { Text(label, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else InkSoft, maxLines = 1, softWrap = false) }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            if (activeChannelLabel.isNotBlank() && !downloading) {
-                Text(AppLang.t("本次已完成下载通道：$activeChannelLabel", "Last used channel: $activeChannelLabel"), fontFamily = Sans, fontSize = 10.sp, color = Teal)
-                Spacer(Modifier.height(6.dp))
-            }
-            if (channelMode != com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_MIRROR_FIRST || isError) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(13.dp))
-                        .background(if (downloading) PaperDeep else com.zhaoxi.app.ui.theme.TealBtn)
+            // 两种直白下载方法：加速换通道下载 / 直连官方下载（不出现具体加速站名字，不堆多个重复按钮）
+            Text(AppLang.t("下载方式（二选一，点一下直接开始下载）", "Download method (tap to start)"), fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+            Spacer(Modifier.height(7.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp))
+                        .background(if (downloading && channelMode == com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_MIRROR_FIRST) PaperDeep else com.zhaoxi.app.ui.theme.TealBtn)
                         .clickable(enabled = !downloading) {
                             channelMode = com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_MIRROR_FIRST
                             com.zhaoxi.app.update.ReleaseMirrorAccelerator.setChannelMode(context, channelMode)
                             startOrInstall(overrideMode = com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_MIRROR_FIRST)
                         },
-                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("⚡ 快捷下载最新 Release（优先 akams 加速中转）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (downloading) InkSoft else Color.White)
+                    Text(
+                        if (downloading && channelMode == com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_MIRROR_FIRST) "下载中 ${progress.toInt().coerceIn(0, 100)}%" else "加速换通道下载",
+                        fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (downloading) InkSoft else Color.White, maxLines = 1
+                    )
                 }
-                Spacer(Modifier.height(8.dp))
+                Box(
+                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp))
+                        .background(if (downloading && channelMode == com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_DIRECT_ONLY) PaperDeep else CardWhite)
+                        .border(1.dp, if (channelMode == com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_DIRECT_ONLY) Teal else Line, RoundedCornerShape(14.dp))
+                        .clickable(enabled = !downloading) {
+                            channelMode = com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_DIRECT_ONLY
+                            com.zhaoxi.app.update.ReleaseMirrorAccelerator.setChannelMode(context, channelMode)
+                            startOrInstall(overrideMode = com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_DIRECT_ONLY)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (downloading && channelMode == com.zhaoxi.app.update.ReleaseMirrorAccelerator.CHANNEL_DIRECT_ONLY) "下载中 ${progress.toInt().coerceIn(0, 100)}%" else "直连官方下载",
+                        fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1
+                    )
+                }
             }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (downloaded != null) "安装包已下载并校验完成，点下方「立即安装」即可。"
+                else if (activeChannelLabel.isNotBlank() && !downloading) "上次使用通道：${if (activeChannelLabel == "直连") "直连官方下载" else "加速换通道下载"}"
+                else "下载慢选左边：速度慢会自动换加速通道；右边不经过中转直连官方。",
+                fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = Teal
+            )
+            Spacer(Modifier.height(8.dp))
 
             // 下载不了最新版时的备选通道：从附近装了高版本的朝夕手机通过 WiFi/热点/蓝牙互传安装包（不经云端）
             Row(
@@ -311,12 +315,12 @@ fun UpdateSheet(
                 ) {
                     Text(if (downloaded != null) AppLang.t("稍后", "Later") else AppLang.t("稍后再说", "Not now"), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                 }
-                Row(
+                if (downloaded != null) Row(
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(if (downloading) Color(0xFF35544A) else Ink)
+                        .background(Ink)
                         .clickable(enabled = !downloading, onClick = { startOrInstall() })
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,

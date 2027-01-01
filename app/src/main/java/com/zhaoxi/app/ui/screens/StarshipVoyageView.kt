@@ -90,7 +90,7 @@ fun StarshipVoyageCanvas(
     val boosterTex = rememberStarshipTexture(StarshipTextureCatalog.boosterUnitForModel(rocketModel))
 
     Canvas(modifier.fillMaxSize()) {
-        drawVoyageScene(seat, smoothP, telemetry, dest, animTimeSec, paused, density, rocketModel, destTex = destTex, hullTex = hullTex, boosterTex = boosterTex)
+        drawVoyageScene(seat, smoothP, telemetry, dest, animTimeSec, paused, density, rocketModel, destTex = destTex, hullTex = hullTex, boosterTex = boosterTex, liftSec = animTimeSec)
     }
 }
 
@@ -126,13 +126,14 @@ private fun lerpC(a: Int, b: Int, t: Float): Color {
 private fun DrawScope.drawVoyageScene(
     seat: AstroCatalog.CabinSeat, p: Float, tel: RocketFlightLogic.Telemetry,
     dest: AstroCatalog.Destination, t: Float, paused: Boolean, density: Float, model: AstroCatalog.RocketModel,
-    destTex: ImageBitmap? = null, hullTex: ImageBitmap? = null, boosterTex: ImageBitmap? = null
+    destTex: ImageBitmap? = null, hullTex: ImageBitmap? = null, boosterTex: ImageBitmap? = null,
+    liftSec: Float = 99f
 ) {
     val w = size.width; val h = size.height
     val cx = w * 0.5f
 
     // 1) 天空/太空背景：随高度从地表晨蓝渐变为平流深蓝再到深空黑（连续无分段跳色）
-    val spaceT = smoothstep(0.02f, 0.22f, p)
+    val spaceT = maxOf(smoothstep(0.02f, 0.22f, p), com.zhaoxi.app.rocket.RocketLiftoffPhysics.riseProgress(liftSec) * 0.22f)
     val topSky = lerpC(0xFF2E6DB4L.toInt(), 0xFF020617L.toInt(), spaceT)
     val bottomSky = lerpC(0xFF9AD2F5L.toInt(), 0xFF0B1630L.toInt(), spaceT)
     drawRect(Brush.verticalGradient(listOf(topSky, bottomSky), 0f, h))
@@ -153,21 +154,38 @@ private fun DrawScope.drawVoyageScene(
         }
     }
 
-    // 3) 地面发射场景（连续平滑下沉，无阶段硬切）
-    val groundY = h * 0.86f + smoothstep(0f, 0.12f, p) * h * 2.8f
+    // 3) 地面发射场景（压台期地面不动；离台后地面单调下沉，叠加早期离台包络与航程进度曲线，永不回跳）
+    val riseEarly = com.zhaoxi.app.rocket.RocketLiftoffPhysics.riseProgress(liftSec)
+    val earlyGroundSink = riseEarly * h * 0.52f
+    val groundY = h * 0.80f + maxOf(earlyGroundSink, smoothstep(0f, 0.12f, p) * h * 2.8f)
+    val bodyHBase = h * 0.30f * model.lengthRatio * (1f - smoothstep(0.02f, 0.34f, p) * 0.36f)
+    val rumble = if (liftSec < 14f) com.zhaoxi.app.rocket.RocketLiftoffPhysics.rumbleAmplitudeDp(liftSec) * density * sin(t * 63f) else 0f
+    val baseRocketY = (h * 0.792f - bodyHBase * 0.484f) - h * (0.24f * riseEarly + 0.15f * smoothstep(0f, 0.12f, p)) + rumble
     if (groundY < h + 240.dp.toPx()) {
+        // 海面与混凝土发射台基座（箭体尾端精确落在发射台面上）
         drawRect(Color(0xFF1F6D8C), topLeft = Offset(0f, groundY), size = Size(w, h - groundY + 50f))
-        drawRect(Color(0xFF3B4A54), topLeft = Offset(cx - w * 0.25f, groundY - 6f), size = Size(w * 0.5f, 30f))
-        val towerX = cx + w * 0.13f
-        val towerH = h * 0.32f
-        drawRect(Color(0xFFCFD8DC), topLeft = Offset(towerX - 10f, groundY - towerH), size = Size(20f, towerH))
+        drawRect(Color(0xFF3B4A54), topLeft = Offset(cx - w * 0.26f, groundY - 4.dp.toPx()), size = Size(w * 0.52f, 16.dp.toPx()))
+        drawRect(Color(0xFF1E293B), topLeft = Offset(cx - w * 0.08f, groundY - 4.dp.toPx()), size = Size(w * 0.16f, 16.dp.toPx()))
+        // 固定勤务塔架
+        val towerX = cx + w * 0.14f
+        val towerH = h * 0.31f
+        drawRect(Color(0xFFCFD8DC), topLeft = Offset(towerX - 7.dp.toPx(), groundY - towerH), size = Size(14.dp.toPx(), towerH))
         var ty = groundY - towerH
         var seg = 0
         while (ty < groundY) {
-            drawRect(if (seg % 2 == 0) Color(0xFFE53935) else Color(0xFFF5F5F5), topLeft = Offset(towerX - 9f, ty), size = Size(18f, towerH / 16f))
+            drawRect(if (seg % 2 == 0) Color(0xFFE53935) else Color(0xFFF5F5F5), topLeft = Offset(towerX - 6.5.dp.toPx(), ty), size = Size(13.dp.toPx(), towerH / 16f))
             ty += towerH / 16f; seg++
         }
-        drawLine(Color(0xFFB0BEC5), Offset(towerX - 32.dp.toPx(), groundY), Offset(towerX - 32.dp.toPx(), groundY - towerH * 1.25f), strokeWidth = 3f * density)
+        drawLine(Color(0xFFB0BEC5), Offset(towerX - 32.dp.toPx(), groundY), Offset(towerX - 32.dp.toPx(), groundY - towerH * 1.22f), strokeWidth = 3f * density)
+        // 脐带/加注摆杆：离台前 1.4–2.7s 提前向外收回（0→1）
+        val retract = com.zhaoxi.app.rocket.RocketLiftoffPhysics.umbilicalRetractFraction(liftSec)
+        val pivot = Offset(towerX - 7.dp.toPx(), groundY - towerH * 0.62f)
+        val armLen = (towerX - cx) * 0.82f
+        val armAng = Math.toRadians((-78.0 * retract))
+        val endX = (pivot.x - cos(armAng) * armLen).toFloat()
+        val endY = (pivot.y - sin(armAng) * armLen).toFloat()
+        drawLine(Color(0xFFF59E0B), pivot, Offset(endX, endY), strokeWidth = 5f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawCircle(Color(0xFFCBD5E1), 3.5f * density, pivot)
     }
 
     // 4) 地球大气层外弧线（连续 alpha 渐入渐出，半径与圆心位置连续函数）
@@ -214,7 +232,7 @@ private fun DrawScope.drawVoyageScene(
     }
 
     // 6) 主火箭 / 尾舱喷管：外部跟拍视角在入轨段平滑拉远并 alpha 渐隐，不再 p<0.26 硬切消失
-    val thrustRamp = smoothstep(0f, 0.012f, p) // 点火瞬间 0.3 秒内推力由 0 平滑爬升
+    val thrustRamp = maxOf(com.zhaoxi.app.rocket.RocketLiftoffPhysics.throttle01(liftSec), smoothstep(0f, 0.012f, p)) // 点火后推力按真实秒数爬升（压台期尾焰增大但推力未过重力）
     val maxQThrottle = 1f - 0.22f * sin(smoothstep(0.06f, 0.14f, p) * PI.toFloat()) // Max-Q 节流连续凹口
     val cutoffDip = 1f - 0.55f * smoothstep(0.175f, 0.20f, p) * (1f - smoothstep(0.20f, 0.25f, p)) // 一级分离短暂节流后恢复
     val throttle = (0.35f + 0.65f * thrustRamp) * maxQThrottle * cutoffDip
@@ -237,24 +255,44 @@ private fun DrawScope.drawVoyageScene(
         val extAlpha = 1f - smoothstep(0.24f, 0.34f, p)
         if (extAlpha > 0.01f) {
             val scaleR = 1f - smoothstep(0.02f, 0.34f, p) * 0.36f
-            val rocketY = h * (0.60f - 0.15f * smoothstep(0f, 0.12f, p))
             val bodyH = h * 0.30f * model.lengthRatio * scaleR
             val bodyW = w * 0.105f * scaleR
             drawRocketWithModel(
-                cx, rocketY, bodyW, bodyH, (tel.rollDeg * 0.28f + sin(t * 0.9f) * 1.2f).coerceIn(-9f, 9f),
+                cx, baseRocketY, bodyW, bodyH, (tel.rollDeg * 0.28f + sin(t * 0.9f) * 1.2f).coerceIn(-9f, 9f) * (1f - com.zhaoxi.app.rocket.RocketLiftoffPhysics.riseProgress(liftSec)),
                 p, t, density, model, extAlpha, throttle, vacuumExpand, hullTex = hullTex, boosterTex = boosterTex
             )
+            // 发射台约束锁扣：压台期抱住箭体尾部两侧，推力越限后向外摆开（2.4–3.2s）
+            if (extAlpha > 0.2f && liftSec < 22f) {
+                val openF = com.zhaoxi.app.rocket.RocketLiftoffPhysics.clampOpenFraction(liftSec)
+                val clampAlpha = extAlpha * (1f - smoothstep(6f, 16f, liftSec))
+                for (side in listOf(-1f, 1f)) {
+                    val hX = cx + side * (bodyW * 0.85f)
+                    val hY = groundY - 3.dp.toPx()
+                    val armL = bodyW * 1.05f
+                    val closedX = hX - side * armL
+                    val closedY = hY - bodyH * 0.07f
+                    val openX = hX + side * armL * 0.95f
+                    val openY = hY - armL * 0.38f
+                    val curX = closedX + (openX - closedX) * openF
+                    val curY = closedY + (openY - closedY) * openF
+                    drawLine(Color(0xFFEF4444).copy(alpha = clampAlpha), Offset(hX, hY), Offset(curX, curY), strokeWidth = 5.5f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawCircle(Color(0xFFCBD5E1).copy(alpha = clampAlpha), 3.2f * density, Offset(hX, hY))
+                    drawCircle(Color(0xFFFFB4A2).copy(alpha = clampAlpha), 2.6f * density, Offset(curX, curY))
+                }
+            }
         }
-        // 发射地面烟雾（连续密度随高度衰减）
+        // 发射台蒸汽与水冷降温白雾：压台推力爬升期大团横向翻滚（真实火箭点火先喷大量水雾与浓烟），离台后随高度消散
         if (p < 0.12f) {
-            val smokeAlpha = (1f - smoothstep(0.03f, 0.12f, p)) * 0.42f
-            val gY = h * 0.86f + smoothstep(0f, 0.12f, p) * h * 2.8f
-            for (i in 0 until 26) {
-                val phase = ((t * 0.85f + i * 0.137f) % 1f)
+            val holdBoost = if (liftSec < 6f) 0.45f * (1f - (liftSec / 6f).coerceIn(0f, 1f) * 0.3f) else 0f
+            val smokeAlpha = ((1f - smoothstep(0.03f, 0.12f, p)) * 0.34f + holdBoost * (1f - smoothstep(4f, 14f, liftSec))).coerceAtMost(0.78f)
+            val gY = groundY - 2.dp.toPx()
+            for (i in 0 until 48) {
+                val phase = ((t * 0.72f + i * 0.071f) % 1f)
                 val side = if (i % 2 == 0) -1f else 1f
-                val ox = cx + side * phase * w * 0.40f
-                val oy = gY - phase * h * 0.12f - (i % 4) * 3f
-                drawCircle(Color.White.copy(alpha = (1f - phase) * smokeAlpha), (12f + phase * 34f) * density, Offset(ox, oy))
+                val ox = cx + side * (w * 0.04f + phase * w * 0.46f)
+                val oy = gY - phase * h * 0.07f - (i % 4) * 2.5f
+                val puffR = (9f + phase * 30f) * density
+                drawCircle(Color(0xFFF1F5F9).copy(alpha = (1f - phase) * smokeAlpha), puffR, Offset(ox, oy))
             }
         }
     }
@@ -282,7 +320,7 @@ private fun DrawScope.drawVoyageScene(
     }
 
     // 7) 舱内前景遮罩（5 种舱位视角）+ 宇航员形象
-    drawCabinInterior(seat, tel, t, density, paused)
+    drawCabinInterior(seat, tel, t, density, paused, p)
 }
 
 /**
@@ -642,7 +680,7 @@ private fun DrawScope.drawBlackHole(c: Offset, r: Float, t: Float) {
 }
 
 private fun DrawScope.drawCabinInterior(
-    seat: AstroCatalog.CabinSeat, tel: RocketFlightLogic.Telemetry, t: Float, density: Float, paused: Boolean
+    seat: AstroCatalog.CabinSeat, tel: RocketFlightLogic.Telemetry, t: Float, density: Float, paused: Boolean, progress: Float = 0f
 ) {
     val w = size.width; val h = size.height
     val hullCol = Color(0xFF151E2E)
@@ -718,45 +756,147 @@ private fun DrawScope.drawCabinInterior(
         }
     }
 
-    // 宇航员视角角色：舱内左下角露出的同行宇航员（呼吸起伏 + 反光面窗 + 橙色颈环 + 生命维持背包 + 胸前操控盒）
+    // 宇航员同行角色（舱内左下角：失重漂浮摇摆 + 周期性挥手 / 点按平板 / 竖大拇指，全程有动作不干站）
     run {
-        val bob = sin(t * 1.7f).toFloat() * 1.6f
+        val segT = ((t % 12f) + 12f) % 12f
+        val celebrating = progress > 0.84f
+        val waving = celebrating || segT < 4f
+        val tabletMode = !celebrating && segT >= 4f && segT < 8f
+        val sc = (min(w, h) / 300.dp.toPx()).coerceIn(0.88f, 1.32f)
         val ax = w * 0.135f
-        val ayBottom = h - plateH * 2.15f
-        val sc = min(w, h) * 0.00105f
-        val s2 = sc.coerceIn(0.6f, 1.45f)
-        val suitW = 40.dp.toPx() * s2
-        val packH = 44.dp.toPx() * s2
-        // 生命维持背包
-        drawRoundRect(Color(0xFF94A3B8), topLeft = Offset(ax - suitW * 0.56f, ayBottom - packH * 0.95f - bob), size = Size(suitW * 1.12f, packH), cornerRadius = CornerRadius(10f))
-        // 躯干宇航服（白蓝渐变质感）
-        drawRoundRect(Color(0xFFE2E8F0), topLeft = Offset(ax - suitW * 0.48f, ayBottom - packH * 0.82f - bob), size = Size(suitW * 0.96f, packH * 0.95f), cornerRadius = CornerRadius(14f))
-        drawRoundRect(Color(0xFFF8FAFC), topLeft = Offset(ax - suitW * 0.44f, ayBottom - packH * 0.80f - bob), size = Size(suitW * 0.55f, packH * 0.86f), cornerRadius = CornerRadius(10f))
-        // 两侧手臂
-        drawRoundRect(Color(0xFFCBD5E1), topLeft = Offset(ax - suitW * 0.62f, ayBottom - packH * 0.70f - bob), size = Size(suitW * 0.22f, packH * 0.72f), cornerRadius = CornerRadius(8f))
-        drawRoundRect(Color(0xFFCBD5E1), topLeft = Offset(ax + suitW * 0.40f, ayBottom - packH * 0.70f - bob), size = Size(suitW * 0.22f, packH * 0.72f), cornerRadius = CornerRadius(8f))
-        // 橙色颈环
-        drawCircle(Color(0xFFF59E0B), suitW * 0.34f, Offset(ax, ayBottom - packH * 0.84f - bob))
-        // 头盔外壳
-        val helmR = suitW * 0.43f
-        val helmC = Offset(ax, ayBottom - packH * 0.84f - helmR * 0.78f - bob)
-        drawCircle(Color(0xFFF8FAFC), helmR, helmC)
-        drawCircle(Color(0xFFCBD5E1), helmR, helmC, style = Stroke(width = 2f * density))
-        // 深色反光面窗
-        val visR = helmR * 0.74f
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF334155), Color(0xFF0B1324)), Offset(helmC.x - visR * 0.25f, helmC.y - visR * 0.3f), visR * 1.3f), visR, helmC)
-        // 面窗高光与目的地星光倒影
-        drawArc(
-            color = Color(0xFF7DD3FC).copy(alpha = 0.75f), startAngle = -145f, sweepAngle = 65f, useCenter = false,
-            topLeft = Offset(helmC.x - visR * 0.72f, helmC.y - visR * 0.72f), size = Size(visR * 1.44f, visR * 1.44f), style = Stroke(width = 2.2f * density)
-        )
-        drawCircle(Color(0xFFFFD54F).copy(alpha = 0.85f), visR * 0.14f, Offset(helmC.x + visR * 0.34f, helmC.y - visR * 0.18f))
-        // 胸前操控小盒
-        drawRoundRect(Color(0xFF1E293B), topLeft = Offset(ax - suitW * 0.22f, ayBottom - packH * 0.55f - bob), size = Size(suitW * 0.44f, packH * 0.28f), cornerRadius = CornerRadius(5f))
-        drawCircle(Color(0xFF34D399), 2.2f * density, Offset(ax - suitW * 0.11f, ayBottom - packH * 0.43f - bob))
-        drawCircle(Color(0xFF38BDF8), 2.2f * density, Offset(ax + suitW * 0.02f, ayBottom - packH * 0.43f - bob))
-        drawRect(Color(0xFFF59E0B), topLeft = Offset(ax + suitW * 0.08f, ayBottom - packH * 0.45f - bob), size = Size(4.dp.toPx() * s2 * 0.5f, 3.dp.toPx() * s2 * 0.5f))
+        val ayBottom = h - plateH * 2.18f
+        val bobAmp = (if (celebrating) 3.8f else 2.6f) * density
+        val bob = sin(t * 2.15f) * bobAmp
+        val swayDeg = sin(t * 1.25f) * (if (celebrating) 7f else 4.8f)
+        val suitW = 38.dp.toPx() * sc
+        val torsoH = 38.dp.toPx() * sc
+        val headR = suitW * 0.42f
+
+        fun limb(x1: Float, y1: Float, x2: Float, y2: Float, wPx: Float, col: Color) {
+            drawLine(col, Offset(x1, y1), Offset(x2, y2), strokeWidth = wPx, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+        fun polar(x: Float, y: Float, deg: Float, len: Float): Offset {
+            val r = Math.toRadians(deg.toDouble())
+            return Offset((x + kotlin.math.cos(r) * len).toFloat(), (y + kotlin.math.sin(r) * len).toFloat())
+        }
+
+        rotate(degrees = swayDeg, pivot = Offset(ax, ayBottom + bob)) {
+            val baseY = ayBottom + bob
+            val torsoTop = baseY - torsoH - 6.dp.toPx() * sc
+
+            // 1) 生命维持背包与背部管线
+            drawRoundRect(Color(0xFF94A3B8), topLeft = Offset(ax - suitW * 0.56f, torsoTop - 2f), size = Size(suitW * 1.12f, torsoH * 0.96f), cornerRadius = CornerRadius(9f * sc))
+            drawRoundRect(Color(0xFF64748B), topLeft = Offset(ax - suitW * 0.62f, torsoTop + torsoH * 0.1f), size = Size(suitW * 0.12f, torsoH * 0.55f), cornerRadius = CornerRadius(4f))
+
+            // 2) 双腿微漂浮屈膝（脚尖离地轻晃）
+            val legW = suitW * 0.28f
+            for (side in listOf(-1f, 1f)) {
+                val hipX = ax + side * suitW * 0.22f
+                val hipY = baseY - torsoH * 0.18f
+                val kneeAng = 92f + side * 7f + sin(t * 2.4f + side) * 6f
+                val knee = polar(hipX, hipY, kneeAng, suitW * 0.28f)
+                val ankle = polar(knee.x, knee.y, 78f + side * 12f + sin(t * 2.9f + side) * 7f, suitW * 0.24f)
+                limb(hipX, hipY, knee.x, knee.y, legW, Color(0xFFE2E8F0))
+                limb(knee.x, knee.y, ankle.x, ankle.y, legW * 0.92f, Color(0xFFCBD5E1))
+                drawCircle(Color(0xFF64748B), legW * 0.56f, ankle)
+            }
+
+            // 3) 躯干宇航服
+            drawRoundRect(Color(0xFFF1F5F9), topLeft = Offset(ax - suitW * 0.47f, torsoTop), size = Size(suitW * 0.94f, torsoH), cornerRadius = CornerRadius(12f * sc))
+            drawRoundRect(Color(0xFFE2E8F0), topLeft = Offset(ax + suitW * 0.12f, torsoTop + 2f), size = Size(suitW * 0.33f, torsoH - 4f), cornerRadius = CornerRadius(9f * sc))
+            // 肩部任务徽标贴
+            drawRoundRect(Color(0xFF1D4ED8), topLeft = Offset(ax - suitW * 0.40f, torsoTop + suitW * 0.10f), size = Size(suitW * 0.20f, suitW * 0.13f), cornerRadius = CornerRadius(2f))
+
+            // 4) 左臂（屏幕左侧）
+            val lSh = Offset(ax - suitW * 0.44f, torsoTop + suitW * 0.16f)
+            val armW = suitW * 0.24f
+            if (tabletMode) {
+                // 左手托举发光平板
+                val lEl = polar(lSh.x, lSh.y, 128f, suitW * 0.30f)
+                val lHand = Offset(ax - suitW * 0.06f, torsoTop + torsoH * 0.62f)
+                limb(lSh.x, lSh.y, lEl.x, lEl.y, armW, Color(0xFFCBD5E1))
+                limb(lEl.x, lEl.y, lHand.x, lHand.y, armW * 0.9f, Color(0xFFE2E8F0))
+                drawCircle(Color(0xFF94A3B8), armW * 0.52f, lHand)
+            } else {
+                val lAng1 = 104f + sin(t * 2.0f) * 9f
+                val lEl = polar(lSh.x, lSh.y, lAng1, suitW * 0.31f)
+                val lHand = polar(lEl.x, lEl.y, 70f + sin(t * 2.5f + 1f) * 12f, suitW * 0.27f)
+                limb(lSh.x, lSh.y, lEl.x, lEl.y, armW, Color(0xFFCBD5E1))
+                limb(lEl.x, lEl.y, lHand.x, lHand.y, armW * 0.9f, Color(0xFFE2E8F0))
+                drawCircle(Color(0xFF94A3B8), armW * 0.52f, lHand)
+            }
+
+            // 5) 右臂（屏幕右侧：挥手 / 点平板 / 竖大拇指）
+            val rSh = Offset(ax + suitW * 0.44f, torsoTop + suitW * 0.16f)
+            if (waving) {
+                val rEl = polar(rSh.x, rSh.y, -42f + sin(t * 5.5f) * 8f, suitW * 0.32f)
+                val waveA = -92f + sin(t * (if (celebrating) 9.5f else 7.5f)) * 30f
+                val rHand = polar(rEl.x, rEl.y, waveA, suitW * 0.28f)
+                limb(rSh.x, rSh.y, rEl.x, rEl.y, armW, Color(0xFFCBD5E1))
+                limb(rEl.x, rEl.y, rHand.x, rHand.y, armW * 0.9f, Color(0xFFE2E8F0))
+                drawCircle(Color(0xFFF8FAFC), armW * 0.56f, rHand)
+                // 张开的手掌指缝动势线
+                for (k in -1..1) {
+                    val fEnd = polar(rHand.x, rHand.y, waveA + k * 22f, armW * 0.72f)
+                    drawLine(Color(0xFFCBD5E1), rHand, fEnd, strokeWidth = 1.4f * density)
+                }
+            } else if (tabletMode) {
+                val tapTarget = Offset(ax + suitW * 0.18f + sin(t * 11f) * 1.5.dp.toPx() * sc, torsoTop + torsoH * 0.50f + cos(t * 11f) * 1.5.dp.toPx() * sc)
+                val rEl = polar(rSh.x, rSh.y, 112f, suitW * 0.29f)
+                val ddx = (tapTarget.x - rEl.x).toDouble(); val ddy = (tapTarget.y - rEl.y).toDouble()
+                val a2 = Math.toDegrees(kotlin.math.atan2(ddy, ddx)).toFloat()
+                val rHand = polar(rEl.x, rEl.y, a2, suitW * 0.27f)
+                limb(rSh.x, rSh.y, rEl.x, rEl.y, armW, Color(0xFFCBD5E1))
+                limb(rEl.x, rEl.y, rHand.x, rHand.y, armW * 0.9f, Color(0xFFE2E8F0))
+                drawCircle(Color(0xFF94A3B8), armW * 0.52f, rHand)
+            } else {
+                // 失重伸懒腰 + 竖大拇指
+                val rEl = polar(rSh.x, rSh.y, -36f + sin(t * 2.6f) * 9f, suitW * 0.32f)
+                val rHand = polar(rEl.x, rEl.y, -88f, suitW * 0.25f)
+                limb(rSh.x, rSh.y, rEl.x, rEl.y, armW, Color(0xFFCBD5E1))
+                limb(rEl.x, rEl.y, rHand.x, rHand.y, armW * 0.9f, Color(0xFFE2E8F0))
+                drawCircle(Color(0xFFF8FAFC), armW * 0.55f, rHand)
+                drawRoundRect(Color(0xFFF8FAFC), topLeft = Offset(rHand.x - 2f * density, rHand.y - armW * 0.85f), size = Size(4f * density, armW * 0.7f), cornerRadius = CornerRadius(2f))
+            }
+
+            // 6) 胸前操控盒 + 发光平板（点按模式）与状态灯
+            drawRoundRect(Color(0xFF1E293B), topLeft = Offset(ax - suitW * 0.23f, torsoTop + torsoH * 0.38f), size = Size(suitW * 0.46f, torsoH * 0.30f), cornerRadius = CornerRadius(4f))
+            val ledBlink = (0.45f + 0.55f * (0.5f + 0.5f * sin(t * 5f)).toFloat())
+            drawCircle(Color(0xFF34D399).copy(alpha = ledBlink), 2f * density, Offset(ax - suitW * 0.12f, torsoTop + torsoH * 0.53f))
+            drawCircle(Color(0xFF38BDF8).copy(alpha = 1f - ledBlink * 0.5f), 2f * density, Offset(ax - suitW * 0.01f, torsoTop + torsoH * 0.53f))
+            drawRect(Color(0xFFF59E0B), topLeft = Offset(ax + suitW * 0.09f, torsoTop + torsoH * 0.49f), size = Size(4f * density, 3f * density))
+            if (tabletMode) {
+                val tabL = ax - suitW * 0.12f
+                val tabT = torsoTop + torsoH * 0.36f + sin(t * 11f) * 0.4f
+                drawRoundRect(Color(0xFF0F172A), topLeft = Offset(tabL, tabT), size = Size(suitW * 0.40f, torsoH * 0.36f), cornerRadius = CornerRadius(3f))
+                drawRoundRect(Color(0xFF22D3EE).copy(alpha = 0.85f), topLeft = Offset(tabL + 2f, tabT + 2f), size = Size(suitW * 0.40f - 4f, torsoH * 0.36f - 4f), cornerRadius = CornerRadius(2f))
+                drawCircle(Color(0xCCFFFFFF), 1.6f * density, Offset(tabL + suitW * 0.16f, tabT + torsoH * 0.16f))
+            }
+
+            // 7) 橙色颈环 + 头盔外壳（随动作轻转）与流动面窗高光
+            val neck = Offset(ax, torsoTop + suitW * 0.02f)
+            rotate(degrees = headTiltFor(t, waving, tabletMode), pivot = neck) {
+                drawCircle(Color(0xFFF59E0B), suitW * 0.32f, neck)
+                val helmC = Offset(neck.x, neck.y - headR * 0.74f)
+                drawCircle(Color(0xFFF8FAFC), headR, helmC)
+                drawCircle(Color(0xFFCBD5E1), headR, helmC, style = Stroke(width = 2f * density))
+                val visR = headR * 0.74f
+                drawCircle(Brush.radialGradient(listOf(Color(0xFF3B4B66), Color(0xFF0B1324)), Offset(helmC.x - visR * 0.25f, helmC.y - visR * 0.3f), visR * 1.3f), visR, helmC)
+                val glintAngle = -145f + sin(t * 1.6f) * 26f
+                drawArc(
+                    color = Color(0xFF7DD3FC).copy(alpha = 0.85f), startAngle = glintAngle, sweepAngle = 58f, useCenter = false,
+                    topLeft = Offset(helmC.x - visR * 0.74f, helmC.y - visR * 0.74f), size = Size(visR * 1.48f, visR * 1.48f), style = Stroke(width = 2.2f * density)
+                )
+                drawCircle(Color(0xFFFFD54F).copy(alpha = (0.45f + 0.5f * sin(t * 3.4f)).toFloat().coerceIn(0.2f, 1f)), visR * 0.14f, Offset(helmC.x + visR * 0.34f, helmC.y - visR * 0.18f))
+            }
+        }
     }
+}
+
+private fun headTiltFor(t: Float, waving: Boolean, tabletMode: Boolean): Float = when {
+    waving -> sin(t * 3.4f) * 6f
+    tabletMode -> 9f + sin(t * 2.2f) * 3f // 低头看平板
+    else -> sin(t * 1.8f) * 8f
 }
 
 // ================================================================ 降落伞应急中止完整动画

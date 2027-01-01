@@ -270,13 +270,15 @@ fun TodayScreen(
         list.distinctBy { it.key }
     }
     val pair = remember(candidates, nowTick) { com.zhaoxi.app.data.TodayHighlightPicker.pick(candidates, java.time.LocalDateTime.now()) }
-    var manualOpenKey by remember(selectedIso) { mutableStateOf<String?>(null) }
-    val nearestKey = run {
-        val (p1, p2) = pair
-        val nowMs = java.time.LocalDateTime.now().atZone(zone).toInstant().toEpochMilli()
-        listOfNotNull(p1, p2).minByOrNull { kotlin.math.abs((it.startMs ?: nowMs) - nowMs) }?.key
+    // 折叠展开状态持久化记忆：默认两个焦点槽都收起（不再每次打开自动展开最近的一项），用户手动展开/收起后记住上次状态
+    val highlightPrefs = remember { ctx.getSharedPreferences("zhaoxi_today_ui", android.content.Context.MODE_PRIVATE) }
+    var manualOpenKey by remember { mutableStateOf(highlightPrefs.getString("highlight_open_key", "__none__") ?: "__none__") }
+    val activeOpenKey: String? = manualOpenKey.takeIf { it != "__none__" && it.isNotBlank() }
+    val onHighlightOpenChange: (String?) -> Unit = { k ->
+        val v = k ?: "__none__"
+        manualOpenKey = v
+        highlightPrefs.edit().putString("highlight_open_key", v).apply()
     }
-    val activeOpenKey = manualOpenKey ?: nearestKey
 
     // 生日 / 纪念日优先排在今日安排最前面（读系统日历生日 + 标题含生日/纪念的事项）
     var deviceBirthdays by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -460,8 +462,8 @@ fun TodayScreen(
                                     Text("任务一览", fontFamily = Sans, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
                                     Text("今日 ${selectedTasks.size} 项 · 已完成 $doneCount 项", fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint)
                                 }
-                                HighlightSlotCard("最近进程", pair.first, "近期暂无进程", activeOpenKey, onOpenChange = { manualOpenKey = it }, tasks = tasks, onToggleTask = { state.toggleTask(it) }, onOpenTaskDetail = onOpenTask, onOpenCourses = onOpenCourses)
-                                HighlightSlotCard("最近安排", pair.second, "暂无临近安排", activeOpenKey, onOpenChange = { manualOpenKey = it }, tasks = tasks, onToggleTask = { state.toggleTask(it) }, onOpenTaskDetail = onOpenTask, onOpenCourses = onOpenCourses)
+                                HighlightSlotCard("最近进程", pair.first, "近期暂无进程", activeOpenKey, onOpenChange = onHighlightOpenChange, tasks = tasks, onToggleTask = { state.toggleTask(it) }, onOpenTaskDetail = onOpenTask, onOpenCourses = onOpenCourses)
+                                HighlightSlotCard("最近安排", pair.second, "暂无临近安排", activeOpenKey, onOpenChange = onHighlightOpenChange, tasks = tasks, onToggleTask = { state.toggleTask(it) }, onOpenTaskDetail = onOpenTask, onOpenCourses = onOpenCourses)
                             }
                         }
                     }

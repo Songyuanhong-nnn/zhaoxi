@@ -112,6 +112,11 @@ fun ShardCrystalGlyph(shard: SpectrumShard, modifier: Modifier = Modifier) {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
+        val wear = com.zhaoxi.app.focus.CrystalWearPolicy.wearFraction(shard.epochMs, System.currentTimeMillis())
+        if (com.zhaoxi.app.focus.CrystalWearPolicy.isExpired(shard.epochMs, System.currentTimeMillis())) return@Canvas
+        val wearAlpha = com.zhaoxi.app.focus.CrystalWearPolicy.alphaFactor(wear)
+        val wearScale = com.zhaoxi.app.focus.CrystalWearPolicy.scaleFactor(wear)
+        val wearSat = 1f - 0.28f * wear
         val centerX = w * 0.5f
         // 底部光谱色带（5 段，圆润胶囊）
         val barH = h * 0.075f
@@ -122,7 +127,7 @@ fun ShardCrystalGlyph(shard: SpectrumShard, modifier: Modifier = Modifier) {
         val barW = (w * 0.84f - gap * (nBands - 1)) / nBands
         bandList.forEachIndexed { i, bh ->
             drawRoundRect(
-                color = Color.hsv(bh.toFloat(), 0.68f, 0.86f),
+                color = Color.hsv(bh.toFloat(), 0.68f * wearSat, 0.86f).copy(alpha = wearAlpha),
                 topLeft = Offset(w * 0.08f + i * (barW + gap), barTop),
                 size = Size(barW, barH),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(barH / 2f, barH / 2f)
@@ -132,17 +137,19 @@ fun ShardCrystalGlyph(shard: SpectrumShard, modifier: Modifier = Modifier) {
         // 六棱柱石英晶体：平顶柱身 + 顶部锥尖（棱柱高占比由时长决定，最低也是修长晶柱）
         val colBaseY = barTop - h * 0.035f
         val maxApexRise = h * 0.76f
-        val apexY = (colBaseY - maxApexRise * shard.heightRatio).coerceAtLeast(h * 0.04f)
+        val apexY = (colBaseY - maxApexRise * shard.heightRatio * wearScale).coerceAtLeast(h * 0.04f)
         val shoulderY = apexY + (colBaseY - apexY) * 0.30f
-        val xL = w * 0.23f
-        val xR = w * 0.77f
-        val xmL = w * 0.38f
-        val xmR = w * 0.62f
+        // 磨损微缩（围绕晶柱底部中心缩放）
+        val halfW = w * 0.27f * wearScale
+        val xL = centerX - halfW
+        val xR = centerX + halfW
+        val xmL = centerX - halfW * 0.45f
+        val xmR = centerX + halfW * 0.45f
 
         // 径向渐隐背光晕（无硬边圆斑）
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color.hsv(shard.hue, 0.50f, 1f).copy(alpha = 0.34f), Color.Transparent),
+                colors = listOf(Color.hsv(shard.hue, 0.50f * wearSat, 1f).copy(alpha = 0.34f * wearAlpha), Color.Transparent),
                 center = Offset(centerX, (apexY + colBaseY) * 0.5f),
                 radius = w * 0.48f
             ),
@@ -163,9 +170,9 @@ fun ShardCrystalGlyph(shard: SpectrumShard, modifier: Modifier = Modifier) {
             path = body,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color.hsv(shard.hue, 0.30f, 1f),
-                    Color.hsv((shard.hue + 12f) % 360f, 0.62f, 0.86f),
-                    Color.hsv((shard.hue + 24f) % 360f, 0.78f, 0.62f)
+                    Color.hsv(shard.hue, 0.30f * wearSat, 1f).copy(alpha = wearAlpha),
+                    Color.hsv((shard.hue + 12f) % 360f, 0.62f * wearSat, 0.86f).copy(alpha = wearAlpha),
+                    Color.hsv((shard.hue + 24f) % 360f, 0.78f * wearSat, 0.62f).copy(alpha = wearAlpha)
                 ),
                 start = Offset(xL, apexY),
                 end = Offset(xR, colBaseY)
@@ -180,7 +187,7 @@ fun ShardCrystalGlyph(shard: SpectrumShard, modifier: Modifier = Modifier) {
             lineTo(xL, shoulderY)
             close()
         }
-        drawPath(leftFacet, color = Color.White.copy(alpha = 0.24f))
+        drawPath(leftFacet, color = Color.White.copy(alpha = 0.24f * wearAlpha))
 
         // 右侧面加深面
         val rightFacet = Path().apply {
@@ -191,7 +198,7 @@ fun ShardCrystalGlyph(shard: SpectrumShard, modifier: Modifier = Modifier) {
             lineTo(xmR, shoulderY)
             close()
         }
-        drawPath(rightFacet, color = Color.hsv(shard.hue, 0.85f, 0.45f).copy(alpha = 0.22f))
+        drawPath(rightFacet, color = Color.hsv(shard.hue, 0.85f * wearSat, 0.45f).copy(alpha = 0.22f * wearAlpha))
 
         // 刻面棱线
         val facetLines = (shard.facets - 4).coerceIn(0, 8)
@@ -210,7 +217,19 @@ fun ShardCrystalGlyph(shard: SpectrumShard, modifier: Modifier = Modifier) {
             )
         }
         // 晶柱轮廓描边
-        drawPath(path = body, color = Color.White.copy(alpha = 0.55f), style = Stroke(width = 1.2.dp.toPx()))
+        drawPath(path = body, color = Color.White.copy(alpha = 0.55f * wearAlpha), style = Stroke(width = 1.2.dp.toPx()))
+        // 风化裂纹：随每日磨损条数增多（约 7 天完全消散前逐渐明显）
+        val cracks = com.zhaoxi.app.focus.CrystalWearPolicy.crackCount(wear)
+        for (ci in 0 until cracks) {
+            val startX = xL + (xR - xL) * ((ci * 0.23f + 0.14f) % 0.8f)
+            val startY = shoulderY + (colBaseY - shoulderY) * (0.12f + 0.13f * (ci % 3))
+            drawLine(
+                Color(0xFF1E293B).copy(alpha = 0.48f * wearAlpha),
+                Offset(startX, startY),
+                Offset(startX + (if (ci % 2 == 0) 1 else -1) * (xR - xL) * 0.14f, (startY + (colBaseY - shoulderY) * 0.24f).coerceAtMost(colBaseY)),
+                strokeWidth = 0.85.dp.toPx()
+            )
+        }
     }
 }
 
@@ -280,7 +299,7 @@ fun FlowResonanceView(
     val total = FocusEngine.totalSec.coerceAtLeast(1)
     val elapsedSec = (total - remain).coerceAtLeast(0)
     val phase = AttentionResonance.phaseFor(elapsedSec, total)
-    val shards = remember(state.data.focus.shards) { SpectrumShard.decodeList(state.data.focus.shards) }
+    val shards = remember(state.data.focus.shards) { com.zhaoxi.app.focus.CrystalWearPolicy.visibleShards(state.data.focus.shards, System.currentTimeMillis()) }
 
     var anchorInput by rememberSaveable { mutableStateOf("") }
     var parked by remember { mutableStateOf(loadParkedNotes(ctx)) }
@@ -807,7 +826,7 @@ fun FlowResonanceView(
                 Column(Modifier.weight(1f)) {
                     Text(AppLang.t("心流晶架 · ${shards.size} 枚", "Crystal Shelf · ${shards.size}"), fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
                     Text(
-                        AppLang.t("每枚晶体的切面与色带由当时的数据唯一生成，不能购买、不会枯死", "Each shard is generated uniquely from session data — cannot be bought or die"),
+                        AppLang.t("颜色按本次专注时长染色，每日磨损约 7 天自然消散", "Dyed by focus duration; weathers daily and fades in ~7 days"),
                         fontFamily = Sans, fontSize = 10.5.sp, color = InkFaint
                     )
                 }
@@ -909,7 +928,7 @@ fun TownFocusFusionPanel(
     val remain = FocusEngine.remainSec
     val total = FocusEngine.totalSec.coerceAtLeast(1)
     val today = LocalDate.now()
-    val shards = remember(state.data.focus.shards) { SpectrumShard.decodeList(state.data.focus.shards) }
+    val shards = remember(state.data.focus.shards) { com.zhaoxi.app.focus.CrystalWearPolicy.visibleShards(state.data.focus.shards, System.currentTimeMillis()) }
     val immEntries = remember(state.data.tasks, today) { ImmersiveSceneSpec.entriesForToday(state.data.tasks, today) }
 
     var goalInput by rememberSaveable { mutableStateOf("") }
@@ -1150,25 +1169,31 @@ fun TownFocusFusionPanel(
                                 Text("共 $tierCount 档 · 覆盖到 300 分钟，时间越长越偏紫（青绿→蓝→深紫）", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
                             }
                         }
-                        // 9 档全色带（宽度按各档分钟跨度比例分配），圆点标出当前所选时长在 1–300 分钟中的精确位置
-                        BoxWithConstraints(Modifier.fillMaxWidth().height(24.dp)) {
+                        // 9 档全色带（按重新分配的分段权重，中位第 5 档中心右移到约 54%，后段紫系拉开饱和度/明度差），圆点落在对应档区间内
+                        BoxWithConstraints(Modifier.fillMaxWidth().height(34.dp)) {
                             val fullW = maxWidth
-                            Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp))) {
-                                AttentionResonance.crystalTiers.forEach { tier ->
-                                    val span = (tier.maxMinutes - tier.minMinutes + 1).toFloat()
-                                    Box(Modifier.weight(span).fillMaxHeight().background(Color.hsv(tier.baseHue, 0.62f, 0.88f)))
+                            Canvas(Modifier.fillMaxWidth().height(13.dp).clip(RoundedCornerShape(6.5.dp))) {
+                                val ws = AttentionResonance.crystalBandWeights
+                                val wSum = ws.sum()
+                                var x0 = 0f
+                                AttentionResonance.crystalTiers.forEachIndexed { idx, _ ->
+                                    val segW = size.width * (ws[idx] / wSum)
+                                    val hsv = AttentionResonance.tierSwatchHsvForIndex(idx)
+                                    drawRect(Color.hsv(hsv.first, hsv.second, hsv.third), topLeft = Offset(x0, 0f), size = Size(segW + 0.4f, size.height))
+                                    x0 += segW
+                                    if (idx < AttentionResonance.crystalTiers.lastIndex) {
+                                        drawLine(Color(0x66FFFFFF), Offset(x0, 0f), Offset(x0, size.height), strokeWidth = 1.2f)
+                                    }
                                 }
                             }
-                            val posRatio = ((duration.coerceIn(1, 300) - 1) / 299f)
+                            val posRatio = AttentionResonance.bandIndicatorFraction(duration)
                             Box(
-                                Modifier.offset(x = fullW * posRatio - 5.dp, y = (-2).dp).size(16.dp)
-                                    .clip(CircleShape).background(Color.White).border(3.dp, Color(0xFF1E293B), CircleShape)
+                                Modifier.offset(x = fullW * posRatio - 5.dp, y = (-1.5).dp).size(16.dp)
+                                    .clip(CircleShape).background(Color.hsv(ch, 0.62f, 0.88f)).border(2.5.dp, Color.White, CircleShape)
                             )
-                            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("15 分钟", fontFamily = Sans, fontSize = 8.sp, color = InkFaint)
-                                Text("180 分钟", fontFamily = Sans, fontSize = 8.sp, color = InkFaint)
-                                Text("300 分钟", fontFamily = Sans, fontSize = 8.sp, color = InkFaint)
-                            }
+                            Text("低时青绿", fontFamily = Sans, fontSize = 8.sp, color = InkFaint, modifier = Modifier.align(Alignment.TopStart).padding(top = 18.dp))
+                            Text("中位 · 星蓝晶", fontFamily = Sans, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp))
+                            Text("181–300 分钟偏紫", fontFamily = Sans, fontSize = 8.sp, color = InkFaint, modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp))
                         }
                     }
                 }
@@ -1235,7 +1260,7 @@ fun TownFocusFusionPanel(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardWhite).border(1.dp, Line, RoundedCornerShape(16.dp)).clickable { shelfOpen = true }.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("🏛 小镇晶石台 · 已摆放 ${shards.size} 颗晶石", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+            Text("🏛 小镇晶石台 · 存活 ${shards.size} 颗晶石（按时长染色 · 每日磨损约 7 天消散）", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
             Text("翻看 ›", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Teal)
         }
     }
@@ -1257,7 +1282,7 @@ fun CrystalShelfDialog(
     onBanner: (String) -> Unit
 ) {
     val ctx = LocalContext.current
-    val shards = remember(state.data.focus.shards) { SpectrumShard.decodeList(state.data.focus.shards) }
+    val shards = remember(state.data.focus.shards) { com.zhaoxi.app.focus.CrystalWearPolicy.visibleShards(state.data.focus.shards, System.currentTimeMillis()) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var parked by remember { mutableStateOf(loadParkedNotes(ctx)) }
     val today = LocalDate.now()
@@ -1279,7 +1304,7 @@ fun CrystalShelfDialog(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text("🏛 小镇晶石台（共 ${shards.size} 颗）", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
-            Text("每认真专注完一次就会凝成一颗晶石摆在这里，形态和颜色只来自那次真实记录。", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+            Text("每认真专注完一次凝成一颗晶石，颜色严格按那次时长档位染色；晶石每天磨损，约 7 天后自然消散。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 15.sp, color = InkSoft)
 
             if (shards.isEmpty()) {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Paper).padding(16.dp), contentAlignment = Alignment.Center) {
@@ -1295,7 +1320,8 @@ fun CrystalShelfDialog(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             ShardCrystalGlyph(sh, modifier = Modifier.size(width = 66.dp, height = 84.dp))
-                            Text("${sh.minutes}分钟 · ${sh.score}", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
+                            Text("${sh.minutes}分钟", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
+                            Text(com.zhaoxi.app.focus.CrystalWearPolicy.wearStatusLabel(sh.epochMs, System.currentTimeMillis()), fontFamily = Sans, fontSize = 8.sp, color = InkSoft, maxLines = 1)
                         }
                     }
                 }
@@ -1304,7 +1330,8 @@ fun CrystalShelfDialog(
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("为了：${sel.anchor}", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
                         if (sel.outcome.isNotBlank()) Text("干成了：${sel.outcome}", fontFamily = Sans, fontSize = 11.5.sp, color = Teal)
-                        Text("专注 ${sel.minutes} 分钟 · 自己找回状态 ${sel.selfReturns} 次", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                        Text("专注 ${sel.minutes} 分钟 · 档位「${AttentionResonance.crystalTierForMinutes(sel.minutes).nameZh}」同色 · 自己找回状态 ${sel.selfReturns} 次", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
+                        Text(com.zhaoxi.app.focus.CrystalWearPolicy.wearStatusLabel(sel.epochMs, System.currentTimeMillis()), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
                         if (sel.notes.isNotEmpty()) {
                             Text("顺手记下的杂念：${sel.notes.joinToString("、")}", fontFamily = Sans, fontSize = 10.5.sp, color = InkSoft)
                             Text("把这些杂念转成今日待办", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clickable { toTasks(sel.notes) }.padding(vertical = 4.dp))

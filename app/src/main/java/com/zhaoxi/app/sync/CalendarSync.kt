@@ -22,6 +22,7 @@ import java.util.TimeZone
  */
 object CalendarSync {
     private const val PREFS = "zhaoxi_calendar_sync"
+    private const val KEY_UNLINKED = "unlinked_keep_cal_event_ids"
     const val READ = Manifest.permission.READ_CALENDAR
     const val WRITE = Manifest.permission.WRITE_CALENDAR
     val PERMISSIONS = arrayOf(READ, WRITE)
@@ -40,7 +41,91 @@ object CalendarSync {
             val id = map.optJSONObject(k)?.optLong("eventId", -1L) ?: -1L
             if (id > 0) out.add(id)
         }
+        // 已被用户在「仅 App 删除」中解除绑定的系统日历事件：同样禁止当作外部事件反向导回 App
+        out.addAll(unlinkedEventIds(ctx))
         return out
+    }
+
+    /** 用户「仅从 App 删除」后留在手机日历里的放手保护事件 ID 集合（App 不再读写、不再复用、不再导入）。 */
+    fun unlinkedEventIds(ctx: Context): Set<Long> {
+        val raw = prefs(ctx).getStringSet(KEY_UNLINKED, emptySet()) ?: emptySet()
+        return raw.mapNotNull { it.toLongOrNull() }.filter { it > 0L }.toSet()
+    }
+
+    fun mappedEventId(ctx: Context, taskId: String): Long {
+        val map = runCatching { JSONObject(prefs(ctx).getString("map", "{}") ?: "{}") }.getOrElse { JSONObject() }
+        return map.optJSONObject(taskId)?.optLong("eventId", -1L) ?: -1L
+    }
+
+    /** 除本任务外其它 App 任务的映射事件与放手保护事件集合（删除日历事件时绝不误删）。 */
+    @Synchronized
+    fun protectedEventIdsExcluding(ctx: Context, excludeTaskId: String): Set<Long> {
+        val map = runCatching { JSONObject(prefs(ctx).getString("map", "{}") ?: "{}") }.getOrElse { JSONObject() }
+        val out = HashSet<Long>(unlinkedEventIds(ctx))
+        for (k in map.keys()) {
+            if (k == excludeTaskId) continue
+            val id = map.optJSONObject(k)?.optLong("eventId", -1L) ?: -1L
+            if (id > 0L) out.add(id)
+        }
+        return out
+    }
+
+    /** 「仅从 App 删除」：解除映射但绝不删除系统日历事件，并把系统事件 ID 记入放手保护集，防止后续同步再写回或清理它。 */
+    @Synchronized
+    fun unlinkKeepSystemEvent(ctx: Context, taskId: String) {
+        val p = prefs(ctx)
+        val map = runCatching { JSONObject(p.getString("map", "{}") ?: "{}") }.getOrElse { JSONObject() }
+        val evId = map.optJSONObject(taskId)?.optLong("eventId", -1L) ?: -1L
+        map.remove(taskId)
+        val nextUnlinked = HashSet(unlinkedEventIds(ctx))
+        if (evId > 0L) nextUnlinked.add(evId)
+        p.edit()
+            .putString("map", map.toString())
+            .putStringSet(KEY_UNLINKED, nextUnlinked.map { it.toString() }.toSet())
+            .apply()
+    }
+
+    @Synchronized
+    fun removeMappingOnly(ctx: Context, taskId: String) {
+        val p = prefs(ctx)
+        val map = runCatching { JSONObject(p.getString("map", "{}") ?: "{}") }.getOrElse { JSONObject() }
+        if (map.has(taskId)) {
+            map.remove(taskId)
+            p.edit().putString("map", map.toString()).apply()
+        }
+    }
+
+    /** 查询与任务同日相近时刻的系统日历实例（含重复规则展开实例），供「手机日历和 App 都删除」匹配。 */
+    fun queryCandidateEventsForDelete(ctx: Context, task: TaskItem): List<com.zhaoxi.app.data.CalEventLite> {
+        if (!hasPermission(ctx)) return emptyList()
+        val startMs = startMillis(task)
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
+            .appendPath((startMs - 3 * 3600_000L).toString())
+            .appendPath((startMs + 3 * 3600_000L).toString())
+            .build()
+        val proj = arrayOf(CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN)
+        val out = ArrayList<com.zhaoxi.app.data.CalEventLite>()
+        runCatching {
+            ctx.contentResolver.query(uri, proj, null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    out.add(com.zhaoxi.app.data.CalEventLite(c.getLong(0), c.getString(1).orEmpty(), c.getLong(2)))
+                }
+            }
+        }
+        return out
+    }
+
+    fun deleteSystemEventsByIds(ctx: Context, eventIds: Set<Long>): Int {
+        if (!hasPermission(ctx) || eventIds.isEmpty()) return 0
+        var n = 0
+        for (id in eventIds) {
+            if (id <= 0L || id in unlinkedEventIds(ctx)) continue
+            val deleted = runCatching {
+                ctx.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), null, null)
+            }.getOrDefault(0)
+            if (deleted > 0) n += deleted
+        }
+        return n
     }
 
     /** 优先本地日历 / 主日历，其次任意可写（CAL_ACCESS_CONTRIBUTOR 及以上）的日历。 */
@@ -125,13 +210,15 @@ object CalendarSync {
 
     private fun findSameTitleEvents(ctx: Context, calId: Long, title: String, startMs: Long): List<Long> {
         val out = ArrayList<Long>()
+        val handsOff = unlinkedEventIds(ctx)
         runCatching {
             val proj = arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE)
             val sel = "${CalendarContract.Events.CALENDAR_ID}=? AND ${CalendarContract.Events.DTSTART}>=? AND ${CalendarContract.Events.DTSTART}<=?"
             val args = arrayOf(calId.toString(), (startMs - 60_000L).toString(), (startMs + 60_000L).toString())
             ctx.contentResolver.query(CalendarContract.Events.CONTENT_URI, proj, sel, args, null)?.use { c ->
                 while (c.moveToNext()) {
-                    if (c.getString(1).orEmpty().trim() == title.trim()) out.add(c.getLong(0))
+                    val eid = c.getLong(0)
+                    if (eid !in handsOff && c.getString(1).orEmpty().trim() == title.trim()) out.add(eid)
                 }
             }
         }
@@ -151,7 +238,8 @@ object CalendarSync {
             val t = byId[k]
             val evId = map.optJSONObject(k)?.optLong("eventId", -1L) ?: -1L
             if (t == null || !shouldMirrorToSystemCalendar(t)) {
-                if (evId > 0) runCatching { ctx.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, evId), null, null) }
+                val handsOff = evId in unlinkedEventIds(ctx)
+                if (evId > 0 && !handsOff) runCatching { ctx.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, evId), null, null) }
                 map.remove(k)
                 changed = true
             }
@@ -231,7 +319,7 @@ object CalendarSync {
         for (k in mapped) {
             if (keep.contains(k)) continue
             val evId = map.optJSONObject(k)?.optLong("eventId", -1L) ?: -1L
-            if (evId > 0) runCatching {
+            if (evId > 0 && evId !in unlinkedEventIds(ctx)) runCatching {
                 ctx.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, evId), null, null)
             }
             removed++

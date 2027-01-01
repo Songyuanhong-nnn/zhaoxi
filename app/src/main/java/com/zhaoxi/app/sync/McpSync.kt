@@ -20,22 +20,24 @@ import java.time.LocalDate
  * 地址填 MCP 地址（…/mcp…），请求时自动换成 …/api/state…，保留 sharecode 等查询参数。
  */
 object McpSync {
-    const val DEFAULT_URL = "https://zhaoxi-mcp.app.workbuddy.host/mcp"
+    // 云端中转默认完全关闭、无任何预置地址常量；只有用户亲自填写保存（user_configured=true）才生效
     private const val PREFS = "zhaoxi_mcp_sync"
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun url(ctx: Context): String = prefs(ctx).getString("url", "")?.trim().orEmpty().ifBlank { DEFAULT_URL }
+    fun hasCustomUrl(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("user_configured", false) && !prefs(ctx).getString("url", "").isNullOrBlank()
+    fun url(ctx: Context): String = if (hasCustomUrl(ctx)) prefs(ctx).getString("url", "").orEmpty().trim() else ""
     fun token(ctx: Context): String = prefs(ctx).getString("token", "").orEmpty()
-    fun auto(ctx: Context): Boolean = prefs(ctx).getBoolean("auto", false)
-    fun hasCustomUrl(ctx: Context): Boolean = prefs(ctx).getString("url", "")?.trim().isNullOrBlank().not()
+    fun auto(ctx: Context): Boolean = prefs(ctx).getBoolean("auto", false) && hasCustomUrl(ctx)
     fun lastAt(ctx: Context): Long = prefs(ctx).getLong("lastAt", 0L)
 
     fun setConfig(ctx: Context, url: String, token: String) {
-        val u = url.trim().ifBlank { DEFAULT_URL }
-        prefs(ctx).edit().putString("url", u).putString("token", token.trim()).apply()
+        val u = url.trim()
+        prefs(ctx).edit().putString("url", u).putString("token", token.trim()).putBoolean("user_configured", u.isNotEmpty()).apply()
+        if (u.isEmpty()) prefs(ctx).edit().putBoolean("auto", false).apply()
     }
-    fun setAuto(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("auto", on).apply() }
+    fun setAuto(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("auto", on && hasCustomUrl(ctx)).apply() }
     fun markSynced(ctx: Context) { prefs(ctx).edit().putLong("lastAt", System.currentTimeMillis()).apply() }
 
     /** v2.7：只把本次新增 / 修改的事项推到服务器，不重传全部历史。 */
@@ -73,7 +75,9 @@ object McpSync {
 
     /** 发一次 JSON 请求，返回解析后的 JSONObject；非 2xx 抛异常。 */
     fun request(ctx: Context, method: String, body: String? = null): JSONObject {
-        val conn = (URL(apiUrl(url(ctx))).openConnection() as HttpURLConnection).apply {
+        val baseUrl = url(ctx)
+        if (baseUrl.isBlank()) throw IllegalStateException("未配置云端中转地址（默认关闭，需用户自行填写）")
+        val conn = (URL(apiUrl(baseUrl)).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 8000
             readTimeout = 15000

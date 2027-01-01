@@ -230,6 +230,24 @@ class ZhaoxiState(private val appContext: Context) {
         commit(data.copy(tasks = data.tasks.filterNot { it.id == id }))
     }
 
+    /** 「仅从 App 删除（不再读写）」：退订系统日历映射且保留手机原事件，写指纹黑名单+云端删除墓碑防回读。 */
+    fun deleteTaskAppOnlyNoResync(id: String) {
+        val t = data.tasks.firstOrNull { it.id == id } ?: return
+        com.zhaoxi.app.sync.CalendarSync.unlinkKeepSystemEvent(appContext, id)
+        com.zhaoxi.app.data.DeviceCalendarAutoSync.recordAppDeletionNoResync(appContext, t)
+        McpSync.rememberDeleted(appContext, id, System.currentTimeMillis())
+        commit(data.copy(tasks = data.tasks.filterNot { it.id == id }))
+    }
+
+    /** 「手机日历和 App 都删除」的状态收尾：清理镜像映射、写指纹黑名单与云端墓碑并移除本机任务。 */
+    fun completeBothDeletedInApp(id: String) {
+        val t = data.tasks.firstOrNull { it.id == id }
+        com.zhaoxi.app.sync.CalendarSync.removeMappingOnly(appContext, id)
+        if (t != null) com.zhaoxi.app.data.DeviceCalendarAutoSync.recordAppDeletionNoResync(appContext, t)
+        McpSync.rememberDeleted(appContext, id, System.currentTimeMillis())
+        commit(data.copy(tasks = data.tasks.filterNot { it.id == id }))
+    }
+
     // ------------------------------------------------------------ v2.5.3 MCP 日程同步
 
     private fun pushBody(dirtyOnly: Boolean = true): String {
@@ -276,12 +294,15 @@ class ZhaoxiState(private val appContext: Context) {
     fun setSfx(on: Boolean) { commit(data.copy(sfx = on)) }
 
     fun setMcpSync(url: String, token: String, auto: Boolean) {
-        McpSync.setConfig(appContext, url, token)
-        McpSync.setAuto(appContext, auto)
+        val cleanUrl = url.trim()
+        McpSync.setConfig(appContext, cleanUrl, token)
+        McpSync.setAuto(appContext, auto && cleanUrl.isNotEmpty())
     }
 
     /** 拉取：GET /api/state → 合并进本机。返回给界面提示的一句话。 */
-    fun mcpPull(): String = runCatching {
+    fun mcpPull(): String {
+        if (McpSync.url(appContext).isBlank()) return "云端中转默认关闭且未填写地址，本次未联网拉取（本机直连 MCP 无需云端中转）"
+        return runCatching {
         val remote = McpSync.request(appContext, "GET")
         applyRemote(remote)
         val dirty = McpSync.dirtyIds(appContext)
@@ -292,17 +313,21 @@ class ZhaoxiState(private val appContext: Context) {
         }
         McpSync.markSynced(appContext)
         "已自动拉取 · 本次推送 ${dirty.size} 项改动 · 共 ${data.tasks.size} 条事项"
-    }.getOrElse { "拉取失败：${it.message ?: "网络错误"}" }
+        }.getOrElse { "拉取失败：${com.zhaoxi.app.sync.McpPrivacyLogic.redactForLogOrMessage(it.message ?: "网络错误")}" }
+    }
 
     /** 推送：PUT /api/state（顺带把服务器的合并结果带回来）。 */
-    fun mcpPush(): String = runCatching {
+    fun mcpPush(): String {
+        if (McpSync.url(appContext).isBlank()) return "云端中转默认关闭且未填写地址，本次未联网推送（本机直连 MCP 无需云端中转）"
+        return runCatching {
         val dirty = McpSync.dirtyIds(appContext)
         val remote = McpSync.request(appContext, "PUT", pushBody(true))
         applyRemote(remote)
         McpSync.clearDirty(appContext, dirty); McpSync.clearDeleted(appContext)
         McpSync.markSynced(appContext)
         if (dirty.isEmpty()) "没有新的改动需要推送（只同步本次新增 / 修改）" else "已推送本次 ${dirty.size} 项改动 · 共 ${data.tasks.size} 条事项"
-    }.getOrElse { "同步失败：${it.message ?: "网络错误"}" }
+        }.getOrElse { "同步失败：${com.zhaoxi.app.sync.McpPrivacyLogic.redactForLogOrMessage(it.message ?: "网络错误")}" }
+    }
 
     fun checkIn(): CheckInOutcome {
         val today = LocalDate.now()
@@ -411,7 +436,7 @@ class ZhaoxiState(private val appContext: Context) {
 
     /** 开启自动同步后：回前台或前台每 60 秒静默拉取一次云端 MCP 变更（合并落盘，失败静默）。 */
     fun mcpAutoSyncQuiet() {
-        if (!McpSync.auto(appContext)) return
+        if (!McpSync.auto(appContext) || !McpSync.hasCustomUrl(appContext)) return
         Thread {
             runCatching { mcpPull() }
         }.apply { isDaemon = true; name = "zhaoxi-mcp-quiet-pull"; start() }

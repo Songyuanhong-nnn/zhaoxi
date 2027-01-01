@@ -516,9 +516,6 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     val view = LocalView.current
     val gateOpen = onboardingDone && state.data.profile.filled
     val gateAlpha by animateFloatAsState(if (gateOpen) 1f else 0f, tween(560), label = "gateAlpha")
-    val releasesUrl = UpdateChecker.RELEASES_PAGE_URL
-    val repoUrl = com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.A2)
-    val sponsorUrl = com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.A4)
 
     SideEffect {
         (view.context as? Activity)?.window?.let { w ->
@@ -765,13 +762,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
         }
         when (p.embed) {
             com.zhaoxi.app.data.ProjectEmbed.WEBVIEW -> embedProject = p
-            else -> {
-                if (com.zhaoxi.app.data.ExternalEntrySwitch.enabled(context)) {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(com.zhaoxi.app.util.LinkResolver.open(p.url))))
-                    }.onFailure { banner = "没有可用的浏览器" }
-                } else banner = "敬请期待"
-            }
+            else -> banner = "敬请期待"
         }
     }
 
@@ -1009,15 +1000,9 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                     onMcpRequestHandled = { openMcpRequest = false },
                     onOpenProfileEdit = { showProfileEdit = true },
                     onCheckUpdate = { checkForUpdates(true) },
-                    onOpenReleases = {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(releasesUrl))) }.onFailure { banner = "当前设备没有可用的浏览器" }
-                    },
-                    onOpenRepo = {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(repoUrl))) }.onFailure { banner = "当前设备没有可用的浏览器" }
-                    },
-                    onOpenSponsor = {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(sponsorUrl))) }.onFailure { banner = "当前设备没有可用的浏览器" }
-                    },
+                    onOpenReleases = { banner = "敬请期待" },
+                    onOpenRepo = { banner = "敬请期待" },
+                    onOpenSponsor = { banner = "敬请期待" },
                     onBanner = { banner = it },
                     cloudEmail = if (cloudLoggedIn) com.zhaoxi.app.sync.CloudAuth.email(context) else "",
                     cloudLoggedIn = cloudLoggedIn,
@@ -1367,13 +1352,14 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                 onGoMcp = {
                     setIntroDone(true)
                     runCatching {
+                        com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.setEnabled(context, true)
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText("朝夕 MCP", state.mcpUrl()))
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("朝夕本机直连 MCP", com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.localUrl()))
                     }
                     tab = "me"
                     openMcpRequest = true
                     banner = AppLang.t(
-                        "地址已复制 · 照对话框里 1-2-3 步填进手机 AI 助手",
+                        "本机直连地址已复制（无需云端中转） · 填进手机 AI 助手即可",
                         "URL copied — follow steps 1-2-3 in your phone AI assistant"
                     )
                 }
@@ -1408,10 +1394,13 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                 tab = "calendar"
             },
             onToggle = { state.toggleTask(detailTask.id) },
-            onDelete = {
-                state.deleteTask(detailTask.id)
-                detailTaskId = null
-                banner = "已删除事项：${detailTask.title}"
+            onDelete = { deleteMode ->
+                val targetTask = detailTask
+                scope.launch {
+                    val msg = com.zhaoxi.app.data.TaskDeleteExecutor.execute(context, state, targetTask, deleteMode)
+                    detailTaskId = null
+                    banner = msg
+                }
             },
             onUpdate = { updated ->
                 state.updateTask(updated)

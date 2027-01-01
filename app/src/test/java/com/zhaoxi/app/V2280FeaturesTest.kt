@@ -54,7 +54,9 @@ class V2280FeaturesTest {
         assertFalse("小屏手势段不得调用 walkToHotspot", seg.contains("walkToHotspot"))
         assertFalse("小屏手势段不得触发 actionRequest", seg.contains("actionRequest++") || seg.contains("actionRequest ="))
         assertFalse("小屏手势段不得直接调 interact(", seg.contains("interact("))
-        assertTrue(tg.contains("小屏仅移动：点哪里走到哪里"))
+        assertFalse("左下角常驻小屏提示文字已按要求移除", tg.contains("小屏仅移动：点哪里走到哪里"))
+        assertTrue("小屏必须走纯移动判定而不误判为不可点", TownTapPolicy.smallScreenTapShouldWalk(false))
+        assertFalse("横屏不由画布点按移动触发互动", TownTapPolicy.smallScreenTapShouldWalk(true))
         assertTrue("横屏显式互动按钮走 explicit 通道", tg.contains("interact(h, explicit = true)"))
 
         // explicit 跳过防抖但仍尊重业务冷却与演出进行中
@@ -65,14 +67,13 @@ class V2280FeaturesTest {
         assertFalse("业务冷却仍拦截显式连点", d2.allow)
     }
 
-    // 2) 小镇内加入星舰模式
+    // 2) 小镇内不再显示星舰模式入口（v2.28.2 用户要求移除）
     @Test
-    fun townHasEmbeddedStarshipMode() {
+    fun townHasNoEmbeddedStarshipMode() {
         val tg = mainSrc("ui/screens/TownGame.kt")
-        assertTrue(tg.contains("🚀 星舰模式"))
-        assertTrue(tg.contains("小镇太空港 · 星舰模式"))
-        assertTrue(tg.contains("StarshipFocusPanel(state = zStateForStarship"))
-        assertTrue(tg.contains("← 返回小镇"))
+        assertFalse(tg.contains("🚀 星舰模式"))
+        assertFalse(tg.contains("小镇太空港 · 星舰模式"))
+        assertFalse(tg.contains("townStarshipOpen"))
     }
 
     // 3) 晶石 9 档覆盖 15–300 分钟、20 与 25 不同档、单调偏紫
@@ -174,7 +175,7 @@ class V2280FeaturesTest {
         assertEquals("直连", auto.first().first)
         assertTrue(auto.size == 3)
         val mir = ReleaseMirrorAccelerator.candidateUrls(ReleaseMirrorAccelerator.CHANNEL_MIRROR_FIRST, gh, nodes)
-        assertEquals("akams 加速", mir.first().first)
+        assertEquals("加速换通道", mir.first().first)
         val onlyDir = ReleaseMirrorAccelerator.candidateUrls(ReleaseMirrorAccelerator.CHANNEL_DIRECT_ONLY, gh, nodes)
         assertEquals(1, onlyDir.size)
 

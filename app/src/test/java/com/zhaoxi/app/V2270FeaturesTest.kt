@@ -117,12 +117,12 @@ class V2270FeaturesTest {
         }
         assertTrue(AttentionResonance.crystalHueForMinutes(200) > 290f)
 
-        // 保持纯度偏移使 DEEP 与 STRUGGLE 在同分钟仍有显著色差（>30°）且 bandHues 为 7 段往返一致
+        // v2.28.2：晶石颜色严格按对应时长染色（与纯度无关），bandHues 为 9 段往返一致
         val sA = AttentionResonance.buildShard(1L, 1000L, 25, 25, FocusPurity.DEEP, 0, 0, "A", "", emptyList())!!
         val sB = AttentionResonance.buildShard(2L, 1000L, 25, 25, FocusPurity.STRUGGLE, 0, 0, "A", "", emptyList())!!
         assertEquals(9, sA.bandHues.size)
-        val diff = kotlin.math.abs(sA.hue - sB.hue).let { minOf(it, 360f - it) }
-        assertTrue(diff > 30f)
+        assertEquals(AttentionResonance.crystalHueForMinutes(25), sA.hue, 0.001f)
+        assertEquals(sA.hue, sB.hue, 0.001f)
         val decoded = com.zhaoxi.app.focus.SpectrumShard.decode(sA.encode())!!
         assertEquals(sA.bandHues, decoded.bandHues)
 
@@ -293,7 +293,7 @@ class V2270FeaturesTest {
         assertTrue(mf.contains(".rocket.StarshipGuardService"))
 
         val panel = mainSrc("ui/screens/StarshipFocusPanel.kt")
-        val voidFn = panel.substring(panel.indexOf("fun voidFlightByBackgroundKill("), panel.indexOf("fun clearFlightReservation("))
+        val voidFn = panel.substring(panel.indexOf("fun voidFlightByBackgroundKill("), panel.indexOf("fun cancelIgnitionRefund(", panel.indexOf("fun voidFlightByBackgroundKill(")))
         assertFalse("后台作废绝不可退本金", voidFn.contains("refundFocusCoins") || voidFn.contains("refundDeposit = true"))
         assertFalse("后台作废绝不可发抵押回报", voidFn.contains("awardStakeProfit"))
         assertTrue("正常完成分支仍然发放回报且清理守卫", panel.contains("state.awardStakeProfit(profitBonus)") && panel.contains("StarshipFlightGuard.clear(ctx)"))
@@ -350,7 +350,7 @@ class V2270FeaturesTest {
         val repoBlock = prof.substring(rs, prof.indexOf("} // end page1 settings", rs))
         assertFalse(repoBlock.contains("LinkResolver.open"))
         assertTrue(repoBlock.contains("敬请期待") && repoBlock.contains("onClick = { onOpenRepo() }"))
-        assertTrue(LinkResolver.open(VaultTokens.A2).startsWith("https://"))
+        assertFalse("VaultTokens.A2 仓库页密文已彻底移除", java.io.File("src/main/java/com/zhaoxi/app/util/LinkResolver.kt").readText(Charsets.UTF_8).contains("const val A2"))
     }
 
     // 14) 日历右上设置（日历小工具 + 同步方向自选）与 MCP 只支持小爱同学标注

@@ -64,7 +64,8 @@ fun StarshipSkyMap(
     val density = LocalDensity.current.density
     val context = androidx.compose.ui.platform.LocalContext.current
     val chinaMap = remember { com.zhaoxi.app.rocket.ChinaStandardMapData.load(context) }
-    val globeShapes = remember(chinaMap) { buildGlobeLandShapes(chinaMap) }
+    val neighborMap = remember { com.zhaoxi.app.rocket.WorldNeighborsMapData.load(context) }
+    val globeShapes = remember(chinaMap, neighborMap) { buildGlobeLandShapes(chinaMap, neighborMap) }
     val hitTargets = remember { mutableMapOf<String, Pair<Offset, Float>>() }
 
     // 母港切换时地球视角平滑自转到对应发射场经纬度（经度走最短弧插值，不绕远路）
@@ -378,43 +379,7 @@ private fun DrawScope.drawSolarTodayMap(
 
 // ================================================================ 近地轨道
 
-/** 简化大陆折线（经纬度坐标对，自绘示意大陆轮廓，不引入外部地图数据文件）。 */
-private val simplifiedContinents: List<List<Pair<Double, Double>>> = listOf(
-    // 亚欧非大陆东半球轮廓
-    listOf(
-        Pair(-10.0, 36.0), Pair(0.0, 43.0), Pair(10.0, 44.0), Pair(20.0, 40.0), Pair(28.0, 41.0), Pair(36.0, 36.0),
-        Pair(44.0, 30.0), Pair(56.0, 25.0), Pair(68.0, 24.0), Pair(78.0, 8.0), Pair(80.0, 22.0), Pair(90.0, 22.0),
-        Pair(98.0, 12.0), Pair(104.0, 2.0), Pair(108.0, 12.0), Pair(109.0, 20.0), Pair(121.0, 25.0), Pair(122.0, 32.0),
-        Pair(120.0, 40.0), Pair(130.0, 43.0), Pair(140.0, 50.0), Pair(160.0, 60.0), Pair(170.0, 66.0), Pair(140.0, 72.0),
-        Pair(100.0, 76.0), Pair(60.0, 70.0), Pair(30.0, 70.0), Pair(10.0, 62.0), Pair(5.0, 55.0), Pair(-8.0, 50.0), Pair(-10.0, 36.0)
-    ),
-    // 非洲
-    listOf(
-        Pair(-17.0, 15.0), Pair(-16.0, 22.0), Pair(-6.0, 36.0), Pair(10.0, 37.0), Pair(20.0, 32.0), Pair(32.0, 31.0),
-        Pair(43.0, 12.0), Pair(51.0, 11.0), Pair(40.0, -8.0), Pair(35.0, -24.0), Pair(28.0, -34.0), Pair(18.0, -35.0),
-        Pair(12.0, -18.0), Pair(9.0, -2.0), Pair(2.0, 5.0), Pair(-8.0, 5.0), Pair(-17.0, 15.0)
-    ),
-    // 北美
-    listOf(
-        Pair(-165.0, 65.0), Pair(-140.0, 70.0), Pair(-110.0, 72.0), Pair(-80.0, 62.0), Pair(-60.0, 50.0), Pair(-75.0, 35.0),
-        Pair(-82.0, 25.0), Pair(-97.0, 25.0), Pair(-105.0, 20.0), Pair(-90.0, 15.0), Pair(-80.0, 8.0), Pair(-85.0, 12.0),
-        Pair(-105.0, 22.0), Pair(-118.0, 33.0), Pair(-124.0, 48.0), Pair(-140.0, 60.0), Pair(-165.0, 65.0)
-    ),
-    // 南美
-    listOf(
-        Pair(-80.0, 8.0), Pair(-62.0, 10.0), Pair(-48.0, 0.0), Pair(-35.0, -6.0), Pair(-40.0, -20.0), Pair(-53.0, -34.0),
-        Pair(-65.0, -45.0), Pair(-70.0, -54.0), Pair(-74.0, -46.0), Pair(-72.0, -20.0), Pair(-80.0, -5.0), Pair(-80.0, 8.0)
-    ),
-    // 澳大利亚
-    listOf(
-        Pair(114.0, -22.0), Pair(124.0, -14.0), Pair(136.0, -12.0), Pair(146.0, -18.0), Pair(153.0, -28.0), Pair(146.0, -39.0),
-        Pair(132.0, -33.0), Pair(115.0, -34.0), Pair(114.0, -22.0)
-    ),
-    // 格陵兰
-    listOf(
-        Pair(-50.0, 60.0), Pair(-42.0, 72.0), Pair(-20.0, 78.0), Pair(-55.0, 80.0), Pair(-68.0, 76.0), Pair(-50.0, 60.0)
-    )
-)
+// 世界周边陆地改由离线真实国界矢量资产 assets/world_neighbors_map.json 提供（含俄罗斯/蒙古/印度/日韩/东南亚等 166 个国家地区）
 
 private fun DrawScope.drawOrbitMap(
     density: Float, selected: AstroCatalog.Destination, date: LocalDate,
@@ -486,7 +451,7 @@ private fun DrawScope.drawOrbitMap(
 
     // 真实球面陆地与中国疆域填充（其它大陆底色填充 + 中国精细疆域亮绿填充 + 精确海岸线与台湾/海南/南海诸岛）
     if (globeShapes != null) {
-        drawGlobeLandmasses(globeShapes, center, rEarth, clat, clon, density, labelSiteTags = false)
+        drawGlobeLandmasses(globeShapes, center, rEarth, clat, clon, density, showNeighborLabels = true)
     }
 
     // 晨昏夜半球阴影（用暗色圆盘叠加在背阳侧近似方向）
@@ -513,7 +478,7 @@ private fun DrawScope.drawOrbitMap(
     }
 
     // 轨道前半圈与卫星实时位置
-    for (entry in stationPaths) {
+    for ((entryIdx, entry) in stationPaths.withIndex()) {
         val id = entry.first.first
         val label = entry.first.second.first
         val pts = entry.second
@@ -548,14 +513,15 @@ private fun DrawScope.drawOrbitMap(
         val satPos = pts[idx].first
         drawCircle(Color.White, 4.dp.toPx(), satPos)
         drawCircle(col, 6.dp.toPx() * 0.5f, satPos)
-        pillLabel(label, satPos.x, satPos.y - 16.dp.toPx(), bg = if (isSel) 0xEE0E4F45.toInt() else 0xAA10233F.toInt(), sizePx = 8.5f, density = density)
+        val labelY = if (entryIdx % 2 == 0) satPos.y - 16.dp.toPx() else satPos.y + 30.dp.toPx()
+        pillLabel(label, satPos.x, labelY, bg = if (isSel) 0xEE0E4F45.toInt() else 0xAA10233F.toInt(), sizePx = 8.5f, density = density)
         hits[id] = satPos to 20.dp.toPx()
     }
 
     // 底部信息卡
     drawRoundRect(Color(0xC4101E3C), topLeft = Offset(10.dp.toPx(), size.height - 62.dp.toPx()), size = Size(size.width - 20.dp.toPx(), 52.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()))
     text("目的地：" + selected.nameZh + (selectedSite?.let { " ｜ 母港：" + it.nameZh.take(2) } ?: ""), 18.dp.toPx(), size.height - 40.dp.toPx(), labelPaint, colorInt = 0xFFFFFFFF.toInt())
-    text(selected.orbitalHeightOrPeriodZh + " · 点轨道星标选目的地", 18.dp.toPx(), size.height - 23.dp.toPx(), smallPaint, colorInt = 0xFF9CE8D5.toInt())
+    text(selected.orbitalHeightOrPeriodZh, 18.dp.toPx(), size.height - 23.dp.toPx(), smallPaint, colorInt = 0xFF9CE8D5.toInt())
 }
 
 /**
@@ -584,7 +550,8 @@ fun LaunchSiteGlobePreview(site: AstroCatalog.LaunchSite, modifier: Modifier = M
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val chinaMap = remember { com.zhaoxi.app.rocket.ChinaStandardMapData.load(context) }
-    val globeShapes = remember(chinaMap) { buildGlobeLandShapes(chinaMap) }
+    val neighborMap = remember { com.zhaoxi.app.rocket.WorldNeighborsMapData.load(context) }
+    val globeShapes = remember(chinaMap, neighborMap) { buildGlobeLandShapes(chinaMap, neighborMap) }
 
     androidx.compose.foundation.layout.Row(
         modifier = modifier.background(Brush.linearGradient(listOf(Color(0xFF0E1B36), Color(0xFF15294F))), RoundedCornerShape(16.dp)),
@@ -611,7 +578,7 @@ fun LaunchSiteGlobePreview(site: AstroCatalog.LaunchSite, modifier: Modifier = M
                 }
             }
             // 小地球同样填充真实世界陆地与精细中国疆域（完整含台湾岛、海南岛与南海诸岛）
-            drawGlobeLandmasses(globeShapes, center, rEarth, clat, clon, density, labelSiteTags = false)
+            drawGlobeLandmasses(globeShapes, center, rEarth, clat, clon, density, showNeighborLabels = false, showChinaLabels = false)
             // 中心十字准星
             drawLine(Color(0x66FFD54F), Offset(center.x - 9.dp.toPx(), center.y), Offset(center.x + 9.dp.toPx(), center.y), strokeWidth = 1.2f)
             drawLine(Color(0x66FFD54F), Offset(center.x, center.y - 9.dp.toPx()), Offset(center.x, center.y + 9.dp.toPx()), strokeWidth = 1.2f)
@@ -634,10 +601,8 @@ fun LaunchSiteGlobePreview(site: AstroCatalog.LaunchSite, modifier: Modifier = M
             Modifier.weight(1f).padding(end = 12.dp, top = 8.dp, bottom = 8.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)
         ) {
-            com.zhaoxi.app.ui.components.Text("🛰 母港定位地球 · 自转对准上空", fontFamily = com.zhaoxi.app.ui.theme.Sans, fontSize = 10.sp, color = Color(0xFF80DEEA))
             com.zhaoxi.app.ui.components.Text(site.nameZh, fontFamily = com.zhaoxi.app.ui.theme.Display, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Color(0xFFFFE082), maxLines = 1)
-            com.zhaoxi.app.ui.components.Text(String.format(java.util.Locale.US, "%.3f°N · %.3f°E", site.latDeg, site.lonDeg), fontFamily = com.zhaoxi.app.ui.theme.Sans, fontSize = 10.sp, color = Color(0xFFE3F2FD))
-            com.zhaoxi.app.ui.components.Text(site.noteZh, fontFamily = com.zhaoxi.app.ui.theme.Sans, fontSize = 10.sp, lineHeight = 14.sp, color = Color(0xFFCFD8DC), maxLines = 3)
+            com.zhaoxi.app.ui.components.Text(String.format(java.util.Locale.US, "%.1f°N · %.1f°E", site.latDeg, site.lonDeg), fontFamily = com.zhaoxi.app.ui.theme.Sans, fontSize = 10.5.sp, color = Color(0xFFE3F2FD), maxLines = 1)
         }
     }
 }
@@ -647,9 +612,11 @@ fun LaunchSiteGlobePreview(site: AstroCatalog.LaunchSite, modifier: Modifier = M
 // ================================================================ 球面正射投影真实陆地与中国疆域填充（两颗地球共用）
 
 private class GlobeLandShapes(
-    val worldDense: List<List<Pair<Double, Double>>>,
+    val neighborRingsList: List<List<List<Pair<Double, Double>>>>,
+    val neighborLabels: List<Pair<String, Pair<Double, Double>>>,
     val chinaDense: List<List<Pair<Double, Double>>>,
-    val chinaOutlineDense: List<List<Pair<Double, Double>>>
+    val chinaOutlineDense: List<List<Pair<Double, Double>>>,
+    val southSeaDashDense: List<List<Pair<Double, Double>>>
 )
 
 /** 经纬折线按最大步长插值加密，使投影到球面上的折线贴合球面曲线而非大跨度直线。 */
@@ -662,7 +629,7 @@ private fun densifyLonLat(ring: List<Pair<Double, Double>>, maxStepDeg: Double):
         out.add(a)
         val dx = b.first - a.first
         val dy = b.second - a.second
-        // 处理跨 ±180° 经线的情况（本中国数据均在 73–135°E 不跨，这里做通用保护）
+        // 处理跨 ±180° 经线的情况
         if (kotlin.math.abs(dx) > 180) continue
         val steps = (maxOf(kotlin.math.abs(dx), kotlin.math.abs(dy)) / maxStepDeg).toInt()
         for (k in 1 until steps) {
@@ -673,43 +640,66 @@ private fun densifyLonLat(ring: List<Pair<Double, Double>>, maxStepDeg: Double):
     return out
 }
 
-private fun buildGlobeLandShapes(data: com.zhaoxi.app.rocket.ChinaStandardMapData): GlobeLandShapes {
-    // simplifiedContinents[0] 是粗糙的亚欧非合体块，其粗边界会把中国包成大绿团；剔除它，只画非洲/北美/南美/澳洲/格陵兰
-    val world = simplifiedContinents.drop(1).map { densifyLonLat(it, 2.0) }
+/** 邻国标签球面锚点（lon, lat），选在各国内陆腹地避免压在国界线上。 */
+private val neighborLabelAnchors: Map<String, Pair<Double, Double>> = mapOf(
+    "俄罗斯" to Pair(96.0, 62.0),
+    "蒙古" to Pair(103.5, 46.8),
+    "哈萨克斯坦" to Pair(66.0, 48.5),
+    "印度" to Pair(79.0, 22.5),
+    "日本" to Pair(138.2, 36.8),
+    "沙特" to Pair(45.0, 24.0),
+    "伊朗" to Pair(54.0, 32.5),
+    "印尼" to Pair(114.0, -2.0),
+    "澳大利亚" to Pair(134.0, -25.0),
+    "埃及" to Pair(30.0, 26.5),
+    "南非" to Pair(24.5, -29.0),
+    "法国" to Pair(2.2, 46.5),
+    "德国" to Pair(10.2, 51.0),
+    "英国" to Pair(-2.0, 53.5),
+    "美国" to Pair(-98.0, 39.0),
+    "加拿大" to Pair(-102.0, 57.0),
+    "巴西" to Pair(-52.0, -10.0)
+)
+
+private fun buildGlobeLandShapes(
+    data: com.zhaoxi.app.rocket.ChinaStandardMapData,
+    neighbors: com.zhaoxi.app.rocket.WorldNeighborsMapData
+): GlobeLandShapes {
+    // 周边真实国家陆地全部画上（不再剔除亚欧大陆），中国大陆/台湾/港澳由下方 china_standard_map 统一精细绘制
+    val neighborGroups = neighbors.countries.map { c -> c.rings.map { r -> densifyLonLat(r, 1.6) }.filter { it.size >= 3 } }
+        .filter { it.isNotEmpty() }
+    val labels = neighbors.countries.mapNotNull { c ->
+        if (c.label.isBlank()) return@mapNotNull null
+        val anchor = neighborLabelAnchors[c.label] ?: return@mapNotNull null
+        Pair(c.label, anchor)
+    }
     val china = ArrayList<List<Pair<Double, Double>>>()
     for (prov in data.provinces) {
         for (ring in prov.rings) {
-            // 排除纯低纬小环之外的所有中国岛屿省环全部保留（台湾本岛、澎湖、钓鱼岛、海南岛、三沙/南沙岛礁全部含入）
+            // 台湾本岛/澎湖/钓鱼岛、海南与三沙/南沙岛礁全部保留
             val dense = densifyLonLat(ring, 0.9)
             if (dense.size >= 3) china.add(dense)
         }
     }
     val outline = data.nationalRings.map { densifyLonLat(it, 1.2) }.filter { it.size >= 3 }
-    return GlobeLandShapes(world, china, outline)
+    val dash = data.dashedLinePolys.map { densifyLonLat(it, 1.0) }.filter { it.size >= 2 }
+    return GlobeLandShapes(neighborGroups, labels, china, outline, dash)
 }
 
-/** 把单个球面多边形投影并填充/描边；裁剪在地球圆盘内，背面顶点断开闭合子路径防止横穿地球。 */
-private fun DrawScope.drawSpherePoly(
-    denseRing: List<Pair<Double, Double>>,
+/** 用投影断线段绘制球面多边形组（组内可含内环孔洞，EVEN_ODD 让里海/湖泊保持海洋色）。 */
+private fun DrawScope.drawSphereRingGroup(
+    rings: List<List<Pair<Double, Double>>>,
     center: Offset, rEarth: Float, clat: Double, clon: Double,
     fillColor: Color?, strokeColor: Color?, strokeWidthPx: Float
 ) {
-    val path = androidx.compose.ui.graphics.Path()
-    var inRun = false
-    var anyVisible = false
-    for ((lon, lat) in denseRing) {
-        val (x, y, vis) = StarMapMath.orthographicProject(lat, lon, clat, clon)
-        if (vis) {
-            anyVisible = true
-            val px = center.x + (x * rEarth).toFloat()
-            val py = center.y + (y * rEarth).toFloat()
-            if (!inRun) { path.moveTo(px, py); inRun = true } else path.lineTo(px, py)
-        } else {
-            if (inRun) { path.close(); inRun = false }
+    val path = androidx.compose.ui.graphics.Path().apply { fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd }
+    for (ring in rings) {
+        for (run in com.zhaoxi.app.rocket.WorldNeighborsMapData.visibleScreenRuns(ring, center.x, center.y, rEarth, clat, clon)) {
+            path.moveTo(run.first().first, run.first().second)
+            for (k in 1 until run.size) path.lineTo(run[k].first, run[k].second)
+            path.close()
         }
     }
-    if (inRun) path.close()
-    if (!anyVisible) return
     val circlePath = androidx.compose.ui.graphics.Path().apply {
         addOval(androidx.compose.ui.geometry.Rect(center.x - rEarth, center.y - rEarth, center.x + rEarth, center.y + rEarth))
     }
@@ -721,28 +711,51 @@ private fun DrawScope.drawSpherePoly(
     }
 }
 
-/** 在地球球面上绘制真实世界陆地填充 + 精细中国疆域（雄鸡形状清晰完整含台湾岛、海南岛、钓鱼岛与南海诸岛）。 */
+/** 在地球球面上绘制真实世界周边国家陆地 + 国界线 + 精细中国疆域 + 周边国家标签（完整含台湾岛、南沙群岛、南海断续线）。 */
 private fun DrawScope.drawGlobeLandmasses(
     shapes: GlobeLandShapes, center: Offset, rEarth: Float, clat: Double, clon: Double, density: Float,
-    labelSiteTags: Boolean = false
+    showNeighborLabels: Boolean = true, showChinaLabels: Boolean = true
 ) {
-    // 其它大陆先铺底色填充（用稍暗一点的森林绿，衬托中国亮色雄鸡；不画旧粗折线避免横穿中国版图）
-    val worldFill = Color(0xFF2A6B4E)
-    for (poly in shapes.worldDense) {
-        drawSpherePoly(poly, center, rEarth, clat, clon, worldFill, null, 1f)
+    // 1) 周边各国陆地全部填充（自然森林绿系微差，衬托中国亮翠疆域）并勾勒国界线
+    shapes.neighborRingsList.forEachIndexed { idx, rings ->
+        val fill = when (idx % 3) {
+            0 -> Color(0xFF3D7C57)
+            1 -> Color(0xFF44835B)
+            else -> Color(0xFF397452)
+        }
+        drawSphereRingGroup(rings, center, rEarth, clat, clon, fill, Color(0x5572B892), 0.55f * density)
     }
-    // 精细中国疆域（含台湾省全部岛屿、海南省三沙岛屿、钓鱼岛等）亮翠绿实心填充
+
+    // 2) 精细中国疆域（34 省级行政区，含台湾省全部岛屿、海南省三沙岛屿与南沙群岛）亮翠绿实心填充
     val chinaFill = Color(0xFF4CC273)
     val chinaCoast = Color(0xFF8CF5B2)
     for (poly in shapes.chinaDense) {
-        drawSpherePoly(poly, center, rEarth, clat, clon, chinaFill, chinaCoast.copy(alpha = 0.55f), 0.6f * density)
+        drawSphereRingGroup(listOf(poly), center, rEarth, clat, clon, chinaFill, chinaCoast.copy(alpha = 0.55f), 0.6f * density)
     }
-    // 中国外轮廓与海岸线清晰描边，突出雄鸡版图
+    // 中国外轮廓与海岸线清晰描边
     for (poly in shapes.chinaOutlineDense) {
-        drawSpherePoly(poly, center, rEarth, clat, clon, null, chinaCoast, 1.25f * density)
+        drawSphereRingGroup(listOf(poly), center, rEarth, clat, clon, null, chinaCoast, 1.3f * density)
+    }
+    // 南海断续线（10 段线）
+    for (dash in shapes.southSeaDashDense) {
+        for (run in com.zhaoxi.app.rocket.WorldNeighborsMapData.visibleScreenRuns(dash, center.x, center.y, rEarth, clat, clon)) {
+            for (k in 0 until run.size - 1) {
+                drawLine(chinaCoast, Offset(run[k].first, run[k].second), Offset(run[k + 1].first, run[k + 1].second), strokeWidth = 1.0f * density)
+            }
+        }
     }
 
-    // 南海诸岛（南沙群岛海域位置约 113°E, 9°N）在球面上补画可见的群岛亮绿点群与标签（小球面上逐像素岛屿过小，点群+文字确保明确可见）
+    // 3) 球面边缘立体明暗（大气边缘渐暗）+ 边缘高光弧线，让地球看起来是真实球体而非平面饼图
+    drawCircle(
+        Brush.radialGradient(
+            0.0f to Color.Transparent, 0.68f to Color.Transparent, 1.0f to Color(0x55101E36),
+            center = Offset(center.x - rEarth * 0.18f, center.y - rEarth * 0.2f), radius = rEarth * 1.08f
+        ),
+        rEarth, center
+    )
+    drawCircle(Color(0x5552C7F5), rEarth - 0.8f * density, center, style = Stroke(width = 1.2f * density))
+
+    // 4) 南海诸岛（南沙群岛亮绿礁盘星点群与标签）
     val nanshaAnchor = StarMapMath.orthographicProject(10.5, 114.0, clat, clon)
     if (nanshaAnchor.third) {
         val np = Offset(center.x + (nanshaAnchor.first * rEarth).toFloat(), center.y + (nanshaAnchor.second * rEarth).toFloat())
@@ -753,17 +766,38 @@ private fun DrawScope.drawGlobeLandmasses(
                 drawCircle(Color(0xFF4CC273), 1.5f * density, p)
             }
         }
-        drawChinaLabel("南沙群岛", np.x, np.y + 11f * density, 0xFFB8F5C8.toInt(), density, sizeSp = 6.8f, align = android.graphics.Paint.Align.CENTER, bold = true)
+        if (showChinaLabels) {
+            drawChinaLabel("南沙群岛", np.x, np.y + 11f * density, 0xFFB8F5C8.toInt(), density, sizeSp = 6.8f, align = android.graphics.Paint.Align.CENTER, bold = true)
+        }
     }
-    // 「中国」标签放在中国腹地中心（约 34°N, 104.5°E），清晰标识雄鸡
-    val cnCenter = StarMapMath.orthographicProject(34.0, 104.5, clat, clon)
-    if (cnCenter.third) {
-        drawChinaLabel("中国", center.x + (cnCenter.first * rEarth).toFloat(), center.y + (cnCenter.second * rEarth).toFloat(), 0xFFFFFFFF.toInt(), density, sizeSp = 10.5f, align = android.graphics.Paint.Align.CENTER, bold = true)
+    if (showChinaLabels) {
+        val cnCenter = StarMapMath.orthographicProject(34.0, 104.5, clat, clon)
+        if (cnCenter.third) {
+            drawChinaLabel("中国", center.x + (cnCenter.first * rEarth).toFloat(), center.y + (cnCenter.second * rEarth).toFloat(), 0xFFFFFFFF.toInt(), density, sizeSp = 10.5f, align = android.graphics.Paint.Align.CENTER, bold = true)
+        }
+        val twP = StarMapMath.orthographicProject(23.4, 122.4, clat, clon)
+        if (twP.third) {
+            drawChinaLabel("台湾", center.x + (twP.first * rEarth).toFloat(), center.y + (twP.second * rEarth).toFloat(), 0xFFE8FFF1.toInt(), density, sizeSp = 7.2f, align = android.graphics.Paint.Align.LEFT, bold = true)
+        }
     }
-    // 台湾岛标注放在台湾本岛东侧海面（约 123.2°E, 23.5°N 会偏出岛，放在岛右侧 1.5° 海域标「台湾」）
-    val twP = StarMapMath.orthographicProject(23.4, 122.4, clat, clon)
-    if (twP.third) {
-        drawChinaLabel("台湾", center.x + (twP.first * rEarth).toFloat(), center.y + (twP.second * rEarth).toFloat(), 0xFFE8FFF1.toInt(), density, sizeSp = 7.2f, align = android.graphics.Paint.Align.LEFT, bold = true)
+
+    // 5) 周边国家与海洋名称（仅大地球显示，且只画在正面球心 z 余弦足够大的位置防地平线挤压）
+    if (showNeighborLabels) {
+        for ((label, anchor) in shapes.neighborLabels) {
+            if (com.zhaoxi.app.rocket.WorldNeighborsMapData.viewCosine(anchor.second, anchor.first, clat, clon) < 0.62) continue
+            val (x, y, vis) = StarMapMath.orthographicProject(anchor.second, anchor.first, clat, clon)
+            if (vis) {
+                drawChinaLabel(label, center.x + (x * rEarth).toFloat(), center.y + (y * rEarth).toFloat(), 0xFFE9F5EC.toInt(), density, sizeSp = 7.4f, align = android.graphics.Paint.Align.CENTER, bold = false)
+            }
+        }
+        val oceans = listOf(Triple("太平洋", 154.0, 14.0), Triple("印度洋", 76.0, -12.0))
+        for ((label, lon, lat) in oceans) {
+            if (com.zhaoxi.app.rocket.WorldNeighborsMapData.viewCosine(lat, lon, clat, clon) < 0.42) continue
+            val (x, y, vis) = StarMapMath.orthographicProject(lat, lon, clat, clon)
+            if (vis) {
+                drawChinaLabel(label, center.x + (x * rEarth).toFloat(), center.y + (y * rEarth).toFloat(), 0xB39BD7FF.toInt(), density, sizeSp = 8.0f, align = android.graphics.Paint.Align.CENTER, bold = false)
+            }
+        }
     }
 }
 

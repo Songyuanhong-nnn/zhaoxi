@@ -236,7 +236,8 @@ fun WeeklyReviewScreen(state: ZhaoxiState, onClose: () -> Unit) {
                         Spacer(Modifier.height(8.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             com.zhaoxi.app.focus.AttentionResonance.crystalTiers.forEach { tier ->
-                                Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(3.dp)).background(Color.hsv(tier.baseHue, 0.62f, 0.88f)))
+                                val hsv = com.zhaoxi.app.focus.AttentionResonance.tierSwatchHsvForIndex(tier.index - 1)
+                                Box(Modifier.weight(com.zhaoxi.app.focus.AttentionResonance.crystalBandWeights[tier.index - 1]).height(8.dp).clip(RoundedCornerShape(3.dp)).background(Color.hsv(hsv.first, hsv.second, hsv.third)))
                             }
                         }
                         Spacer(Modifier.height(10.dp))

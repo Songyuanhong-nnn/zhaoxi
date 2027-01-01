@@ -1606,37 +1606,6 @@ fun TownGame(
 
 
 
-    var townStarshipOpen by remember { mutableStateOf(false) }
-
-    // 小镇内置星舰模式：在小镇里直接打开完整星舰航程（不离开小镇上下文，点「返回小镇」即回小镇画布）
-    val zStateForStarship = zhaoxiState
-    if (townStarshipOpen && zStateForStarship != null) {
-        Dialog(
-            onDismissRequest = { townStarshipOpen = false },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-        ) {
-            Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF182447), Color(0xFF263368))))) {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PressBox(
-                        onClick = { townStarshipOpen = false },
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF2A3866)).padding(horizontal = 14.dp, vertical = 8.dp)
-                    ) { Text("← 返回小镇", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF1F5F9)) }
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("小镇太空港 · 星舰模式", fontFamily = Sans, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF1F5F9))
-                        Text("在小镇内直接启航星舰专注，航程记录照常计入", fontFamily = Sans, fontSize = 10.sp, color = Color(0xFFBAC8F5))
-                    }
-                }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 28.dp)) {
-                    StarshipFocusPanel(state = zStateForStarship, onBanner = { msg -> state.say(msg) }, modifier = Modifier.fillMaxWidth())
-                }
-            }
-        }
-    }
-
     if (noticeOpen) NoticeBoardDialog(onDismiss = { noticeOpen = false })
     if (festivalGuideOpen && activeTheme != com.zhaoxi.app.data.TownTheme.NONE) {
         val fInfo = remember(activeTheme, todayIsoStr) { com.zhaoxi.app.data.TownFestival.infoFor(java.time.LocalDate.parse(todayIsoStr)) }
@@ -2253,14 +2222,20 @@ fun TownGame(
     // 小屏（竖屏未横屏）严格规则：点击画布任何位置（含建筑/居民/节日物件热区）只做人走过去移动，不触发任何互动事件
     val worldModifier = if (landscape) Modifier.fillMaxSize() else Modifier.fillMaxSize().pointerInput(state.scene, landscape, wideView) {
         detectTapGestures { off ->
-            if (landscape || !com.zhaoxi.app.town.TownTapPolicy.canCanvasTapInteract(landscape)) return@detectTapGestures
+            if (!com.zhaoxi.app.town.TownTapPolicy.smallScreenTapShouldWalk(landscape)) return@detectTapGestures
             val isTownScene = state.scene == TownScene.TOWN
             val s = min(size.width / (if (wideView) 520f else 360f), size.height / (if (wideView) 346f else 240f))
             val vw = size.width / s
             val vh = size.height / s
             val ox = if (isTownScene) 0f else (size.width - 360f * s) / 2f
             val oy = if (isTownScene) 0f else (size.height - 240f * s) / 2f
-            val cam = if (isTownScene && !state.camX.isNaN()) Pair(state.camX, state.camY) else (if (isTownScene) townCamera(state.px, state.py, vw, vh) else Pair(0f, 0f))
+            val cam = if (isTownScene) {
+                if (!state.camX.isNaN() && !state.camY.isNaN()) Pair(state.camX, state.camY)
+                else {
+                    val t0 = townCamera(state.px, state.py, vw, vh)
+                    Pair(t0.first.coerceIn(0f, (TOWN_W - vw).coerceAtLeast(0f)), (t0.second - 28f).coerceIn(0f, (TOWN_H - vh).coerceAtLeast(0f)))
+                }
+            } else Pair(0f, 0f)
             val wx = (off.x - ox) / s + cam.first
             val wy = (off.y - oy) / s + cam.second
 
@@ -2709,17 +2684,6 @@ fun TownGame(
 
         } else {
 
-            if (state.scene == TownScene.TOWN) Text(
-
-                AppLang.t("小屏仅移动：点哪里走到哪里 · 横屏可互动", "Small screen: tap to walk only · landscape for actions"),
-
-                fontFamily = Sans, fontSize = 8.4.sp, color = Color.White.copy(alpha = 0.88f),
-
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp)
-
-                    .clip(RoundedCornerShape(50)).background(Color(0x990B1F20)).padding(horizontal = 8.dp, vertical = 4.dp)
-
-            )
             // 小屏不显示互动按钮，也不触发任何互动事件
 
         }
@@ -2793,11 +2757,6 @@ fun TownGame(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-
-                if (zhaoxiState != null) {
-                    Text("🚀 星舰模式", fontFamily = Sans, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF67E8F9),
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xCC0B1F20)).clickable { townStarshipOpen = true }.padding(horizontal = 7.dp, vertical = 4.dp))
-                }
 
                 if (state.scene == TownScene.TOWN) {
 
@@ -5141,13 +5100,16 @@ private fun DrawScope.drawOutdoorTownScene(
 
                         val sh = shs[i]
 
-                        val ch = 5f + (sh.score / 100f) * 6f
+                        val wAmt = com.zhaoxi.app.focus.CrystalWearPolicy.wearFraction(sh.epochMs, wallMs)
+                        val wAlpha = com.zhaoxi.app.focus.CrystalWearPolicy.alphaFactor(wAmt)
+                        val wScale = com.zhaoxi.app.focus.CrystalWearPolicy.scaleFactor(wAmt)
+                        val ch = (5f + (sh.score / 100f) * 6f) * wScale
 
-                        val cc = Color.hsv(sh.hue, 0.55f, 0.92f)
+                        val cc = Color.hsv(sh.hue, 0.55f, 0.92f).copy(alpha = wAlpha)
 
-                        val cTop = Color.hsv(sh.hue, 0.38f, 1f)
+                        val cTop = Color.hsv(sh.hue, 0.38f, 1f).copy(alpha = wAlpha)
 
-                        R(cx - 2.2f, baseY - 8f - ch * 0.7f, 4.4f, ch * 0.7f, cc)
+                        R(cx - 2.2f * wScale, baseY - 8f - ch * 0.7f, 4.4f * wScale, ch * 0.7f, cc)
 
                         pathTri(cx - 2.6f, baseY - 8f - ch * 0.7f, cx, baseY - 8f - ch, cx + 0.4f, baseY - 8f - ch * 0.7f, cTop)
 

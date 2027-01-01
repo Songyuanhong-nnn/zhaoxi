@@ -160,7 +160,7 @@ internal fun StageIgnitionCalloutView(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (freeTrial) "🔥 点火喊号程序（体验演练）" else "🔥 点火喊号程序", fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Text("口令未喊完不起飞 · 完成后才执行点火离台", fontFamily = Sans, fontSize = 10.5.sp, color = Color(0xFF93C5FD))
+                Text("倒计时结束前可反悔全额退押金 · 正式点火离台才计时", fontFamily = Sans, fontSize = 10.5.sp, color = Color(0xFF93C5FD))
             }
             Box(
                 Modifier.clip(RoundedCornerShape(50)).background(if (voiceOn) Color(0xFF0E4F45) else Color(0x33FFFFFF)).clickable {
@@ -244,14 +244,15 @@ internal fun StageIgnitionCalloutView(
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x33FFFFFF)).clickable {
+                Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x33FFFFFF)).clickable(enabled = !finished) {
+                    finished = true
                     runCatching { tts?.stop() }
                     latestBack()
                 },
                 contentAlignment = Alignment.Center
-            ) { Text("← 返回自检", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+            ) { Text("← 反悔取消 · 全额退押金", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1) }
             Box(
-                Modifier.weight(1.4f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFFF7043)).clickable {
+                Modifier.weight(1.2f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFFF7043)).clickable(enabled = !finished) {
                     if (!finished) { finished = true; runCatching { tts?.stop() }; latestLiftoff() }
                 },
                 contentAlignment = Alignment.Center

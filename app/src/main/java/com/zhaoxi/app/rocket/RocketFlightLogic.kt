@@ -23,8 +23,14 @@ object RocketFlightLogic {
 
     fun isFormalFocusUnlocked(totalFocusMinutes: Int): Boolean = totalFocusMinutes >= UNLOCK_MIN_FOCUS_MINUTES
 
+    /** 免费体验卡固定说明①：本演练模式本身不收费。 */
+    const val FREE_TRIAL_NO_CHARGE_ZH = "本演练不收费：0 押金、不扣工分，随时可练。"
+
+    /** 免费体验卡固定说明②：正式乘坐需要工分与专注时长门槛、工分去像素小镇（专注小镇）赚取。 */
+    const val FORMAL_RIDE_CONDITIONS_ZH = "正式乘坐需工分抵押 + 累计专注满 $UNLOCK_MIN_FOCUS_MINUTES 分钟（去像素小镇赚工分攒时长）。"
+
     fun unlockStatusText(totalFocusMinutes: Int, coins: Int): String {
-        return "四款火箭与四种助推均可直接选择：交工分抵押即可出票（当前累计专注 $totalFocusMinutes 分钟，工分 $coins）。抵得越多，成功回报越高；失败抵押全部扣除。"
+        return "正式乘坐条件：累计专注满 $UNLOCK_MIN_FOCUS_MINUTES 分钟（当前 $totalFocusMinutes 分钟）+ 工分抵押出票（当前工分 $coins）。工分与时长去前面的像素小镇（专注小镇）专注和互动赚取；1 分钟免费体验本身不收费。"
     }
 
     fun normalizeCustomDurationAllowTrial(rawMinutes: Int, freeTrial: Boolean): Int =
@@ -240,10 +246,12 @@ object RocketFlightLogic {
         val minDep = minDepositFor(seat, rocket, booster)
         val profitMultFocus = WorkshopRef.rewardCoins(durationMin.coerceIn(1, 180), true)
 
+        val focusReady = totalFocusMinutes >= UNLOCK_MIN_FOCUS_MINUTES
         if (useInviteCredit && inviteCredits > 0) {
             return RideQuote(
-                TicketMode.INVITE_FREE, 0, true,
-                "邀请码体验票（自主勾选）：本票 0 工分抵押，出票时消耗 1 次邀请免费额度（剩余 $inviteCredits 次），抵达享正常专注工分，不另加抵押回报。",
+                TicketMode.INVITE_FREE, 0, focusReady,
+                if (focusReady) "邀请码体验票（自主勾选）：本票 0 工分抵押，出票时消耗 1 次邀请免费额度（剩余 $inviteCredits 次），抵达享正常专注工分，不另加抵押回报。"
+                else "邀请码免费票也需累计专注满 $UNLOCK_MIN_FOCUS_MINUTES 分钟才能正式起飞（当前 $totalFocusMinutes 分钟，还差 ${UNLOCK_MIN_FOCUS_MINUTES - totalFocusMinutes} 分钟）。1 分钟免费体验本身不收费可随时演练，专注时长请去前面的像素小镇（专注小镇）专注积累。",
                 minDepositCoins = minDep, stakeProfitCoins = 0, focusRewardCoins = profitMultFocus, totalArriveGainCoins = profitMultFocus
             )
         }
@@ -251,16 +259,21 @@ object RocketFlightLogic {
         val required = (customDeposit ?: minDep).coerceAtLeast(minDep).coerceAtMost(MAX_STAKE_DEPOSIT)
         val profit = stakeProfitFor(required, booster)
         val arriveTotal = required + profit + profitMultFocus
-        return if (userCoins >= required) {
-            RideQuote(
+        return when {
+            !focusReady -> RideQuote(
+                TicketMode.NORMAL_DEPOSIT, required, false,
+                "正式乘坐需累计专注满 $UNLOCK_MIN_FOCUS_MINUTES 分钟才能进入（当前 $totalFocusMinutes 分钟，还差 ${UNLOCK_MIN_FOCUS_MINUTES - totalFocusMinutes} 分钟），且需 $required 工分抵押。请先去前面的像素小镇（专注小镇）专注和生活互动积累时长与工分；上方 1 分钟免费体验本身不收费（0 押金、不扣工分），可随时演练。",
+                insufficient = userCoins < required,
+                minDepositCoins = minDep, stakeProfitCoins = profit, focusRewardCoins = profitMultFocus, totalArriveGainCoins = arriveTotal
+            )
+            userCoins >= required -> RideQuote(
                 TicketMode.NORMAL_DEPOSIT, required, true,
                 "${rocket.shortName}·${booster.shortName} · ${seat.code} 抵押 $required 工分（最低 $minDep）：抵达退还本金并净赚 $profit 抵押回报 + $profitMultFocus 专注工分（合计回账 $arriveTotal）；失败抵押全部消失。",
                 minDepositCoins = minDep, stakeProfitCoins = profit, focusRewardCoins = profitMultFocus, totalArriveGainCoins = arriveTotal
             )
-        } else {
-            RideQuote(
+            else -> RideQuote(
                 TicketMode.NORMAL_DEPOSIT, required, false,
-                "当前抵押设定 $required 工分（最低 $minDep），你的工分 $userCoins 不足（还差 ${required - userCoins}）。可调低抵押档位，或点下方按钮免费体验 1 分钟全流程（0 押金不影响正式数据）。",
+                "当前抵押设定 $required 工分（最低 $minDep），你的工分 $userCoins 不足（还差 ${required - userCoins}）。工分不够可去前面的像素小镇（专注小镇）通过专注与生活互动赚取，或点下方按钮用不收费的 1 分钟免费体验跑一遍全流程（0 押金不扣工分）。",
                 insufficient = true,
                 minDepositCoins = minDep, stakeProfitCoins = profit, focusRewardCoins = profitMultFocus, totalArriveGainCoins = arriveTotal
             )

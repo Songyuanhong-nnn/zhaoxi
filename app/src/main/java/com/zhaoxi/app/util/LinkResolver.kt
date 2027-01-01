@@ -112,15 +112,8 @@ object LinkResolver {
 /** 静态编码串索引（运行时经 LinkResolver.open 还原，明文不落入源码或字符串资源表）。 */
 object VaultTokens {
     const val A1 = "-ffvTIAhYa8Zl7nTl3SDR5MdTnSFdrOu435hxsPX52SoKe-u7jSH8Ke1gBCbt9PlzD2p6as0Tmzr9f-LpLdI7pBG9wjaSw8n"
-    const val A2 = "-ffvTIAhIZ6kUe1MikZVjQ1CyUr5lPmU-Meu1C6W5zlcewX5cpvCfKo_FGtWaX"
-    const val A3 = "-ffvTIAhlcgwrQaQtR8IKcGhvgJgI_EHsBFHxjP-xF0fBBygu21FQEyNPr6I1dfJssGlzHJw4I"
-    const val A4 = "-ffvTIAhH6h8_jokuD6q7fvoNAS4V8-tP4Q3r2ZEPWHm1hY4pm8v77BZijuvn63BBWqzjY6UgNUWIPksE_NaOyG4ihbPXKdFkWO74kezorQChyme9ldWoAmQPDfAViuN4SAhCEO"
     const val B1 = "-ffvTIAhFsiy2xDo4TzoSF3koEQMhOgfsvitUbruqWy32lJqkU4JLPKmnPbM2lm2PKQxei2GdQ8FNGw-VAxW8zY_Srrcj3fg7HKckErZ5P"
     const val B2 = "-ffvTIAh1NQ5ijXGI2NMp_oXIZSCmlIO94vmzDnLaVb0UnYCyqH9j7BE99Cko3NSz2ehNgrXg_bxnVApkdSay2Qez_bPdJNRJGiyndQimbFLfTygfhE3JGLGNbNtzWAHcGq"
-    const val B3 = "-ffvTIAhcDUxhpdnZnbZ8EEr4QwXu78a8bHTN_-9q9VpO3uXIa-iAihi-Me-HpZYH0jo9evbaeo3W8pjulN"
     const val C1 = "-ffvTIAhH4U-x7rnSR1aQfkSnOSwEmy3U3A8duRP0cDNjM-zGTFdeK8g3jv_zoGxeqQUNR1joC2cDcPu1F8K6Fi4hWL2ypvBnh0T0fv"
     const val D1 = "-ffvTIAhExb--URxnI8X-X1C9mxjmu52e-t39BhxifgFPRjPf51nhUPFQLhuzxLDFkYWf9Axc-yThflxR38JlKJd-P"
-    const val E1 = "-gbhcRupUN-eFVCUWSKZMO678ro"
-    const val E2 = "-gbhcRuph7HylO0NfqEd1eCOqKgYpU0V2ueJ"
-    const val F1 = "-ffvTIAhLJ1FM5hhkse5dZUaCEjE9WJCuop8RttbYqsk6rAE31gU"
 }

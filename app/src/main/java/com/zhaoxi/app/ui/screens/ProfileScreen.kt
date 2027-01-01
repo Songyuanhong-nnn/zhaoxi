@@ -1292,6 +1292,7 @@ fun ProfileScreen(
     if (showWhatsNew) {
         val notes = listOf(
             "v2.22.0" to "英语阅读改为系统按有效前台时长、阅读覆盖与理解自测自动判定完成（后台暂停计时，无手动打卡）；日历与今日同一节日/生日只显示一次（物件导览内嵌到节日卡片上）；小镇烟花天景归入建筑后层修复与框穿模、移除中央许愿池、节日标题移出画面中央；接入现实天气具象化（下雨打伞、下雪穿厚呼白气、冰雹护头逃跑、大风流线落叶、多层软雾）与居民行为；模拟测试弹窗全部改为纯虚构脱敏数据并直接弹朝夕自家确认窗；新增微信/支付宝消费线索识别（过滤广告收款退款），经确认弹窗后记入记账。",
+            "v2.28.2" to "①两颗地球仪补全世界周边国家陆地与国界，保留标准中国 34 省疆域并去重复标签；②星舰界面精简、规则收进「? 说明」帮助弹窗且可选功能不减，免费体验明确不收费、正式乘坐需工分+60分钟专注（去像素小镇赚）；③选座贴图放大防穿模；④点火倒计时反悔期全额退押金不扣分；⑤推力积累压台与缓加速过程、宇航员动作；⑥小镇去星舰入口与常驻字、小屏点哪走哪；⑦晶石按时长染色、每日磨损约 7 天消散、色带优化；⑧删除日程可选仅删 App 不再读写或连同手机日历删除；⑨最近安排记忆收起、专注默认小镇；⑩开源与支持只提示敬请期待且无包内链接密文；⑪MCP 云端中转默认空地址、参数掩码；⑫更新下载简化为「加速换通道」与「直连官方」两种方式，慢速自动换通道。",
             "v2.28.1" to "新增后台自动更新：开启后由系统 JobScheduler 每 24 小时仅在 Wi-Fi（非计量网络）下静默检查 GitHub 最新正式 Release（重启与覆盖安装后自动保留/重注册任务），发现新版本自动在后台下载安装包（支持直连与 github.akams.cn 加速节点中转回退，包体 ZIP 魔数、大小与 SHA-256 三重校验），完成后发送「立即安装」系统通知（点击通知或通知按钮直接拉起系统安装器，不弹窗打断操作）；「我的 → 数据与更新 → 后台自动更新」提供开关与状态显示，若已下载好新版本安装包则直接显示「点此立即安装」。",
             "v2.28.0" to "①小镇小屏竖屏只做移动：点击画布任何地方只走过去、不触发任何互动事件也不弹互动页，小屏隐藏互动按钮，右上角新增「星舰」入口可在小镇内直接进入星舰模式；横屏点「互动」按钮不被防抖吞掉；②空间站对接动画升级精细版（双层视差星空、地球大气弧线、机械臂关节、12 把捕获锁依次闭合、RCS 姿控喷焰、相对距离/接近速度/轴向偏差实时遥测），在飞与遥测数字去掉半透明叠字动画直接清晰显示；③晶石台晶体扩为 9 档覆盖 15–300 分钟多颜色细分档（越长越偏紫，20 与 25 分仍不同档），自定义专注时长上限放宽到 300 分钟；④一周复盘新增「星期×时段专注热力图」与「每日晶石色阶热图」，支持一键把热力图放到桌面小组件；⑤修复「今日任务一览」桌面小组件底部提示行错位挤没标题、行高裁切与空 PendingIntent 导致空白不显示的问题；⑥星舰卡片固定浅色底高对比深字，修复选座贴图座位号字色冲突，深色模式下也能看清；⑦今日「最近安排」非当天任务不可提前标记完成，到当天才可打卡；⑧专注三模式与全局页面/设置切换动画按序号与前进方向自动决定左右滑动方向，配平滑背景与按钮过渡不再生硬单一方向；英语新闻读秒改固定槽等宽数字直接变数字无动画；⑨更新下载接入 github.akams.cn 加速中转（自动直连失败回退加速节点池、优先加速一键下载，包体 ZIP 魔数+SHA-256 双重校验），保留附近高版本手机互传；⑩重点治理 MCP、手机日历与 App 之间的日程/进程/节日重复录入（跨源容差判重、已完成同槽不复活、MCP 来源强制标识不回写日历、用户「都保留」豁免持久化、历史误写镜像自动清理），内置节日与内置触发事件绝不写入手机日历；⑪智能拆解新增「模拟录入拆解」模式，示例一键模拟预览，可打 MOCK 标识加入 App 试用、随时一键全部删除，且不论怎么设置都不同步到日历。",
             "v2.27.0" to "①小镇修复小屏竖屏点击不互动（修复手势协程每 280ms 被脉冲重启的根因），底部按钮简化为「横屏」；②节日「今日氛围与物件」物件默认隐藏，在框内被看到满 2 秒解锁新物件，全部找齐奖励 +10 工分；③支付/银行确认弹窗持久化保存防重弹（未消去不叠弹、旋转不丢），并区分同金额同一收款人的两笔真实支付（流水号+45秒窗口+队列依次确认）；④晶石台晶体扩为 7 档更宽时间区间（20 分与 25 分分属不同档），时间越长越偏紫；⑤星舰 1 分钟免费体验移入星舰第一步内小卡，删设置页入口与底部邀请码兑换卡；⑥船票改为卡 3 下后顺滑慢滑且窗口保持不动；自检底部改为「返回安检」「确认是否点火」（未达标提前换行不超框），点火先弹确认框，确认后进入待命与喊号再起飞；⑦第二步抵押改为最低底押至最高 3 倍底押的 5 个固定档位只能选（去 2倍/5倍/半仓与输入框），显示各档净赚与平均净赚；后台划掉 App 或杀进程本次直接作废、抵押全没且无回报；⑧R1–R4 与四种助推各有推力数值，射程由推力组合决定（小火箭配强助推可超中火箭弱助推），星舰时长最低 30 分钟且只能不少于目的地推荐值；⑨进入第一步弹断网与禁其他软件确认，星舰页换宇宙深蓝紫背景；航行舱内视角加宇航员与远景飞船轮廓，抵达前新增对接空间站/着陆缓冲动画，保留票存根并新增《深空航报》新闻号外记录成功；⑩仓库项目点击后须确认才下载；行程扫描移入设置，小工具加「提出建议」上传云端；开源与支持入口开放可直接用、尾部标「敬请期待」且不显示网址/姓名/住址；日历右上角设置含日历小工具与手机日历同步方向自选（只读/只推送/双向/关闭），MCP 标注暂时只支持小爱同学（小米手机）；修复口令席乱码。",
@@ -1397,6 +1398,7 @@ fun ProfileScreen(
         val mcpCtx = androidx.compose.ui.platform.LocalContext.current
         var mcpUrl by remember { mutableStateOf(state.mcpUrl()) }
         var mcpToken by remember { mutableStateOf(state.mcpToken()) }
+        var showMcpSecrets by remember { mutableStateOf(false) }
         var mcpAuto by remember { mutableStateOf(state.mcpAuto()) }
         var mcpBusy by remember { mutableStateOf(false) }
         var localOn by remember { mutableStateOf(com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.isEnabled(mcpCtx)) }
@@ -1416,12 +1418,19 @@ fun ProfileScreen(
         }
         fun runMcp(kind: String) {
             if (mcpBusy) return
+            if (mcpUrl.trim().isBlank()) {
+                val tip = "未填写云端中转地址（默认关闭、无默认 sharecode），本次未执行云端同步；本机直连 MCP 无需此项"
+                mcpStatus = tip
+                onBanner(tip)
+                return
+            }
             mcpBusy = true
             state.setMcpSync(mcpUrl, mcpToken, mcpAuto)
             mcpScope.launch {
-                val msg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val rawMsg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     if (kind == "pull") state.mcpPull() else state.mcpPush()
                 }
+                val msg = com.zhaoxi.app.sync.McpPrivacyLogic.redactForLogOrMessage(rawMsg)
                 mcpStatus = msg
                 mcpBusy = false
                 onBanner(msg)
@@ -1491,10 +1500,24 @@ fun ProfileScreen(
                     }
 
                     // 云端中转折叠说明与原有字段
-                    Text("云端中转（仅当 Agent 跑在云端服务器、无法访问你手机 127.0.0.1 时才需要）：", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                    Text("云端中转（仅当 Agent 跑在云端服务器、无法访问你手机 127.0.0.1 时才需要；默认关闭、默认无地址无 sharecode，只有你自己填写保存后才显示与生效）：", fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = InkSoft)
                     OutlinedTextField(
                         value = mcpUrl, onValueChange = { mcpUrl = it },
-                        label = { Text("云端 MCP 地址（需带 sharecode 的完整链接）", fontFamily = Sans, fontSize = 10.sp) },
+                        label = { Text("自定义云端中转地址（默认留空；敏感参数默认掩码）", fontFamily = Sans, fontSize = 10.sp) },
+                        placeholder = { Text("留空即关闭云端中转，粘贴你自己的地址后点同步保存", fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint) },
+                        visualTransformation = if (showMcpSecrets) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.VisualTransformation { text ->
+                            val m = com.zhaoxi.app.sync.McpPrivacyLogic.buildQuerySecretMask(text.text)
+                            androidx.compose.ui.text.input.TransformedText(
+                                androidx.compose.ui.text.AnnotatedString(m.masked),
+                                object : androidx.compose.ui.text.input.OffsetMapping {
+                                    override fun originalToTransformed(offset: Int): Int = m.originalToMasked[offset.coerceIn(0, m.originalToMasked.lastIndex)]
+                                    override fun transformedToOriginal(offset: Int): Int = m.maskedToOriginal[offset.coerceIn(0, m.maskedToOriginal.lastIndex)]
+                                }
+                            )
+                        },
+                        trailingIcon = {
+                            Text(if (showMcpSecrets) "隐藏" else "显示", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clickable { showMcpSecrets = !showMcpSecrets }.padding(8.dp))
+                        },
                         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 10.5.sp, color = Ink),
                         shape = RoundedCornerShape(12.dp), maxLines = 3,
                         colors = OutlinedTextFieldDefaults.colors(
@@ -1506,8 +1529,9 @@ fun ProfileScreen(
                     )
                     OutlinedTextField(
                         value = mcpToken, onValueChange = { mcpToken = it },
-                        label = { Text("Auth Token（可选）", fontFamily = Sans, fontSize = 10.sp) },
+                        label = { Text("Auth Token（可选，默认掩码）", fontFamily = Sans, fontSize = 10.sp) },
                         singleLine = true,
+                        visualTransformation = if (showMcpSecrets) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
                         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 10.5.sp, color = Ink),
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -1521,14 +1545,20 @@ fun ProfileScreen(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                             .background(if (mcpAuto) LimeSoft else PaperDeep)
                             .clickable(enabled = !mcpBusy) {
-                                mcpAuto = !mcpAuto
-                                state.setMcpSync(mcpUrl, mcpToken, mcpAuto)
-                                if (mcpAuto) runMcp("pull") else onBanner("自动同步已关闭")
+                                if (!mcpAuto && mcpUrl.trim().isBlank()) {
+                                    onBanner("云端自动同步默认关闭：请先填写你自己的云端中转地址后再开启")
+                                    mcpAuto = false
+                                    state.setMcpSync(mcpUrl, mcpToken, false)
+                                } else {
+                                    mcpAuto = !mcpAuto
+                                    state.setMcpSync(mcpUrl, mcpToken, mcpAuto)
+                                    if (mcpAuto) runMcp("pull") else onBanner("自动同步已关闭")
+                                }
                             }
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
                         Text(
-                            if (mcpAuto) "✓ 云端自动同步已开启（回前台即拉取 + 前台每 60 秒拉取）" else "点一下开启云端自动同步（默认开启回前台与 60 秒同步）",
+                            if (mcpAuto) "✓ 云端自动同步已开启（回前台即拉取 + 前台每 60 秒拉取）" else "开启云端自动同步（默认关闭；仅当你填写云端地址并主动开启后才会上传）",
                             fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                             color = if (mcpAuto) Ink else InkSoft
                         )

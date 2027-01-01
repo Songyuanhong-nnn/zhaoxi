@@ -82,7 +82,7 @@ class V2260FeaturesTest {
         // 四款火箭默认报价全部为 NORMAL_DEPOSIT 且押金 >0（含原流萤），工分够即可出票
         for (r in rockets) {
             val seat = AstroCatalog.defaultSeatForRocket(r.id)
-            val q = RocketFlightLogic.quoteRide(seat, r, userCoins = 10_000, totalFocusMinutes = 0, inviteCredits = 0)
+            val q = RocketFlightLogic.quoteRide(seat, r, userCoins = 10_000, totalFocusMinutes = 60, inviteCredits = 0)
             assertEquals(r.id, RocketFlightLogic.TicketMode.NORMAL_DEPOSIT, q.mode)
             assertTrue(r.id, q.depositCoins >= 10 && q.canIssue)
             assertTrue(q.minDepositCoins >= 10)
@@ -106,17 +106,17 @@ class V2260FeaturesTest {
 
         val seat = AstroCatalog.defaultSeatForRocket("chixiao")
         val r = AstroCatalog.rocketModel("chixiao")
-        val small = RocketFlightLogic.quoteRide(seat, r, 10_000, 0, 0, customDeposit = 100)
-        val big = RocketFlightLogic.quoteRide(seat, r, 10_000, 0, 0, customDeposit = 1500)
+        val small = RocketFlightLogic.quoteRide(seat, r, 10_000, 60, 0, customDeposit = 100)
+        val big = RocketFlightLogic.quoteRide(seat, r, 10_000, 60, 0, customDeposit = 1500)
         assertTrue(big.totalArriveGainCoins - big.depositCoins > small.totalArriveGainCoins - small.depositCoins)
         assertTrue(big.depositCoins > small.depositCoins)
         assertTrue(small.explainZh.contains("失败"))
 
         // 低于底押自动按底押
-        val belowMin = RocketFlightLogic.quoteRide(seat, r, 10_000, 0, 0, customDeposit = 1)
+        val belowMin = RocketFlightLogic.quoteRide(seat, r, 10_000, 60, 0, customDeposit = 1)
         assertEquals(belowMin.minDepositCoins, belowMin.depositCoins)
         // 工分不够不能出真票
-        val tooPoor = RocketFlightLogic.quoteRide(seat, r, userCoins = belowMin.minDepositCoins - 1, totalFocusMinutes = 0, inviteCredits = 0)
+        val tooPoor = RocketFlightLogic.quoteRide(seat, r, userCoins = belowMin.minDepositCoins - 1, totalFocusMinutes = 60, inviteCredits = 0)
         assertTrue(tooPoor.insufficient && !tooPoor.canIssue)
     }
 
@@ -188,7 +188,7 @@ class V2260FeaturesTest {
         assertTrue(preOnIgniteBlock.contains("stage = \"ignition\""))
         val ignIdx = panel.indexOf("\"ignition\" -> StageIgnitionCalloutView(")
         val ignToFlight = panel.substring(ignIdx, panel.indexOf("\"in_flight\" ->", ignIdx))
-        assertTrue(ignToFlight.contains("onLiftoff = {") && ignToFlight.contains("FocusEngine.start(effectiveDurationMin, true"))
+        assertTrue(ignToFlight.contains("onLiftoff = liftoff@{") && ignToFlight.contains("FocusEngine.start(effectiveDurationMin, true"))
 
         val ignView = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipIgnitionView.kt")
         assertTrue(ignView.contains("TextToSpeech") && ignView.contains("rememberUpdatedState(onLiftoff)") && !ignView.contains("1_000_000"))

@@ -5,41 +5,55 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * github.akams.cn 加速站中转 Release 下载规则（规则经线上页面与节点实测验证）。
+ * Release 安装包加速换通道规则（整合 github.akams.cn 与 moretools github-proxy 公开镜像节点池）。
  *
- * akams 前端本身负责选择加速节点，最终下载地址格式为：
- *   https://<节点域名>/<原始 GitHub Release 完整下载地址>
- * 节点列表写在其首页 HTML 的 label:"contribute",value:"..." 配置中；下载后必须校验 APK 文件头
- * （PK zip 魔数）与大小 / SHA-256，防止代理站返回 HTML 错误页被误当 APK 保存。
+ * 两个用户可理解的通道方法：
+ * - 加速换通道（CHANNEL_MIRROR_FIRST）：优先走加速镜像中转，持续过慢或失败自动换下一个加速节点，最后兜底直连；
+ * - 直连官方（CHANNEL_DIRECT_ONLY）：只直连官方下载地址，不经中转。
+ *
+ * 所有下载结果统一校验 ZIP 魔数（PK\x03\x04）、文件大小与 SHA-256，镜像返回 HTML 错误页不会误判为安装包。
  */
 object ReleaseMirrorAccelerator {
     const val AKAMS_HOME = "https://github.akams.cn/"
+    const val MORETOOLS_HOME = "https://www.moretools.app/zh-CN/github-proxy"
 
-    const val CHANNEL_AUTO = "auto"                 // 直连优先，失败自动走 akams 加速节点池（默认）
-    const val CHANNEL_MIRROR_FIRST = "mirror"       // 优先 akams 加速节点池，失败再试直连
-    const val CHANNEL_DIRECT_ONLY = "direct"        // 仅直连
+    const val CHANNEL_AUTO = "auto"                 // 旧版兼容保留（直连+加速回退）
+    const val CHANNEL_MIRROR_FIRST = "mirror"       // 加速换通道（默认）
+    const val CHANNEL_DIRECT_ONLY = "direct"        // 直连官方
 
     private const val PREFS = "zhaoxi_update_mirror"
     private const val KEY_CHANNEL = "channel_mode"
 
-    /** akams 首页当前推荐的 contribute 节点中实测可稳定下载 Release APK 的内置兜底节点（保持优选顺序）。 */
+    /** 慢速自动换通道阈值：连续两个 5 秒窗口平均速度低于约 120 KB/s 且剩余超过 256KB 即主动换下一通道。 */
+    const val MIN_AVG_SPEED_BYTES_PER_SEC = 120L * 1024L
+    const val SLOW_WINDOW_MS = 5_000L
+    const val SLOW_WINDOWS_BEFORE_SWITCH = 2
+
+    @Volatile private var cachedMoreToolsNodes: List<String>? = null
+    @Volatile private var moreToolsFetchedAtMs: Long = 0L
+    @Volatile private var cachedAkamsNodes: List<String>? = null
+    @Volatile private var akamsFetchedAtMs: Long = 0L
+
+    /** 内置优选节点池（cdn.gh-proxy.com 实测不走代理首块约 197 KB/s 最快排首位；含 moretools 优选节点与 akams 节点兜底）。 */
     val DEFAULT_NODE_HOSTS: List<String> = listOf(
+        "cdn.gh-proxy.com",
+        "github.cnxiaobai.com",
         "gh.dpik.top",
         "github.tbap.top",
-        "ghproxy.net",
-        "cdn.gh-proxy.com"
+        "gh-proxy.com",
+        "ghproxy.net"
     )
 
-    fun channelMode(ctx: Context): String =
-        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_CHANNEL, CHANNEL_AUTO) ?: CHANNEL_AUTO
+    fun channelMode(ctx: Context): String {
+        val raw = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CHANNEL, CHANNEL_MIRROR_FIRST)
+        return if (raw == CHANNEL_DIRECT_ONLY) CHANNEL_DIRECT_ONLY else CHANNEL_MIRROR_FIRST
+    }
 
     fun setChannelMode(ctx: Context, mode: String) {
-        val safe = if (mode in setOf(CHANNEL_AUTO, CHANNEL_MIRROR_FIRST, CHANNEL_DIRECT_ONLY)) mode else CHANNEL_AUTO
+        val safe = if (mode == CHANNEL_DIRECT_ONLY) CHANNEL_DIRECT_ONLY else CHANNEL_MIRROR_FIRST
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CHANNEL, safe).apply()
     }
 
-    /** 清洗节点输入为纯 host（支持用户填 https://xxx/ 或 xxx），非法返回 null。 */
     fun normalizeNodeHost(raw: String): String? {
         val h = raw.trim()
             .removePrefix("https://").removePrefix("http://")
@@ -49,14 +63,12 @@ object ReleaseMirrorAccelerator {
         return h
     }
 
-    /** 将原始 GitHub Release 下载地址拼接为节点中转地址；非 github.com 地址拒绝中转。 */
     fun buildMirrorUrl(nodeHost: String, githubDownloadUrl: String): String {
         val host = normalizeNodeHost(nodeHost) ?: return ""
         if (!githubDownloadUrl.startsWith("https://github.com/")) return ""
         return "https://$host/$githubDownloadUrl"
     }
 
-    /** 从 github.akams.cn 首页 HTML 中解析当前 contribute 推荐节点（按网站给出顺序）。 */
     fun parseContributeNodeHosts(html: String, limit: Int = 6): List<String> {
         val re = Regex(""""?label"?\s*:\s*"contribute"\s*,\s*"?value"?\s*:\s*"([^"]+)"""")
         val out = LinkedHashSet<String>()
@@ -68,24 +80,65 @@ object ReleaseMirrorAccelerator {
         return out.toList()
     }
 
-    /** 按通道模式排列候选下载 URL（直连 + akams 节点中转），供下载器逐个尝试。 */
+    /** 从 moretools github-proxy 页面的 font-mono 节点链接标签解析 https://<节点>/ 前缀地址（规则同为 节点域名/原始URL）。 */
+    fun parseMoreToolsNodeHosts(html: String, limit: Int = 12): List<String> {
+        val re = Regex("""<span[^>]*font-mono[^>]*>\s*(https://[A-Za-z0-9.-]+/)\s*</span>""")
+        val out = LinkedHashSet<String>()
+        for (m in re.findAll(html)) {
+            val h = normalizeNodeHost(m.groupValues[1]) ?: continue
+            out.add(h)
+            if (out.size >= limit) break
+        }
+        return out.toList()
+    }
+
+    /** 按模式返回候选 (通道标签, 下载 URL)。通道标签只用直白通用词（不暴露具体镜像站点品牌名）。 */
     fun candidateUrls(mode: String, githubApkUrl: String, mirrorNodes: List<String>): List<Pair<String, String>> {
         val directList: List<Pair<String, String>> = if (githubApkUrl.startsWith("https://")) listOf("直连" to githubApkUrl) else emptyList()
+        val seenHosts = LinkedHashSet<String>()
         val mirrors: List<Pair<String, String>> = mirrorNodes.mapNotNull { node ->
-            val u = buildMirrorUrl(node, githubApkUrl)
-            if (u.isBlank()) null else "akams 加速" to u
-        }
+            val norm = normalizeNodeHost(node) ?: return@mapNotNull null
+            if (!seenHosts.add(norm)) return@mapNotNull null
+            val u = buildMirrorUrl(norm, githubApkUrl)
+            if (u.isBlank()) null else "加速换通道" to u
+        }.take(10)
         return when (mode) {
             CHANNEL_DIRECT_ONLY -> directList
-            CHANNEL_MIRROR_FIRST -> (mirrors + directList)
+            CHANNEL_MIRROR_FIRST -> (mirrors + directList) // 加速节点优先自动换通道，全部失败再兜底直连
             else -> (directList + mirrors)
         }
     }
 
-    /** 拉取 github.akams.cn 首页推荐节点（失败静默返回空列表，调用方回退 DEFAULT_NODE_HOSTS）。 */
-    fun fetchAkamsPreferredNodes(timeoutMs: Int = 6000): List<String> {
+    /** 纯判定：当前窗口平均速度是否慢到需要主动切换下一通道。 */
+    fun shouldSwitchChannelForSlowness(avgBytesPerSec: Double, windowMs: Long, remainingBytes: Long): Boolean =
+        windowMs >= SLOW_WINDOW_MS && remainingBytes > 256L * 1024L &&
+            avgBytesPerSec in 0.0..MIN_AVG_SPEED_BYTES_PER_SEC.toDouble()
+
+    fun fetchMoreToolsPreferredNodes(timeoutMs: Int = 4500): List<String> {
+        val now = System.currentTimeMillis()
+        cachedMoreToolsNodes?.let { if (now - moreToolsFetchedAtMs in 0L until 6 * 3600_000L) return it }
         var conn: HttpURLConnection? = null
-        return runCatching {
+        val nodes = runCatching {
+            conn = (URL(MORETOOLS_HOME).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) Zhaoxi")
+            }
+            if (conn!!.responseCode != 200) return@runCatching emptyList()
+            val html = conn!!.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            parseMoreToolsNodeHosts(html, limit = 12)
+        }.getOrDefault(emptyList())
+        conn?.disconnect()
+        if (nodes.isNotEmpty()) { cachedMoreToolsNodes = nodes; moreToolsFetchedAtMs = now }
+        return nodes
+    }
+
+    fun fetchAkamsPreferredNodes(timeoutMs: Int = 4500): List<String> {
+        val now = System.currentTimeMillis()
+        cachedAkamsNodes?.let { if (now - akamsFetchedAtMs in 0L until 6 * 3600_000L) return it }
+        var conn: HttpURLConnection? = null
+        val nodes = runCatching {
             conn = (URL(AKAMS_HOME).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = timeoutMs
@@ -95,12 +148,12 @@ object ReleaseMirrorAccelerator {
             if (conn!!.responseCode != 200) return@runCatching emptyList()
             val html = conn!!.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             parseContributeNodeHosts(html, limit = 6)
-        }.getOrDefault(emptyList()).also {
-            conn?.disconnect()
-        }
+        }.getOrDefault(emptyList())
+        conn?.disconnect()
+        if (nodes.isNotEmpty()) { cachedAkamsNodes = nodes; akamsFetchedAtMs = now }
+        return nodes
     }
 
-    /** 读取文件头 4 字节是否为 ZIP/APK 魔数 PK\x03\x04（防把代理 404 HTML 页当成 APK）。 */
     fun isZipApkHeader(head: ByteArray): Boolean =
         head.size >= 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte() && head[2] == 0x03.toByte() && head[3] == 0x04.toByte()
 }

@@ -86,7 +86,7 @@ object ProjectCatalog {
             name = "悬浮译",
             tagline = "屏幕取词",
             detail = "系统级悬浮窗翻译工具：选中即译，支持整段与单词。需单独安装 APK 并授予「显示在其他应用上层」权限。",
-            url = com.zhaoxi.app.util.VaultTokens.F1,
+            url = "",
             embed = ProjectEmbed.DOWNLOAD,
             badge = "手机版",
             stages = listOf("大三", "大四", "研究生"),

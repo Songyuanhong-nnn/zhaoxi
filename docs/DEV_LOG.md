@@ -1181,3 +1181,72 @@ Android 16（API 36）模拟器**正式非调试签名包**实测 6/6 模块全�
 - **后台自动更新 E2E（如实记录已覆盖与未覆盖边界）**：
   - **已实测通过**：在正式非调试 v2.28.1 包（`versionName=2.28.1`）上冷启动 App 后，执行 `adb shell dumpsys jobscheduler` 确认系统任务已成功注册：`JobStatus{... #u0a270/318100 com.zhaoxi.app/.update.BackgroundUpdateJobService ... PERIODIC PERSISTED ...}`（24 小时周期、持久保留生效）；设置页「数据与更新 → 后台自动更新」开关行实测存在并可找到（`found 后台自动更新 row: True`）。单元测试 69 类 541 项全过（含 4 小时节流纯函数、JobInfo 非计量网络约束与通知 PendingIntent FileProvider 结构断言）。
   - **未完成项（如实说明，不冒充已测）**：为在沙箱内触发「旧版本自动下载线上 v2.28.1」闭环，曾本地临时构建 `versionName=2.28.0` 的测试包（测试后已立即恢复 `build.gradle.kts` 与正式产物备份，正式包指纹未变），但非 debuggable 正式包在模拟器上执行 `install -r -d` 被 Android 系统拒绝降级安装；随后用于系统安装器/通知栏联动的自动化脚本被运行环境沙箱安全策略拦截。按安全规则未再重试或绕过该类系统级脚本，因此**后台下载完成→系统通知点击→系统安装器覆盖安装**的端到端整机闭环未在模拟器内实跑完。其下载与安装底层复用的是已多次实测过的 `UpdateChecker.downloadApk`（已验证直连与镜像字节）与 `UpdateChecker.installApk`（已验证拉起系统安装器）共用函数，Job 调度与开关已实测生效。建议真机用户在下一版本发布时自然验证一次后台下载通知与一键安装。
+
+---
+
+## 2027-01-01（v2.28.2 (320) · 地球仪周边补全、星舰减负与反悔退款、日历双删、下载双通道与隐私清理）
+
+### 用户原始诉求与范围确认
+1. 地球仪除中国周边也要完整真实（「正儿八经的地球」），保留做得不错的中国疆域与南沙/台湾；座位贴图太小且穿模。
+2. 点火确认后 10 秒倒计时与讲话过程属于反悔期：返回自检、不扣任何工分、押金全额退还；倒计时一结束正式进入。
+3. 火箭点火初期推力未达加速度阈值无法上升的迟滞过程要体现；左下角宇航员不能干站着，要有动作。
+4. 小镇内不显示「星舰模式」；小屏只移动点哪里走哪里但实测点了没反应；去掉左下角常驻提示字。
+5. 晶石 9 档色带中位色往右移、后段区分度提升；晶石颜色严格按对应时长染色，每日磨损、约 7 天消失。
+6. 日历任务详情点删除需区分：①仅在 App 删除确认且不再读写；②手机日历和 App 都删除。
+7. 收起面板（如今日「最近安排」）不要每次打开自动展开；专注 section 每次进入默认小镇。
+8. 开源与支持按钮按下禁止跳转、只提示「敬请期待」，对应链接与可解码密文不准留在安装包/可解码文件中（运行期 `ExternalEntrySwitch` 原码保留方案被用户明确否决）。
+9. MCP 云端中转（share code 云端 MCP）默认必须没有、只有用户后期填写才显示生效且不外露（仅当 Agent 跑在云端服务器无法访问手机时才需要）。
+10. 追加①：免费体验 1 分钟卡片要说明白——本演练模式不收费，正式乘坐需要工分与专注时长门槛，工分去前面的像素小镇赚取。
+11. 追加②③：星舰模式眼花缭乱要节俭整洁、字少，具体信息放帮助文档；发射母港等处「合并同类项」去掉重复展开；**能选的功能一个不能少**。
+12. 追加④：把 `https://www.moretools.app/zh-CN/github-proxy` 加进下载加速池；下载方式写直白（「加速换通道」），不写一堆具体加速站名。
+
+### 根因定位
+- 地球周围空：`buildGlobeLandShapes` 用 `simplifiedContinents.drop(1)` 剔除了第 0 块亚欧大陆，导致俄罗斯/蒙古/印度/日韩/东南亚全部缺失；小地球还叠了与大地球重复的「中国/台湾/南沙群岛」文字标签。
+- 小屏点不动：`TownGame` 小屏 `pointerInput` 守卫写成 `if (landscape || !canCanvasTapInteract(landscape)) return`，小屏时条件恒真提前 return，100% 没执行下面的 `walkTo`。
+- 座位穿模与又小：160×100 贴图被 `drawTextureRect` 拉伸进扁矩，胶囊压贴图、下方独立价格文字压下一排贴图、配餐间固定偏移条侵入座位；后续优化又把标签放在格底导致宽间距小舱标签与贴图分离。
+- 反悔不退押金：押金在出票时已扣，`ignition` 的返回只改 `stage="preflight"` 不退款，也没接系统返回键与退后台 `ON_STOP`；取消后若回 `preflight` 而押金已退会造成 0 押点火漏洞（统一回 `ticket` 重出票，并在 `preflight.onIgnite` 加 `depositPaid<=0` 拦截）。
+- 推力积累缺失：旧 `thrustRamp = smoothstep(0, 0.012, p)` 基于时长比例（30 分钟航程要 21.6 秒才满推力）且火箭从 p=0 即上升，压台状态机缺失；`durationMin` 初值还是 25（低于最低 30 分钟规则）。
+- 晶石色偏与色带后段糊：`buildShard` 叠加纯度偏移（-46°）与文字哈希偏移；9 档色带按分钟跨度加权使第 5 档中心被挤在 17.5%，后段紫系 252–313° 只差 61° 同色阶；晶石 `epochMs` 已有但从未用于寿命。
+- 开源与支持密文残留：上一版用非 const `ExternalEntrySwitch` 刻意保留原跳转代码与 `VaultTokens` 密文供恢复，违背本次「包内不准有」的要求。
+- MCP 默认地址外露：`McpSync.DEFAULT_URL` 写死域名并在 `url()` 与 `setConfig()` 回填空白输入框，导致未配置也可点同步推到公共云，且按钮文案误写「默认开启」。
+- 免费体验说明与门槛脱节：`quoteRide` 忽略 `totalFocusMinutes` 参数，文案写 60 分但代码只查工分。
+
+### 主要改动文件
+- 新增：`rocket/WorldNeighborsMapData.kt`（含 `visibleScreenRuns` 地平线/经度跳变断开与 `viewCosine`）、`assets/world_neighbors_map.json`（Natural Earth / world-atlas 50m 公共领域数据离线精简烘焙，166 个国家地区、约 102 KB，剔除 156/158/344/446 避免与标准中国图冲突）、`rocket/IgnitionRegretPolicy.kt`、`rocket/RocketLiftoffPhysics.kt`、`rocket/SeatGridLayoutLogic.kt`、`focus/CrystalWearPolicy.kt`、`data/TaskDeletePolicy.kt`、`data/TaskDeleteExecutor.kt`、`sync/McpPrivacyLogic.kt`、`ui/screens/StarshipHelpDialog.kt`。
+- 删除：`data/ExternalEntrySwitch.kt`；`StarSupportCard` 与 `MatrixDownloadDialog` 旧跳转分支、`GitHubStarVerifier` 中 URL/网络方法、`VaultTokens` 的 A2/A3/A4/B3/E1/E2/F1 密文常量（保留自更新 API 与矩阵/电量直下与新闻所需的接口 token）。
+- 地球与标签：`StarshipSkyMap.kt` 邻国底色+国界线填充、EVEN_ODD 保留湖泊孔洞、中国 34 省亮绿+南海断续线、球面立体边缘明暗、邻国标签阈值 `viewCosine>=0.62`、卫星标签奇偶上下错位、小地球只画疆域填充与信标不画重复文字标签、母港卡右栏精简为「名称+一行经纬度」。
+- 星舰减负与可选功能保留：主页面删长段说明/副标题口号/重复目的地详情卡（并入默认收起的目的地展开面板内），新增右上角「? 说明」打开 `StarshipHelpDialog`（6 节完整规则）；R1–R4、四助推（缩为图标+名称+推力三行）、四母港、星图三模式、免费体验、时长快捷档与输入、34 目的地、选座与 5 档抵押全部保留可点。免费体验卡明确「本演练不收费」与「正式乘坐需工分+60 分（像素小镇赚）」；`quoteRide` 正式票（含邀请正式票）强制累计专注满 60 分钟 + 工分抵押，`freeTrial=true` 始终 0 押金可出票。默认时长初值与挂载钳制改为 30。
+- 选座贴图：`SeatGridLayoutLogic` 统一计算不重叠 cell、等比 1.6:1 的 tex 与紧贴其下的 label（贴图+标签作为整体格内垂直居中），Canvas 高度 640dp（体验小舱 430dp）。
+- 点火与起飞：`cancelIgnitionRefund` 经 `IgnitionRegretPolicy` 幂等退款（退 `refundFocusCoins` 与邀请码额度、清 `depositPaid`、回 `ticket`），接 `BackHandler` 与 `Lifecycle.Event.ON_STOP`（`rememberUpdatedState` 取最新回调防陈旧闭包）；`StageIgnitionCalloutView` 返回先置 `finished=true` 停 TTS；正式起飞后 `RocketLiftoffPhysics`（2.6s TWR=1.0、3.2s 锁扣全开、位移 dt^2.25 零初速缓加速、脐带摆杆提前收回）驱动场景、尾焰、烟雾与 HUD 实时推力/推重比/速度/台架状态；宇航员改为肩肘双段关节手臂，12 秒循环挥手/点发光平板/伸展竖拇指并配合头盔转动与面窗流光。
+- 小镇：删「🚀 星舰模式」按钮与 Dialog、删左下角常驻字；小屏守卫改为 `TownTapPolicy.smallScreenTapShouldWalk(landscape)`（非横屏恒 true），对齐 `drawScene` 相机与室内偏移、非镇室内边界改 `28..332/76..224`，只 `walkTo` 纯移动。
+- 晶石：`buildShard` 色相严格取 `crystalHueForMinutes(minutes)`；`CrystalWearPolicy` 寿命 7×24h，连续磨损（透明度、缩放、饱和度与风化裂纹），满 7 天从晶石台/架/计数中过滤消散（非破坏性保留底层时长统计），读取旧石按时长重染；`crystalBandWeights` 让第 5 档中心移到约 54%，`tierSwatchHsv` 拉开后段饱和度/明度，色带下方小字下移防贴边。
+- 日历双删：`TaskDeleteMode`（`APP_ONLY_KEEP_CALENDAR` / `BOTH_APP_AND_CALENDAR`）+ 任务详情三选弹窗（含取消）；`CalendarSync.unlinkKeepSystemEvent` 解除映射并记录 `unlinked_keep_cal_event_ids` 放手保护集（不删系统事件、`ownedEventIds` 继续排除它、同名查找与清理循环跳过它，永不更新/删除/复用）；`DeviceCalendarAutoSync.recordAppDeletionNoResync` 对任意来源写指纹黑名单 + `McpSync` 墓碑；「日历和 App 都删」在 IO 线程查 Instances 按标题+2 分钟容差并排除其它任务受保护事件后删除系统事件。`MainActivity` `TaskDetailSheet` `onDelete` 接 `TaskDeleteExecutor` 协程执行。
+- 默认状态：`TodayScreen` `highlight_open_key` 持久化、默认 `"__none__"` 收起（去掉 `?: nearestKey`）；`RhythmScreen` `focusMode` 改 `remember { mutableStateOf("town") }`（不用 `rememberSaveable`，不写 `mode_v2`），外部星舰免费体验入口临时覆盖保留。
+- 开源支持：`MainActivity` `onOpenRepo/onOpenReleases/onOpenSponsor` 均 `{ banner = "敬请期待" }` 不启动任何 `ACTION_VIEW`，移除 `releasesUrl/repoUrl/sponsorUrl` 变量与 `openTool` 外链分支。
+- MCP：`McpSync` 去 `DEFAULT_URL` 与硬编码云端域名，新增 `user_configured` 标记（旧版自动回填进 prefs 的默认地址因无此标记被视为未配置，自动屏蔽并强制 `auto=false`），`setConfig` 允许留空；`mcpPull/mcpPush` 未配置不发网络请求；地址输入框用 `McpPrivacyLogic.buildQuerySecretMask`（修复参数名漏写 bug 后精确 OffsetMapping）仅掩码敏感 query 值，Auth Token 用密码掩码，提供「显示/隐藏」切换，状态/banner 经 `redactForLogOrMessage` 脱敏；导览复制本机直连地址并启动本机服务。
+- 下载双通道：`ReleaseMirrorAccelerator` 默认 `CHANNEL_MIRROR_FIRST`（加速换通道），新增 `MORETOOLS_HOME` 与 `parseMoreToolsNodeHosts` / `fetchMoreToolsPreferredNodes`（内存缓存 6 小时），实测最快的 `cdn.gh-proxy.com` 与 moretools 优选 `github.cnxiaobai.com` 排内置池首位；`candidateUrls` 加速模式返回加速节点（标签统一「加速换通道」）+ 末尾直连兜底；`UpdateManager.downloadOneUrl` 新增慢速看门狗（每 5s 窗口平均速度 <120KB/s 连续 2 窗口且剩余 >256KB 主动抛异常换下一通道），读超时缩短到加速 12s/直连 16s；`UpdateSheet` 收敛为「加速换通道下载」「直连官方下载」两个一键按钮，去掉 akams 名字与重复按钮，保留附近高版本互传。
+
+### 测试与核验证据
+- **JVM 单测**：移走旧 XML 目录后全新跑 `testDebugUnitTest`，**70 个测试套件 / 555 项，0 失败 0 错误 0 跳过**，全新 XML 已归档 `测试XML_v2.28.2`；新增 `V2282FeaturesTest` 13 项（覆盖邻国多边形不含中国腹地/台湾/海南/南沙、球面断线防横穿、全火箭座位贴图与格/标签/配餐间零重叠、反悔幂等退款、推力压台与缓加速曲线、小镇小屏策略、晶石按时长染色与磨损寿命与重染、删除双模式匹配与保护、默认收起与默认小镇、包内无密文/无开关引用、MCP 掩码 OffsetMapping 单调有界、moretools 解析与慢速切换）。同步更新被用户新需求推翻的旧源码断言。
+- **APK 二进制密文与类扫描**：从 git HEAD 提取 7 个已删密文原串（A2/A3/A4/B3/E1/E2/F1）在最终 Release APK 全部 `classes*.dex` 中逐一检索 **0 命中**，`ExternalEntrySwitch` 字节串在 DEX 中 **0 命中**；新增行隐私禁词、第三方 copy 词与高德 Key 扫描 **0 命中**。
+- **模拟器 E2E（Medium Phone API 36，先装正式证书签名 Debug 包做 `run-as` 种子/读数，最后装回正式 Release 包验证非 debuggable）**：
+  - 默认与小镇：最近安排默认收起（无「收起∧」）、专注默认小镇、小镇无星舰入口与左下角常驻字；小屏点击地面后画面变化 321,140 px（静置基线 2,329 px）且未弹任何互动页；切到星舰再离开回专注自动回小镇。
+  - 星舰精简与地球：主页 4 组冗余长文案全部消失、`? 说明` 可点开帮助文档、母港卡无重复自转副标题、R1–R4 与 4 助推与免费体验全在。截图核实大地球含俄罗斯/蒙古/哈萨克斯坦/印度/日本等周边陆地与国界标签，小地球干净只剩疆域与信标、母港卡两行+四个纯名称按钮。
+  - 座位：流萤 6 席与瑶光 24 席实拍贴图大、保持比例、胶囊紧贴椅子下方、配餐间/喷管互不穿模；5 档抵押按钮完整可选。
+  - 点火反悔（真实押金）：初始 2000 工分、出票后扣押 100 剩 1900；倒计时中点「← 反悔取消」后 **精确退回 2000**；另开一轮按系统返回键同样 **精确退回 2000**；倒计时结束自然起飞后 `in_flight` 内押金 1900 仍正常扣押。
+  - 推力积累与宇航员：按 `T-xxs` 反推自然起飞时刻连拍 8 帧——第 1 帧推力 66%/推重比 0.66/速度 0.0 m/s/压台锁定，第 2 帧推力 96%/0.96 仍 0.0 m/s 压台，第 3 帧推力 100%/1.00 锁扣释放中，第 4 帧推力 102%/1.02/速度 3.0 m/s 释放升空；后期推力 132%/1.32、速度 24.4 m/s 爬升过塔，计时显示 30 分钟（29:59）。宇航员各帧呈现挥手、点平板、竖拇指不同动作。
+  - 日历双删（真实系统日历事件，Calendar ID 1）：A「日历删测甲A」选「仅从 App 删除（不再读写）」后 App 无、系统日历有，清 `last_run_ms` 强制重同步两遍后依然 App 无/系统有；B「日历删测乙B」选「手机日历和 App 都删除」后 App 与系统日历都为 0，强制重同步后仍 0/0。三选弹窗截图清晰。
+  - 开源支持与 MCP：三个按钮逐一点击，`topResumedActivity` 始终为 `com.zhaoxi.app/.MainActivity` 且界面显示「敬请期待」。MCP 弹窗云端中转输入框默认空串、显示「默认关闭」与「默认无 sharecode」；输入带 sharecode 测试链接后输入框语义文本为 `https://relay.example.com/mcp?sharecode=••••••`、整个 UI dump 无原密钥。
+  - 晶石：注入 25 分新石（故意写错色相 50）、90 分 3.5 天前石（错色相 50）、120 分 8 天前石，弹窗显示「共 2 颗」（8 天石已消失），新石显示青色、3.5 天石显示靛紫（按各自时长重染而非橙色），标签分别为「崭新 · 可存约 7 天」与「第 4/7 天 · 剩约 4 天」并有变淡/风化效果；9 档色带后段紫系层次拉开。
+  - 正式包回装验证：正式 `zhaoxi-v2.28.2.x86_64.apk` 覆盖安装成功，`run-as` 报 `package not debuggable`，启动后首页两个焦点槽均为收起状态。测试后模拟器已关闭。
+- **未覆盖边界（如实说明）**：
+  1. 新版「加速换通道」完整下载 31.5 MB 安装包的全链路未在模拟器里挂机跑完到安装器（实测了各节点首块 256KB 速度与 PK 头，其中 `cdn.gh-proxy.com` 不走代理实测约 197 KB/s；慢速切换阈值与候选顺序由纯函数单测覆盖）。
+  2. 后台 24 小时自动更新使用同一套 `downloadApk` 默认走加速换通道，未跨 24 小时挂机验证整机安装。
+  3. TTS 语音内容播放依赖设备 TTS 引擎可用性，无引擎时按设计退化为合成音效不崩溃（模拟器未逐个听辨音质，逻辑断言覆盖状态推进）。
+  4. 晶石 7 天磨损通过 3.5 天与 8 天真实毫秒时间差种子实测过滤与渐变表现，未真机连挂 7 个自然日。
+
+### 产物指纹与版本同步
+- arm64 `zhaoxi-v2.28.2.apk`：**31,558,118 B**，SHA-256 `8e63d2faab451eb54819f8549b903342ba6be072e5ac9404a5bb92668b603d15`（本地原始文件已归档至 D 盘档案 `02_历史安装包汇总/`）。
+- x86_64 `zhaoxi-v2.28.2.x86_64.apk`：**32,119,696 B**，SHA-256 `d9500b7c791ead3febb5ee07aeae59e0cde6906e2fe2f0b75accf28aac3067b1`。
+- 证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与历史一致，可覆盖安装）。版本同步 `build.gradle.kts` 320/2.28.2、`ProfileScreen` 日志 map 加 v2.28.2、`AppCoverBrandV2202Test`、三份 `app.js` `APP_VERSION='2.28.2'`（docs 与 iOS 字节一致）、两处 `sw.js` 与三处 `version.json`（iOS version.json 一并从旧 2.25.0 对齐）。
+- Git commit hash、tag、Release 链接与 CI/Pages 状态在发布完成后由 docs 补记提交写入。

@@ -16,7 +16,6 @@ import com.zhaoxi.app.sync.CalendarSync
 import com.zhaoxi.app.util.LinkResolver
 import com.zhaoxi.app.util.VaultTokens
 import com.zhaoxi.app.update.DirectProjectDownloader
-import com.zhaoxi.app.data.ExternalEntrySwitch
 import com.zhaoxi.app.data.ReminderClassifier
 import com.zhaoxi.app.focus.FocusTaskPicker
 import java.time.LocalTime
@@ -209,12 +208,14 @@ class V2250FeaturesTest {
         assertFalse(poorForLiuying.canIssue)
         assertTrue(poorForLiuying.insufficient)
 
-        val richLiuying = RocketFlightLogic.quoteRide(trialSeat, liuying, userCoins = 500, totalFocusMinutes = 0, inviteCredits = 0)
+        val richLiuying = RocketFlightLogic.quoteRide(trialSeat, liuying, userCoins = 500, totalFocusMinutes = 60, inviteCredits = 0)
         assertEquals(RocketFlightLogic.TicketMode.NORMAL_DEPOSIT, richLiuying.mode)
         assertTrue(richLiuying.canIssue && richLiuying.depositCoins >= 10)
 
-        val noFocusGate = RocketFlightLogic.quoteRide(stdSeat, chixiao, userCoins = 1000, totalFocusMinutes = 0, inviteCredits = 0)
-        assertTrue(noFocusGate.canIssue && noFocusGate.mode == RocketFlightLogic.TicketMode.NORMAL_DEPOSIT)
+        val focusGate = RocketFlightLogic.quoteRide(stdSeat, chixiao, userCoins = 1000, totalFocusMinutes = 0, inviteCredits = 0)
+        assertFalse("正式票需累计专注满 60 分钟", focusGate.canIssue)
+        val withFocus = RocketFlightLogic.quoteRide(stdSeat, chixiao, userCoins = 1000, totalFocusMinutes = 60, inviteCredits = 0)
+        assertTrue(withFocus.canIssue && withFocus.mode == RocketFlightLogic.TicketMode.NORMAL_DEPOSIT)
 
         val poor = RocketFlightLogic.quoteRide(stdSeat, chixiao, userCoins = 30, totalFocusMinutes = 120, inviteCredits = 0)
         assertTrue(poor.insufficient && !poor.canIssue)
@@ -223,7 +224,7 @@ class V2250FeaturesTest {
         // 邀请码有额度但默认不自动抵扣（默认交工分抵押），显式勾选后才走 INVITE_FREE
         val inviteDefault = RocketFlightLogic.quoteRide(stdSeat, chixiao, userCoins = 500, totalFocusMinutes = 60, inviteCredits = 1)
         assertEquals(RocketFlightLogic.TicketMode.NORMAL_DEPOSIT, inviteDefault.mode)
-        val byInvite = RocketFlightLogic.quoteRide(stdSeat, chixiao, userCoins = 0, totalFocusMinutes = 0, inviteCredits = 1, useInviteCredit = true)
+        val byInvite = RocketFlightLogic.quoteRide(stdSeat, chixiao, userCoins = 0, totalFocusMinutes = 60, inviteCredits = 1, useInviteCredit = true)
         assertEquals(RocketFlightLogic.TicketMode.INVITE_FREE, byInvite.mode)
         assertTrue(byInvite.canIssue && byInvite.depositCoins == 0)
 
@@ -334,7 +335,6 @@ class V2250FeaturesTest {
         assertTrue(LinkResolver.open(VaultTokens.A1).startsWith("https://api.github.com/repos/"))
         assertTrue(LinkResolver.open(VaultTokens.B1).endsWith("/MatrixReducer/releases/latest"))
         assertTrue(LinkResolver.open(VaultTokens.C1).endsWith("/BatteryLink/releases/latest"))
-        assertTrue(LinkResolver.open(VaultTokens.E1).length >= 5)
         val vaultSrc = readSrc("app/src/main/java/com/zhaoxi/app/util/LinkResolver.kt")
         assertFalse(vaultSrc.contains("songyuanhong", ignoreCase = true))
         assertFalse("LinkResolver.kt 不应直接出现明文个人 github 链接", Regex("https://(api\\.)?github\\.com/[A-Za-z0-9]").containsMatchIn(vaultSrc))
@@ -368,21 +368,20 @@ class V2250FeaturesTest {
         val catSrc = readSrc("app/src/main/java/com/zhaoxi/app/data/ProjectCatalog.kt")
         assertTrue("Battery Link 直下载项目已提供且不改变历史 all 列表", catSrc.contains("val batteryDownload") && catSrc.contains("battery_link"))
         val md = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/MatrixDownloadDialog.kt")
-        assertTrue(md.contains("ProjectDirectDownloadDialog(projectKey = \"matrix\"") && md.contains("LegacyMatrixDownloadDialogBody"))
+        assertTrue(md.contains("ProjectDirectDownloadDialog(projectKey = \"matrix\"") && !md.contains("LegacyMatrixDownloadDialogBody") && !md.contains("ACTION_VIEW"))
     }
 
-    // 12) 点 star/咖啡/仓库/打赏入口默认禁用显示「敬请期待」且原实现完整保留
+    // 12) v2.28.2：开源与支持只提示敬请期待且原跳转实现/开关/支持链接密文已从安装包源码物理移除
     @Test
     fun promoEntriesDisabledByDefaultWithOriginalImplementationKept() {
-        val sw = readSrc("app/src/main/java/com/zhaoxi/app/data/ExternalEntrySwitch.kt")
-        assertTrue(sw.contains("getBoolean(KEY_PROMO, false)") && sw.contains("敬请期待"))
+        assertFalse("运行期开关 ExternalEntrySwitch.kt 应已删除", java.io.File("src/main/java/com/zhaoxi/app/data/ExternalEntrySwitch.kt").exists() || java.io.File("app/src/main/java/com/zhaoxi/app/data/ExternalEntrySwitch.kt").exists())
         val star = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarSupportCard.kt")
-        assertTrue(star.contains("ExternalEntrySwitch.enabled(ctx)") && star.contains("敬请期待"))
-        assertTrue("Star 原功能代码保留未删", star.contains("openUrl(GitHubStarVerifier.HTML_URL)") && star.contains("checkByToken"))
+        assertTrue(star.contains("敬请期待") && !star.contains("openUrl") && !star.contains("ACTION_VIEW") && !star.contains("GitHubStarVerifier"))
         val prof = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/ProfileScreen.kt")
         assertTrue(prof.contains("\"请我喝一杯咖啡\"") && prof.contains("敬请期待") && prof.contains("onClick = { onOpenSponsor() }"))
         val main = readSrc("app/src/main/java/com/zhaoxi/app/MainActivity.kt")
-        assertTrue(main.contains("onOpenSponsor = {") && main.contains("Uri.parse(sponsorUrl)"))
+        assertTrue(main.contains("onOpenSponsor = { banner = \"敬请期待\" }") && !main.contains("sponsorUrl") && !main.contains("repoUrl") && !main.contains("releasesUrl"))
+        assertFalse("包内不再保留个人仓库/Release 页/赞助页/owner 密文 token", readSrc("app/src/main/java/com/zhaoxi/app/util/LinkResolver.kt").contains("const val A2") || readSrc("app/src/main/java/com/zhaoxi/app/util/LinkResolver.kt").contains("const val A4"))
     }
 
     // 13) 提醒与专注任务分类分流：携带/准点提醒 vs 作业/项目/截止
@@ -451,9 +450,9 @@ class V2250FeaturesTest {
     @Test
     fun openSourceSupportEntriesOpenAndMarkedComingSoonWithoutExposingUrls() {
         val main = readSrc("app/src/main/java/com/zhaoxi/app/MainActivity.kt")
+        assertTrue(main.contains("onOpenReleases = { banner = \"敬请期待\" }") && main.contains("onOpenRepo = { banner = \"敬请期待\" }") && main.contains("onOpenSponsor = { banner = \"敬请期待\" }"))
         for (key in listOf("releasesUrl", "repoUrl", "sponsorUrl")) {
-            assertTrue(main.contains("Uri.parse(" + key + ")"))
-            assertFalse("界面/banner 不得显示解密网址: " + key, main.contains("banner = " + key) || main.contains("banner = releasesUrl") || main.contains("banner = repoUrl"))
+            assertFalse("MainActivity 不得再引用或解析跳转网址: " + key, main.contains("Uri.parse(" + key + ")") || main.contains("val " + key + " ="))
         }
         val prof = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/ProfileScreen.kt")
         val rs = prof.indexOf("item(key = \"repo\") {")

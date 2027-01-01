@@ -87,8 +87,9 @@ class FocusResonanceOriginalityTest {
             purity = FocusPurity.STRUGGLE, selfReturns = 0, anchor = "推完公式 3-7", outcome = "", notes = emptyList()
         )!!
         assertNotEquals(a.facets, b.facets)
-        val hueDiff = abs(a.hue - b.hue).let { minOf(it, 360f - it) }
-        assertTrue("purity should shift hue meaningfully", hueDiff > 30f)
+        // v2.28.2 用户要求：晶石颜色严格按对应时长染色，纯度只影响切面等维度不改变时长色
+        assertEquals(AttentionResonance.crystalHueForMinutes(25), a.hue, 0.001f)
+        assertEquals(a.hue, b.hue, 0.001f)
 
         assertNull(AttentionResonance.buildShard(113L, epoch, 0, 25, FocusPurity.DEEP, 0, 0, "空", "", emptyList()))
 
@@ -160,7 +161,7 @@ class FocusResonanceOriginalityTest {
 
         val rhythm = readSrc("java/com/zhaoxi/app/ui/screens/RhythmScreen.kt")
         assertTrue(rhythm.contains("TownFocusFusionPanel("))
-        assertTrue(rhythm.contains("if (it == \"resonance\") \"town\" else it"))
+        assertTrue(rhythm.contains("mutableStateOf(\"town\")"))
         val ov = readSrc("java/com/zhaoxi/app/focus/FocusOverlay.kt")
         assertTrue(ov.contains("FocusEngine.recordDistraction"))
     }

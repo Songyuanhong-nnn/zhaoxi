@@ -169,6 +169,44 @@ object AttentionResonance {
 
     fun crystalTierForMinutes(minutes: Int): CrystalTier = crystalTiers[crystalTierIndexForMinutes(minutes)]
 
+    /**
+     * 9 档色带宽度权重（总和 100）。中位第 5 档「星蓝晶」中心位于约 54% 处（由旧版按分钟线性加权挤在 17.5% 处右移），
+     * 同时避免后段过宽挤压、前段过窄重叠。
+     */
+    val crystalBandWeights: List<Float> = listOf(13f, 11f, 12f, 12f, 12f, 11f, 10f, 10f, 9f)
+
+    /** 9 档晶体展示色（HSV 三元组）：前段青绿→青蓝清爽递进，后段蓝紫→亮紫罗兰→深紫→品紫红用饱和度/明度拉开对比。 */
+    val tierSwatchHsv: List<Triple<Float, Float, Float>> = listOf(
+        Triple(162f, 0.56f, 0.87f),
+        Triple(185f, 0.75f, 0.91f),
+        Triple(204f, 0.68f, 0.94f),
+        Triple(221f, 0.72f, 0.95f),
+        Triple(237f, 0.66f, 0.95f),
+        Triple(257f, 0.78f, 0.88f),
+        Triple(276f, 0.58f, 0.95f),
+        Triple(297f, 0.82f, 0.68f),
+        Triple(317f, 0.62f, 0.94f)
+    )
+
+    fun tierSwatchHsvForIndex(index: Int): Triple<Float, Float, Float> =
+        tierSwatchHsv[index.coerceIn(0, tierSwatchHsv.lastIndex)]
+
+    /** 色带上的指示圆点位置（0..1），与 crystalBandWeights 分段宽度严格对应。 */
+    fun bandIndicatorFraction(minutes: Int): Float {
+        val idx = crystalTierIndexForMinutes(minutes)
+        val tier = crystalTiers[idx]
+        val total = crystalBandWeights.sum()
+        val prior = crystalBandWeights.take(idx).sum()
+        val local = ((minutes - tier.minMinutes).toFloat() / (tier.maxMinutes - tier.minMinutes + 1).toFloat()).coerceIn(0f, 1f)
+        return ((prior + local * crystalBandWeights[idx]) / total).coerceIn(0f, 1f)
+    }
+
+    /** 晶石底部微光谱带色：围绕本次专注时长色相的小幅同色系波动，主色相不变。 */
+    fun bandHuesForDuration(minutes: Int): List<Int> {
+        val h = crystalHueForMinutes(minutes).toInt()
+        return List(CRYSTAL_TIER_COUNT) { idx -> (((h + (idx - 4) * 3) % 360) + 360) % 360 }
+    }
+
     /** 随时间严格单调递增的晶体色相（164° 青绿 → 318° 深紫，15–300 分钟跨度内持续偏紫）。 */
     fun crystalHueForMinutes(minutes: Int): Float {
         val m = minutes.coerceIn(1, 300)
@@ -266,15 +304,9 @@ object AttentionResonance {
         val cleanAnchor = anchor.trim().ifBlank { "自由专注" }.take(120)
         val facets = 4 + score / 12 // 4..12
         val heightRatio = (0.52f + 0.48f * (cleanMinutes.coerceIn(1, 120) / 120f))
-        val tierHue = crystalHueForMinutes(cleanMinutes)
-        val purityShift = when (purity) {
-            FocusPurity.DEEP -> 0f
-            FocusPurity.STEADY -> -12f
-            FocusPurity.STRUGGLE -> -46f
-        }
-        val hashShift = ((cleanAnchor.fold(0) { acc, c -> acc * 31 + c.code }) % 7 + 7) % 7 - 3
-        val hue = (((tierHue + purityShift + hashShift * 0.5f) % 360f) + 360f) % 360f
-        val bands = List(CRYSTAL_TIER_COUNT) { idx -> (((hue.toInt() + (idx - 3) * 12 + notes.size) % 360) + 360) % 360 }
+        // 晶石颜色严格按本次实际专注时长染色（不再叠加纯度或文字哈希偏移导致偏色）
+        val hue = crystalHueForMinutes(cleanMinutes)
+        val bands = bandHuesForDuration(cleanMinutes)
         return SpectrumShard(
             id = "shard_$sessionId",
             epochMs = epochMs,

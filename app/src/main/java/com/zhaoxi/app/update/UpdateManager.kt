@@ -42,7 +42,6 @@ class UpdateException(val zh: String, val en: String) : Exception(zh)
 /** GitHub Releases 应用内更新：检查最新正式版、校验下载、交给系统安装器。 */
 object UpdateChecker {
     val RELEASES_LATEST_URL: String get() = com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.A1)
-    val RELEASES_PAGE_URL: String get() = com.zhaoxi.app.util.LinkResolver.open(com.zhaoxi.app.util.VaultTokens.A3)
     /** 回前台时的自动检查间隔；手动检查不受此限制。 */
     const val AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
     private const val UA = "Zhaoxi-Android-Updater"
@@ -132,7 +131,7 @@ object UpdateChecker {
             notes = o.optString("body").ifBlank { "发现新版本，建议更新。" },
             apkUrl = apkUrl,
             apkSize = apkSize,
-            htmlUrl = o.optString("html_url").ifBlank { RELEASES_PAGE_URL },
+            htmlUrl = o.optString("html_url", ""),
             publishedAt = o.optString("published_at"),
             apkSha256 = apkSha256
         )
@@ -249,12 +248,30 @@ object UpdateChecker {
             conn.inputStream.use { input ->
                 part.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)
+                    var winStartMs = System.currentTimeMillis()
+                    var winBytes = 0L
+                    var slowWindows = 0
                     while (true) {
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n)
                         digest.update(buf, 0, n)
                         read += n
+                        winBytes += n
+                        val nowMs = System.currentTimeMillis()
+                        val elapsed = nowMs - winStartMs
+                        if (elapsed >= ReleaseMirrorAccelerator.SLOW_WINDOW_MS) {
+                            val avgSpeed = winBytes * 1000.0 / elapsed
+                            val remaining = if (expectedBytes > 0) (expectedBytes - read) else Long.MAX_VALUE
+                            if (ReleaseMirrorAccelerator.shouldSwitchChannelForSlowness(avgSpeed, elapsed, remaining)) {
+                                slowWindows++
+                                if (slowWindows >= ReleaseMirrorAccelerator.SLOW_WINDOWS_BEFORE_SWITCH) {
+                                    throw UpdateException("当前通道过慢（约 ${(avgSpeed / 1024).toInt()} KB/s），自动换下一通道", "Slow mirror, switching channel")
+                                }
+                            } else slowWindows = 0
+                            winStartMs = nowMs
+                            winBytes = 0L
+                        }
                         if (expectedBytes > 0) {
                             val pct = ((read * 100) / expectedBytes).toInt().coerceIn(0, 100)
                             if (pct != lastPct) {
@@ -296,10 +313,12 @@ object UpdateChecker {
             }
             if (target.exists()) target.delete()
 
-            // 组装节点池：优先拉 github.akams.cn 当前推荐节点，叠加内置实测可用节点兜底
+            // 组装加速换通道节点池：内置实测最快节点排最前，叠加 moretools github-proxy 与 akams 节点池（结果内存缓存 6 小时）
             val needMirror = channelMode != ReleaseMirrorAccelerator.CHANNEL_DIRECT_ONLY
-            val remoteNodes = if (needMirror) runCatching { ReleaseMirrorAccelerator.fetchAkamsPreferredNodes() }.getOrDefault(emptyList()) else emptyList()
-            val mergedNodes = (remoteNodes + ReleaseMirrorAccelerator.DEFAULT_NODE_HOSTS).distinct()
+            val topBuiltins = ReleaseMirrorAccelerator.DEFAULT_NODE_HOSTS.take(2)
+            val mtNodes = if (needMirror) runCatching { ReleaseMirrorAccelerator.fetchMoreToolsPreferredNodes() }.getOrDefault(emptyList()) else emptyList()
+            val akamsNodes = if (needMirror) runCatching { ReleaseMirrorAccelerator.fetchAkamsPreferredNodes() }.getOrDefault(emptyList()) else emptyList()
+            val mergedNodes = (topBuiltins + mtNodes + akamsNodes + ReleaseMirrorAccelerator.DEFAULT_NODE_HOSTS).distinct()
             val candidates = ReleaseMirrorAccelerator.candidateUrls(channelMode, release.apkUrl, mergedNodes)
 
             var lastError: String? = null
@@ -308,8 +327,8 @@ object UpdateChecker {
                     val isDirect = label == "直连"
                     downloadOneUrl(
                         url, part, release,
-                        connectMs = if (isDirect) 9_000 else 11_000,
-                        readMs = if (isDirect) 22_000 else 35_000,
+                        connectMs = if (isDirect) 8_000 else 6_000,
+                        readMs = if (isDirect) 16_000 else 12_000,
                         onProgress = onProgress
                     )
                     if (!part.renameTo(target)) {
@@ -325,8 +344,8 @@ object UpdateChecker {
                 }
             }
             throw UpdateException(
-                "直连与加速中转均未完成下载（$lastError）",
-                "Both direct and accelerated downloads failed ($lastError)"
+                "本次通道下载未完成（$lastError），可换另一种下载方式重试",
+                "Channel download failed ($lastError), please try the other download method"
             )
         }.onFailure {
             File(context.cacheDir, "updates").listFiles()?.filter { f -> f.name.endsWith(".part") }?.forEach { f -> f.delete() }

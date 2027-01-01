@@ -303,7 +303,7 @@ fun TaskDetailSheet(
     task: TaskItem,
     onDismiss: () -> Unit,
     onToggle: () -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (com.zhaoxi.app.data.TaskDeleteMode) -> Unit,
     onUpdate: (TaskItem) -> Unit,
     onOpenAi: (TaskItem, AiMode) -> Unit,
     onAddTasks: (List<TaskItem>) -> Unit = {},
@@ -313,27 +313,40 @@ fun TaskDetailSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var editing by remember(task.id) { mutableStateOf(false) }
-    // v2.24.0：从手机日历自动导入的日程删除前必须二次确认，确认后由 state 层写入持久防复活黑名单（不再从手机日历读回相同事件）
-    var confirmCalImportDelete by remember(task.id) { mutableStateOf(false) }
-    if (confirmCalImportDelete) {
+    // 删除必须区分：①仅从 App 删除且不再读写（手机日历保留、不再拉回）；②手机日历和 App 都删除；③取消
+    var deleteChoiceOpen by remember(task.id) { mutableStateOf(false) }
+    if (deleteChoiceOpen) {
         androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmCalImportDelete = false },
-            title = { Text("删除手机日历导入的日程？", fontFamily = Sans, fontWeight = FontWeight.Bold, color = Ink) },
+            onDismissRequest = { deleteChoiceOpen = false },
+            title = { Text("选择删除范围", fontFamily = Sans, fontWeight = FontWeight.Bold, color = Ink) },
             text = {
-                Text(
-                    "「${task.title}」（${task.date}${task.time?.let { " $it" } ?: ""}）是从手机日历自动载入的。\n\n确认后：① 从朝夕日程中删除；② 之后同步不会再从手机日历读取这条相同日程。\n\n（手机系统日历里的原事件会保留，不会被删除。）",
-                    fontFamily = Sans, fontSize = 13.sp, lineHeight = 19.sp, color = InkSoft
-                )
+                androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    Text("「${task.title}」（${task.date}${task.time?.let { " $it" } ?: ""}）", fontFamily = Sans, fontSize = 12.sp, color = Ink)
+                    com.zhaoxi.app.data.TaskDeleteMode.values().forEach { mode ->
+                        val isBoth = mode == com.zhaoxi.app.data.TaskDeleteMode.BOTH_APP_AND_CALENDAR
+                        androidx.compose.foundation.layout.Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isBoth) CoralSoft else com.zhaoxi.app.ui.theme.TealSoft)
+                                .border(1.dp, if (isBoth) Coral.copy(alpha = 0.5f) else com.zhaoxi.app.ui.theme.Teal.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                                .clickable {
+                                    deleteChoiceOpen = false
+                                    onDelete(mode)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(com.zhaoxi.app.data.TaskDeletePolicy.optionTitle(mode), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (isBoth) com.zhaoxi.app.ui.theme.CoralStrong else com.zhaoxi.app.ui.theme.Teal)
+                            Spacer(Modifier.height(4.dp))
+                            Text(com.zhaoxi.app.data.TaskDeletePolicy.optionDetail(mode), fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                        }
+                    }
+                }
             },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    confirmCalImportDelete = false
-                    onDelete()
-                }) { Text("确认删除且不再读取", fontFamily = Sans, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.CoralStrong) }
-            },
+            confirmButton = {},
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmCalImportDelete = false }) {
-                    Text("取消", fontFamily = Sans, color = InkSoft)
+                androidx.compose.material3.TextButton(onClick = { deleteChoiceOpen = false }) {
+                    Text("取消（不删除）", fontFamily = Sans, fontWeight = FontWeight.Bold, color = InkSoft)
                 }
             },
             containerColor = CardWhite
@@ -369,9 +382,7 @@ fun TaskDetailSheet(
                     task = task,
                     onEdit = { editing = true },
                     onToggle = onToggle,
-                    onDelete = {
-                        if (com.zhaoxi.app.data.DeviceCalendarAutoSync.isDeviceCalendarTask(task)) confirmCalImportDelete = true else onDelete()
-                    },
+                    onDelete = { deleteChoiceOpen = true },
                     onUpdate = onUpdate,
                     onOpenAi = onOpenAi,
                     onAddTasks = onAddTasks,

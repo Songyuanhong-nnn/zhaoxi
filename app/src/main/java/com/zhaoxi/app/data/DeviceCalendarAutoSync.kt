@@ -91,6 +91,18 @@ object DeviceCalendarAutoSync {
      * 用户在朝夕删除一条手机日历导入日程时立即写入持久防复活黑名单（不等下次同步才发现缺失）。
      * 同时记录映射 key 与内容指纹：即使手机云端重建日历事件换了新 eventId，相同日程也不会再被读回朝夕。
      */
+    /** 用户在删除确认框选择「仅从 App 删除（不再读写）」：对任何来源写入持久指纹黑名单，手机日历/系统同步绝不再拉回。 */
+    @Synchronized
+    fun recordAppDeletionNoResync(ctx: Context, task: TaskItem) {
+        val st = loadState(ctx)
+        val keysToRemove = st.records.filterValues { it.taskId == task.id }.keys
+        val nextRecords = st.records.filterKeys { it !in keysToRemove }
+        val nextRemovedKeys = (st.removedKeys + keysToRemove).distinct().takeLast(1500)
+        val fp = ScheduleDedup.fingerprintOf(task)
+        val nextFps = (st.removedFingerprints + fp).distinct().takeLast(1500)
+        saveState(ctx, DeviceCalendarImportPlan.ImportState(nextRecords, nextRemovedKeys, nextFps), lastSummary(ctx))
+    }
+
     @Synchronized
     fun recordManualDeletion(ctx: Context, task: TaskItem) {
         if (!isManualDeleteTrackedTask(task)) return
