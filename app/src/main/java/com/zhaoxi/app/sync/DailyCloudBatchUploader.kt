@@ -10,11 +10,10 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /**
- * 云端资源节省调度（v2.28.0）：
+ * 云端资源节省调度（v2.29.2 更新为统一 3 小时同步）：
  * - 使用时长在本地按天累计记录（纯 SharedPreferences，零网络请求，未登录也记录）；
- * - 排行榜分数/使用时长、自动全量云同步、设备心跳等「自动上传云端的数据」统一收口到
- *   每天晚上 21:00–21:59 这一个时段统一批量同步一次（每天最多成功一次），避免高频请求占用云端资源；
- * - 用户手动点击「立即同步 / 保存资料并同步 / 提交建议」仍即时执行，仍即时执行（工分按两端最大值对账；完整数据全量同步遵循 5 小时间隔）。
+ * - 自动同步（排行榜工分/使用时长、云快照、设备心跳）与手动同步共享同一个 3 小时节流窗口，任何两类同步之间都至少间隔 3 小时；
+ * - 21 点窗口函数保留仅作历史兼容查询，不再限制只有 21 点才能同步。
  */
 object DailyCloudBatchUploader {
     const val DAILY_UPLOAD_HOUR = 21
@@ -35,12 +34,11 @@ object DailyCloudBatchUploader {
     /** 纯逻辑：只有晚上 21 点这一小时才算统一上传时段（21:00:00–21:59:59）。 */
     fun isDailyUploadWindow(now: LocalDateTime): Boolean = now.hour == DAILY_UPLOAD_HOUR
 
-    /** 纯逻辑：位于 21 点窗口内、今天尚未成功统一上传、且距上次尝试超过节流间隔才触发。 */
+    /** 纯逻辑：距上次尝试/同步已满 3 小时（或从未同步）才触发自动上传；与手动同步共享 3 小时间隔。 */
     fun isDueForUpload(now: LocalDateTime, lastUploadDateIso: String, lastAttemptEpochMs: Long, nowEpochMs: Long = System.currentTimeMillis()): Boolean {
-        if (!isDailyUploadWindow(now)) return false
-        if (now.toLocalDate().toString() == lastUploadDateIso) return false
-        if (lastAttemptEpochMs > 0L && nowEpochMs - lastAttemptEpochMs in 0 until MIN_RETRY_GAP_MS) return false
-        return true
+        if (lastAttemptEpochMs <= 0L) return true
+        if (nowEpochMs < lastAttemptEpochMs) return true
+        return nowEpochMs - lastAttemptEpochMs >= CoinSyncPolicy.SYNC_INTERVAL_MS
     }
 
     /** 本地按天累计使用时长（秒），纯本地持久化，绝不发网络请求。 */
@@ -63,44 +61,35 @@ object DailyCloudBatchUploader {
     }
 
     fun statusText(ctx: Context, now: LocalDateTime = LocalDateTime.now()): String {
-        val lastAt = lastUploadAtMs(ctx)
+        val lastAt = maxOf(lastUploadAtMs(ctx), CloudSyncExtras.lastFullSyncAtMs(ctx))
         val lastStr = if (lastAt > 0L) {
             val dt = java.time.Instant.ofEpochMilli(lastAt).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
             dt.format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
-        } else "今天尚未上传"
+        } else "尚未同步过"
         val todaySec = localUsageSecondsForDay(ctx, now.toLocalDate().toString())
         val localMin = todaySec / 60
-        return when {
-            isDailyUploadWindow(now) && lastUploadDate(ctx) != now.toLocalDate().toString() -> "正在进入今晚 21:00 统一同步窗口 · 今日已本地记录使用 ${localMin} 分钟"
-            lastUploadDate(ctx) == now.toLocalDate().toString() -> "今晚已统一上传过 · 上次 $lastStr · 今日本地使用 ${localMin} 分钟"
-            else -> "今晚 21:00 统一同步（当前本地累计使用 ${localMin} 分钟） · 上次 $lastStr"
-        }
+        val cooldown = if (CloudSyncExtras.canRunCloudSyncNow(ctx)) "现在可同步" else CloudSyncExtras.remainingCloudSyncCooldownText(ctx)
+        return "所有云端同步每 3 小时最多 1 次（$cooldown） · 上次 $lastStr · 今日本地累计使用 ${localMin} 分钟"
     }
 
     /**
-     * 执行一次晚间 21:00 统一同步：工分最大值对账/排行榜分数/使用时长 + 云同步（若开启）或设备心跳（若未开全量）。
-     * 全部无致命异常后标记当天已上传；若云端吊销设备则同步本地跳过状态。
+     * 执行一次统一云端同步：受全局 3 小时节流门禁约束（手动/自动互斥），工分与排行榜工分一致对齐。
      */
     suspend fun uploadNow(ctx: Context, state: ZhaoxiState): String = withContext(Dispatchers.IO) {
         val appCtx = ctx.applicationContext
+        if (!CloudSyncExtras.canRunCloudSyncNow(appCtx)) {
+            return@withContext "云端同步每 3 小时最多 1 次，本次未发起网络请求（${CloudSyncExtras.remainingCloudSyncCooldownText(appCtx)}）"
+        }
         val nowMs = System.currentTimeMillis()
         prefs(appCtx).edit().putLong(KEY_LAST_ATTEMPT, nowMs).apply()
 
-        val scoreOk = runCatching {
-            CloudAuth.syncScore(
-                appCtx,
-                CloudAuth.boardName(appCtx).ifBlank { state.data.name },
-                state.data.focus.earned.toLong(),
-                CloudAuth.usageSec(appCtx),
-                state.data.focus.minutes.toLong(),
-                stage = state.data.profile.stage
-            )
-        }.getOrDefault(false)
+        // 先做钱包工分与排行榜对齐上传（三处写同一工分数值）
+        val scoreCoins = runCatching { CloudSyncExtras.syncWalletCoinsAndRank(appCtx, state) }.getOrNull()
 
         var syncMsg = ""
         var revoked = false
         if (CloudSyncExtras.autoSyncEnabled(appCtx)) {
-            val r = runCatching { CloudSyncExtras.fullSyncNow(appCtx, state, force = false) }.getOrNull()
+            val r = runCatching { CloudSyncExtras.fullSyncNow(appCtx, state, force = true) }.getOrNull()
             if (r != null) {
                 syncMsg = r.message
                 revoked = r.remoteRevoked
@@ -108,21 +97,21 @@ object DailyCloudBatchUploader {
         } else {
             val alive = runCatching { CloudSyncExtras.heartbeatDevice(appCtx) }.getOrDefault(true)
             if (!alive) { revoked = true; syncMsg = "本设备已被远程下线" }
+            CloudSyncExtras.markCloudSyncDone(appCtx)
         }
+
+        val doneAt = System.currentTimeMillis()
+        prefs(appCtx).edit()
+            .putString(KEY_LAST_DATE, LocalDate.now().toString())
+            .putLong(KEY_LAST_AT, doneAt)
+            .apply()
 
         if (revoked) {
             CloudAuth.setSkipped(appCtx, true)
-            prefs(appCtx).edit().putString(KEY_LAST_DATE, LocalDate.now().toString()).putLong(KEY_LAST_AT, System.currentTimeMillis()).apply()
             return@withContext (if (syncMsg.isNotBlank()) syncMsg else "设备已被远程下线")
         }
 
-        // 标记今天已完成 21:00 统一上传（本地数据已全部推送或尝试推送合并，避免 21 点窗口内反复写云端）
-        prefs(appCtx).edit()
-            .putString(KEY_LAST_DATE, LocalDate.now().toString())
-            .putLong(KEY_LAST_AT, System.currentTimeMillis())
-            .apply()
-
-        val scorePart = if (scoreOk) "使用时长与排行榜已统一上传" else "排行榜分数已记录待下次同步"
-        (if (syncMsg.isNotBlank()) "$scorePart；$syncMsg" else "$scorePart（多设备全量自动同步已按设置跳过，可手动点立即同步）")
+        val coinText = if (scoreCoins != null) "工分已与云端排行榜同步为 $scoreCoins" else "工分同步本次未成功（下轮 3 小时后重试）"
+        (if (syncMsg.isNotBlank()) "$coinText；$syncMsg" else coinText)
     }
 }

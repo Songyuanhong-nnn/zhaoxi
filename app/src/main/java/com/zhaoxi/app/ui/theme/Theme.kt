@@ -250,7 +250,7 @@ fun ZhaoxiTheme(content: @Composable () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(Unit) { UiFontScale.load(ctx) }
     val d = androidx.compose.ui.platform.LocalDensity.current
-    val scaledDensity = androidx.compose.ui.unit.Density(d.density, d.fontScale * UiFontScale.factor)
+    val scaledDensity = androidx.compose.ui.unit.Density(d.density, d.fontScale * UiFontScale.effectiveFactor)
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides scaledDensity) {
     MaterialTheme(
         colorScheme = ZhaoxiColors,

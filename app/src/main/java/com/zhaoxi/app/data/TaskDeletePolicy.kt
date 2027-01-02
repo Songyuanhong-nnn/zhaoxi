@@ -13,7 +13,15 @@ enum class TaskDeleteMode {
     BOTH_APP_AND_CALENDAR
 }
 
-data class CalEventLite(val eventId: Long, val title: String, val startMs: Long)
+data class CalEventLite(
+    val eventId: Long,
+    val title: String,
+    val startMs: Long,
+    val calendarId: Long = 0L,
+    val allDay: Boolean = false,
+    val writable: Boolean = true,
+    val deleted: Boolean = false
+)
 
 object TaskDeletePolicy {
     const val TITLE_TOLERANCE_MS = 120_000L
@@ -43,6 +51,44 @@ object TaskDeletePolicy {
 
     fun optionDetail(mode: TaskDeleteMode): String = when (mode) {
         TaskDeleteMode.APP_ONLY_KEEP_CALENDAR -> "只删除朝夕里的这条日程，之后不再读取、不再写入、不再被同步拉回；手机系统日历里的原事件保留不动。"
-        TaskDeleteMode.BOTH_APP_AND_CALENDAR -> "同时删除手机系统日历中对应的这条事件（同标题同时间），并删除 App 内日程、写入防复活标记不再同步回来。"
+        TaskDeleteMode.BOTH_APP_AND_CALENDAR -> "同时删除手机系统日历中已核实的这条对应事件（仅限存在且账户可写），核实删除后再移除 App 内日程并写入防同步复活标记。"
+    }
+
+    /** 规范化标题：去首尾空白、合并连续空白与零宽字符，避免导入清洗导致细微差异。 */
+    fun normTitle(s: String): String =
+        s.replace("\u200B", "").replace("\uFEFF", "").trim().replace(Regex("\\s+"), " ")
+
+    /**
+     * 纯逻辑：为「手机日历和 App 都删除」筛选真正可删的系统日历 eventId。
+     * 规则：
+     * 1) 已知精确映射 ID（CalendarSync.map 或导入表 sys:<eventId> 键）优先且权威，只要存在于可写日历且未被删即选中（允许本机改过标题）；
+     * 2) 未在映射表里的候选才回退「同标题 + 同日 + 时刻相差 ≤ 2 分钟（或本任务为全天）」保守匹配；
+     * 3) 排除其它任务已映射的事件、已删除行与只读日历账户（CALENDAR_ACCESS_LEVEL < CONTRIBUTOR 的 writable=false）；
+     * 4) 不拿 unlinked（放手保护集）一刀切拦截——用户本次明确点击「都删除」即代表解除本事件的放手保护。
+     */
+    fun selectDeletableBothIds(
+        task: TaskItem,
+        taskStartMs: Long,
+        knownSystemEventIds: Set<Long>,
+        otherTasksMappedIds: Set<Long>,
+        candidates: List<CalEventLite>
+    ): Set<Long> {
+        val out = LinkedHashSet<Long>()
+        val targetTitle = normTitle(task.title)
+        val zone = java.time.ZoneId.systemDefault()
+        val taskDay = task.localDate()
+        for (ev in candidates) {
+            if (ev.eventId <= 0L || ev.eventId in otherTasksMappedIds || ev.deleted || !ev.writable) continue
+            if (ev.eventId in knownSystemEventIds) {
+                out.add(ev.eventId)
+                continue
+            }
+            if (targetTitle.isBlank() || normTitle(ev.title) != targetTitle) continue
+            val evDay = java.time.Instant.ofEpochMilli(ev.startMs).atZone(zone).toLocalDate()
+            if (evDay != taskDay) continue
+            val timeOk = if (task.time == null) true else kotlin.math.abs(ev.startMs - taskStartMs) <= TITLE_TOLERANCE_MS
+            if (timeOk) out.add(ev.eventId)
+        }
+        return out
     }
 }

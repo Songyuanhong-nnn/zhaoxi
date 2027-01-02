@@ -52,8 +52,8 @@ class V2281BackgroundUpdateTest {
         assertTrue(prof.contains("title = \"后台自动更新\""))
         assertTrue(prof.contains("BackgroundUpdateScheduler.setEnabled(context, on)"))
         assertTrue(prof.contains("BackgroundUpdateScheduler.installApk") || prof.contains("UpdateChecker.installApk(context, f)"))
-        assertTrue(prof.contains("\"v2.29.1\" to"))
+        assertTrue(prof.contains("\"v2.29.2\" to"))
         val gradle = File("build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 322") && gradle.contains("versionName = \"2.29.1\""))
+        assertTrue(gradle.contains("versionCode = 323") && gradle.contains("versionName = \"2.29.2\""))
     }
 }

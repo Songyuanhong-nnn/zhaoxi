@@ -116,7 +116,7 @@ class V2220MotionAudienceGuestTest {
         val profile = read("src/main/java/com/zhaoxi/app/ui/screens/ProfileScreen.kt")
         assertTrue(profile.contains("使用人群与界面"))
         assertTrue(profile.contains("AudienceCatalog.all.forEach"))
-        assertTrue(profile.contains("Triple(1.45f"))
+        assertTrue(profile.contains("1.45f to \"特大\""))
         val tc = read("src/main/java/com/zhaoxi/app/ui/components/TaskComponents.kt")
         val cardSeg = tc.substring(tc.indexOf("fun TaskCard("), tc.indexOf("fun TaskDetailSheet("))
         assertTrue(cardSeg.contains("elderlyCard"))

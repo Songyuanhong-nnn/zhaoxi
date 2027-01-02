@@ -277,7 +277,7 @@ class V2282FeaturesTest {
         val zstate = src("java/com/zhaoxi/app/state/ZhaoxiState.kt")
         assertTrue(zstate.contains("deleteTaskAppOnlyNoResync") && zstate.contains("completeBothDeletedInApp"))
         val tc = src("java/com/zhaoxi/app/ui/components/TaskComponents.kt")
-        assertTrue(tc.contains("TaskDeleteMode.values()") && tc.contains("deleteChoiceOpen"))
+        assertTrue(tc.contains("TaskDeleteMode.APP_ONLY_KEEP_CALENDAR") && tc.contains("TaskDeleteMode.BOTH_APP_AND_CALENDAR") && tc.contains("deleteChoiceOpen") && tc.contains("bc.eventIds.isNotEmpty()"))
     }
 
     // 9) 折叠面板记忆收起状态；专注 section 每次进默认小镇

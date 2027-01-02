@@ -15,6 +15,12 @@ import java.util.zip.ZipFile
  * - SHA-256 流式校验工具与 IP 私网安全判断。
  */
 object PackageHandoffLogic {
+    /** 官方正式 Release 包的签名证书 SHA-256（自 v2.14.6 起所有正式包均为同一证书，不可变更否则无法覆盖升级）。 */
+    const val OFFICIAL_CERT_SHA256 = "bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd"
+
+    fun isOfficialCertHex(cert: String): Boolean =
+        isValidSha256Hex(cert) && cert.equals(OFFICIAL_CERT_SHA256, ignoreCase = true)
+
     const val PROTOCOL = "zx-pkg-handoff/1"
     const val HTTP_PORT_BASE = 48741
     const val HTTP_PORT_MAX = 48750
@@ -271,11 +277,25 @@ object PackageHandoffLogic {
         if (expectedSize <= 0L || actualSize != expectedSize) return "安装包大小与来源声明不一致，可能传输不完整"
         if (!isValidSha256Hex(actualSha) || !actualSha.equals(expectedSha, ignoreCase = true))
             return "安装包 SHA-256 完整性校验未通过，已丢弃"
-        if (!isValidSha256Hex(expectedCert) || !expectedCert.equals(myCert, ignoreCase = true))
-            return "签名证书指纹与本机不一致（非同一官方签名包），为保护本机数据已拒绝覆盖安装"
+        certCheckError(expectedCert, myCert)?.let { return it }
         if (incomingVersionCode < myVersionCode || (!allowSameVersion && incomingVersionCode == myVersionCode))
             return if (allowSameVersion) "安装包版本低于本机当前版本，安卓不允许降级覆盖安装"
             else "该安装包不是高于本机的新版本"
+        return null
+    }
+
+    /**
+     * 证书校验中文原因：区分「读不到证书」「本机不是官方签名包」「安装包与本机证书不一致」三种情况，
+     * 不再把解析失败笼统误报为“非同一官方签名包”。
+     * @param requireOfficialLocal 为 true 时要求本机当前运行包必须是官方正式签名（引擎实机校验用；纯单元测试默认 false 可传合成 hex）。
+     */
+    fun certCheckError(apkCert: String, myCert: String, requireOfficialLocal: Boolean = false): String? {
+        if (!isValidSha256Hex(myCert)) return "本机签名证书信息读取失败，请重新安装官方 Release 正式包"
+        if (requireOfficialLocal && !isOfficialCertHex(myCert))
+            return "本机安装的不是官方正式签名包（本机证书 ${myCert.take(10)}…），请先从官方 Release 下载安装官方包，再互传升级"
+        if (!isValidSha256Hex(apkCert)) return "安装包签名证书信息读取失败（无法确认签名），为保护数据已停止安装"
+        if (!apkCert.equals(myCert, ignoreCase = true))
+            return "签名证书指纹与本机不一致（安装包 ${apkCert.take(10)}…，本机 ${myCert.take(10)}…），非同一签名包，为保护数据已拒绝覆盖安装"
         return null
     }
 }

@@ -304,7 +304,8 @@ class V2270FeaturesTest {
     @Test
     fun astronautDockingLandingNewspaperAndSpaceBackgroundPresent() {
         val voy = mainSrc("ui/screens/StarshipVoyageView.kt")
-        assertTrue(voy.contains("头盔外壳") && voy.contains("橙色颈环") && voy.contains("outAlpha"))
+        assertTrue(voy.contains("头盔外壳") && voy.contains("橙色颈环"))
+        assertFalse("线稿轮廓 outAlpha/ocX 已按用户要求彻底删除", voy.contains("outAlpha") || voy.contains("ocX"))
 
         val land = mainSrc("ui/screens/StarshipLandingView.kt")
         assertTrue(land.contains("StageLandingDockingView") && land.contains("与空间站对接中") && land.contains("目的地着陆缓冲中"))

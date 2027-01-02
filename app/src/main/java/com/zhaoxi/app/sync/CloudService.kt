@@ -412,7 +412,8 @@ object CloudAuth {
                 put("name", sanitizeNickname(name).ifBlank { row?.optString("name") ?: "同学" })
                 put("stage", stage.trim().take(12).ifBlank { row?.optString("stage") ?: "" })
                 put("avatar", avatar.trim().take(8).ifBlank { row?.optString("avatar") ?: "" })
-                put("points", maxOf(points, row?.optLong("points") ?: 0L))
+                // points 列自 v2.29.2 起统一存钱包可用工分（与专注页一致），由调用方传入已对账后的目标值
+                put("points", points.coerceAtLeast(0L))
                 put("usage_sec", maxOf(usageSec, row?.optLong("usage_sec") ?: 0L))
                 put("focus_min", maxOf(focusMin, row?.optLong("focus_min") ?: 0L))
                 put("updated_at", isoNow())

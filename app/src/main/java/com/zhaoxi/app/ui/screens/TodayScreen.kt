@@ -376,37 +376,37 @@ fun TodayScreen(
                                 refreshTick = weatherRefreshTick,
                                 goalSlot = {
                                     Column(
-                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardWhite).padding(horizontal = 9.dp, vertical = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardWhite).padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
                                         Text(
                                             "今日目标",
-                                            fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = InkSoft,
+                                            fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkSoft,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             if (totalToday == 0) "—" else "$percent%",
-                                            fontFamily = Display, fontSize = if (elderlyUi) 23.sp else 20.sp, fontWeight = FontWeight.Bold, color = Ink,
+                                            fontFamily = Display, fontSize = if (elderlyUi) 24.sp else 21.sp, fontWeight = FontWeight.Bold, color = Ink,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis
                                         )
-                                        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
-                                            Box(Modifier.fillMaxWidth(animatedProgress.coerceIn(0f, 1f)).height(5.dp).clip(RoundedCornerShape(50)).background(Teal))
+                                        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
+                                            Box(Modifier.fillMaxWidth(animatedProgress.coerceIn(0f, 1f)).height(4.dp).clip(RoundedCornerShape(50)).background(Teal))
                                         }
                                         Text(
-                                            if (totalToday == 0) "暂无任务\n连续 $streak 天" else if (elderlyUi) "完成 $doneToday/$totalToday\n连续 $streak 天" else "完成 $doneToday/$totalToday · 连续 $streak 天",
-                                            fontFamily = Sans, fontSize = 10.sp, lineHeight = 13.sp, color = InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis
+                                            if (totalToday == 0) "暂无任务\n连签 $streak 天" else "完成 $doneToday/$totalToday\n连签 $streak 天",
+                                            fontFamily = Sans, fontSize = 11.sp, lineHeight = 14.sp, color = InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
                             )
                             // 签到与今日进度直接合并进天气卡底部横条：不再在页面下方单独占一个 section
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(6.dp))
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(TealSoft.copy(alpha = 0.55f)).padding(horizontal = 10.dp, vertical = 7.dp),
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(TealSoft.copy(alpha = 0.55f)).padding(horizontal = 11.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("今日进度 $doneToday/$totalToday · 连续签到 $streak 天", fontFamily = Sans, fontSize = if (elderlyUi) 12.sp else 10.5.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("今日进度 $doneToday/$totalToday · 连续签到 $streak 天", fontFamily = Sans, fontSize = if (elderlyUi) 13.sp else 12.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Spacer(Modifier.height(4.dp))
                                     Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(CardWhite)) {
                                         Box(Modifier.fillMaxWidth(animatedProgress.coerceIn(0f, 1f)).height(4.dp).clip(RoundedCornerShape(50)).background(Teal))
@@ -418,7 +418,7 @@ fun TodayScreen(
                                         .clickable(enabled = !checked, onClick = onCheckIn).padding(horizontal = 10.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(if (checked) "✓ 已签到" else "今日签到", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (checked) Teal else Lime, maxLines = 1)
+                                    Text(if (checked) "✓ 已签到" else "今日签到", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (checked) Teal else Lime, maxLines = 1)
                                 }
                             }
                         }
@@ -824,7 +824,7 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
                 Box(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                         .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(TealSoft, LimeSoft)))
-                        .padding(horizontal = 13.dp, vertical = 13.dp)
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -853,7 +853,7 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
                 Box(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                         .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(TealSoft, LimeSoft)))
-                        .padding(horizontal = 13.dp, vertical = 13.dp)
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(if (elderlyUi) 40.dp else 44.dp), contentAlignment = Alignment.Center) {
@@ -862,9 +862,9 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
                         Spacer(Modifier.width(7.dp))
                         Column(Modifier.weight(1.15f)) {
                             Text("${b.now.temp}°", fontFamily = Display, fontSize = if (elderlyUi) 28.sp else 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${AppLang.tr(b.now.text)} · ${AppLang.tr(b.city)}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("体感 ${b.now.feels}° · ${b.today.min}°/${b.today.max}° · 换城市", fontFamily = Sans, fontSize = 9.5.sp, color = Teal,
-                                maxLines = 2, lineHeight = 12.sp, overflow = TextOverflow.Ellipsis,
+                            Text("${AppLang.tr(b.now.text)} · ${AppLang.tr(b.city)}", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("体感 ${b.now.feels}° · ${b.today.min}°/${b.today.max}° · 换城市", fontFamily = Sans, fontSize = 11.sp, color = Teal,
+                                maxLines = 1, lineHeight = 14.sp, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.clickable { showCityPicker = true }.padding(top = 2.dp))
                         }
                         Spacer(Modifier.width(8.dp))
@@ -897,7 +897,7 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
                 }
             }
             }
-            Spacer(Modifier.height(11.dp))
+            Spacer(Modifier.height(8.dp))
             // 三小格：穿搭 / 带伞（含预计下雨时段，不用带显绿色） / 坐垫（提醒带纸巾或抹布擦水）
             val cushion = remember(b) { com.zhaoxi.app.weather.WeatherService.cushion(b) }
             val greenOk = if (CardWhite.red < 0.5f) androidx.compose.ui.graphics.Color(0xFF66BB6A) else androidx.compose.ui.graphics.Color(0xFF2E7D32)
@@ -932,31 +932,30 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
             val cards = listOf(
                 MiniInfo("穿搭", advice.headline, "", Ink, false),
                 MiniInfo("带伞", umbrellaValue, umbrellaSub, if (advice.umbrellaNeeded) Coral else greenOk, false),
-                MiniInfo("坐垫 · 点我看依据", cushionValue, cushionSub, cushionTint, true)
+                MiniInfo("坐垫 ›", cushionValue, cushionSub, cushionTint, true)
             )
-            Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 cards.forEach { c ->
                     Column(
                         Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp))
                             .background(if (c.isCushion && cushionExplain) TealSoft else Paper)
                             .then(if (c.isCushion) Modifier.clickable { cushionExplain = !cushionExplain } else Modifier)
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text(c.label, fontFamily = Sans, fontSize = 9.sp, color = InkFaint)
+                        Text(c.label, fontFamily = Sans, fontSize = 11.sp, color = InkSoft, maxLines = 1)
                         Spacer(Modifier.height(3.dp))
-                        Text(c.value, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = c.tint, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(c.value, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = c.tint, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (c.sub.isNotBlank()) {
-                            Text(c.sub, fontFamily = Sans, fontSize = 9.sp, color = if (c.isCushion) c.tint else InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                            Text(c.sub, fontFamily = Sans, fontSize = 10.5.sp, color = if (c.isCushion) c.tint else InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                         }
                     }
                 }
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "${cushion.title} · ${if (cushion.level != com.zhaoxi.app.weather.CushionLevel.DRY) cushion.gear else "无需带纸/布"}（点「坐垫」小格看原因）",
-                fontFamily = Sans, fontSize = 10.sp, color = if (cushion.level == com.zhaoxi.app.weather.CushionLevel.DRY) InkSoft else cushionTint, maxLines = 2
+                "${cushion.title} · ${if (cushion.level != com.zhaoxi.app.weather.CushionLevel.DRY) cushion.gear else "无需带纸/布"}（点坐垫格看依据）",
+                fontFamily = Sans, fontSize = 11.5.sp, color = if (cushion.level == com.zhaoxi.app.weather.CushionLevel.DRY) InkSoft else cushionTint, maxLines = 2
             )
             if (cushionExplain) {
                 Spacer(Modifier.height(8.dp))
@@ -972,16 +971,16 @@ private fun WeatherCard(todayTasks: List<TaskItem> = emptyList(), embedded: Bool
 
     Spacer(Modifier.height(6.dp))
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(enabled = !loading) { forceLocateNext = false; retry++ }.padding(horizontal = 4.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(enabled = !loading) { forceLocateNext = false; retry++ }.padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             (if (com.zhaoxi.app.weather.WeatherService.isManualCity(context)) "手动城市" else "自动定位") + " · " +
                 (if (updatedLabel.isNotBlank()) "更新于 $updatedLabel" else if (loading) "正在刷新天气…" else "待刷新") +
                 (if (failed) " · 网络不佳显示缓存" else ""),
-            fontFamily = Sans, fontSize = 9.5.sp, color = if (failed) Coral else InkFaint, maxLines = 1, modifier = Modifier.weight(1f)
+            fontFamily = Sans, fontSize = 10.5.sp, color = if (failed) Coral else InkFaint, maxLines = 1, modifier = Modifier.weight(1f)
         )
-        Text(if (loading) "刷新中…" else "↻ 刷新天气", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Teal)
+        Text(if (loading) "刷新中…" else "↻ 刷新天气", fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Teal)
     }
 
     if (showCityPicker) {

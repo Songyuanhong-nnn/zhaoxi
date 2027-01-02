@@ -227,7 +227,7 @@ object CloudSyncExtras {
         }
         CloudAuth.setAvatarEmoji(ctx, cleanEmoji)
         CloudAuth.setBoardName(ctx, cleanName)
-        CloudAuth.syncScore(ctx, cleanName, state.data.focus.earned.toLong(), CloudAuth.usageSec(ctx), state.data.focus.minutes.toLong(), stage = cleanStage, avatar = cleanEmoji)
+        CloudAuth.syncScore(ctx, cleanName, state.data.focus.coins.toLong(), CloudAuth.usageSec(ctx), state.data.focus.minutes.toLong(), stage = cleanStage, avatar = cleanEmoji)
         prefs(ctx).edit().putLong(K_LAST_PROF_TS, System.currentTimeMillis()).apply()
         CloudSyncBus.notifyChanged("资料已同步到云端")
         true to "昵称、头像与学段已同步到云端（其他设备登录后自动同步）"
@@ -349,7 +349,7 @@ object CloudSyncExtras {
         if (!CloudAuth.hasSession(ctx)) return@withContext CloudSyncResult(false, "当前为体验账号，云端同步受限，请先登录朝夕账号后再同步")
         syncMutex.withLock {
             val lastAt = prefs(ctx).getLong(K_LAST_FULL_SYNC, 0L)
-            if (!force && System.currentTimeMillis() - lastAt < 90_000L) return@withContext CloudSyncResult(true, "刚刚已同步过")
+            if (!force && !canRunCloudSyncNow(ctx)) return@withContext CloudSyncResult(true, "云端同步每 3 小时最多 1 次，本次已跳过；${remainingCloudSyncCooldownText(ctx)}")
 
             // 1. 心跳检查本机是否被远程下线
             val alive = heartbeatDevice(ctx)
@@ -435,7 +435,8 @@ object CloudSyncExtras {
             // 5. 资料也同步一遍（保证换设备昵称头像一致）
             val emoji = uiAvatarPrefs(ctx).getString("avatar_emoji", "").orEmpty()
             pushProfile(ctx, state, current.name.ifBlank { CloudAuth.boardName(ctx).ifBlank { "同学" } }, emoji, current.profile.stage)
-            prefs(ctx).edit().putLong(K_LAST_FULL_SYNC, System.currentTimeMillis()).apply()
+            syncWalletCoinsAndRank(ctx, state)
+            markCloudSyncDone(ctx)
             val summary = "工分已按两端最大值对齐为 ${current.focus.coins} · 已同步 ${current.tasks.size} 项任务日程 · ${current.diary.size} 篇日程本手记"
             CloudSyncBus.notifyChanged(summary)
             CloudSyncResult(true, summary)
@@ -489,52 +490,87 @@ object CloudSyncExtras {
     }
 
 
-    /** 手动点「同步」的统一入口：每次都做工分 max 对账；完整信息满 5 小时或今晚 21:00 窗口才全量同步。 */
-    suspend fun manualSyncEntry(ctx: Context, state: ZhaoxiState): CloudSyncResult = withContext(Dispatchers.IO) {
-        if (!CloudAuth.hasSession(ctx)) return@withContext CloudSyncResult(false, "当前未登录云端账号，本地数据已正常保存（登录后可跨设备同步）")
-        val beforeLocal = state.data.focus.coins
-        val afterCoin = reconcileCoinsOnly(ctx, state) ?: beforeLocal
-        val nowMs = System.currentTimeMillis()
-        val lastFull = lastFullSyncAtMs(ctx)
-        if (CoinSyncPolicy.canDoFullManualSync(nowMs, lastFull)) {
-            val r = fullSyncNow(ctx, state, force = true)
-            val nowCoins = state.data.focus.coins
-            return@withContext r.copy(message = "工分已按两端最大值对齐（${beforeLocal} → ${nowCoins}）；${r.message}")
-        }
-        val remain = CoinSyncPolicy.remainingCooldownMs(nowMs, lastFull)
-        val msg = "工分已对账对齐（本地工分 ${beforeLocal} → ${afterCoin}，按两端最大值）；完整资料与时长统计每 5 小时全量同步一次，距下次还需 ${CoinSyncPolicy.formatCooldownZh(remain)}（每晚 21:00 自动同步）"
-        CloudSyncResult(true, msg)
-    }
-
+    /** 所有云端同步共享的最近一次成功同步时间戳（与全量同步同一存储键，保证手动/自动/资料/排行榜互斥节流）。 */
     fun lastFullSyncAtMs(ctx: Context): Long = prefs(ctx).getLong(K_LAST_FULL_SYNC, 0L)
 
-    /** 轻量工分对账：只读写 user_profiles.prefs_json 中的 focus_coins 字段并取 max，双端写回同一值。 */
-    suspend fun reconcileCoinsOnly(ctx: Context, state: ZhaoxiState): Int? = withContext(Dispatchers.IO) {
-        val tk = token(ctx) ?: return@withContext null
-        val r = req("GET", "${tableUrl("user_profiles")}?select=prefs_json&limit=1", tk, null)
-        if (r.code !in 200..299) return@withContext null
-        val o = runCatching { JSONArray(r.body).optJSONObject(0) }.getOrNull()
-        val pj = if (o != null) runCatching { JSONObject(o.optString("prefs_json", "{}")) }.getOrElse { JSONObject() } else JSONObject()
-        val remoteCoins = pj.optInt("focus_coins", -1)
-        val mergedCoins = CoinSyncPolicy.mergeCoinsMax(state.data.focus.coins, maxOf(0, remoteCoins))
-        withContext(Dispatchers.Main) {
-            if (state.data.focus.coins != mergedCoins) {
-                state.applyCloudMergedData(state.data.copy(focus = state.data.focus.copy(coins = mergedCoins)))
-            }
-        }
-        pj.put("focus_coins", mergedCoins)
-        pj.put("focus_minutes_total", maxOf(state.data.focus.minutes, pj.optInt("focus_minutes_total", 0)))
-        pj.put("vuid", VirtualIdStore.vuid(ctx))
-        if (o == null) {
-            // 资料行尚未建立时交给 pushProfile 建立完整资料行（含 focus_coins）
-            pushProfile(ctx, state, state.data.name, "", state.data.profile.stage)
-        } else if (remoteCoins != mergedCoins || pj.optString("vuid", "") == "") {
-            val up = req("PATCH", "${tableUrl("user_profiles")}?limit=1", tk, JSONObject().put("prefs_json", pj.toString()).put("updated_at", isoNow()))
-            if (up.code !in 200..299) {
-                req("POST", "${tableUrl("user_profiles")}?on_conflict=owner_id", tk, JSONObject().put("prefs_json", pj.toString()), mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"))
-            }
-        }
-        mergedCoins
+    fun markCloudSyncDone(ctx: Context) {
+        prefs(ctx).edit().putLong(K_LAST_FULL_SYNC, System.currentTimeMillis()).apply()
     }
+
+    fun canRunCloudSyncNow(ctx: Context, nowMs: Long = System.currentTimeMillis()): Boolean =
+        CoinSyncPolicy.canDoFullManualSync(nowMs, lastFullSyncAtMs(ctx))
+
+    fun remainingCloudSyncCooldownText(ctx: Context, nowMs: Long = System.currentTimeMillis()): String {
+        val remain = CoinSyncPolicy.remainingCooldownMs(nowMs, lastFullSyncAtMs(ctx))
+        return "距下次可同步还需 ${CoinSyncPolicy.formatCooldownZh(remain)}"
+    }
+
+    /**
+     * 工分与云端排行榜同步（统一口径：专注 section 的钱包可用工分 focus.coins == rank_scores.points）：
+     * 比较本机钱包、云端排行榜工分、云端资料 prefs_json.focus_coins，取最大值后写回本地、rank_scores 与 user_profiles 三处同一数值。
+     */
+    suspend fun syncWalletCoinsAndRank(ctx: Context, state: ZhaoxiState): Int? = withContext(Dispatchers.IO) {
+        val tk = token(ctx) ?: return@withContext null
+        // 1) 读云端排行榜当前工分
+        val rRank = req("GET", "${tableUrl("rank_scores")}?select=points&limit=1", tk, null)
+        val rankPts = if (rRank.code in 200..299) runCatching { JSONArray(rRank.body).optJSONObject(0)?.optInt("points", -1) ?: -1 }.getOrDefault(-1) else -1
+        // 2) 读云端资料 focus_coins
+        val rProf = req("GET", "${tableUrl("user_profiles")}?select=prefs_json&limit=1", tk, null)
+        val profObj = if (rProf.code in 200..299) runCatching { JSONArray(rProf.body).optJSONObject(0) }.getOrNull() else null
+        val pj = if (profObj != null) runCatching { JSONObject(profObj.optString("prefs_json", "{}")) }.getOrElse { JSONObject() } else JSONObject()
+        val profCoins = pj.optInt("focus_coins", -1)
+
+        val target = CoinSyncPolicy.mergeWalletCandidates(state.data.focus.coins, rankPts, profCoins)
+        withContext(Dispatchers.Main) {
+            if (state.data.focus.coins != target) {
+                state.applyCloudMergedData(state.data.copy(focus = state.data.focus.copy(coins = target)))
+            }
+        }
+        val cur = state.data
+        // 3) 写回云端资料 focus_coins
+        pj.put("focus_coins", target)
+        pj.put("focus_minutes_total", maxOf(cur.focus.minutes, pj.optInt("focus_minutes_total", 0)))
+        pj.put("vuid", VirtualIdStore.vuid(ctx))
+        req("PATCH", "${tableUrl("user_profiles")}?limit=1", tk, JSONObject().put("prefs_json", pj.toString()).put("updated_at", isoNow()))
+        // 4) 写回云端排行榜工分（points 精确等于对齐后的钱包工分）
+        val rankOk = CloudAuth.syncScore(
+            ctx,
+            CloudAuth.boardName(ctx).ifBlank { cur.name }.ifBlank { "同学" },
+            target.toLong(),
+            CloudAuth.usageSec(ctx),
+            cur.focus.minutes.toLong(),
+            stage = cur.profile.stage,
+            avatar = uiAvatarPrefs(ctx).getString("avatar_emoji", "").orEmpty()
+        )
+        if (!rankOk) return@withContext null
+        target
+    }
+
+    /** 手动点「同步」统一入口：所有云端同步（工分/资料/排行榜/全量快照）每 3 小时最多执行 1 次。 */
+    suspend fun manualSyncEntry(ctx: Context, state: ZhaoxiState): CloudSyncResult = withContext(Dispatchers.IO) {
+        if (!CloudAuth.hasSession(ctx)) return@withContext CloudSyncResult(false, "当前未登录云端账号，本地数据已正常保存（登录后可跨设备同步）")
+        if (!canRunCloudSyncNow(ctx)) {
+            return@withContext CloudSyncResult(true, "所有云端同步统一每 3 小时最多 1 次，本次未发起网络请求；${remainingCloudSyncCooldownText(ctx)}")
+        }
+        val r = fullSyncNow(ctx, state, force = true)
+        if (r.ok) markCloudSyncDone(ctx)
+        r.copy(message = "已同步工分（与专注页和云端排行榜一致，当前 ${state.data.focus.coins} 工分）并合并最新日程资料。${r.message}")
+    }
+
+    /** 资料页手动/自动保存资料并上传云端的 3 小时节流入口。 */
+    suspend fun pushProfileThrottled(ctx: Context, state: ZhaoxiState, name: String, avatarEmoji: String, stage: String, avatarImgDataUrl: String? = null): Pair<Boolean, String> {
+        if (!canRunCloudSyncNow(ctx)) {
+            return false to "已保存在本机；云端资料同步每 3 小时最多 1 次，${remainingCloudSyncCooldownText(ctx)}"
+        }
+        val res = pushProfile(ctx, state, name, avatarEmoji, stage, avatarImgDataUrl)
+        if (res.first) {
+            syncWalletCoinsAndRank(ctx, state)
+            markCloudSyncDone(ctx)
+        }
+        return res
+    }
+
+    /** 轻量工分对账（供内部显式调用；对外所有同步入口已统一走 3 小时节流）。 */
+    suspend fun reconcileCoinsOnly(ctx: Context, state: ZhaoxiState): Int? = syncWalletCoinsAndRank(ctx, state)
 
 }

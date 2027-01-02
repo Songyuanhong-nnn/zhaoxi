@@ -105,8 +105,9 @@ class V2290SyncPrivacyCalendarTest {
 
         val t0 = 1_000_000L
         assertTrue(CoinSyncPolicy.canDoFullManualSync(t0, 0L))
-        assertFalse(CoinSyncPolicy.canDoFullManualSync(t0 + 4 * 3600_000L, t0))
-        assertTrue(CoinSyncPolicy.canDoFullManualSync(t0 + 5 * 3600_000L, t0))
+        assertEquals(3 * 3600_000L, CoinSyncPolicy.SYNC_INTERVAL_MS)
+        assertFalse(CoinSyncPolicy.canDoFullManualSync(t0 + 2 * 3600_000L, t0))
+        assertTrue(CoinSyncPolicy.canDoFullManualSync(t0 + 3 * 3600_000L, t0))
         assertEquals("4 小时", CoinSyncPolicy.formatCooldownZh(4 * 3600_000L))
         assertTrue(CoinSyncPolicy.formatCooldownZh(30 * 60_000L).contains("30 分钟"))
     }

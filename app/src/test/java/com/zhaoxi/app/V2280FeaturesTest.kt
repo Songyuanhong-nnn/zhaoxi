@@ -16,6 +16,7 @@ import com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer
 import com.zhaoxi.app.rocket.RocketFlightLogic
 import com.zhaoxi.app.sync.CalendarSync
 import com.zhaoxi.app.sync.DailyCloudBatchUploader
+import com.zhaoxi.app.sync.CoinSyncPolicy
 import com.zhaoxi.app.sync.McpSync
 import com.zhaoxi.app.town.TownInteractGate
 import com.zhaoxi.app.town.TownTapPolicy
@@ -389,11 +390,12 @@ class V2280FeaturesTest {
         assertFalse(DailyCloudBatchUploader.isDailyUploadWindow(java.time.LocalDateTime.of(2027, 1, 2, 0, 30)))
 
         val now23 = java.time.LocalDateTime.of(2027, 1, 2, 21, 5)
-        assertTrue(DailyCloudBatchUploader.isDueForUpload(now23, "2027-01-01", 0L, nowEpochMs = 10_000_000L))
-        assertFalse(DailyCloudBatchUploader.isDueForUpload(now23, "2027-01-02", 0L, nowEpochMs = 10_000_000L))
-        assertFalse(DailyCloudBatchUploader.isDueForUpload(java.time.LocalDateTime.of(2027, 1, 2, 14, 0), "", 0L, nowEpochMs = 10_000_000L))
-        assertFalse(DailyCloudBatchUploader.isDueForUpload(now23, "", 9_900_000L, nowEpochMs = 10_000_000L))
-        assertTrue(DailyCloudBatchUploader.isDueForUpload(now23, "", 9_000_000L, nowEpochMs = 10_000_000L))
+        val nowEp = 100_000_000L
+        val threeH = CoinSyncPolicy.SYNC_INTERVAL_MS
+        assertTrue(DailyCloudBatchUploader.isDueForUpload(now23, "", 0L, nowEpochMs = nowEp))
+        assertFalse(DailyCloudBatchUploader.isDueForUpload(now23, "2027-01-02", nowEp - threeH + 1L, nowEpochMs = nowEp))
+        assertTrue(DailyCloudBatchUploader.isDueForUpload(now23, "2027-01-02", nowEp - threeH, nowEpochMs = nowEp))
+        assertFalse(DailyCloudBatchUploader.isDueForUpload(java.time.LocalDateTime.of(2027, 1, 2, 14, 0), "", nowEp - 600_000L, nowEpochMs = nowEp))
 
         val ma = File("src/main/java/com/zhaoxi/app/MainActivity.kt").readText().replace("\r\n", "\n")
         val loopSeg = ma.substring(ma.indexOf("// 使用时长本地记录"), ma.indexOf("BackHandler(", ma.indexOf("// 使用时长本地记录")))
@@ -403,7 +405,7 @@ class V2280FeaturesTest {
         assertFalse("前台循环不得再每分钟自动全量上传", loopSeg.contains("fullSyncNow("))
         assertTrue("未登录时也要本地记录使用时长（循环不以 cloudLoggedIn 为前置 return）", !loopSeg.contains("if (!cloudLoggedIn) return@LaunchedEffect"))
         val af = mainSrc("ui/screens/AccountFeedbackScreens.kt")
-        assertTrue(af.contains("每晚 21:00 自动同步一次") && af.contains("DailyCloudBatchUploader.statusText"))
+        assertTrue(af.contains("每 3 小时最多 1 次") && af.contains("DailyCloudBatchUploader.statusText"))
     }
 
 

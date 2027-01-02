@@ -21,8 +21,8 @@ android {
         applicationId = "com.zhaoxi.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 322
-        versionName = "2.29.1"
+        versionCode = 323
+        versionName = "2.29.2"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -33,6 +33,9 @@ android {
                 storePassword = keystoreProps.getProperty("storePassword")
                 keyAlias = keystoreProps.getProperty("keyAlias")
                 keyPassword = keystoreProps.getProperty("keyPassword")
+                // 开启 v2 + v3 签名方案（minSdk 26 平台标准签名方案，证书指纹与历史官方包完全一致）
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
@@ -41,7 +44,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = if (hasReleaseKeystore) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            if (!hasReleaseKeystore) throw GradleException("缺少正式签名密钥库，已禁止用 debug 签名构建 Release 包")
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

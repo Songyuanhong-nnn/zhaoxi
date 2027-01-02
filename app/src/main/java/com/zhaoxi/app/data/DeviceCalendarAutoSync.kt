@@ -80,6 +80,21 @@ object DeviceCalendarAutoSync {
             .apply()
     }
 
+    /** 读取导入映射表中本任务对应的系统日历真实 eventId（来自 "sys:<eventId>:<date>" 键，精确不歧义）。 */
+    @Synchronized
+    fun importedSystemEventIdsForTask(ctx: Context, taskId: String): Set<Long> {
+        val st = loadState(ctx)
+        val out = LinkedHashSet<Long>()
+        for ((key, rec) in st.records) {
+            if (rec.taskId != taskId) continue
+            if (key.startsWith("sys:")) {
+                val id = key.removePrefix("sys:").substringBefore(":").toLongOrNull()
+                if (id != null && id > 0L) out.add(id)
+            }
+        }
+        return out
+    }
+
     fun isDeviceCalendarTask(task: TaskItem): Boolean =
         task.source == DeviceCalendarImportPlan.SOURCE_DEVICE || task.id.startsWith("dc_")
 

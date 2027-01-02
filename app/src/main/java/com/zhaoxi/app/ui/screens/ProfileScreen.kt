@@ -223,7 +223,7 @@ fun ProfileScreen(
                 avatarPrefs.edit().putString("avatar_photo", saved).putString("avatar_emoji", "").apply()
                 onBanner("头像已更新，正在同步到云端账号")
                 if (com.zhaoxi.app.sync.CloudAuth.hasSession(context)) {
-                    profileScope.launch { com.zhaoxi.app.sync.CloudSyncExtras.pushProfile(context, state, state.data.name.ifBlank { "同学" }, "", state.data.profile.stage, avatarImgDataUrl = "") }
+                    profileScope.launch { com.zhaoxi.app.sync.CloudSyncExtras.pushProfileThrottled(context, state, state.data.name.ifBlank { "同学" }, "", state.data.profile.stage, avatarImgDataUrl = "") }
                 }
             } else onBanner("读取图片失败，换一张试试")
         }
@@ -915,7 +915,7 @@ fun ProfileScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf(Triple(1f, "标准", "100%"), Triple(1.18f, "舒适", "118%"), Triple(1.35f, "长辈大字", "135%"), Triple(1.45f, "特大", "145%")).forEach { (f, label, pct) ->
+                            listOf(1f to "标准", 1.18f to "舒适", 1.35f to "长辈大字", 1.45f to "特大").map { (f, label) -> Triple(f, label, "${(f * com.zhaoxi.app.ui.theme.UiFontScale.BASE_BOOST * 100).toInt()}%") }.forEach { (f, label, pct) ->
                                 val on = kotlin.math.abs(com.zhaoxi.app.ui.theme.UiFontScale.factor - f) < 0.03f
                                 Column(
                                     Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) InkSolid else PaperDeep)
@@ -1306,6 +1306,7 @@ fun ProfileScreen(
     if (showWhatsNew) {
         val notes = listOf(
             "v2.22.0" to "英语阅读改为系统按有效前台时长、阅读覆盖与理解自测自动判定完成（后台暂停计时，无手动打卡）；日历与今日同一节日/生日只显示一次（物件导览内嵌到节日卡片上）；小镇烟花天景归入建筑后层修复与框穿模、移除中央许愿池、节日标题移出画面中央；接入现实天气具象化（下雨打伞、下雪穿厚呼白气、冰雹护头逃跑、大风流线落叶、多层软雾）与居民行为；模拟测试弹窗全部改为纯虚构脱敏数据并直接弹朝夕自家确认窗；新增微信/支付宝消费线索识别（过滤广告收款退款），经确认弹窗后记入记账。",
+            "v2.29.2" to "①签名与版本互传：正式包统一官方证书签名（v2+v3 官方签名方案齐开，构建时严禁回退 debug 签名）；修复部分国产机型解析临时文件后缀拿不到证书导致误报「非同一官方签名」的问题，互传与在线更新均用 .apk 临时后缀读取证书并与本机及官方证书双重比对，本机若为非官方调试包会明确提示。②星舰：开火箭后固定舱内视角（去掉舱外/舱内切换按钮），彻底删除画面里多余的飞机状线稿轮廓。③工分与同步：专注页钱包工分与云端排行榜工分榜统一口径，同步时比较两端与资料缓存取最大值并写回同一数值；所有云端同步（手动立即同步、自动同步、工分、排行榜、资料保存）统一限制每 3 小时最多 1 次。④日历同步删除：「手机日历和 App 都删除」只在手机日历真实含有该事件且所在日历账户可写时才显示，按精确事件 ID 删除并回查确认成功后才移除 App 内条目；手机日历里没有的纯本机日程只提供「仅从 App 删除」。⑤全局字体默认放大 1 号（约 +12%），今日页天气、穿搭/带伞/坐垫与今日进度卡压缩多余留白并放大原本偏小文字。",
             "v2.29.1" to "①附近版本互传与蓝牙升级：「我的 → 数据与更新 → 附近版本互传」所有已安装设备随时可直接打开，装好新版的手机也能一键查看并分享安装包；WiFi/热点增加多网卡与子网搜索，搜不到时可手动输对方 IP 连接；蓝牙支持一键授权开启蓝牙并自动开启共享监听、可随时关闭，支持扫描附近手机并在拉取前先显示对方版本号与架构再拉取，包名/签名/哈希校验保持不变。②星舰体验升级：移除舱内蓝牙简报，新增「好友组队一起升空」——伙伴加入时只领取一次编队航线卡，起飞后各自开启飞行模式在本机独立运行，飞行中互不传数据；手动中止航程须二次确认后才会执行；出票、安检与结算文案精简为清晰产品用语；登舱自动安检缩短至约 1.3 秒并可一键完成。③所有文字、数字与颜色变化一律直接显示，不再带缩放或渐隐动画（点火倒计时与飞行遥测同样直变）。④空间站对接与外观修正：天宫/ISS 对接对准舱体底部对接口并按舱体宽度贴合对接环，轨道泊位/望远镜目的地改为伴飞入位不再硬撞目标；移除舱外跟拍右侧多余线稿。⑤日历与云同步防复活：本地删除任务记录删除标记并随云同步共享，已删除或系统日历已不存在的条目不再从云端或本地重复拉回；日历读取异常时保留现有数据不误清理。",
             "v2.29.0" to "最近安排跨日期常显（下次最近项，与选中日期无关）；①本机 NLP 智能拆解重构：量词只与数词绑定剥离，根治「完成项目书」被切成「目书」，新增对象词库与独立对象字段，「晚上」按常见时段窗口 20:00–22:00 呈现且仍为可手动勾选任务（不是到点自动结束的进程），并经免费模型评测集测试；②工分双端取最大值同步：每次点同步做工分 max 对账，完整资料与时长统计每晚 21:00 自动同步或每满 5 小时手动全量同步；③彻底停用云端 MCP 中转（云端服务已下线），MCP 设置只保留 127.0.0.1 本机直连地址一键复制；④手机日历来源真实性治理：严格只导入系统日历可见日历日程，系统日历已删除/隐藏的孤儿镜像自动清理、用户改过的不删仅摘除日历标签，云同步不再跨设备灌入本机日历镜像；⑤隐私升级虚拟 ID（VUID）标识云端资料与 AI 请求，送云端模型前脱敏手机号/邮箱/学号/昵称；⑥套餐订单改为无 random、不落库的非真实模拟商业体验单（DEMO- 单号不扣费），免费 AI 每日额度保留；⑦Section 切换改为轻快纯淡入不横移不缩放；⑧星舰免费体验按钮移到标题旁，体验跳过开头说明弹窗，但同样强制执行飞行模式/关 WiFi/关移动数据硬自检与飞行中网络违规守卫，四款火箭模型体验中也可任选；安检提速并可一键完成；点火去掉前面长口令直接 10..1 报数后点火进入推力爬升；⑨火箭模型按非透明区裁剪放大绘制，选火箭卡配大模型图标与当前型号模型预览卡，点火页画立架大火箭，在飞默认舱外跟拍大模型全程可见且可一键切舱内视角、左下角宇航员持续动作。",
             "v2.28.2" to "①两颗地球仪补全世界周边国家陆地与国界，保留标准中国 34 省疆域并去重复标签；②星舰界面精简、规则收进「? 说明」帮助弹窗且可选功能不减，免费体验明确不收费、正式乘坐需工分+60分钟专注（去像素小镇赚）；③选座贴图放大防穿模；④点火倒计时反悔期全额退押金不扣分；⑤推力积累压台与缓加速过程、宇航员动作；⑥小镇去星舰入口与常驻字、小屏点哪走哪；⑦晶石按时长染色、每日磨损约 7 天消散、色带优化；⑧删除日程可选仅删 App 不再读写或连同手机日历删除；⑨最近安排记忆收起、专注默认小镇；⑩开源与支持只提示敬请期待且无包内链接密文；⑪MCP 云端中转默认空地址、参数掩码；⑫更新下载简化为「加速换通道」与「直连官方」两种方式，慢速自动换通道。",
@@ -1591,7 +1592,7 @@ fun ProfileScreen(
                             avatarEmoji = em; avatarPhoto = ""
                             com.zhaoxi.app.sync.CloudAuth.setAvatarEmoji(context, em)
                             if (com.zhaoxi.app.sync.CloudAuth.hasSession(context)) {
-                                profileScope.launch { com.zhaoxi.app.sync.CloudSyncExtras.pushProfile(context, state, state.data.name.ifBlank { "同学" }, em, state.data.profile.stage, avatarImgDataUrl = "") }
+                                profileScope.launch { com.zhaoxi.app.sync.CloudSyncExtras.pushProfileThrottled(context, state, state.data.name.ifBlank { "同学" }, em, state.data.profile.stage, avatarImgDataUrl = "") }
                             }
                             avatarPrefs.edit().putString("avatar_emoji", em).putString("avatar_photo", "").apply()
                             showAvatarPicker = false
@@ -1653,7 +1654,7 @@ fun ProfileScreen(
                             state.setName(draft)
                             val emNow = avatarPrefs.getString("avatar_emoji", "") ?: ""
                             if (com.zhaoxi.app.sync.CloudAuth.hasSession(context)) {
-                                profileScope.launch { com.zhaoxi.app.sync.CloudSyncExtras.pushProfile(context, state, draft, emNow, state.data.profile.stage, avatarImgDataUrl = "") }
+                                profileScope.launch { com.zhaoxi.app.sync.CloudSyncExtras.pushProfileThrottled(context, state, draft, emNow, state.data.profile.stage, avatarImgDataUrl = "") }
                             }
                             showNameDialog = false
                             onBanner("昵称已更新为「${draft.trim()}」")

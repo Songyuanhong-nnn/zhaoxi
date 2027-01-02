@@ -1383,3 +1383,77 @@ Android 16（API 36）模拟器**正式非调试签名包**实测 6/6 模块全�
 - Release 资产：arm64 id `988164929`（31,590,886 B，SHA-256 `5877a0f22e48ad302a442a3c8b879600579f637c304ead31be816a2fd480ef02`）、x86_64 id `988165786`（32,152,464 B，SHA-256 `bdb6bcc35eeefb78f72630c71fba5d3f30bf7fd54dbc048e856a7ff0b38a45fc`）。`/releases/latest` 已指向 `v2.29.1`，资产列表首个 `.apk` 为 arm64。
 - GitHub Actions：CI（main，`119d2f6b`，run `53262769493`）`success`；macOS DMG（tag `v2.29.1`，run `53262777698`）`success`；Pages（run `53262768066`）`success`。线上 Pages `webapp/app.js` 已核验 `APP_VERSION='2.29.1'`，`webapp/version.json` 为 `2.29.1`。
 - 签名证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与 v2.29.0 一致，可直接覆盖安装）。
+
+
+## 2027-01-02（v2.29.2 签名误报根治/固定舱内去线稿/工分排行同步与 3h 统一节流/日历同步真删/全局字体与今日卡紧凑）
+
+### 用户诉求（同一轮五项合并）
+1. 应用签名在其他手机上提示「签名证书指纹与本机不一致（非同一官方签名包），为保护数据已拒绝覆盖安装」，怀疑没有合法签名。
+2. 星舰开火箭后只需舱内视角、不要切换；画面里跟飞机模型一样的轮廓删掉。
+3. 工分同步指专注 section 的工分与云端存储排行榜工分不一致，需要同步；并且所有同步限制 3 小时 1 次。
+4. 在朝夕里选「手机日历和 App 同步删除」某进程时手机日历里没删；能同步删除的必须是手机日历含有的，否则点同步删除没用。
+5. 整个应用字体再大 1 号，今日页天气/穿搭/带伞/坐垫与今日进度框内小字看不清、留白多，放大字号并压缩框体保证美观紧凑信息量适中。
+
+### 签名事实核查与根因（先查清事实再改）
+- 事实核查：用 `keytool` 与 `apksigner verify --verbose --print-certs` 核实 `keystore/zhaoxi-release.jks`（alias `zhaoxi`）：自签名 RSA 2048 / SHA384withRSA 证书，有效期 2026-12-22 至 2054-05-09（27 年有效），SHA-256 指纹 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（头 `bcee788b15bf`），与 v2.14.6 仓内包及 v2.22.0–v2.29.1 全部 24 个历史归档 APK 指纹完全一致。Android 安装签名本就采用自签名证书（不要求 CA 签发），v2+v3 是 minSdk≥24 的标准签名方案。
+- 误报「非同一官方签名包」的真实代码根因：
+  1) 互传 HTTP/蓝牙接收临时文件命名为 `*.apk.part`，`inspectApkFile` 直接对 `.part` 后缀调 `PackageManager.getPackageArchiveInfo`：AOSP 模拟器能解析，但部分国产 ROM 对非 `.apk` 后缀文件不返回 `signingInfo`/`signatures`，证书算出来为空串，旧 `verifyEligibility` 统一报「非同一官方签名包」；
+  2) 拉包路径 `receiveStreamToApk` 的 `myCert` 参数实参传的是对方自报的 `peer.certSha256` / 蓝牙头 `cert` 字段，而非本机证书 `myCertSha256(ctx)`；
+  3) 证书提取优先取 `signingCertificateHistory`（证书轮换历史首项可能与当前签名者不同），无 `GET_SIGNATURES` 兜底，错误文案把「空证书解析失败」和「不同证书」混为一谈；
+  4) `app/build.gradle.kts` 在 `!hasReleaseKeystore` 时静默 `signingConfigs.getByName("debug")` 打 Release，源码克隆/Android Studio 直跑的 debug 签名包（同包名 `com.zhaoxi.app`）流入其他手机后与官方包冲突。
+- 修复：
+  - 内置 `PackageHandoffLogic.OFFICIAL_CERT_SHA256` 常量（脚本从本机正式密钥库计算真实 64hex 写入）与 `certCheckError(apkCert, myCert, requireOfficialLocal)` 三分支中文提示（证书读取失败 / 本机非官方正式签名包 / 证书指纹与本机不一致）；`verifyEligibility` 默认参数行为保持纯函数单测兼容，引擎实机校验均传 `requireOfficialLocal = true`。
+  - `myCertSha256` 与 `inspectApkFile` 统一走 `extractCertFromPackageInfo`（优先 `apkContentsSigners`，再 `signingCertificateHistory`，空则 `GET_SIGNATURES` 兜底）；所有互传临时文件后缀 `.apk.part` 改为 `.tmp.apk`（以 `.apk` 结尾），`UpdateManager` 在线更新临时包同样改为 `.tmp.apk` 并在 `verifyPartApk` 增加 `inspectApkFile` 包名+本机证书+官方证书门禁后才允许拉起安装器。
+  - 拉包 HTTP/BT 均以 `myCertSha256(ctx)` 为本地校验基准并先检查本机证书为官方证书再开始传输；推送 `/receive` 异常 catch 内通过 `partFileRef` 必定清理临时文件。
+  - `app/build.gradle.kts` 开启 `enableV2Signing = true`、`enableV3Signing = true`（实测 v2=true、v3=true）；`release` 在 `!hasReleaseKeystore` 时抛 `GradleException` 严禁回退 debug 签名。证书与密钥文件不变，官方正式包之间可正常覆盖安装。
+
+### 星舰固定舱内视角与删线稿
+- `StageInFlightView` 删除 `var externalView by rememberSaveable` 与「舱外跟拍 / 舱内视角」切换胶囊，`StarshipVoyageCanvas` 固定 `externalView = false`。
+- `StarshipVoyageView.kt` 整段删除原 6.5 块舷窗伴飞线稿（`Path()` 多边形轮廓与 `ocX/ocY/outAlpha`），画面只保留实体火箭、目的地贴图与舱内遮罩宇航员。
+- 单测 `V2290RocketModelTest`、`V2291FeaturesTest`、`V2270FeaturesTest` 同步改为反向断言（禁止再出现 `externalView by` / `舱外跟拍` / `ocX` / `outAlpha`）。
+
+### 工分与排行榜统一口径 + 所有云端同步 3 小时 1 次
+- 原根因：专注页（`RhythmScreen`、`ClassicFocusView`）显示钱包工分 `focus.coins`，而排行榜页 `CloudScreen.myPoints()` 与 `CloudSyncExtras.pushProfile` / `DailyCloudBatchUploader` 给 `CloudAuth.syncScore` 传的都是累计获得 `focus.earned` 且 `rank_scores.points` 写 `max(earned, remote)`，两边口径与数值都对不上；且手动点同步每次都会额外做一次 `reconcileCoinsOnly` 网络请求，全量节流为 5 小时、自动上传另走 21:00 每日一次窗口，多套节奏并存。
+- 统一方案：
+  - 口径统一为钱包工分 `focus.coins`：`CloudScreen.myPoints()` 改为 `focus.coins`、卡片名「当前工分」；`pushProfile`、`DailyCloudBatchUploader` 不再传 `earned`。
+  - 新增 `CloudSyncExtras.syncWalletCoinsAndRank(ctx, state)`：读 `rank_scores` 的 `points` 与 `user_profiles.prefs_json.focus_coins`，与本地钱包用 `CoinSyncPolicy.mergeWalletCandidates` 取最大值 target，先更新本地 `focus.coins = target`，再写回 `user_profiles.prefs_json.focus_coins` 和 `rank_scores.points`（`syncScore` 的 points 改为精确写入目标值，不再二次 `max` 偏旧值），实现本地专注页、云端资料、云端排行榜三处同一数值；`fullSyncNow` 合并完快照后同样调用它把合并后的工分写回排行榜与资料。
+  - 3 小时节流：`CoinSyncPolicy.SYNC_INTERVAL_MS = 3h`（`MANUAL_FULL_SYNC_INTERVAL_MS` 指向它），共用 `K_LAST_FULL_SYNC` 单一时间戳，`canRunCloudSyncNow` / `remainingCloudSyncCooldownText` / `markCloudSyncDone` 统一门禁。`manualSyncEntry` 冷却中零网络直接返回中文剩余时间提示，满 3 小时走全量合并+工分排行对齐。`DailyCloudBatchUploader.isDueForUpload` 改为按 3 小时间隔判断（保留 `isDailyUploadWindow` 纯函数仅为历史兼容），`uploadNow` 先过 `canRunCloudSyncNow` 再执行；`MainActivity` 自动同步静默完成不每 3 小时弹横幅（仅「下线」提示）；`CloudScreen.syncNow()`（进入页自动同步、保存昵称按钮、刷新并同步按钮）、`ProfileScreen` 3 处头像/昵称 `pushProfileThrottled`、`AccountFeedbackScreens` 保存资料同步按钮全部接入同一 3 小时节流；只读浏览排行榜列表 `leaderboard()` 与本地手机日历读写不属于向云端写数据，不套 3 小时限制以免用户正常查看受阻。
+  - 更新旧测试 `V2290SyncPrivacyCalendarTest`（3h 边界）与 `V2280FeaturesTest`（3h `isDueForUpload` 断言与「每 3 小时最多 1 次」文案）。
+
+### 日历同步删除：只给手机日历含有的项，真删并回查
+- 原根因：
+  1) 删除器只用 `CalendarSync.mappedEventId`（App 写入系统日历的映射表），从手机日历导入的 `dc_` 任务存在 `DeviceCalendarImportPlan` 的 `"sys:<eventId>:<date>"` 键里而未被查询；
+  2) 全天日程 `localTime()` 为 null 被默认按 09:00 计算 `taskStartMs`，与系统全天事件 00:00 相差 9 小时，超过 2 分钟容差匹配不上，最终 `matchedEvents == 0` 却照样 `completeBothDeletedInApp` 把 App 条目删了、手机日历原封不动；
+  3) `deleteSystemEventsByIds` 里 `if (id in unlinkedEventIds(ctx)) continue` 导致曾点过「仅从 App 删除」的事件永远跳过删除；且 `protectedEventIdsExcluding` 把 `unlinked` 当保护集；
+  4) 没核对日历账户是否可写（`CAL_ACCESS_READ_ONLY` 订阅日历返回 0 行删除）也没回查删除结果。
+- 实现：
+  - `DeviceCalendarAutoSync.importedSystemEventIdsForTask(ctx, taskId)` 从导入表 `records` 精确提取 `"sys:<eventId>:"` 的 eventId。
+  - `CalendarSync.checkBothDelete(ctx, task)` 在 IO 线程合并 `CalendarSync.map` mappedId 与导入 eventIds 作为已知精确 ID，查 `Instances` 窗口（前后 24–36h）并用 `Events` 按 `_id IN (...)` 补查已知 ID 覆盖跨天/重复事件，查 `Calendars.CALENDAR_ACCESS_LEVEL` 标记 `writable`（≥ `CAL_ACCESS_CONTRIBUTOR`）并过滤 `Events.DELETED=1`；调纯函数 `TaskDeletePolicy.selectDeletableBothIds`：已知映射 ID 权威命中（本机改过标题也不漏），未映射候选才用「同规范化标题+同日+时刻差≤2分钟（或本任务全天）」保守兜底；只排除其它任务的 mapped IDs，不再把 `unlinked` 混进来拦本任务显式都删除。返回 `BothDeleteCheck(hasPermission, eventIds, matchedButReadOnly, reason)`。
+  - `TaskComponents.TaskDetailSheet` 打开删除弹窗时异步跑 `checkBothDelete`：仅在 `bc.eventIds.isNotEmpty()` 时渲染「手机日历和 App 都删除」卡片；未授权时显示原因并提供「去授权」按钮（`RequestMultiplePermissions` 回调自动刷新核查）；只读或本机没有时不显示该项并给出一句话原因，「仅从 App 删除」始终保留。
+  - `TaskDeleteExecutor` BOTH 分支：未找到可删系统事件或部分删除失败时**保留 App 内条目**并返回明确原因；全部删除经 `deleteSystemEventsVerified`（先从 `KEY_UNLINKED` 移除本次 ID 解除跳过、删除后逐条回查 `Events` 行不存在或 `DELETED=1`）确认成功后才执行 `state.completeBothDeletedInApp(task.id)` 并调 `CalendarSync.markBothDeletedGuard` 清映射、把已删 eventId 加入 `ownedEventIds` 排除集防系统日历延迟回灌再导回 App。
+
+### 全局字体放大 1 号与今日页紧凑化
+- 已有 `UiFontScale` 通过 `Theme.kt` 的 `LocalDensity` 乘 `fontScale` 全局缩放所有 sp（包括 `ui.components.Text` 与直接引用 `material3.Text` 的弹窗）。新增 `BASE_BOOST = 1.12f` 与 `effectiveFactor = (factor * BASE_BOOST).coerceIn(0.95f, 1.65f)`，默认 `factor=1.0` 实际放大 1.12 倍（约大 1 号）；Profile 字体档位显示真实有效百分比（标准 112%、舒适 132%、长辈大字 151%、特大 162%）。文字变化零动画规则保持不动。
+- `TodayScreen` 天气卡：`WeatherCard` 主容器内边距 13dp→9–12dp，「今日目标」白框垂直内边距 8dp→6dp、间距 4dp→3dp，天气描述 11→12sp、体感/温度范围 9.5→11sp 单行显示；删掉主卡与三小格之间叠放的两个 Spacer（19dp→单个 8dp）；三小格内边距 8→6dp，标签 9→11sp（`坐垫 ›` 精简标签防折行），主值 11→12.5sp/lineHeight 16sp，副标 9→10.5sp；坐垫结论说明 10→11.5sp，底部自动定位行字号放大内边距 4→2dp；底部「今日进度」横条文字 10.5→12sp（长辈 13sp）、签到按钮字 11→12sp，保留原触控热区锚点尺寸。实测截图目视与底部导航节点边界比对均无重叠。
+
+### 测试证据（清旧 XML 全新跑 + 模拟器真实闭环）
+- JVM 单测：`testDebugUnitTest assembleDebug assembleRelease` BUILD SUCCESSFUL（清走旧 XML 全新执行）；**78 个测试类 / 603 项，0 failures / 0 errors / 0 skipped**。新增 `V2292FeaturesTest`（7 项：官方证书常量与三类错误区分、禁 debug 签名回退与 v2+v3 开关与 `.apk` 后缀、固定舱内与删线稿源码约束、3h 节流与钱包/排行榜 max 候选合并与禁偷跑 `reconcileCoinsOnly`、日历 `selectDeletableBothIds` 已知映射/全天/只读/他任务保护/纯本机五类纯逻辑、执行器与弹窗条件渲染门禁、字体 `BASE_BOOST` 与今日卡紧凑布局无重复 Spacer），并同步更新 5 个旧测试类的版本与行为断言。
+- 正式包签名与隐私：`app-arm64-v8a-release.apk` 与 `app-x86_64-release.apk` 均 `Verified using v2 scheme: true`、`v3 scheme: true`，证书 SHA-256 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd` 与历史完全一致；包名 `com.zhaoxi.app`，两包证书相同可互相覆盖；DEX 个人隐私词与云端 MCP 域名/开关扫描 0 命中。
+- 模拟器 E2E（AVD `Medium_Phone_API_36.0` API 36，先装同官方证书调试包便于 `run-as` 精确种子，末装未重签官方正式包）：
+  - 首轮脚本直接 PASS：全局字体放大后底部导航标签无重叠、字体设置显示 112%、纯本机任务不显示都删除项、星舰舱内固定无切换胶囊（3/20/36 秒三处采样，45%/76% 航程目视无飞机状线稿、正中实体天宫与宇航员清晰）、二次确认点「确认中止并伞降」真实伞降离开在飞、末装官方正式包 `not debuggable`。
+  - 首轮其余项因脚本自身因素未触达（未写 `zhaoxi_mascot` 的 `tutorial_v1_done=true` 导致新手引导气泡遮挡、连按两次 Back 退回桌面 App Drawer 污染后续页面、`TaskDetailSheet` 底部 `删除` 按钮中心 y≈2226 被脚本 `y<2210` 过滤漏点、官方拉包 45s 轮询窗口略短于完成时刻），逐段独立强杀重启、补 `tutorial_v1_done`、放宽按钮 y 阈值至 2330 后重测全部真实通过：
+    - 排行榜页「当前工分」显示 888（种子 `coins=888, earned=1500`），不显示 1500（截图 `R01`）；
+    - 排行榜「刷新并同步」在 1 分钟前刚同步的时间戳下被拦截并提示每 3 小时最多 1 次（截图 `R02`）；
+    - 只读日历（`calendar_access_level=100`）事件删除弹窗不显示都删除项并提示只读原因（截图 `F03`）；
+    - 真实可写日历事件（预先放入 `unlinked_keep_cal_event_ids` 放手集）删除弹窗正常显示「手机日历和 App 都删除」（截图 `F04`），点击后系统日历 `content query --uri .../events/<id>` 返回 `No result found.`、`app_data_json` 中该任务 id 移除（截图 `F05`）；
+    - 官方证书高版本包（`vc=324, vn=2.29.3`）经 `adb reverse` 拉包，界面显示 `✅ 安装包已就绪并通过安全校验`、`官方签名指纹与本机一致 ✓`（截图 `R07`），设备内 `sha256sum` 与源 APK 完全一致且无 `.tmp.apk` 残留；调试证书高版本包（`vc=325, vn=2.29.4`）返回明确报错 `拉取失败：签名证书指纹与本机不一致（安装包 509ac0e9c1…，本机 bcee788b15…），非同一签名包，为保护数据已拒绝覆盖安装` 且目标文件与 `.tmp.apk` 零残留（截图 `F02`）。
+  - 末装未重签官方正式 `app-x86_64-release.apk` `-r` 成功，`run-as` 报 `package not debuggable`（截图 `F06`）；核验所有源码修改时间均早于正式包生成时间（差集为空）；关闭模拟器并清理外层壳进程确认 `emulator.exe`/`qemu-system` 进程数为 0，伙伴模拟服务停止且端口全部释放。
+- 产物指纹：
+  - arm64 `zhaoxi-v2.29.2.apk`：31,590,886 B，SHA-256 `6af2314958b86ac922495a4472444eb6618e336b4ce36d93021ae108f7240905`（Release 首个 `.apk`）。
+  - x86_64 `zhaoxi-v2.29.2.x86_64.apk`：32,152,464 B，SHA-256 `62f6e5ca50cc5c0a586b21e7277a187af001b48a274b6e7ba5c1fc50aa5a3f94`。
+  - 两包签名证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与 v2.29.1 及历史正式包一致，可直接覆盖安装）。
+
+### 未覆盖边界（如实说明）
+1. **跨签名包覆盖限制属于安卓系统硬规则**：若其他手机当前安装的是 debug 签名包（例如源码直跑 `assembleDebug`、Android Studio 直接运行、或未带密钥库的机器打出的包），其证书指纹与官方正式包不同，安卓系统本身禁止覆盖安装以保护应用数据。互传与在线更新现在会在本地提前给出明确提示，不会再误导为官方包签名问题；正确迁移方式是在确认已备份需要的数据后卸载调试包、再从官方 Release 安装正式包，此后即可一直正常覆盖升级。本轮不改换官方密钥库，避免让所有历史官方用户失去覆盖安装能力。
+2. 两部物理真机之间的 WiFi/热点与蓝牙互传、以及登录真实云端账号在两台真机间互刷工分/资料未在真机联测（模拟器用本机回环/ADB 通道模拟伙伴验证了协议、证书门禁与 3 小时节流逻辑；排行榜页 UI 使用本地持久化的演示 token 渲染已登录布局，未对用户真实云端账号做写入同步）。本轮对云端生产数据库**零写入**。
+3. 纯 TCP 兜底发现的节点在组播被完全屏蔽的物理路由器环境下的长时在线表现未单独做 30 分钟以上挂机测试（沿用上轮 9s 轮询、35s 窗口逻辑）。

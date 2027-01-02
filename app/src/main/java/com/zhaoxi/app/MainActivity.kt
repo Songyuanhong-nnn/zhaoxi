@@ -711,7 +711,8 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
                 if (due && com.zhaoxi.app.sync.CloudAuth.hasSession(context) && !com.zhaoxi.app.sync.CloudAuth.skipped(context)) {
                     runCatching {
                         val msg = com.zhaoxi.app.sync.DailyCloudBatchUploader.uploadNow(context, state)
-                        if (msg.isNotBlank()) banner = msg
+                        // 自动同步静默完成，不每 3 小时弹横幅打扰；仅在设备被远程下线等必须知晓时提示
+                        if (msg.contains("下线")) banner = msg
                     }
                 }
             }

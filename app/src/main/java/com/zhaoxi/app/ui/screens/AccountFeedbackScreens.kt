@@ -301,7 +301,7 @@ fun AccountManagerDialog(
                                     .clickable(enabled = !busy) {
                                         busy = true
                                         scope.launch {
-                                            val (ok, m) = CloudSyncExtras.pushProfile(ctx, state, name, emoji, stage, avatarImg)
+                                            val (ok, m) = CloudSyncExtras.pushProfileThrottled(ctx, state, name, emoji, stage, avatarImg)
                                             msg = m; busy = false
                                         }
                                     }, contentAlignment = Alignment.Center
@@ -315,7 +315,7 @@ fun AccountManagerDialog(
                                 Text("多设备数据同步", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
                                 Switch(checked = autoSync, onCheckedChange = { autoSync = it; CloudSyncExtras.setAutoSyncEnabled(ctx, it) }, colors = SwitchDefaults.colors(checkedTrackColor = Teal))
                             }
-                            Text("同一账号支持多台设备在线。工分同步取两端最大值：每次点「立即同步」都会做工分对账；昵称头像、时间统计与任务资料等完整信息每晚 21:00 自动同步一次，或每满 5 小时手动全量同步一次。系统日历镜像与本机模拟任务只留本机、不跨设备灌入。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                            Text("同一账号支持多台设备在线。专注页钱包工分与云端排行榜工分榜口径统一：同步时比较两端取最大值并写回同一数值。所有云端同步（立即同步、自动同步、工分、排行榜与资料同步）统一每 3 小时最多 1 次。系统日历镜像与本机模拟任务只留本机、不跨设备灌入。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
                             Text(com.zhaoxi.app.sync.DailyCloudBatchUploader.statusText(ctx), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong, modifier = Modifier.padding(top = 5.dp))
                             Spacer(Modifier.height(8.dp))
                             Box(
@@ -326,7 +326,7 @@ fun AccountManagerDialog(
                                         msg = r.message; busy = false
                                     }
                                 }, contentAlignment = Alignment.Center
-                            ) { Text("立即同步（工分每次对齐 · 全量每 5 小时）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
+                            ) { Text("立即同步（所有云端同步每 3 小时 1 次）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                         }
 
                         Spacer(Modifier.height(12.dp))

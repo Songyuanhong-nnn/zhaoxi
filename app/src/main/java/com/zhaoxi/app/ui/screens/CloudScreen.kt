@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.zhaoxi.app.state.ZhaoxiState
 import com.zhaoxi.app.sync.BoardData
 import com.zhaoxi.app.sync.CloudAuth
+import com.zhaoxi.app.sync.CloudSyncExtras
 import com.zhaoxi.app.ui.AppLang
 import com.zhaoxi.app.ui.components.Text
 import com.zhaoxi.app.ui.theme.Amber
@@ -132,14 +133,24 @@ fun CloudScreen(
         if (cooldown > 0) { delay(1000); cooldown -= 1 }
     }
 
-    fun myPoints(): Long = maxOf(state.data.focus.earned.toLong(), 0L)
+    fun myPoints(): Long = maxOf(state.data.focus.coins.toLong(), 0L)
     fun myFocusMin(): Long = maxOf(state.data.focus.minutes.toLong(), 0L)
     fun myUsage(): Long = CloudAuth.usageSec(ctx)
     fun boardDisplayName(): String = CloudAuth.boardName(ctx).ifBlank { state.data.name }.ifBlank { "同学" }
 
-    suspend fun syncNow(): Boolean = CloudAuth.syncScore(
-        ctx, boardDisplayName(), myPoints(), myUsage(), myFocusMin(), stage = state.data.profile.stage
-    )
+    // 返回 Pair(是否真正发起了云端写入, 用户可读提示)；所有云端上传统一受 3 小时 1 次限制
+    suspend fun syncNow(): Pair<Boolean, String> {
+        if (!CloudSyncExtras.canRunCloudSyncNow(ctx)) {
+            return false to ("云端同步每 3 小时最多 1 次，未重复上传；${CloudSyncExtras.remainingCloudSyncCooldownText(ctx)}")
+        }
+        val coins = CloudSyncExtras.syncWalletCoinsAndRank(ctx, state)
+        return if (coins != null) {
+            CloudSyncExtras.markCloudSyncDone(ctx)
+            true to "工分已与专注页及云端排行榜同步为 $coins"
+        } else {
+            false to "同步未成功，请检查网络后重试"
+        }
+    }
 
     fun loadBoard() {
         if (boardLoading) return
@@ -427,7 +438,7 @@ fun CloudScreen(
                     StarSupportCard(state = state, onBanner = onBanner)
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CloudStat("累计工分", myPoints().toString(), Modifier.weight(1f))
+                        CloudStat("当前工分", myPoints().toString(), Modifier.weight(1f))
                         CloudStat("专注分钟", myFocusMin().toString(), Modifier.weight(1f))
                         CloudStat("使用时长", fmtUsage(myUsage()), Modifier.weight(1f))
                     }
@@ -446,8 +457,8 @@ fun CloudScreen(
                                 CloudAuth.setBoardName(ctx, boardName)
                                 busy = true
                                 scope.launch {
-                                    val ok = syncNow()
-                                    if (ok) onBanner(AppLang.t("昵称与成绩已同步", "Nickname & scores synced"))
+                                    val (_, tip) = syncNow()
+                                    onBanner(tip)
                                     loadBoard()
                                     busy = false
                                 }
@@ -550,9 +561,9 @@ fun CloudScreen(
                             .clickable {
                                 busy = true
                                 scope.launch {
-                                    syncNow()
+                                    val (_, tip) = syncNow()
                                     loadBoard()
-                                    onBanner(AppLang.t("已刷新并同步", "Refreshed & synced"))
+                                    onBanner(tip)
                                     busy = false
                                 }
                             },

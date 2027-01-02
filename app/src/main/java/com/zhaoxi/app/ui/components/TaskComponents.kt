@@ -315,6 +315,22 @@ fun TaskDetailSheet(
     var editing by remember(task.id) { mutableStateOf(false) }
     // 删除必须区分：①仅从 App 删除且不再读写（手机日历保留、不再拉回）；②手机日历和 App 都删除；③取消
     var deleteChoiceOpen by remember(task.id) { mutableStateOf(false) }
+    var bothCalCheck by remember(task.id) { mutableStateOf<com.zhaoxi.app.sync.CalendarSync.BothDeleteCheck?>(null) }
+    var calPermTick by remember(task.id) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val ctxCal = androidx.compose.ui.platform.LocalContext.current
+    val calPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ -> calPermTick++ }
+
+    androidx.compose.runtime.LaunchedEffect(deleteChoiceOpen, calPermTick, task.id, task.title, task.date, task.time) {
+        if (deleteChoiceOpen) {
+            bothCalCheck = null
+            bothCalCheck = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.zhaoxi.app.sync.CalendarSync.checkBothDelete(ctxCal, task)
+            }
+        }
+    }
+
     if (deleteChoiceOpen) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { deleteChoiceOpen = false },
@@ -322,24 +338,61 @@ fun TaskDetailSheet(
             text = {
                 androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                     Text("「${task.title}」（${task.date}${task.time?.let { " $it" } ?: ""}）", fontFamily = Sans, fontSize = 12.sp, color = Ink)
-                    com.zhaoxi.app.data.TaskDeleteMode.values().forEach { mode ->
-                        val isBoth = mode == com.zhaoxi.app.data.TaskDeleteMode.BOTH_APP_AND_CALENDAR
+                    run {
+                        val mode = com.zhaoxi.app.data.TaskDeleteMode.APP_ONLY_KEEP_CALENDAR
                         androidx.compose.foundation.layout.Column(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (isBoth) CoralSoft else com.zhaoxi.app.ui.theme.TealSoft)
-                                .border(1.dp, if (isBoth) Coral.copy(alpha = 0.5f) else com.zhaoxi.app.ui.theme.Teal.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                                .background(com.zhaoxi.app.ui.theme.TealSoft)
+                                .border(1.dp, com.zhaoxi.app.ui.theme.Teal.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
                                 .clickable {
                                     deleteChoiceOpen = false
                                     onDelete(mode)
                                 }
                                 .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
-                            Text(com.zhaoxi.app.data.TaskDeletePolicy.optionTitle(mode), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (isBoth) com.zhaoxi.app.ui.theme.CoralStrong else com.zhaoxi.app.ui.theme.Teal)
+                            Text(com.zhaoxi.app.data.TaskDeletePolicy.optionTitle(mode), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.Teal)
                             Spacer(Modifier.height(4.dp))
                             Text(com.zhaoxi.app.data.TaskDeletePolicy.optionDetail(mode), fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
                         }
+                    }
+                    val bc = bothCalCheck
+                    if (bc == null) {
+                        Text("正在核对手机日历是否包含这条事件…", fontFamily = Sans, fontSize = 11.sp, color = InkSoft)
+                    } else if (bc.eventIds.isNotEmpty()) {
+                        val mode = com.zhaoxi.app.data.TaskDeleteMode.BOTH_APP_AND_CALENDAR
+                        androidx.compose.foundation.layout.Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(CoralSoft)
+                                .border(1.dp, Coral.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                                .clickable {
+                                    deleteChoiceOpen = false
+                                    onDelete(mode)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(com.zhaoxi.app.data.TaskDeletePolicy.optionTitle(mode), fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.CoralStrong)
+                            Spacer(Modifier.height(4.dp))
+                            Text(com.zhaoxi.app.data.TaskDeletePolicy.optionDetail(mode) + "（已找到 ${bc.eventIds.size} 条）", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                        }
+                    } else if (!bc.hasPermission) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PaperDeep).padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("未授予日历权限，暂不显示同步删除手机日历项", fontFamily = Sans, fontSize = 11.sp, color = InkSoft, modifier = Modifier.weight(1f))
+                            Text("去授权", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.Teal,
+                                modifier = Modifier.clickable { calPermLauncher.launch(com.zhaoxi.app.sync.CalendarSync.PERMISSIONS) }.padding(start = 8.dp, top = 4.dp, bottom = 4.dp))
+                        }
+                    } else {
+                        Text(
+                            if (bc.matchedButReadOnly) "对应事件在只读日历账户中，系统不允许同步删除，故不提供该项。"
+                            else "手机日历里并没有这条日程，同步删除手机日历不适用，故不提供该项。",
+                            fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft
+                        )
                     }
                 }
             },

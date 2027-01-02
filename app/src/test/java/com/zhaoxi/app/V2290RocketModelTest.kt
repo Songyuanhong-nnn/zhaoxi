@@ -67,7 +67,7 @@ class V2290RocketModelTest {
         val panel = src("ui/screens/StarshipFocusPanel.kt")
         assertTrue(panel.contains("if (freeTrialMode) stage = \"cabin\" else showStartRuleDialog = true"))
         assertFalse("免费体验不得再跳过断网自检", panel.contains("跳过自检 · 直接点火"))
-        assertTrue(panel.contains("externalView = externalView"))
+        assertTrue("起飞后固定舱内视角", panel.contains("externalView = false") && !panel.contains("舱外跟拍"))
         assertTrue("免费体验也纳入飞行中网络违规追踪", !panel.contains("if (!freeTrialMode) {\n                    env = StarshipEnvMonitor.read(ctx)"))
         assertTrue(panel.contains("tracker.update(env"))
         val safety = src("ui/screens/StarshipSafetyAnimView.kt")

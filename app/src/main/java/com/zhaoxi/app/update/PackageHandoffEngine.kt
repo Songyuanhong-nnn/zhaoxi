@@ -116,39 +116,50 @@ object PackageHandoffEngine {
     private fun sha256OfBytes(b: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { x -> "%02x".format(x.toInt() and 0xff) }
 
-    /** 本机已安装包签名证书 SHA-256（API 26–27 走 GET_SIGNATURES，28+ 走 signingInfo）。 */
-    fun myCertSha256(ctx: Context): String = runCatching {
-        val pm = ctx.packageManager
+    private fun extractCertFromPackageInfo(pi: PackageInfo): String {
         val sigs: Array<Signature>? = if (Build.VERSION.SDK_INT >= 28) {
-            val pi = pm.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
             val si = pi.signingInfo
             when {
                 si == null -> null
                 si.hasMultipleSigners() -> si.apkContentsSigners
-                else -> si.signingCertificateHistory ?: si.apkContentsSigners
+                else -> (si.apkContentsSigners?.takeIf { it.isNotEmpty() }) ?: si.signingCertificateHistory
             }
         } else {
             @Suppress("DEPRECATION")
-            pm.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNATURES).signatures
+            pi.signatures
         }
-        sigs?.firstOrNull()?.let { sha256OfBytes(it.toByteArray()) } ?: ""
+        return sigs?.firstOrNull()?.let { runCatching { sha256OfBytes(it.toByteArray()) }.getOrDefault("") }.orEmpty()
+    }
+
+    /** 本机已安装包签名证书 SHA-256（当前签名者优先，多方案/老 ROM 兜底 GET_SIGNATURES）。 */
+    fun myCertSha256(ctx: Context): String = runCatching {
+        val pm = ctx.packageManager
+        val pi = if (Build.VERSION.SDK_INT >= 28) pm.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                 else @Suppress("DEPRECATION") pm.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNATURES)
+        val primary = extractCertFromPackageInfo(pi)
+        if (primary.isNotBlank()) return primary
+        @Suppress("DEPRECATION")
+        val legacy = pm.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNATURES)
+        extractCertFromPackageInfo(legacy)
     }.getOrDefault("")
 
-    /** 读取任意 APK 文件的包名、versionCode 与签名证书 SHA-256。 */
+    /**
+     * 读取任意 APK 文件的包名、versionCode 与签名证书 SHA-256。
+     * 注意：传入文件必须以 .apk 结尾，部分国产 ROM 对非 .apk 后缀文件不返回 signingInfo。
+     */
     fun inspectApkFile(ctx: Context, apk: File): Triple<String, Long, String> {
         val pm = ctx.packageManager
+        val path = apk.absolutePath
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
-        val pi: PackageInfo = pm.getPackageArchiveInfo(apk.absolutePath, flags)
+        val pi: PackageInfo = pm.getPackageArchiveInfo(path, flags)
             ?: throw IllegalStateException("文件不是可识别的安卓安装包（APK 解析失败）")
         val pkg = pi.packageName ?: ""
         val vc = if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
-        val sigs: Array<Signature>? = if (Build.VERSION.SDK_INT >= 28) {
-            val si = pi.signingInfo
-            if (si == null) null else if (si.hasMultipleSigners()) si.apkContentsSigners else (si.signingCertificateHistory ?: si.apkContentsSigners)
-        } else {
-            @Suppress("DEPRECATION") pi.signatures
+        var cert = extractCertFromPackageInfo(pi)
+        if (cert.isBlank()) {
+            val pi2 = pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES)
+            if (pi2 != null) cert = extractCertFromPackageInfo(pi2)
         }
-        val cert = sigs?.firstOrNull()?.let { sha256OfBytes(it.toByteArray()) } ?: ""
         return Triple(pkg, vc, cert)
     }
 
@@ -655,13 +666,15 @@ object PackageHandoffEngine {
                     if (cl !in 1_048_576L..200L * 1024 * 1024) {
                         writeHttpResponse(output, 400, "Bad Request", "application/json", "{\"ok\":false,\"error\":\"bad_size\"}".toByteArray())
                     } else {
+                        var partFileRef: File? = null
                         try {
                             val fromName = head.query["fromName"] ?: "附近高版本设备"
                             val expectedVc = head.headers["x-version-code"]?.toLongOrNull() ?: 0L
                             val expectedSha = head.headers["x-sha256"]?.lowercase() ?: ""
                             val expectedSize = cl
                             val destDir = File(ctx.cacheDir, "updates").apply { mkdirs() }
-                            val part = File(destDir, "push_${System.currentTimeMillis()}.apk.part")
+                            val part = File(destDir, "push_${System.currentTimeMillis()}.tmp.apk")
+                            partFileRef = part
                             val target = File(destDir, "zhaoxi-v$expectedVc-handoff.apk")
                             val md = MessageDigest.getInstance("SHA-256")
                             var read = 0L
@@ -698,6 +711,7 @@ object PackageHandoffEngine {
                                 onIncomingVerifiedApk?.invoke(target, meta)
                             }
                         } catch (e: Exception) {
+                            runCatching { partFileRef?.delete() }
                             writeHttpResponse(output, 500, "Error", "application/json", "{\"ok\":false}".toByteArray())
                         }
                     }
@@ -773,7 +787,9 @@ object PackageHandoffEngine {
                     if (msg == "abi_mismatch") throw IllegalStateException("对方安装包 CPU 架构（${PackageHandoffLogic.abiLabel(peer.apkAbis)}）与本机不兼容，请换同架构设备或走官方下载")
                     throw IllegalStateException("对方拒绝传输（HTTP $code）")
                 }
-                val part = receiveStreamToApk(ctx, conn.inputStream, conn.contentLengthLong, peer.sha256, peer.certSha256, peer.versionCode, onProgress)
+                val localCertForPull = myCertSha256(ctx)
+                if (!PackageHandoffLogic.isOfficialCertHex(localCertForPull)) throw IllegalStateException("本机安装的不是官方正式签名包，不能覆盖安装互传包")
+                val part = receiveStreamToApk(ctx, conn.inputStream, conn.contentLengthLong, peer.sha256, localCertForPull, peer.versionCode, onProgress)
                 part
             } finally {
                 conn.disconnect()
@@ -833,7 +849,7 @@ object PackageHandoffEngine {
         expectedCert: String, expectedVc: Long, onProgress: (Int) -> Unit
     ): File {
         val dir = File(ctx.cacheDir, "updates").apply { mkdirs() }
-        val part = File(dir, "pull_${System.currentTimeMillis()}.apk.part")
+        val part = File(dir, "pull_${System.currentTimeMillis()}.tmp.apk")
         val target = File(dir, "zhaoxi-v$expectedVc-handoff.apk")
         val md = MessageDigest.getInstance("SHA-256")
         var read = 0L
@@ -1267,9 +1283,8 @@ object PackageHandoffEngine {
                             preMeta.apkAbis, Build.SUPPORTED_ABIS.toList()
                         )
                         if (preErr != null) throw IllegalStateException(preErr)
-                        if (!preMeta.certSha256.equals(myCertSha256(app), ignoreCase = true)) {
-                            throw IllegalStateException("对方安装包签名证书与本机不一致（非同一官方签名包），已取消传输")
-                        }
+                        val localCertNow = myCertSha256(app)
+                        PackageHandoffLogic.certCheckError(preMeta.certSha256, localCertNow, requireOfficialLocal = true)?.let { throw IllegalStateException(it) }
                         onBtStateText?.invoke("已确认对方 v${preMeta.versionName} 为高版本且签名匹配，开始蓝牙拉取…")
                     }
 
@@ -1314,7 +1329,11 @@ object PackageHandoffEngine {
                             return n
                         }
                     }
-                    val file = receiveStreamToApk(app, bounded, size, sha, cert, vc, onProgress)
+                    val localCertBt = myCertSha256(app)
+                    if (!PackageHandoffLogic.isOfficialCertHex(localCertBt)) throw IllegalStateException("本机不是官方正式签名包，已取消蓝牙拉取")
+                    val certPreErr = PackageHandoffLogic.certCheckError(cert, localCertBt, requireOfficialLocal = false)
+                    if (certPreErr != null) throw IllegalStateException(certPreErr)
+                    val file = receiveStreamToApk(app, bounded, size, sha, localCertBt, vc, onProgress)
                     reportBt("已从 $name（v$vn）蓝牙接收安装包完成并通过校验")
                     file
                 })

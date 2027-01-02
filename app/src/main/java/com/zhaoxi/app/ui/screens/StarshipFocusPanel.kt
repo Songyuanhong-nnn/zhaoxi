@@ -903,21 +903,12 @@ private fun StageInFlightView(
         }
         val liftoffHudActive = liftSecHud < com.zhaoxi.app.rocket.RocketLiftoffPhysics.ASCENT_BLEND_SEC
 
-        var externalView by rememberSaveable { mutableStateOf(true) }
         Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF0B1324))) {
-            StarshipVoyageCanvas(seat = seat, progress = progress, telemetry = RocketFlightLogic.telemetryAt(progress, dest, date), dest = dest, paused = paused, rocketModel = rocketModel, externalView = externalView, modifier = Modifier.fillMaxWidth().height(320.dp))
-            Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            StarshipVoyageCanvas(seat = seat, progress = progress, telemetry = RocketFlightLogic.telemetryAt(progress, dest, date), dest = dest, paused = paused, rocketModel = rocketModel, externalView = false, modifier = Modifier.fillMaxWidth().height(320.dp))
+            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xB80B1324)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (paused) "轨道滑行 " else "航行剩余 ", fontFamily = Sans, fontSize = 12.sp, color = Color(0xFFBAE6FD))
                     Text(remainClock, fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
-                }
-                Spacer(Modifier.weight(1f))
-                Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xD90B1324)).padding(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    listOf(true to "舱外跟拍", false to "舱内视角").forEach { (isExt, lbl) ->
-                        val sel = externalView == isExt
-                        Text(lbl, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = if (sel) Color(0xFF0B1324) else Color(0xFFCBD5E1),
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (sel) Lime else Color.Transparent).clickable { externalView = isExt }.padding(horizontal = 8.dp, vertical = 4.dp))
-                    }
                 }
             }
             Box(Modifier.align(Alignment.TopCenter).padding(top = 48.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xD91E293B)).padding(horizontal = 11.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {

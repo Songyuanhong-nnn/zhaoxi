@@ -332,4 +332,179 @@ object CalendarSync {
         if (removed > 0) parts.add("移除 $removed")
         return if (parts.isEmpty()) "手机日历已是最新（共 ${future.size} 项）" else "已同步到手机日历：${parts.joinToString("，")}"
     }
+
+    /** 同步删除可用性实时核查结果：仅当 hasPermission 且 eventIds 非空时 UI 才展示「手机日历和 App 都删除」。 */
+    data class BothDeleteCheck(
+        val hasPermission: Boolean,
+        val eventIds: Set<Long>,
+        val matchedButReadOnly: Boolean,
+        val reason: String
+    )
+
+    private fun otherTaskMappedEventIds(ctx: Context, selfTaskId: String): Set<Long> {
+        val map = runCatching { JSONObject(prefs(ctx).getString("map", "{}") ?: "{}") }.getOrElse { JSONObject() }
+        val out = HashSet<Long>()
+        for (k in map.keys()) {
+            if (k == selfTaskId) continue
+            val id = map.optJSONObject(k)?.optLong("eventId", -1L) ?: -1L
+            if (id > 0L) out.add(id)
+        }
+        return out
+    }
+
+    /** 在系统日历里实时核查该任务是否真实含有「可写」事件（必须在 IO 线程调用）。 */
+    fun checkBothDelete(ctx: Context, task: TaskItem): BothDeleteCheck {
+        if (!hasPermission(ctx)) return BothDeleteCheck(false, emptySet(), false, "未授予日历读写权限")
+        val knownIds = LinkedHashSet<Long>()
+        val mid = mappedEventId(ctx, task.id)
+        if (mid > 0L) knownIds.add(mid)
+        knownIds.addAll(com.zhaoxi.app.data.DeviceCalendarAutoSync.importedSystemEventIdsForTask(ctx, task.id))
+        val otherMapped = otherTaskMappedEventIds(ctx, task.id)
+
+        val zone = ZoneId.systemDefault()
+        val tStart = task.localTime() ?: LocalTime.of(0, 0)
+        val baseStartMs = LocalDateTime.of(task.localDate(), tStart).atZone(zone).toInstant().toEpochMilli()
+        val winStart = baseStartMs - 24L * 3600_000L
+        val winEnd = baseStartMs + 36L * 3600_000L
+
+        // 1) Instances 窗口候选
+        val base = LinkedHashMap<Long, com.zhaoxi.app.data.CalEventLite>()
+        runCatching {
+            val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().appendPath(winStart.toString()).appendPath(winEnd.toString()).build()
+            val proj = arrayOf(
+                CalendarContract.Instances.EVENT_ID,
+                CalendarContract.Instances.TITLE,
+                CalendarContract.Instances.BEGIN,
+                CalendarContract.Instances.ALL_DAY,
+                CalendarContract.Instances.CALENDAR_ID
+            )
+            ctx.contentResolver.query(uri, proj, null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val eid = c.getLong(0)
+                    if (eid <= 0L) continue
+                    val calId = c.getLong(4)
+                    base[eid] = com.zhaoxi.app.data.CalEventLite(eid, c.getString(1).orEmpty(), c.getLong(2), calId, c.getInt(3) == 1)
+                }
+            }
+        }
+
+        // 2) 已知精确映射 eventId 若不在窗口候选内，直接从 Events 表按 _id 精确补查（跨天/全天/重复规则也能命中）
+        val missingKnown = knownIds.filter { it !in base }
+        if (missingKnown.isNotEmpty()) {
+            val placeholders = missingKnown.joinToString(",") { "?" }
+            runCatching {
+                ctx.contentResolver.query(
+                    CalendarContract.Events.CONTENT_URI,
+                    arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE, CalendarContract.Events.DTSTART, CalendarContract.Events.ALL_DAY, CalendarContract.Events.CALENDAR_ID),
+                    "${CalendarContract.Events._ID} IN ($placeholders)",
+                    missingKnown.map { it.toString() }.toTypedArray(),
+                    null
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val eid = c.getLong(0)
+                        if (eid > 0L) base[eid] = com.zhaoxi.app.data.CalEventLite(eid, c.getString(1).orEmpty(), c.getLong(2), c.getLong(4), c.getInt(3) == 1)
+                    }
+                }
+            }
+        }
+        if (base.isEmpty()) return BothDeleteCheck(true, emptySet(), false, "手机日历中未找到对应事件")
+
+        // 3) 查询日历账户可写级别（CAL_ACCESS_CONTRIBUTOR 及以上才允许第三方删除）
+        val accessByCal = HashMap<Long, Int>()
+        runCatching {
+            ctx.contentResolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL),
+                null, null, null
+            )?.use { c ->
+                while (c.moveToNext()) accessByCal[c.getLong(0)] = c.getInt(1)
+            }
+        }
+
+        // 4) 核对 Events.DELETED 标志，过滤已被标记软删除的行
+        val idsAll = base.keys.toList()
+        val deletedIds = HashSet<Long>()
+        val placeholders = idsAll.joinToString(",") { "?" }
+        runCatching {
+            ctx.contentResolver.query(
+                CalendarContract.Events.CONTENT_URI,
+                arrayOf(CalendarContract.Events._ID),
+                "${CalendarContract.Events._ID} IN ($placeholders) AND ${CalendarContract.Events.DELETED}=1",
+                idsAll.map { it.toString() }.toTypedArray(),
+                null
+            )?.use { c ->
+                while (c.moveToNext()) deletedIds.add(c.getLong(0))
+            }
+        }
+
+        val enriched = base.values.map { ev ->
+            val access = accessByCal[ev.calendarId] ?: Int.MIN_VALUE
+            val writable = access >= CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR
+            ev.copy(writable = writable, deleted = ev.eventId in deletedIds)
+        }
+        val writableIds = com.zhaoxi.app.data.TaskDeletePolicy.selectDeletableBothIds(task, baseStartMs, knownIds, otherMapped, enriched)
+        if (writableIds.isNotEmpty()) {
+            return BothDeleteCheck(true, writableIds, false, "手机日历已找到 ${writableIds.size} 条可同步删除事件")
+        }
+        val matchedNonWritable = com.zhaoxi.app.data.TaskDeletePolicy.selectDeletableBothIds(
+            task, baseStartMs, knownIds, otherMapped, enriched.map { it.copy(writable = true) }
+        )
+        if (matchedNonWritable.isNotEmpty()) {
+            return BothDeleteCheck(true, emptySet(), true, "对应事件位于只读日历账户中")
+        }
+        return BothDeleteCheck(true, emptySet(), false, "手机日历中未找到可删除的对应事件")
+    }
+
+    private fun systemEventPresentNotDeleted(ctx: Context, eventId: Long): Boolean {
+        var present = false
+        runCatching {
+            ctx.contentResolver.query(
+                ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId),
+                arrayOf(CalendarContract.Events._ID, CalendarContract.Events.DELETED),
+                null, null, null
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    present = c.getInt(1) != 1
+                }
+            }
+        }
+        return present
+    }
+
+    /**
+     * 执行显式「都删除」：先从放手保护集移除本次用户明确要删的 ID 解除静默跳过，再删除并逐个回查 Events 确认消失（DELETED=1 视为已删）。
+     * 返回 Pair(确认已删除的 eventIds, 未删除成功的 eventIds)。
+     */
+    @Synchronized
+    fun deleteSystemEventsVerified(ctx: Context, eventIds: Set<Long>): Pair<Set<Long>, Set<Long>> {
+        if (!hasPermission(ctx) || eventIds.isEmpty()) return Pair(emptySet(), eventIds)
+        val p = prefs(ctx)
+        val restUnlinked = HashSet(unlinkedEventIds(ctx)).apply { removeAll(eventIds) }
+        p.edit().putStringSet(KEY_UNLINKED, restUnlinked.map { it.toString() }.toSet()).commit()
+
+        val gone = LinkedHashSet<Long>()
+        val failed = LinkedHashSet<Long>()
+        for (id in eventIds) {
+            if (id <= 0L) continue
+            runCatching { ctx.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), null, null) }
+            if (!systemEventPresentNotDeleted(ctx, id)) { gone.add(id); continue }
+            runCatching {
+                ctx.contentResolver.delete(
+                    CalendarContract.Events.CONTENT_URI,
+                    "${CalendarContract.Events._ID}=?",
+                    arrayOf(id.toString())
+                )
+            }
+            if (!systemEventPresentNotDeleted(ctx, id)) gone.add(id) else failed.add(id)
+        }
+        return Pair(gone, failed)
+    }
+
+    /** BOTH 真删除收尾：清理映射并把已删系统 eventId 纳入 ownedEventIds 排除集，即使云端日历延迟恢复也不导回 App。 */
+    @Synchronized
+    fun markBothDeletedGuard(ctx: Context, taskId: String, deletedSystemIds: Set<Long>) {
+        removeMappingOnly(ctx, taskId)
+        val merged = (unlinkedEventIds(ctx) + deletedSystemIds.filter { it > 0L }).distinct().takeLast(2500)
+        prefs(ctx).edit().putStringSet(KEY_UNLINKED, merged.map { it.toString() }.toSet()).commit()
+    }
 }

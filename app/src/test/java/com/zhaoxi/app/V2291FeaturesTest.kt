@@ -16,7 +16,9 @@ import org.junit.Test
 import java.io.File
 
 class V2291FeaturesTest {
-    private fun readSrc(rel: String): String {
+    private fun pkgLogicSrc(): String = readSrc("app/src/main/java/com/zhaoxi/app/update/PackageHandoffLogic.kt")
+
+private fun readSrc(rel: String): String {
         val candidates = listOf(File(rel), File("app/$rel"), File("../$rel"))
         val f = candidates.firstOrNull { it.exists() } ?: error("source not found: $rel")
         return f.readText(Charsets.UTF_8)
@@ -93,6 +95,10 @@ class V2291FeaturesTest {
         assertTrue("纯 TCP 兜底发现的伙伴必须 9s 轮询 + 35s 在线窗口，防止两轮扫描间隙闪没", eng.contains("35_000L") && eng.contains("ticks % 3 == 0"))
         assertTrue("HTTP 大文件响应结束必须先 shutdownOutput 发 FIN 再 close，防 RST 截断流", eng.contains("client.shutdownOutput()"))
         assertTrue("客户端按 Content-Length 精确读满即停且断流必删 .part 半成品", eng.contains("while (totalBytes <= 0L || read < totalBytes)") && eng.contains("安装包未传完整（收到"))
+        // 签名解析与临时文件后缀铁律
+        assertFalse("临时下载文件必须以 .apk 结尾，严禁用 .apk.part 解析签名", eng.contains(".apk.part"))
+        assertTrue("互传拉包必须以本机证书为校验基准而非对方自报证书", eng.contains("peer.sha256, localCertForPull") && eng.contains("myCert = expectedCert") || eng.contains("myCert = localCert"))
+        assertTrue("安装包证书读取失败与本机非官方包须给出区分提示", pkgLogicSrc().contains("安装包签名证书信息读取失败") && pkgLogicSrc().contains("本机安装的不是官方正式签名包"))
         assertTrue("互传 UI 必须二次过滤本机 IP 自发现", readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/PackageHandoffDialog.kt").let { uiSrc -> uiSrc.contains(".filter { it.hostIp !in ownIpsNow }") && uiSrc.contains("width(78.dp)") })
 
         val dlg = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/PackageHandoffDialog.kt")
@@ -246,7 +252,7 @@ class V2291FeaturesTest {
         assertTrue(DockingGeometry.voyageExternalDestBoxFrac(1f) <= 0.38f)
 
         val voy = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipVoyageView.kt")
-        assertTrue("舱外跟拍不得再叠加右侧多余线稿外壳", voy.contains("seat.viewKind != AstroCatalog.ViewKind.ENGINE_AFT && !externalView"))
+        assertFalse("舷窗伴飞线稿轮廓与舱外切换须彻底移除", voy.contains("ocX") || readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipFocusPanel.kt").contains("舱外跟拍"))
         val land = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipLandingView.kt")
         assertTrue(land.contains("DockingGeometry") && land.contains("physicalStation"))
         assertFalse(land.contains("armBase") || land.contains("口令{{"))

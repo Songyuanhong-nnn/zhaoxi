@@ -211,7 +211,7 @@ object UpdateChecker {
         private set
 
     /** 校验已下载临时文件：大小、PK zip 魔数（防代理返回 HTML 页）与 SHA-256。 */
-    private fun verifyPartApk(part: File, release: UpdateRelease): String? {
+    private fun verifyPartApk(part: File, release: UpdateRelease, ctx: Context): String? {
         if (!part.exists() || part.length() < 100 * 1024) return "安装包体积异常（过小）"
         if (release.apkSize > 0 && part.length() != release.apkSize) return "安装包大小校验不符"
         val head = ByteArray(4)
@@ -221,11 +221,15 @@ object UpdateChecker {
             val actual = sha256(part)
             if (actual != release.apkSha256) return "安装包 SHA-256 完整性校验不符"
         }
+        // 安装前实机证书门禁：以 .apk 文件解析签名并与本机及官方正式证书双重比对，杜绝签名不符包拉起安装器后才失败
+        val (apkPkg, _, cert) = runCatching { PackageHandoffEngine.inspectApkFile(ctx, part) }.getOrDefault(Triple("", 0L, ""))
+        PackageHandoffLogic.certCheckError(cert, PackageHandoffEngine.myCertSha256(ctx), requireOfficialLocal = true)?.let { return it }
+        if (apkPkg != "com.zhaoxi.app") return "安装包包名不符（$apkPkg）"
         return null
     }
 
     private suspend fun downloadOneUrl(
-        url: String, part: File, release: UpdateRelease,
+        ctx: Context, url: String, part: File, release: UpdateRelease,
         connectMs: Int, readMs: Int, onProgress: (Int) -> Unit
     ) {
         if (part.exists()) part.delete()
@@ -285,7 +289,7 @@ object UpdateChecker {
         } finally {
             conn?.disconnect()
         }
-        val err = verifyPartApk(part, release)
+        val err = verifyPartApk(part, release, ctx)
         if (err != null) throw UpdateException(err, err)
         if (part.exists() && part.length() >= 100 * 1024) {
             // 校验通过即交给调用方重命名
@@ -306,7 +310,7 @@ object UpdateChecker {
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
             val safeVersion = release.version.replace(Regex("[^0-9A-Za-z._-]"), "_")
             val target = File(dir, "zhaoxi-" + safeVersion + ".apk")
-            val part = File(dir, "zhaoxi-" + safeVersion + ".apk.part")
+            val part = File(dir, "zhaoxi-" + safeVersion + ".tmp.apk")
             if (matchesRelease(target, release)) {
                 onProgress(100)
                 return@runCatching target
@@ -326,7 +330,7 @@ object UpdateChecker {
                 try {
                     val isDirect = label == "直连"
                     downloadOneUrl(
-                        url, part, release,
+                        context, url, part, release,
                         connectMs = if (isDirect) 8_000 else 6_000,
                         readMs = if (isDirect) 16_000 else 12_000,
                         onProgress = onProgress

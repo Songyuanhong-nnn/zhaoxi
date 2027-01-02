@@ -312,27 +312,7 @@ private fun DrawScope.drawVoyageScene(
         }
     }
 
-    // 6.5) 舷窗内远景伴飞线稿仅属于「舱内视角」（舱外跟拍已绘制真实模型，绝不叠加多余的外壳线稿）
-    if (seat.viewKind != AstroCatalog.ViewKind.ENGINE_AFT && !externalView) {
-        val outAlpha = smoothstep(0.30f, 0.46f, p) * 0.24f
-        if (outAlpha > 0.005f) {
-            val ocX = w * (0.68f + sin(t * 0.4f) * 0.04f)
-            val ocY = h * (0.30f + cos(t * 0.35f) * 0.03f)
-            val oH = min(w, h) * 0.13f
-            val oW = oH * 0.34f
-            val outline = Path().apply {
-                moveTo(ocX, ocY - oH * 0.5f)
-                lineTo(ocX + oW * 0.45f, ocY - oH * 0.22f)
-                lineTo(ocX + oW * 0.5f, ocY + oH * 0.38f)
-                lineTo(ocX + oW * 0.85f, ocY + oH * 0.5f)
-                lineTo(ocX - oW * 0.85f, ocY + oH * 0.5f)
-                lineTo(ocX - oW * 0.5f, ocY + oH * 0.38f)
-                lineTo(ocX - oW * 0.45f, ocY - oH * 0.22f)
-                close()
-            }
-            drawPath(outline, Color(0xFF7DD3FC).copy(alpha = outAlpha), style = Stroke(width = 1.4f * density))
-        }
-    }
+    // 6.5) 舱外/舷窗伴飞线稿轮廓已按用户要求彻底移除，画面只保留实体火箭与目的地本体
 
     // 7) 舱内前景遮罩（5 种舱位视角）+ 宇航员形象
     if (!externalView) {
