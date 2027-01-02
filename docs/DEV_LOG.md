@@ -1457,3 +1457,13 @@ Android 16（API 36）模拟器**正式非调试签名包**实测 6/6 模块全�
 1. **跨签名包覆盖限制属于安卓系统硬规则**：若其他手机当前安装的是 debug 签名包（例如源码直跑 `assembleDebug`、Android Studio 直接运行、或未带密钥库的机器打出的包），其证书指纹与官方正式包不同，安卓系统本身禁止覆盖安装以保护应用数据。互传与在线更新现在会在本地提前给出明确提示，不会再误导为官方包签名问题；正确迁移方式是在确认已备份需要的数据后卸载调试包、再从官方 Release 安装正式包，此后即可一直正常覆盖升级。本轮不改换官方密钥库，避免让所有历史官方用户失去覆盖安装能力。
 2. 两部物理真机之间的 WiFi/热点与蓝牙互传、以及登录真实云端账号在两台真机间互刷工分/资料未在真机联测（模拟器用本机回环/ADB 通道模拟伙伴验证了协议、证书门禁与 3 小时节流逻辑；排行榜页 UI 使用本地持久化的演示 token 渲染已登录布局，未对用户真实云端账号做写入同步）。本轮对云端生产数据库**零写入**。
 3. 纯 TCP 兜底发现的节点在组播被完全屏蔽的物理路由器环境下的长时在线表现未单独做 30 分钟以上挂机测试（沿用上轮 9s 轮询、35s 窗口逻辑）。
+
+#### v2.29.2 发布与 CI 修复回执（2027-01-02）
+- 首次提交 `0541f868675ee4b2b7d385a31fd7300f715877e0` 推 `main` 与 tag `v2.29.2` 后，GitHub Actions CI 在 `assembleDebug` 配置阶段失败：原因是为禁止 debug 签名构建 Release 而把 `if (!hasReleaseKeystore) throw GradleException(...)` 写进了 `buildTypes.release {}` 配置块（无密钥库的 CI 环境评估 `assembleDebug` 时同样会执行该配置块），本地有密钥库未暴露。
+- 修复提交 `90a7e0dca714382cc7690f31a0169f138eb6e61a`：把密钥库检查移入 `packageRelease` 任务 `doFirst`（仅执行 Release 打包时检查，`buildTypes.release` 无密钥库时 `signingConfig = null` 且 `packageRelease` 拒绝执行）；本地清旧 XML 重跑 **78 类 603 项 0 失败** 后推 `main` 并将 tag `v2.29.2` 移动至该提交。
+- Release：https://github.com/Songyuanhong-nnn/zhaoxi/releases/tag/v2.29.2 （release id `507482389`）。用 `90a7e0d` 新构建重传并覆盖 Release 双 APK 资产（按 arm64 → x86_64 顺序上传，首个 `.apk` 为 arm64）：
+  - arm64 `zhaoxi-v2.29.2.apk`（新资产 id `989035708`）：31,590,886 B，SHA-256 `b12952c69d063ab2b45e494765898a4de1f08ec777f4b73fd3b8c4d9cc1eefc2`；
+  - x86_64 `zhaoxi-v2.29.2.x86_64.apk`（新资产 id `989037328`）：32,152,464 B，SHA-256 `a381d95cd0878da986d195b5e2a651beaef167a2fdd02e7bd6dcb9ec853131f2`；
+  - 签名证书 SHA-256 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（v2=true, v3=true）。
+- GitHub Actions 与线上：CI（main，`90a7e0dc`）`success`；Pages 部署 `success`，线上 `webapp/app.js` 已实测包含 `APP_VERSION='2.29.2'`；macOS DMG push 构建（run `53284975595`）`success`，`Zhaoxi-Mac-Desktop-v2.20.0.dmg`（60,125,051 B）已挂载到 `v2.29.2` Release（首轮 `queued` 卡住 15 分钟未分配 runner 的旧 run `53283480936` 已 cancel 清理）。
+- 说明：模拟器 E2E 初轮验证过 `0541f868` 构建包；当前发布与归档均以 `90a7e0d` 重编译并实际上传的双 APK 的 SHA-256 为准（二者业务代码完全一致，仅构建配置守卫位置调整与重打包差异）。
