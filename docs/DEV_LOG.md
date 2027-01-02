@@ -1329,3 +1329,51 @@ Android 16（API 36）模拟器**正式非调试签名包**实测 6/6 模块全�
 - Release 资产：arm64 id `987447656`（31,558,118 B，SHA-256 `9864d4dbae7525b3dd020f35d7e58952f3cb05b706ffc9ea9aff0b7f2473b3e5`）、x86_64 id `987448059`（32,119,696 B，SHA-256 `8658d7822c538a3c754a636cb248ddce22664f159d0d7ea29163930a2eb8adfd`）。`/releases/latest` 已指向 v2.29.0，首个 `.apk` 为 arm64。
 - GitHub Actions：`CI`（main）与 `Build Zhaoxi macOS Desktop DMG` 及 `pages build and deployment` 全部 `success`；线上 main 与 Pages `webapp/app.js` 已核验为 `APP_VERSION='2.29.0'`。
 - 项目书创新点补充红字副本（原文件未改，存放于原目录独立子文件夹）：`计划书_修订工作区_20261231/v2290创新点修订工作区/赛题1-序光年-项目计划书_v2290创新点补充红字版.docx`。
+
+
+## 2027-01-02（v2.29.1 版本互传/蓝牙监听/好友组队/文字零动画/对接与日历云墓碑专项）
+
+### 用户诉求（同一轮四批追加合并交付）
+1. 版本互传蓝牙貌似无法使用；已安装（新版）的手机也应能打开「附近版本互传升级」，否则旧机不知道附近新版本设备信息；蓝牙共享监听开不了。
+2. 火箭发射后文字/数字变化直接变化，所有字体变化都不要用动画（窗口/页面切换动画保留）。
+3. 空间站对接动画右侧有多余模型外壳，模型与空间站实体对不上很违和。
+4. 删除舱内蓝牙直连简报；加好友组队一起升空（各自设备独立运行、尽量减少多设备间信息传输）；取消跳伞/中止须用户二次确认；「卡三下出票」这类过程化话语不要出现，产品给用户看的不显示过程化内容；登舱自动安检动画再短一点；手机日历自动同步出现手机日历里并没有的旧测试「实验室组会」，怎么删都还在，怀疑来自云端。
+
+### 根因与实现
+- 互传入口与发现：`PackageHandoffDialog` 原来只挂在 `UpdateSheet`（仅检测出更新才弹），新版装完即无法打开；现加 `ProfileScreen`「数据与更新 → 附近版本互传」常驻 `SettingRow` 直接打开同一 `PackageHandoffDialog`（并保留 `NearbySharePane` 第 3 标签与 `UpdateSheet` 内原有入口，全部复用同一内容组件）。引擎由 `start/stop` 改引用计数 `retain/release`（兼容原接口保留），关弹窗 `release()` 归零释放内核 LISTEN；状态改由轮询引擎快照（`pollIncomingVerifiedApk`/`shareProgressValue`/`btStatusMessage`）驱动，避免弹窗与标签页切换互相清回调丢事件。
+- 局域网发现增强：HTTP `ServerSocket()` 先设 `reuseAddress` 再 `bind` 且监听 `0.0.0.0`；UDP 对全部活跃局域网网卡 `joinGroup(SocketAddress, NetworkInterface)`、每张网卡绑定本地 IP 的 `MulticastSocket` 发送组播+有向子网广播（`ipv4DirectedBroadcast`）+ 受限广播，收到新节点单播回包到 48742；TCP `/meta` 子网扫描兜底（48 线程防重入，启动即扫+每 9s 一轮，`35_000L` 离线窗口解决纯 TCP 节点在两轮扫描间隙被 14s 清理闪没）。局域网 `HttpURLConnection` 全部 `Proxy.NO_PROXY` 防手机 VPN/代理或模拟器 http_proxy 劫持。手动 IP 可只输 IP 自动试 `48741–48750`，输入行 `连接` 按钮固定 78dp 单行防挤压；本机 `prefsDeviceId`/`cachedLocalMeta` 加 `synchronized(lock)` 修复并发双 UUID 导致自发现，UDP/HTTP/手动三路与 UI 四层排除本机 `deviceId`/本机 IP。
+- 蓝牙监听与拉包：`startBtFlow` 用 `RequestMultiplePermissions` + `StartActivityForResult(ACTION_REQUEST_ENABLE)` + `ACTION_REQUEST_DISCOVERABLE` 回调接力，权限授予或系统开蓝牙确认后自动续跑原动作，一次点击即可在蓝牙原本关闭且未授权时完成监听；维护独立 `btServerRunning` 标志（Android `BluetoothServerSocket` 无 `isClosed()`）支持开启/关闭切换；监听循环对单次握手异常 sleep 200ms 后继续 accept 不再永久退出。蓝牙候选合并已配对与 `startDiscovery` 附近扫描结果并按 `isLikelyHandoffPhone` 滤掉耳机/手表/键鼠；新增 `ZXPKG_INFO` 一次短连接预查版本/ABI/SHA/cert（`parseBtHeader` 校验 64hex 与协议号），`precheckBtPeer` 与证书比对在传 30MB 前拦截同/低版本与异架构，旧版服务端对未知命令直接 EOF 关闭返回 null 自动走 `ZXPKG_GET` 新连接兼容拉流；客户端 `ZXPKG_GET` 校验预检一致性后流式接收。
+- 大文件流完整性：E2E 暴露 Windows 对端未半关闭即 close 发 RST 导致最后 1–2 字节截断（`FixedLengthSource` 报 `unexpected end of stream`，`.part` 文件 `32213130` 字节），且原代码文件流 `use` 在外层 `try` 之外导致断流 `.part` 永不删除。修复：服务端响应完先 `client.shutdownOutput()` 再 `close()`；客户端循环按 `totalBytes` 精确读满即停、整个 `use` 与校验纳入同一 `try` 在任意异常删除 `.part`、提前结束给中文精确字节提示；局域网互传引擎源码不含任何云端 SDK/表访问。
+- 文字零动画：`ui/components/AppText.kt` 删除 `textPopOnChange`（`Animatable` 弹簧缩放+alpha+`graphicsLayer`），所有走自定义 `Text` 的界面文字变化直接显示；星舰在飞去掉 `smoothP` 900ms 低通与 1.5s `dispTel` 节流直取当前 `progress` 对应遥测、去掉参考里程 `Crossfade`；移除日历/今日日期格数字颜色 `animateColorAsState` 与数字圆章缩放动画、专注页 tab 文字颜色动画、底部导航图标/文字 tint 颜色动画、小组件标签与按钮文字颜色动画、2048 得分 `scorePulse`、新手引导 `coachTip` 文字气泡 `AnimatedContent`；页面/弹窗/舞台（含星舰 `stage`、`AnimatedContent(stage)`）切换动画按用户规则保留。
+- 好友组队一起升空（自研原创 `zx-formation/1`）：纯本地 HTTP `48831–48836` + 组播 `239.255.74.31:48832`，不使用任何第三方 App 名称、机制或协议。大厅开启时才广播精简信标（不含成员名单，编码后 <400B）并提供 `/meta` 只读与 `/join` 加入接口；加入方一次 `GET /join?alias=` 请求，服务端去重并入成员（上限 12、昵称清洗上限 10 字符）并在**同一次 HTTP 响应**返回完整 KV 编队清单；客户端收到清单立即 `stopDiscovery()` 关闭组播/扫描并落盘本机编队卡（`zhaoxi_formation_local`），大厅对话框 `onDispose` 调用 `FormationLan.stopAll()` 关全部 socket 与组播锁。加入后主面板预填目的地与时长（不低于 `MIN_DURATION_MIN`），后续安检、飞行模式硬自检、计时与结算全部在本机独立运行，飞行全程零跨设备通信；星图、在飞与抵达报告静态展示同队名单与「各自本机独立航行」，支持退出本机编队展示。
+- 舱内蓝牙简报移除与二次确认：删除 `app/src/main/java/com/zhaoxi/app/rocket/BluetoothCabinBridge.kt` 文件并移除 `StarshipFocusPanel` 全部引用、自动 `startListening` 与「航程态势/舱内蓝牙通信」分段栏（顺带消除与版本互传争抢蓝牙射频）；帮助文案同步改写。星舰在飞「中止航程并伞降」按钮改为弹 `AlertDialog`（明确说明押金全扣规则）二次确认后才调 `onAbandonManual`；原生专注悬浮窗 `FocusOverlay` 放弃按钮改为 3.5s 内第二次点击才执行（计时器刷新尊重 `giveUpConfirmPending` 标志不覆盖确认文案）。保留用户此前明确要求的点火倒计时反悔期（Back/切出即时全额退押金不扣分）规则不变。
+- 安检提速与去过程化文案：`SAFETY_STEP_MS` 650L→320L（理论总时长 1.28s），保留点一下立即完成；`ticketPrintStatusZh` 改为「正在出票… / 出票完成」，界面去除「卡 3 下」「一卡一卡机械走纸第 x/3 格」「圆角船票整张吐出」「安检动画完成」「预览抽纸船票动画」「免费体验专用 silent」「已完整走通」「全流程演练已走完」「跑完流程」等过程化/内部参数术语；`StarshipLandingView` 报纸卡中被宿主口令占位符污染的字面量一并改为「10–1 报数倒计时后点火升空」。
+- 空间站对接几何（`rocket/DockingGeometry.kt` 纯 JVM）：用 PIL 按 alpha>128 实测各 PNG 实体边界与底部舱体连续段：`tianhe` 底舱 x `0.422–0.578`、底边 `0.6758`、宽占 `16%`，`iss` 中央舱 `x=118..138`、底 `0.6367`、宽占 `8.2%` 且中心正下方无遮挡。`isPhysicalStation` 只对 `tianhe`/`iss` 返回 true（其余 `SPACE_STATION` 枚举的 `sun_sync_orbit`/`beidou_meo`/`geo_station` 实为地球轨道环图标，`em_l1`/`em_l2_sun` 为拉格朗日点/望远镜图，改画「抵达轨道泊位 · 伴飞入位」分层悬停不再撞地球图标）。真空间站贴图按 `cropTop/cropHeight` 裁剪透明上下边绘制放大，小尺寸对接环半径按各自舱宽比例（0.088 / 0.052）贴合底部舱体，12 颗小锁点依次变绿，火箭鼻尖用 `noseTipY`/`centerYForNoseTarget`（按各火箭 PNG 实测顶/底非透明比例）反解中心精确对到环下内缘，尾焰按 `nozzleBottomY` 贴合喷口，捕获后画刚性短套筒连接；删除悬空硬编码机械臂。`StarshipVoyageView` 中原来给舱内看远景伴飞的线稿轮廓漏判 `externalView` 导致舱外跟拍右侧多出一个模型外壳，现限制为 `!externalView` 才画，且舱外后段目标居中偏上、火箭平滑居中下方并按 `voyageExternal*` 比例缩小不重叠。
+- 日历与云同步删除墓碑：`SyncMerge.mergeTasks/mergeAppData` 增加默认参数 `deletedIds`（旧签名委托保持兼容），命中墓碑且 `updatedAt <= 删除时间`（含 `updatedAt=0` 旧数据）的 id 从远端与本机并集中一并剔除，`pruneTombstones`（90 天、上限 1500）防无限增长；`CloudSyncExtras.fullSyncNow` 合并远端快照根 `deleted` 与本机 `McpSync.deleted` 取 max 写回本机并在上传 JSON 中 `.put("deleted", ...)`，上传/下载过滤日历镜像、内置节日、MOCK 与指纹墓碑（`McpSync` 新增 `deleted_fp` 800 条上限，手动删除 `deleteTask`/`deleteTaskAppOnlyNoResync`/`completeBothDeletedInApp`/`addTasksReplacing` 均写 `date|cleanTitle|time` 指纹墓碑，防云端换 id 的 `t178c54ab` 孪生条目复活）；`ZhaoxiState.applyCloudMergedData` 统一再过一次 id+指纹墓碑。`DeviceCalendarAutoSync` 对孤儿回收（`removedTaskIds`）与折叠丢弃 id 全部写 `McpSync.rememberDeleted`；改用 `DeviceCalendar.eventsBetweenOrNull`（`lastError` 非空返回 null），读取失败/半截数据本轮直接保留现有镜像不清理，`meta == null || !meta.visible` 严格拦截未知日历元数据事件。
+
+### 云端快照实测核查与清理（先备份后精确写）
+- 只读 SQL 核查 `user_sync_snapshots`：Banana（`owner_id=2137432114235187200`）云端 `tasks_json` 共 **112** 条，含大量旧版上传残留（`id` 以 `dc_` 开头或 `source` 为 `device_calendar`/`festival`）以及非 `dc_` 条目 `t178c54ab`「一整天需要开实验室组会」（`source=smart`，能穿过 `cleanRemoteTasks` 过滤）等。
+- 备份：在 Postgres 内建 `public.cloud_sync_backup_v2291_20270102` 完整复制该 owner 整行原 `tasks_json` 等字段，平台自动启用 RLS 并收回 PUBLIC/anon/authenticated 权限；本地 D 盘归档 `07_现存过程文件归档副本/云端快照清理备份_20270102/` 存说明与核验 JSON。
+- 两次精确 `UPDATE ... WHERE owner_id = '2137432114235187200'`（`jsonb_set` 只替换 `tasks` 数组，不动其他根字段）：先删所有 `device_calendar`/`festival`/`dc_`/`mock_` 及标题含「实验室组会/实验室大组会」测试项（其中非 dc 独立项只有 3 条测试残留），再清掉与这些测试项同批次的 `t-my2qk21u-`/`t-my2rqydq-` 前缀 9 条全完成 MCP 测试批量任务。
+- 复核结果：该账号快照由 112 条降至 **11 条**；`device_calendar`/`festival`/`dc_` 残留 **0**、「组会/实验室组会/大组会」测试残留 **0**、测试批 `t-my2q` 前缀残留 **0**；其他账号的快照行完全未改（未触碰真实注册用户数据）。
+
+### 测试与验证证据
+- **JVM 全量单测（清空旧 XML 全新执行）**：`testDebugUnitTest assembleDebug assembleRelease` BUILD SUCCESSFUL；**77 个测试类 / 596 项，0 failures / 0 errors / 0 skipped**（基线 76 类 588 项 + 新增 `V2291FeaturesTest` 8 项：网段广播与扫描目标、蓝牙外设过滤与 `ZXPKG_INFO` 头往返、拉前版本/ABI 预检、引擎引用计数/自排除/代理绕过/FIN/精确读与临时文件清理源码断言、云合并 id 墓碑语义与剪枝、编队 KV/信标往返与 12 人上限/一次性交换断言、星舰去舱内蓝牙与文字零动画/安检提速/产品文案断言、对接几何与舱外构图断言）。XML 全部归档至 v2.29.1 档案测试 XML 目录。
+- **模拟器 E2E（AVD `Medium_Phone_API_36.0`，Android 16 / API 36，自带 netsim Bluetooth 仿真）**：宿主 Python 模拟伙伴设备（一台 `vc=323` / `2.29.2` 真实官方证书签名 x86_64 APK 作高版本包源，一个组队大厅服务）：
+  - PASS：我的→设置子页→「附近版本互传」常驻入口直接打开弹窗（显示 `v2.29.1（#322）`）；零手动输入自动发现伙伴 `v2.29.2（#323）` 且**列表无本机自发现卡片**；手动 IP「连接」按钮宽度正常单行；面板打开时内核 `48741` 为 LISTEN，关闭面板后内核 LISTEN 释放。
+  - **蓝牙共享监听（复刻用户失败场景：先关蓝牙 + 未授权蓝牙权限）**：点一次「开启蓝牙共享监听」，自动走「附近的设备」权限弹窗 → 系统开启蓝牙弹窗 → 真正启动 RFCOMM 监听并显示「监听已开启」，按钮变「关闭蓝牙共享监听」；点「关闭蓝牙共享监听」恢复关闭状态并显示「蓝牙共享监听已关闭」；再点「搜索附近蓝牙与版本」正常刷新无异常。注：模拟器系统为英文环境，权限弹窗包名为 `com.google.android.permissioncontroller`。
+  - **好友组队**：星图上方显示「好友组队一起升空」且无旧「舱内蓝牙直连简报」；默认首页即「加入附近编队」，手动输伙伴 IP 点一次加入 -> 宿主机日志确认**总共只新增 1 条请求**，随后 5 秒 **0 条追加请求**，本机持久化 `zhaoxi_formation_local` 写入编队卡、星图显示「好友编队「周末一起冲天宫」· 2 人」；切「我来做发起人」开启本机大厅（内核 48831 LISTEN），宿主机经 adb forward 发一次 `/join?alias=Buddy2` 返回含完整成员 KV，UI 1–2s 内更新「成员（2/12）」，点保存关闭大厅后**内核端口 LISTEN 立即释放**。
+  - **星舰文案/安检/点火/二次确认/对接/正式包**：船票页无「卡 3 下 / 一卡一卡」；登舱自动安检**不点快进自然完成**（含 uiautomator 采样开销实测 2.30–2.35s，理论步进 1.28s），无「安检动画」字样；点火 10 秒直接报数无长口令；在飞显示「航行剩余」与直变遥测；点「中止航程并伞降」弹出二次确认框，点「继续航行（不中止）」后仍在飞；自然飞完 1 分钟进入「与空间站对接中」舞台，高速连拍 14 帧（`E16_dock_burst_00..13.png`），目视核验早/中/近三段天宫主体放大清晰、环贴合底舱、鼻尖准确对向环口、右侧无多余外壳或机械臂；抵达报告无过程化词；末装未重签官方正式包确认 `not debuggable`，常驻入口可正常打开。测试完成后已关闭模拟器并核验 `emulator.exe`/`qemu-system` 进程数为 0。
+- **版本互传拉包 100% 完整闭环验证（含环境边界说明）**：在模拟器 `10.0.2.2` slirp 用户态 NAT 路径下，宿主机服务端全量 32,213,131 B 无错误写入，但 guest 客户端稳定只收到 **32,213,129–32,213,130 B**（缺最后 1–2 B）抛 EOF；对照宿主机本机 `curl` 拉同一 URL 得满 32,213,131 B 且 SHA 一致，以及 App 在模拟器改经 **`adb reverse`（adbd 字节管道、不走 slirp TCP NAT）** 用手动 IP `127.0.0.1:48760` 连接并点击拉取 -> 弹「安装包已就绪并通过安全校验」卡，`run-as sha256sum` 结果 `27edca4a87ccc684f3b642f2597163cab8d5107c2e1a5f04a4cfac4ead8f6971` 与源 APK **完全一致**（截图 `E_pull_via_adb_reverse_verified.png`）。证明客户端拉流/校验/落盘逻辑正确，之前丢尾 1–2 B 为模拟器 slirp NAT 关流现象；生产侧 `shutdownOutput()` FIN 与客户端精确读/必删 `.part` 加固亦已随最终 APK 一并编译发布。
+- **包指纹与隐私/域名检查**：
+  - arm64 主包 `zhaoxi-v2.29.1.apk`：31,590,886 B，SHA-256 `5877a0f22e48ad302a442a3c8b879600579f637c304ead31be816a2fd480ef02`，签名证书 SHA-256 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`。
+  - x86_64 `zhaoxi-v2.29.1.x86_64.apk`：32,152,464 B，SHA-256 `bdb6bcc35eeefb78f72630c71fba5d3f30bf7fd54dbc048e856a7ff0b38a45fc`，证书指纹一致可覆盖安装。
+  - 双正式包 DEX 个人隐私词（姓名、全拼、学号、校名全称、淮安、昵称）与云端 MCP 域名 `zhaoxi-mcp.app.workbuddy.host`、`ExternalEntrySwitch` 扫描 **0 命中**；`崇文/弘文` 两个短片段只存在于历史课表教室号正则常量中，与 v2.29.0 基线逐处一致、非本轮新增。`VaultTokens` 未改动，开源支持仍为「敬请期待」禁跳转。
+
+### 未覆盖边界（如实说明）
+1. 两台物理真机 WiFi/热点与蓝牙配对后拉包、两部真机同时跑「好友组队一起升空」尚未在真机互刷（模拟器无两部独立蓝牙射频配对环境；模拟器内验证了 RFCOMM 监听真实启动/关闭与局域网协议双向闭环）。
+2. 纯 TCP 发现的版本伙伴 9s/35s 保活窗口已过单测与源码断言，未专门构造「组播 100% 阻断且纯 TCP 单源持续在线 5 分钟」的长时稳定性场景。
+3. 云端快照删除墓碑 `deleted` 跨两台真实手机互删同步未在物理双机验证（合并数学与快照字段已单测与云端 SQL 验证）；云端快照仅清理了 Banana 本人账号快照中的镜像与测试批项，未动其他用户数据。
+
+### 刻意保留的产品规则
+- 点火倒计时反悔期（倒计时内 Back/切出 App）维持用户此前指定的即时全额退押金不扣分，不额外套二次确认弹窗；二次确认加在**起飞后手动中止/跳伞**与**悬浮窗放弃专注**上。

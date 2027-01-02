@@ -517,7 +517,7 @@ private fun WidgetCalendarCard(
                         tabs.forEach { habit ->
                             val isActive = habit.id == active?.id
                             val bg by animateColorAsState(if (isActive) Lime else Color.White.copy(alpha = 0.10f), tween(200), label = "tabBg")
-                            val fg by animateColorAsState(if (isActive) InkSolid else Color(0xFFF7F4EC), tween(200), label = "tabFg")
+                            val fg = if (isActive) InkSolid else Color(0xFFF7F4EC)
                             Box(
                                 modifier = Modifier
                                     .height(25.dp)
@@ -645,7 +645,7 @@ private fun WidgetCalendarCard(
                 }
                 Spacer(Modifier.width(8.dp))
                 val btnBg by animateColorAsState(if (selectedChecked) Color(0xFF254C3F) else Lime, tween(220), label = "wActionBg")
-                val btnFg by animateColorAsState(if (selectedChecked) Lime else OnLime, tween(220), label = "wActionFg")
+                val btnFg = if (selectedChecked) Lime else OnLime
                 Box(
                     modifier = Modifier
                         .width(86.dp)

@@ -1,4 +1,5 @@
 package com.zhaoxi.app.ui.screens
+import com.zhaoxi.app.rocket.DockingGeometry
 
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
@@ -160,11 +161,13 @@ private fun DrawScope.drawVoyageScene(
     val earlyGroundSink = riseEarly * h * 0.52f
     val groundY = h * 0.80f + maxOf(earlyGroundSink, smoothstep(0f, 0.12f, p) * h * 2.8f)
     val bodyHBase = h * (if (externalView) 0.56f else 0.30f) * model.lengthRatio * (1f - smoothstep(0.02f, 0.34f, p) * (if (externalView) 0.20f else 0.36f))
-    val rocketCx = if (externalView) w * 0.56f else cx
+    val rocketCx = if (externalView) w * DockingGeometry.voyageExternalRocketXFrac(p) else cx
     val rumble = if (liftSec < 14f) com.zhaoxi.app.rocket.RocketLiftoffPhysics.rumbleAmplitudeDp(liftSec) * density * sin(t * 63f) else 0f
     val padCenterY = h * 0.80f - bodyHBase * 0.55f
-    val baseRocketY = if (externalView) (padCenterY + (h * 0.48f - padCenterY) * maxOf(smoothstep(0f, 0.06f, p), riseEarly * 0.65f)) + rumble
-        else (h * 0.792f - bodyHBase * 0.484f) - h * (0.24f * riseEarly + 0.15f * smoothstep(0f, 0.12f, p)) + rumble
+    val baseRocketY = if (externalView) {
+        val liftY = padCenterY + (h * 0.48f - padCenterY) * maxOf(smoothstep(0f, 0.06f, p), riseEarly * 0.65f)
+        (liftY + (h * DockingGeometry.voyageExternalRocketYFrac(p) - liftY) * smoothstep(0.45f, 0.85f, p)) + rumble
+    } else (h * 0.792f - bodyHBase * 0.484f) - h * (0.24f * riseEarly + 0.15f * smoothstep(0f, 0.12f, p)) + rumble
     if (groundY < h + 240.dp.toPx()) {
         // 海面与混凝土发射台基座（箭体尾端精确落在发射台面上）
         drawRect(Color(0xFF1F6D8C), topLeft = Offset(0f, groundY), size = Size(w, h - groundY + 50f))
@@ -214,16 +217,23 @@ private fun DrawScope.drawVoyageScene(
         val sizeCurve = approach.toDouble().pow(1.85).toFloat()
         val destCenter: Offset
         val rad: Float
-        when (seat.viewKind) {
-            AstroCatalog.ViewKind.STARBOARD_WINDOW -> { destCenter = Offset(w * 0.38f, h * 0.40f); rad = (6.dp.toPx() + (min(w, h) * 0.23f) * sizeCurve) }
-            AstroCatalog.ViewKind.PORT_WINDOW -> { destCenter = Offset(w * 0.62f, h * 0.40f); rad = (6.dp.toPx() + (min(w, h) * 0.23f) * sizeCurve) }
-            AstroCatalog.ViewKind.QUIET_POD -> { destCenter = Offset(w * 0.5f, h * 0.31f); rad = (5.dp.toPx() + (min(w, h) * 0.17f) * sizeCurve) }
-            else -> { destCenter = Offset(w * 0.5f, h * 0.38f); rad = (6.dp.toPx() + (min(w, h) * 0.23f) * sizeCurve) }
+        if (externalView) {
+            // 舱外跟拍不套用舷窗左右偏置：目标居中偏上，大小有上限，避免后期盖过下方伴飞的实体火箭
+            destCenter = Offset(cx, h * DockingGeometry.voyageExternalDestCenterYFrac(p))
+            rad = 6.dp.toPx() + (min(w, h) * 0.20f) * sizeCurve
+        } else {
+            when (seat.viewKind) {
+                AstroCatalog.ViewKind.STARBOARD_WINDOW -> { destCenter = Offset(w * 0.38f, h * 0.40f); rad = (6.dp.toPx() + (min(w, h) * 0.23f) * sizeCurve) }
+                AstroCatalog.ViewKind.PORT_WINDOW -> { destCenter = Offset(w * 0.62f, h * 0.40f); rad = (6.dp.toPx() + (min(w, h) * 0.23f) * sizeCurve) }
+                AstroCatalog.ViewKind.QUIET_POD -> { destCenter = Offset(w * 0.5f, h * 0.31f); rad = (5.dp.toPx() + (min(w, h) * 0.17f) * sizeCurve) }
+                else -> { destCenter = Offset(w * 0.5f, h * 0.38f); rad = (6.dp.toPx() + (min(w, h) * 0.23f) * sizeCurve) }
+            }
         }
+        val destDrawBox = if (externalView) min(w, h) * DockingGeometry.voyageExternalDestBoxFrac(p) else rad * 2.5f
         val nc = drawContext.canvas.nativeCanvas
         val layerPaint = Paint().apply { alpha = (destAlpha * 255).toInt().coerceIn(0, 255) }
         val layerId = nc.saveLayer(0f, 0f, w, h, layerPaint)
-        val drewDestTex = drawTextureCentered(destTex, destCenter.x, destCenter.y, rad * 2.5f, rad * 2.5f, alpha = 1f)
+        val drewDestTex = drawTextureCentered(destTex, destCenter.x, destCenter.y, destDrawBox, destDrawBox, alpha = 1f)
         if (!drewDestTex) {
             when (dest.kind) {
                 AstroCatalog.DestKind.SPACE_STATION -> drawStationModel(dest, destCenter, max(rad, 8.dp.toPx()), t)
@@ -259,7 +269,8 @@ private fun DrawScope.drawVoyageScene(
         val extAlpha = if (externalView) 1f else (1f - smoothstep(0.24f, 0.34f, p))
         if (extAlpha > 0.01f) {
             val scaleR = 1f - smoothstep(0.02f, 0.34f, p) * (if (externalView) 0.20f else 0.36f)
-            val bodyH = h * (if (externalView) 0.56f else 0.30f) * model.lengthRatio * scaleR
+            val extLateScale = if (externalView) (DockingGeometry.voyageExternalBodyHFrac(p) / 0.56f) else 1f
+            val bodyH = h * (if (externalView) 0.56f else 0.30f) * model.lengthRatio * scaleR * extLateScale
             val bodyW = w * (if (externalView) 0.14f else 0.105f) * scaleR
             drawRocketWithModel(
                 rocketCx, baseRocketY, bodyW, bodyH, (tel.rollDeg * 0.28f + sin(t * 0.9f) * 1.2f).coerceIn(-9f, 9f) * (1f - com.zhaoxi.app.rocket.RocketLiftoffPhysics.riseProgress(liftSec)),
@@ -301,8 +312,8 @@ private fun DrawScope.drawVoyageScene(
         }
     }
 
-    // 6.5) 飞船上升至舱外不可见后：在舷窗远景留下一道淡淡星舰线稿轮廓（宇航员视角遥看伴飞轮廓）
-    if (seat.viewKind != AstroCatalog.ViewKind.ENGINE_AFT) {
+    // 6.5) 舷窗内远景伴飞线稿仅属于「舱内视角」（舱外跟拍已绘制真实模型，绝不叠加多余的外壳线稿）
+    if (seat.viewKind != AstroCatalog.ViewKind.ENGINE_AFT && !externalView) {
         val outAlpha = smoothstep(0.30f, 0.46f, p) * 0.24f
         if (outAlpha > 0.005f) {
             val ocX = w * (0.68f + sin(t * 0.4f) * 0.04f)

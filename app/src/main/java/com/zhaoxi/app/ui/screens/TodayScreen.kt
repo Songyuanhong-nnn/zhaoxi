@@ -1363,25 +1363,18 @@ private fun WeekStrip(
                     },
                     tween(220), label = "dayBg"
                 )
-                val numberColor by animateColorAsState(
-                    when {
-                        isSelected -> Color.White
-                        isToday -> InkSolid
-                        isPast -> PastFg
-                        else -> Ink
-                    },
-                    tween(220), label = "dayText"
-                )
+                val numberColor = when {
+                    isSelected -> Color.White
+                    isToday -> InkSolid
+                    isPast -> PastFg
+                    else -> Ink
+                }
                 val labelColor = when {
                     isToday -> Coral
                     isPast -> PastFg
                     else -> InkFaint
                 }
-                val scale by animateFloatAsState(
-                    if (isSelected) 1f else 0.94f,
-                    spring(dampingRatio = 0.55f, stiffness = 520f),
-                    label = "dayScale"
-                )
+                val scale = 1f
                 Column(
                     modifier = Modifier
                         .weight(1f)

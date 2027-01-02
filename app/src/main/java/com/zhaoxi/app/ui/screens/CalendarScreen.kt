@@ -1095,21 +1095,14 @@ private fun MonthGrid(
                         },
                         tween(200), label = "calCellBg"
                     )
-                    val numColor by animateColorAsState(
-                        when {
-                            isSelected -> Color.White
-                            !inMonth -> InkFaint.copy(alpha = 0.45f)
-                            overdue -> Coral
-                            isToday -> InkSolid
-                            else -> Ink
-                        },
-                        tween(200), label = "calCellNum"
-                    )
-                    val scale by animateFloatAsState(
-                        if (isSelected) 1f else 0.92f,
-                        spring(dampingRatio = 0.55f, stiffness = 520f),
-                        label = "calCellScale"
-                    )
+                    val numColor = when {
+                        isSelected -> Color.White
+                        !inMonth -> InkFaint.copy(alpha = 0.45f)
+                        overdue -> Coral
+                        isToday -> InkSolid
+                        else -> Ink
+                    }
+                    val scale = 1f
                     val extra = extraDots[date.iso()].orEmpty()
                     val dots = (dayTasks.map { it.type }.distinct().take(3).map { it.color() } + extra).distinct().take(4)
                     val allDone = dayTasks.isNotEmpty() && dayTasks.all { it.done } && extra.isEmpty()

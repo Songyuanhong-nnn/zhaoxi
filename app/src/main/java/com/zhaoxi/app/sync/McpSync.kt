@@ -55,9 +55,47 @@ object McpSync {
         return runCatching { JSONObject(raw ?: "{}") }.getOrElse { JSONObject() }
     }
     fun rememberDeleted(ctx: Context, id: String, ts: Long) {
+        if (id.isBlank() || ts <= 0L) return
         val o = deleted(ctx)
+        if (o.optLong(id, 0L) > ts) return
         o.put(id, ts)
-        prefs(ctx).edit().putString("deleted", o.toString()).apply()
+        prefs(ctx).edit().putString("deleted", pruneJsonTsMap(o, 1500).toString()).apply()
+    }
+
+    /** 已删除内容指纹（date|cleanTitle|time）→ 删除时间：防云端换 id 或折叠合并后的孪生条目复活。 */
+    fun deletedFingerprints(ctx: Context): Map<String, Long> {
+        val raw = prefs(ctx).getString("deleted_fp", null)
+        val o = runCatching { JSONObject(raw ?: "{}") }.getOrElse { JSONObject() }
+        val out = LinkedHashMap<String, Long>()
+        val keys = o.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            out[k] = o.optLong(k, 0L)
+        }
+        return out
+    }
+
+    fun rememberDeletedFingerprint(ctx: Context, fp: String, ts: Long) {
+        if (fp.isBlank() || ts <= 0L) return
+        val o = runCatching { JSONObject(prefs(ctx).getString("deleted_fp", "{}") ?: "{}") }.getOrElse { JSONObject() }
+        if (o.optLong(fp, 0L) > ts) return
+        o.put(fp, ts)
+        prefs(ctx).edit().putString("deleted_fp", pruneJsonTsMap(o, 800).toString()).apply()
+    }
+
+    private fun pruneJsonTsMap(o: JSONObject, maxEntries: Int): JSONObject {
+        val entries = ArrayList<Pair<String, Long>>()
+        val keys = o.keys()
+        while (keys.hasNext()) { val k = keys.next(); entries.add(k to o.optLong(k, 0L)) }
+        val keep = entries.sortedByDescending { it.second }.take(maxEntries)
+        val out = JSONObject()
+        for ((k, v) in keep) out.put(k, v)
+        return out
+    }
+
+    fun isFingerprintBlocked(t: TaskItem, blockedMap: Map<String, Long>): Boolean {
+        if (blockedMap.isEmpty()) return false
+        return com.zhaoxi.app.data.ScheduleDedup.fingerprintOf(t) in blockedMap
     }
 
     /** 把 …/mcp… 换成 …/api/state…；裸域名则补 /api/state。 */

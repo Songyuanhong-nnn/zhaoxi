@@ -181,7 +181,7 @@ class V2270FeaturesTest {
         assertTrue(preFn.contains("height(60.dp)") && preFn.contains("softWrap = false"))
         assertTrue(preFn.contains("if (!violation) showIgniteConfirm = true") && preFn.contains("确认点火 · 进入喊号"))
         assertTrue("onIgnite 只能在确认按钮里调用（用户确认后才进喊号）", preFn.substring(preFn.indexOf("showIgniteConfirm = false\n                    onIgnite()") - 100).contains("onIgnite()"))
-        assertTrue(panel.contains("showStartRuleDialog") && panel.contains("过程中会断网") && panel.contains("不得切去使用其他软件"))
+        assertTrue(panel.contains("showStartRuleDialog") && panel.contains("开启飞行模式并关闭 WiFi 与移动数据") && panel.contains("不得切去使用其他软件"))
     }
 
     // 7) 免费体验移入星舰 Section、删设置入口与底部邀请码卡

@@ -94,7 +94,7 @@ class V2290SyncPrivacyCalendarTest {
         assertTrue(DeviceCalendar.isNonScheduleCalendarAccount("com.android.tasks"))
         assertTrue(DeviceCalendar.isNonScheduleCalendarAccount("com.samsung.reminder"))
         val dcSrc = java.io.File("src/main/java/com/zhaoxi/app/data/DeviceCalendar.kt").readText(Charsets.UTF_8)
-        assertTrue(dcSrc.contains("if (meta != null && !meta.visible) continue"))
+        assertTrue("未知日历元数据或非可见日历一律不导入", dcSrc.contains("if (meta == null || !meta.visible) continue"))
     }
 
     @Test

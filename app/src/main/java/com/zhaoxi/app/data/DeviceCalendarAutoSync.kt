@@ -132,13 +132,19 @@ object DeviceCalendarAutoSync {
                 return@withLock lastSummary(appCtx).ifBlank { "手机日历刚刚已同步过（1 分钟内自动节流）" }
             }
 
+            val today = LocalDate.now()
+            // 严格区分「读取成功但日历为空」与「读取异常/半截数据」：读取失败本轮绝不清理/改写已有日历镜像
+            val eventsOrNull = if (canReadSystemCalendar) withContext(Dispatchers.IO) {
+                runCatching { DeviceCalendar.eventsBetweenOrNull(appCtx, today, today.plusDays(180)) }.getOrNull()
+            } else null
+            if (canReadSystemCalendar && eventsOrNull == null) {
+                return@withLock "手机日历本次读取暂不稳定，已保留现有日程不做清理（稍后自动重试）"
+            }
             val planResult = withContext(Dispatchers.IO) {
-                val today = LocalDate.now()
-                // 内置公共节日纯本地公农历计算，不依赖手机日历权限或导入开关，始终兜底生成；
-                // 权限/开关仅决定是否读取手机日历与清理旧镜像（events 为空时 plan 不会动已有导入记录与用户任务）
-                val events = if (canReadSystemCalendar) runCatching { DeviceCalendar.eventsBetween(appCtx, today, today.plusDays(180)) }.getOrDefault(emptyList()) else emptyList()
-                if (canReadSystemCalendar) runCatching { CalendarSync.cleanupStaleMirrors(appCtx, state.data.tasks) }
-                val selfIds = if (canReadSystemCalendar) runCatching { CalendarSync.ownedEventIds(appCtx) }.getOrDefault(emptySet()) else emptySet()
+                val readOk = canReadSystemCalendar && eventsOrNull != null
+                val events = eventsOrNull ?: emptyList()
+                if (readOk) runCatching { CalendarSync.cleanupStaleMirrors(appCtx, state.data.tasks) }
+                val selfIds = if (readOk) runCatching { CalendarSync.ownedEventIds(appCtx) }.getOrDefault(emptySet()) else emptySet()
                 val builtins = HolidayExperience.builtinForYear(today.year) + HolidayExperience.builtinForYear(today.year + 1)
                 val prev = loadState(appCtx)
                 DeviceCalendarImportPlan.plan(
@@ -148,7 +154,7 @@ object DeviceCalendarAutoSync {
                     selfEventIds = selfIds,
                     prevState = prev,
                     today = today,
-                    trustMissingRecordAsDeletion = canReadSystemCalendar
+                    trustMissingRecordAsDeletion = readOk
                 )
             }
 
@@ -187,7 +193,11 @@ object DeviceCalendarAutoSync {
                     // 仅对被折叠掉的非日历确定性 id（如重复 mcp id）写云端删除墓碑；dc_ 项已通过 records 重定向到保留项，不写删除指纹防误杀
                     val nowMs = System.currentTimeMillis()
                     for (dropId in collapseRemap.keys) {
-                        if (!dropId.startsWith("dc_")) runCatching { com.zhaoxi.app.sync.McpSync.rememberDeleted(appCtx, dropId, nowMs) }
+                        runCatching { com.zhaoxi.app.sync.McpSync.rememberDeleted(appCtx, dropId, nowMs) }
+                    }
+                    // 系统日历已消失而被孤儿回收的镜像 id 同样写云端墓碑：云端即使还存旧镜像也不再拉回
+                    for (goneId in planResult.removedTaskIds) {
+                        runCatching { com.zhaoxi.app.sync.McpSync.rememberDeleted(appCtx, goneId, nowMs) }
                     }
                 }
                 val finalById = dd.tasks.associateBy { it.id }

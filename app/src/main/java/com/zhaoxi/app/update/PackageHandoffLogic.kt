@@ -33,8 +33,114 @@ object PackageHandoffLogic {
         val apkAbis: List<String>,
         val httpPort: Int,
         val hostIp: String = "",
-        val lastSeenMs: Long = 0L
+        val lastSeenMs: Long = 0L,
+        val via: String = "lan"
     )
+
+    const val BT_CMD_INFO = "ZXPKG_INFO"
+    const val BT_CMD_GET = "ZXPKG_GET"
+
+    /** IPv4 有向子网广播地址（如 192.168.43.17/24 → 192.168.43.255）；/32 或非法输入返回 null。 */
+    fun ipv4DirectedBroadcast(ip: String, prefixLength: Int): String? {
+        val parts = ip.trim().removePrefix("/").split('.')
+        if (parts.size != 4 || prefixLength !in 1..32) return null
+        val nums = parts.map { it.toIntOrNull() ?: return null }
+        if (nums.any { it !in 0..255 }) return null
+        val ipInt = (nums[0].toLong() shl 24) or (nums[1].toLong() shl 16) or (nums[2].toLong() shl 8) or nums[3].toLong()
+        val mask = if (prefixLength == 32) 0xFFFFFFFFL else ((0xFFFFFFFFL shl (32 - prefixLength)) and 0xFFFFFFFFL)
+        val bc = (ipInt and mask) or (mask.inv() and 0xFFFFFFFFL)
+        if (bc == ipInt || bc == (ipInt and mask)) return null
+        return listOf((bc shr 24) and 255, (bc shr 16) and 255, (bc shr 8) and 255, bc and 255).joinToString(".")
+    }
+
+    /** 局域网 TCP /meta 主动扫描目标主机列表（/24 主机位，排除本机自身 IP 与链路本地地址，防重入与上限保护）。 */
+    fun lanScanHosts(localIps: List<String>, maxSubnets: Int = 3, maxHostsPerSubnet: Int = 254): List<String> {
+        val own = localIps.toSet()
+        val prefixes = localIps
+            .filter { isPrivateOrLanIp(it) && !it.startsWith("127.") && !it.startsWith("169.254.") }
+            .map { it.substringBeforeLast('.') }
+            .distinct().take(maxSubnets)
+        val out = ArrayList<String>()
+        for (p in prefixes) {
+            for (i in 1..maxHostsPerSubnet) {
+                val h = "$p.$i"
+                if (h !in own) out.add(h)
+            }
+        }
+        return out
+    }
+
+    /** 蓝牙待拉取候选设备初筛：优先手机/电脑类设备，排除耳机、音箱、手表、键鼠、车载等外设。 */
+    fun isLikelyHandoffPhone(majorClass: Int, name: String?, bonded: Boolean = false): Boolean {
+        val n = name.orEmpty().lowercase()
+        val badWords = listOf(
+            "airpods", "buds", "freebuds", "earphone", "earbuds", "headset", "headphone",
+            "耳机", "耳麦", "watch", "手表", "手环", "speaker", "音箱", "音响", "soundbar",
+            "车载", "car kit", "carplay", "mouse", "keyboard", "键盘", "鼠标", "gamepad", "手柄", "tv box"
+        )
+        if (badWords.any { n.contains(it) }) return false
+        if (majorClass in listOf(256, 512)) return true // COMPUTER / PHONE
+        if (majorClass in listOf(1024, 1280, 1792, 2048, 2304)) return false
+        if (bonded && majorClass == 0) return true
+        return bonded && majorClass == 7936 // UNCATEGORIZED 已配对设备保留兜底
+    }
+
+    /** 蓝牙预检元数据行字段（ZXPKG_INFO 与 ZXPKG_GET 共用同一头部结构）。 */
+    fun btHeaderFields(m: HandoffMeta): Map<String, String> = mapOf(
+        "p" to PROTOCOL,
+        "size" to m.sizeBytes.toString(),
+        "vc" to m.versionCode.toString(),
+        "vn" to m.versionName.removePrefix("v"),
+        "sha" to m.sha256,
+        "cert" to m.certSha256,
+        "name" to m.deviceName,
+        "abis" to m.apkAbis.joinToString(",")
+    )
+
+    /** 解析蓝牙元数据响应行；非朝夕节点或字段缺失/伪造返回 null。 */
+    fun parseBtHeader(line: String, deviceId: String): HandoffMeta? {
+        if (line.isBlank() || line.length > 4096) return null
+        val f = decodeKv(line)
+        val vc = f["vc"]?.toLongOrNull() ?: 0L
+        val size = f["size"]?.toLongOrNull() ?: 0L
+        val sha = f["sha"].orEmpty().lowercase()
+        val cert = f["cert"].orEmpty().lowercase()
+        if (f["p"] != PROTOCOL || vc <= 0L || size < 100 * 1024L) return null
+        if (!isValidSha256Hex(sha) || !isValidSha256Hex(cert)) return null
+        val abis = f["abis"].orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val vn = f["vn"].orEmpty().removePrefix("v").ifBlank { vc.toString() }
+        return HandoffMeta(
+            deviceId = deviceId,
+            deviceName = f["name"].orEmpty().ifBlank { "朝夕设备" },
+            versionName = vn,
+            versionCode = vc,
+            sizeBytes = size,
+            sha256 = sha,
+            certSha256 = cert,
+            apkAbis = abis,
+            httpPort = 0,
+            via = "bluetooth",
+            lastSeenMs = System.currentTimeMillis()
+        )
+    }
+
+    /** 蓝牙拉包前预检（在传 30MB 之前拦截低版本/同版本/架构不符，避免白传几分钟才报错）。 */
+    fun precheckBtPeer(
+        peerVersionCode: Long,
+        peerVersionName: String,
+        myVersionCode: Long,
+        myVersionName: String,
+        apkAbis: List<String>,
+        myAbis: List<String>
+    ): String? {
+        if (peerVersionCode <= myVersionCode) {
+            return "对方 v${peerVersionName.removePrefix("v")}（#$peerVersionCode）不高于本机 v${myVersionName.removePrefix("v")}（#$myVersionCode），无需拉取"
+        }
+        if (!isAbiCompatible(apkAbis, myAbis)) {
+            return "对方安装包架构（${abiLabel(apkAbis)}）与本机不匹配，已取消蓝牙拉取"
+        }
+        return null
+    }
 
     /** 仅比本机版本更高的安装包才作为可升级包优先推荐。 */
     fun isHigherVersion(peerVersionCode: Long, myVersionCode: Long): Boolean = peerVersionCode > myVersionCode
@@ -82,6 +188,9 @@ object PackageHandoffLogic {
         if (requesterAbis.isEmpty()) return true
         return requesterAbis.any { it in apkAbis }
     }
+
+    /** 当前设备支持的 ABI 集合。 */
+    fun supportedAbis(): List<String> = android.os.Build.SUPPORTED_ABIS.toList()
 
     /** 供 UI 展示的友好架构摘要。 */
     fun abiLabel(apkAbis: List<String>): String = if (apkAbis.isEmpty()) "通用" else apkAbis.joinToString("/")

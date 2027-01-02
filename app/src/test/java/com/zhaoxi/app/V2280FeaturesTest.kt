@@ -251,7 +251,8 @@ class V2280FeaturesTest {
         val land = mainSrc("ui/screens/StarshipLandingView.kt")
         assertTrue(land.contains("与空间站对接中") && land.contains("目的地着陆缓冲中"))
         assertTrue(land.contains("相对距离") && land.contains("接近速度") && land.contains("轴向偏差"))
-        assertTrue(land.contains("for (i in 0 until 12)") && land.contains("机械臂") && land.contains("姿控"))
+        assertTrue(land.contains("for (i in 0 until 12)") && land.contains("DockingGeometry") && land.contains("姿控"))
+        assertFalse("对接画布严禁再出现拍脑袋悬空机械臂 armBase 与多余轨道伴飞硬塞气闸", land.contains("armBase"))
         assertTrue(land.contains("双层视差星空"))
     }
 

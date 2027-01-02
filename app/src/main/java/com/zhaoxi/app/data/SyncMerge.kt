@@ -7,9 +7,17 @@ package com.zhaoxi.app.data
  * - 打卡日期集合取并集，绝不丢任一端打卡记录。
  */
 object SyncMerge {
-    fun mergeTasks(local: List<TaskItem>, remote: List<TaskItem>): List<TaskItem> {
+    fun mergeTasks(local: List<TaskItem>, remote: List<TaskItem>): List<TaskItem> =
+        mergeTasks(local, remote, emptyMap())
+
+    /**
+     * 带删除墓碑的合并：id 命中墓碑且 updatedAt <= 删除时间（或 updatedAt==0 的未更新旧数据）一律不复活。
+     * local 端同样过滤已同步删除墓碑的项，让其它设备删除的条目在本机也真正消失。
+     */
+    fun mergeTasks(local: List<TaskItem>, remote: List<TaskItem>, deletedIds: Map<String, Long>): List<TaskItem> {
         val byId = LinkedHashMap<String, TaskItem>()
-        for (t in remote + local) {
+        for (t in (remote + local)) {
+            if (!isAliveAgainstTombstone(t, deletedIds)) continue
             val prev = byId[t.id]
             if (prev == null) byId[t.id] = t
             else {
@@ -48,9 +56,33 @@ object SyncMerge {
     fun mergeCheckins(local: Set<String>, remote: Set<String>): Set<String> = (local + remote).toSortedSet()
 
     fun mergeAppData(local: AppData, remoteTasks: List<TaskItem>, remoteDiary: List<DiaryEntry>, remoteCheckins: Set<String>): AppData =
+        mergeAppData(local, remoteTasks, remoteDiary, remoteCheckins, emptyMap())
+
+    fun mergeAppData(local: AppData, remoteTasks: List<TaskItem>, remoteDiary: List<DiaryEntry>, remoteCheckins: Set<String>, deletedIds: Map<String, Long>): AppData =
         local.copy(
-            tasks = mergeTasks(local.tasks, remoteTasks),
+            tasks = mergeTasks(local.tasks, remoteTasks, deletedIds),
             diary = mergeDiary(local.diary, remoteDiary),
             checkins = mergeCheckins(local.checkins, remoteCheckins)
         )
+
+    fun isAliveAgainstTombstone(t: TaskItem, deletedIds: Map<String, Long>): Boolean {
+        val ts = deletedIds[t.id] ?: return true
+        return ts > 0L && t.updatedAt > ts
+    }
+
+    /** 墓碑有界清理：超过 90 天且较旧的记录淘汰，最多保留 maxEntries 条（按删除时间最新优先）。 */
+    fun pruneTombstones(map: Map<String, Long>, nowMs: Long, maxAgeMs: Long = 90L * 24 * 3600 * 1000, maxEntries: Int = 1500): Map<String, Long> {
+        val alive = map.filterValues { ts -> ts > 0L && nowMs - ts <= maxAgeMs }
+        return alive.entries.sortedByDescending { it.value }.take(maxEntries).associate { it.key to it.value }
+    }
+
+    /** 解析云端快照根上的 deleted JSON 对象为 id→时间戳 映射（纯数据逻辑，使用 JSONObject 由调用方传入映射后结果）。 */
+    fun mergeTombstoneMaps(a: Map<String, Long>, b: Map<String, Long>): Map<String, Long> {
+        val out = HashMap<String, Long>(a.size + b.size)
+        for ((k, v) in a + b) {
+            val prev = out[k]
+            if (prev == null || v > prev) out[k] = v
+        }
+        return out
+    }
 }

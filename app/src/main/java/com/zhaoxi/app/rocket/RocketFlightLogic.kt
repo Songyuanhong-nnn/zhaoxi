@@ -303,7 +303,7 @@ object RocketFlightLogic {
         "press" to "舱门闭锁旋转密封与增压供氧检查"
     )
 
-    const val SAFETY_STEP_MS = 650L
+    const val SAFETY_STEP_MS = 320L
 
     /** 安检自动动画时间轴：0..3 为正在播放第几步，4 表示全部播放完毕；second 为当前步局部进度 0..1。 */
     fun safetyStepAt(elapsedMs: Long): Pair<Int, Float> {
@@ -498,15 +498,8 @@ object RocketFlightLogic {
         }
     }
 
-    fun ticketPrintStatusZh(elapsedMs: Long): String = when {
-        elapsedMs >= PRINT_TOTAL_MS -> "出票完成 · 圆角船票已整张吐出"
-        elapsedMs < PRINT_STEP_PHASE_END_MS -> {
-            val stepDur = PRINT_STEP_PHASE_END_MS.toDouble() / PRINT_STEP_COUNT
-            val idx = ((elapsedMs / stepDur).toInt() + 1).coerceIn(1, PRINT_STEP_COUNT)
-            "一卡一卡机械走纸中 · 第 $idx/$PRINT_STEP_COUNT 格"
-        }
-        else -> "步进完成 · 正在顺滑吐出船票…"
-    }
+    fun ticketPrintStatusZh(elapsedMs: Long): String =
+        if (elapsedMs >= PRINT_TOTAL_MS) "出票完成" else "正在出票…"
 
     /** 步进停稳或刚落格时的机壳微震强度 0..1（供打印机外壳轻微机械回弹）。 */
     fun printerKickAt(elapsedMs: Long): Float {

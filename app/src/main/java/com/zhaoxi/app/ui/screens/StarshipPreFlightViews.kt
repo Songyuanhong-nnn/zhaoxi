@@ -759,7 +759,7 @@ internal fun StageCabinView(
                     Text("当前工分 $userCoins 低于所选档位 ${rideQuote.depositCoins}，请改选更低的抵押档位。", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = StarUi.CoralStrong)
                 }
             } else {
-                Text("免费体验专用：0 工分抵押、0 回报，跑完流程正式数据零变化。", fontFamily = Sans, fontSize = 10.5.sp, color = StarUi.TealStrong)
+                Text("免费体验：0 工分抵押、0 回报，不影响正式工分与统计。", fontFamily = Sans, fontSize = 10.5.sp, color = StarUi.TealStrong)
             }
             if (!rideQuote.canIssue) Text(rideQuote.explainZh, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = StarUi.CoralStrong)
             if (!freeTrial && rideQuote.insufficient) {
@@ -775,7 +775,7 @@ internal fun StageCabinView(
                 Text("← 换航线", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
             }
             Box(Modifier.weight(2f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(InkSolid).clickable(onClick = onNext), contentAlignment = Alignment.Center) {
-                Text(if (rideQuote.canIssue) (if (freeTrial) "确认体验座位 · 去抽船票 →" else "确认座位与档位 · 去抽船票 →") else "预览抽纸船票动画 →", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime, maxLines = 1)
+                Text(if (rideQuote.canIssue) (if (freeTrial) "确认体验座位 · 去领票 →" else "确认座位与档位 · 去出票 →") else "预览样票 ›", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime, maxLines = 1)
             }
         }
     }
@@ -1048,7 +1048,7 @@ internal fun StageTicketView(
         Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterStart) {
             val hintMsg = when {
                 inlineHint.isNotBlank() -> inlineHint
-                !printDone -> "船票正在卡 3 下后顺滑滑出，窗口保持不动请稍候…"
+                !printDone -> "正在出票，请稍候…"
                 else -> ""
             }
             if (hintMsg.isNotEmpty()) {
@@ -1067,7 +1067,7 @@ internal fun StageTicketView(
                         if (canIssue) onIssue()
                         else onHint(
                             when {
-                                !printDone -> "船票正在出纸，请等滑出完成再领取（页面保持不动）"
+                                !printDone -> "正在出票，出票完成后即可领取"
                                 quote.insufficient -> "工分不足付抵押：请返回第二步改选更低抵押档位"
                                 else -> "请稍候再试"
                             }

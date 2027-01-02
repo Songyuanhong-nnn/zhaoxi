@@ -132,6 +132,9 @@ class ZhaoxiState(private val appContext: Context) {
         val rmSet = removeIds.toSet()
         data.tasks.filter { it.id in rmSet && com.zhaoxi.app.data.DeviceCalendarAutoSync.isManualDeleteTrackedTask(it) }
             .forEach { com.zhaoxi.app.data.DeviceCalendarAutoSync.recordManualDeletion(appContext, it) }
+        data.tasks.filter { it.id in rmSet }.forEach {
+            McpSync.rememberDeletedFingerprint(appContext, com.zhaoxi.app.data.ScheduleDedup.fingerprintOf(it), now)
+        }
         removeIds.forEach { McpSync.rememberDeleted(appContext, it, now) }
         val rm = removeIds.toSet()
         val kept = data.tasks.filterNot { it.id in rm }
@@ -210,7 +213,9 @@ class ZhaoxiState(private val appContext: Context) {
     fun deleteTask(id: String) {
         data.tasks.firstOrNull { it.id == id && com.zhaoxi.app.data.DeviceCalendarAutoSync.isManualDeleteTrackedTask(it) }
             ?.let { com.zhaoxi.app.data.DeviceCalendarAutoSync.recordManualDeletion(appContext, it) }
-        McpSync.rememberDeleted(appContext, id, System.currentTimeMillis())
+        val delNowMs = System.currentTimeMillis()
+        McpSync.rememberDeleted(appContext, id, delNowMs)
+        data.tasks.firstOrNull { it.id == id }?.let { McpSync.rememberDeletedFingerprint(appContext, com.zhaoxi.app.data.ScheduleDedup.fingerprintOf(it), delNowMs) }
         commit(data.copy(tasks = data.tasks.filterNot { it.id == id }))
     }
 
@@ -219,7 +224,9 @@ class ZhaoxiState(private val appContext: Context) {
         val t = data.tasks.firstOrNull { it.id == id } ?: return
         com.zhaoxi.app.sync.CalendarSync.unlinkKeepSystemEvent(appContext, id)
         com.zhaoxi.app.data.DeviceCalendarAutoSync.recordAppDeletionNoResync(appContext, t)
-        McpSync.rememberDeleted(appContext, id, System.currentTimeMillis())
+        val delNowMs = System.currentTimeMillis()
+        McpSync.rememberDeleted(appContext, id, delNowMs)
+        data.tasks.firstOrNull { it.id == id }?.let { McpSync.rememberDeletedFingerprint(appContext, com.zhaoxi.app.data.ScheduleDedup.fingerprintOf(it), delNowMs) }
         commit(data.copy(tasks = data.tasks.filterNot { it.id == id }))
     }
 
@@ -228,7 +235,9 @@ class ZhaoxiState(private val appContext: Context) {
         val t = data.tasks.firstOrNull { it.id == id }
         com.zhaoxi.app.sync.CalendarSync.removeMappingOnly(appContext, id)
         if (t != null) com.zhaoxi.app.data.DeviceCalendarAutoSync.recordAppDeletionNoResync(appContext, t)
-        McpSync.rememberDeleted(appContext, id, System.currentTimeMillis())
+        val delNowMs = System.currentTimeMillis()
+        McpSync.rememberDeleted(appContext, id, delNowMs)
+        data.tasks.firstOrNull { it.id == id }?.let { McpSync.rememberDeletedFingerprint(appContext, com.zhaoxi.app.data.ScheduleDedup.fingerprintOf(it), delNowMs) }
         commit(data.copy(tasks = data.tasks.filterNot { it.id == id }))
     }
 
@@ -533,7 +542,16 @@ class ZhaoxiState(private val appContext: Context) {
 
     /** v2.15：多设备云端合并结果写回（走正式 commit 持久化与桌面组件/提醒刷新）。 */
     fun applyCloudMergedData(next: AppData) {
-        commit(next)
+        val delIds = McpSync.deleted(appContext)
+        val delIdMap = HashMap<String, Long>()
+        val keys = delIds.keys()
+        while (keys.hasNext()) { val k = keys.next(); delIdMap[k] = delIds.optLong(k, 0L) }
+        val fpMap = McpSync.deletedFingerprints(appContext)
+        val cleanTasks = next.tasks.filter { taskItem ->
+            com.zhaoxi.app.data.SyncMerge.isAliveAgainstTombstone(taskItem, delIdMap) &&
+                !McpSync.isFingerprintBlocked(taskItem, fpMap)
+        }
+        commit(next.copy(tasks = cleanTasks))
     }
 
     // ------------------------------------------------------------ 专注与成长

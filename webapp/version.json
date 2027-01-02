@@ -1,6 +1,6 @@
 {
-  "version": "2.29.0",
-  "released": "2027-01-01",
+  "version": "2.29.1",
+  "released": "2027-01-02",
   "notes": "网页与官网同步更新。",
   "web": "./",
   "ios": "install.html"

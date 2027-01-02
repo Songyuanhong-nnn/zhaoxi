@@ -5,7 +5,6 @@ import androidx.compose.material3.Text as M3Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -17,11 +16,11 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import com.zhaoxi.app.ui.AppLang
-import com.zhaoxi.app.ui.theme.MotionSpec
 
 /**
  * 全局 Text：与 Material3 Text 参数一致，额外在英文模式下自动把中文界面文案翻成英文。
  * 页面代码把 `import androidx.compose.material3.Text` 换成这个即可，无需逐个改字符串。
+ * 铁律：文字内容与颜色/字号变化一律直接显示，不附加任何缩放、回弹或透明度动画。
  */
 @Composable
 fun Text(
@@ -46,7 +45,7 @@ fun Text(
     val translated = AppLang.tr(text)
     M3Text(
         text = translated,
-        modifier = modifier.textPopOnChange(translated),
+        modifier = modifier,
         color = color,
         fontSize = fontSize,
         fontStyle = fontStyle,
@@ -90,7 +89,7 @@ fun Text(
     val actual = if (translated != raw) AnnotatedString(translated) else text
     M3Text(
         text = actual,
-        modifier = modifier.textPopOnChange(actual.text),
+        modifier = modifier,
         color = color,
         fontSize = fontSize,
         fontStyle = fontStyle,
@@ -109,29 +108,3 @@ fun Text(
     )
 }
 
-/**
- * 文字内容变化时的「跳出来」过渡：缩放从 0.84 经阻尼弹簧回弹到 1，同时淡入。
- * 只在文字字符串本身变化时触发，首次组合直接稳定显示；缩放与透明度读取在 graphicsLayer 绘制阶段完成，不触发每帧重组。
- */
-@Composable
-private fun Modifier.textPopOnChange(currentKey: String): Modifier {
-    val pop = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
-    val prevKey = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    androidx.compose.runtime.LaunchedEffect(currentKey) {
-        val old = prevKey.value
-        prevKey.value = currentKey
-        if (old != null && old != currentKey) {
-            pop.snapTo(0f)
-            pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.56f, stiffness = 460f))
-        }
-    }
-    return this.graphicsLayer {
-        val p = pop.value
-        if (p < 0.999f || p > 1.001f) {
-            val s = MotionSpec.textPopScale(p)
-            scaleX = s
-            scaleY = s
-            alpha = MotionSpec.textPopAlpha(p)
-        }
-    }
-}

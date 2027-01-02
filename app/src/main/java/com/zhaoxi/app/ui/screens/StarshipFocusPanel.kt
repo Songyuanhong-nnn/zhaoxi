@@ -11,7 +11,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -64,8 +63,8 @@ import androidx.compose.ui.unit.sp
 import com.zhaoxi.app.data.astro.AstroCatalog
 import com.zhaoxi.app.focus.FocusEngine
 import com.zhaoxi.app.focus.FocusOverlay
-import com.zhaoxi.app.rocket.BluetoothCabinBridge
-import com.zhaoxi.app.rocket.PairedCabinDevice
+import com.zhaoxi.app.rocket.FormationLan
+import com.zhaoxi.app.rocket.FormationLogic
 import com.zhaoxi.app.rocket.RocketFlightLogic
 import com.zhaoxi.app.rocket.StarshipEnvMonitor
 import com.zhaoxi.app.rocket.StarshipFlightGuard
@@ -130,6 +129,8 @@ fun StarshipFocusPanel(
     var lastForfeitedStake by rememberSaveable { mutableIntStateOf(0) }
     var ignitionSettled by remember { mutableStateOf(false) }
     var showStartRuleDialog by remember { mutableStateOf(false) }
+    var showFormationDialog by remember { mutableStateOf(false) }
+    var formationTick by remember { mutableIntStateOf(0) }
     var inviteCredits by remember { mutableIntStateOf(com.zhaoxi.app.rocket.StarshipInviteStore.credits(ctx)) }
     var ticketInviteFreeUsed by rememberSaveable { mutableStateOf(false) }
     var ticketInlineHint by remember(stage) { mutableStateOf("") }
@@ -165,10 +166,9 @@ fun StarshipFocusPanel(
     var ejectProgress by remember { mutableFloatStateOf(0f) }
     var arrivedStampScale by remember { mutableFloatStateOf(0f) }
 
-    // 进入星舰面板即自动开启舱内蓝牙监听（对方不用等到点火才能连你）
+    // 星舰网络状态实时监听（舱内蓝牙简报功能已移除，不再后台开启蓝牙监听）
     DisposableEffect(Unit) {
         val unregister = StarshipEnvMonitor.registerStateReceiver(ctx) { env = StarshipEnvMonitor.read(ctx) }
-        if (StarshipEnvMonitor.read(ctx).bluetoothOn) runCatching { BluetoothCabinBridge.startListening(ctx) }
         onDispose { unregister() }
     }
 
@@ -191,7 +191,7 @@ fun StarshipFocusPanel(
         ticketNo = ""
         ejectReason = ""
         stage = "map"
-        onBanner("已进入 1 分钟免费体验：0 押金、不影响正式工分与时长，按下一步完整走一遍流程即可")
+        onBanner("已进入 1 分钟免费体验：0 押金，不影响正式工分与专注时长")
     }
 
     fun exitFreeTrialFlow() {
@@ -233,7 +233,6 @@ fun StarshipFocusPanel(
             freeTrialMode = true
             starshipPrefs.edit().putBoolean("starship_trial_active", true).apply()
         }
-        BluetoothCabinBridge.closeAll()
         stage = "aborted"
         onBanner(if (silentSnap) "免费体验因后台被清理终止（正式账户仍零影响）" else "检测到 App 后台被删除/划掉：本次航程直接作废，抵押 $lost 工分已全部扣除")
     }
@@ -325,7 +324,6 @@ fun StarshipFocusPanel(
         depositPaid = 0 // 抵押本金已于出票时扣除，失败一律归零不退（体验票为 0）
         ticketInviteFreeUsed = false // 邀请票已起飞，额度不退回（每码限 1 次）
         writeLog("EJECTED", actualMin)
-        BluetoothCabinBridge.closeAll()
     }
 
     // 飞行前自检页周期轮询（兼容不发标准广播的 ROM）
@@ -341,7 +339,6 @@ fun StarshipFocusPanel(
     // 航行中守卫与正常完成结算
     LaunchedEffect(stage) {
         if (stage == "in_flight") {
-            BluetoothCabinBridge.startListening(ctx)
             while (stage == "in_flight") {
                 if (StarshipFlightGuard.isTaskRemovedNow(ctx)) {
                     voidFlightByBackgroundKill(StarshipFlightGuard.readSnapshot(ctx), "检测到 App 任务卡片被划掉（后台被删除），本次航程直接作废，抵押全部扣除")
@@ -370,9 +367,8 @@ fun StarshipFocusPanel(
                         clearFlightReservation(refundDeposit = true)
                         if (!freeTrialMode && profitBonus > 0) state.awardStakeProfit(profitBonus)
                         if (freeTrialMode) FocusEngine.clearLastSession() else writeLog("COMPLETED", ls?.minutes ?: durationMin)
-                        stage = "landing" // 先播放对接/着陆动画，完成后自动进入圆满完成页
+                        stage = "landing" // 抵达前播放对接/着陆过场，完成后自动进入圆满完成页
                         arrivedStampScale = 0f
-                        BluetoothCabinBridge.closeAll()
                         onBanner(
                             if (freeTrialMode) "🎉 1 分钟免费体验完成：工分、时长与正式统计零变化"
                             else "🚀 已安全抵达 ${dest.nameZh}！抵押本金 $refunded 已退回，另发阶梯抵押回报 $profitBonus 工分，专注工分照常发放"
@@ -415,6 +411,28 @@ fun StarshipFocusPanel(
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (stage == "map") {
+            val fLine = remember(formationTick) { FormationLogic.summaryLine(FormationLan.localCard(ctx)) }
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StarUi.Card).clickable { showFormationDialog = true }.padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("👥 好友组队一起升空", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink, modifier = Modifier.weight(1f))
+                    Text("组队 ›", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
+                }
+                Text("好友各自领取同一张编队卡后在本机独立飞行，飞行途中互不传数据", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = StarUi.InkSoft, modifier = Modifier.padding(top = 2.dp))
+            }
+            if (fLine.isNotBlank()) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(StarUi.TealSoft).padding(horizontal = 11.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(fLine, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = StarUi.TealStrong, modifier = Modifier.weight(1f))
+                    Text("退出编队", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StarUi.CoralStrong,
+                        modifier = Modifier.clickable { FormationLan.clearLocalCard(ctx); formationTick++; onBanner("已退出本机的好友编队展示（不影响他人）") }.padding(start = 8.dp))
+                }
+            }
+        }
         AnimatedContent(
             targetState = stage,
             transitionSpec = { (fadeIn(tween(260)) + scaleIn(tween(280), initialScale = 0.985f)) togetherWith fadeOut(tween(160)) },
@@ -502,7 +520,7 @@ fun StarshipFocusPanel(
                                 useInviteCredit = false, freeTrial = freeTrialMode, durationMin = effectiveDurationMin
                             )
                             when {
-                                !q.canIssue -> onBanner(if (state.data.focus.minutes < RocketFlightLogic.UNLOCK_MIN_FOCUS_MINUTES) "正式乘坐需累计专注满 ${RocketFlightLogic.UNLOCK_MIN_FOCUS_MINUTES} 分钟（去像素小镇专注积累）；1 分钟免费体验不收费可随时演练" else "当前这张票暂不可出：请返回第二步调低抵押金额、换低价座或去像素小镇赚工分")
+                                !q.canIssue -> onBanner(if (state.data.focus.minutes < RocketFlightLogic.UNLOCK_MIN_FOCUS_MINUTES) "正式乘坐需累计专注满 ${RocketFlightLogic.UNLOCK_MIN_FOCUS_MINUTES} 分钟（去专注小镇专注积累）；1 分钟免费体验不收费" else "当前船票暂不可出：请调低抵押金额、换低价座或去专注小镇赚工分")
                                 q.mode == RocketFlightLogic.TicketMode.FREE_TRIAL -> {
                                     depositPaid = 0
                                     ticketInviteFreeUsed = false
@@ -555,7 +573,7 @@ fun StarshipFocusPanel(
                             env = StarshipEnvMonitor.read(ctx)
                             ignitionSettled = false
                             stage = "ignition"
-                            onBanner("🔥 点火喊号程序启动：倒计时结束前反悔取消全额退押金、0 扣分；正式起飞后才计时")
+                            onBanner("点火倒计时已开始：倒计时结束前退出全额退押金、不扣分；正式起飞后才开始计时")
                         }
                     }
                 )
@@ -591,9 +609,9 @@ fun StarshipFocusPanel(
                     violationActive = violationActive, graceLeftSec = graceLeftSec,
                     onOpenAirplane = { StarshipEnvMonitor.openAirplaneModeSettings(ctx) },
                     onTogglePause = { if (FocusEngine.paused) FocusEngine.resume() else FocusEngine.pause() },
-                    onAbandonManual = { triggerEject("旅客主动终止本次星舰航程") },
-                    myName = state.data.name.ifBlank { "星际旅客" },
-                    ctxHolder = ctx
+                    onAbandonManual = { triggerEject("旅客主动终止本次星舰航程并伞降") },
+                    ctxHolder = ctx,
+                    formationLine = remember(formationTick) { FormationLogic.summaryLine(FormationLan.localCard(ctx)) }
                 )
                 "ejecting" -> Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF090F20)).padding(10.dp),
@@ -613,7 +631,7 @@ fun StarshipFocusPanel(
                     ticketNo = ticketNo, accent = Coral, bgColor = StarUi.CoralSoft,
                     bodyLines = if (freeTrialMode) listOf(
                         "触发原因：$ejectReason",
-                        "免费体验专用 silent 结算：未扣任何工分、未记中断次数、未写累计专注时长。",
+                        "免费体验不扣工分、不记中断次数、不增加累计专注时长。",
                         "本次记录未写入正式星舰航空日志，正式账户数据保持不变。"
                     ) else listOf(
                         "触发原因：$ejectReason",
@@ -635,21 +653,19 @@ fun StarshipFocusPanel(
                     LaunchedEffect(Unit) { ticketInviteFreeUsed = false; clearFlightReservation(refundDeposit = false) }
                     StageResultCard(
                         title = if (freeTrialMode) "1 分钟免费体验圆满完成" else "欢迎抵达 · ${dest.nameZh}",
-                        subtitle = if (freeTrialMode) "全流程演练已走完，正式账户数据零改动" else "本次星舰航程圆满完成，欢迎回到现实世界",
+                        subtitle = if (freeTrialMode) "免费体验航程已完成，正式工分与专注统计未改变" else "本次星舰航程圆满完成，欢迎回到现实世界",
                         dest = dest, seat = seat,
                         ticketNo = ticketNo, accent = Teal, bgColor = StarUi.TealSoft,
                         stampScale = arrivedStampScale,
-                        bodyLines = if (freeTrialMode) listOf(
-                            "已完整走通：航线确认 → 穿云 → 选座 → 圆角步进抽纸船票 → 四段安检 → 发射自检 → 点火喊号 → 1 分钟飞行 → 抵达盖章。",
-                            "工分核对：进入体验时 $trialStartCoins 工分 → 当前 ${state.data.focus.coins} 工分（差额 ${state.data.focus.coins - trialStartCoins}）。",
-                            "正式统计：0 累计专注时长增加、0 经验、0 宠物成长、未写入正式星舰航空日志。",
-                            "星舰航空日志：本次为免费体验演练，未写入正式日志（星舰航空日志仅记录正式航程）。"
+                        bodyLines = (if (freeTrialMode) listOf(
+                            "本次为免费体验航程：0 押金，工分与正式专注统计均未改变。",
+                            "体验航线：${dest.nameZh} · $durationMin 分钟。"
                         ) else listOf(
-                            "完成航段：${dest.nameZh} · 真实距离参考 ${dest.distanceLabelOn(today)}",
-                            "本次专注时长：$durationMin 分钟，专注工分与经验已按强制专注规则正常发放。",
-                            "船票结算：抵押本金 $lastRefundedPrincipal 工分已退回 + 阶梯抵押回报 $lastStakeProfitPaid 工分已入账（当前余额 ${state.data.focus.coins}）。",
-                            "航迹已收录至星图页「星舰航空日志」，默认展示最新 5 条。"
-                        ),
+                            "抵达目的地：${dest.nameZh} · 参考距离 ${dest.distanceLabelOn(today)}",
+                            "本次专注时长：$durationMin 分钟，专注工分与经验已正常发放。",
+                            "船票结算：退回抵押本金 $lastRefundedPrincipal 工分，另获抵押回报 $lastStakeProfitPaid 工分（当前余额 ${state.data.focus.coins}）。",
+                            "本次航迹已保存到「星舰航空日志」。"
+                        )) + listOfNotNull(FormationLogic.summaryLine(FormationLan.localCard(ctx)).takeIf { it.isNotBlank() }),
                         actionLabel = if (freeTrialMode) "完成体验 · 返回正式星图" else "再规划一次星舰航程",
                         isSuccess = !freeTrialMode,
                         durationMin = durationMin,
@@ -669,14 +685,32 @@ fun StarshipFocusPanel(
                 }            }
         }
 
+        if (showFormationDialog) {
+            FormationDialog(
+                dest = dest,
+                durationMin = effectiveDurationMin,
+                defaultAlias = state.data.name.ifBlank { "星际旅客" },
+                onClose = { showFormationDialog = false },
+                onJoined = { m ->
+                    showFormationDialog = false
+                    if (AstroCatalog.destinations.any { it.id == m.destId }) destId = m.destId
+                    durationMin = m.durationMin.coerceAtLeast(RocketFlightLogic.MIN_DURATION_MIN)
+                    ticketNo = ""
+                    safetyKeysCsv = ""
+                    formationTick++
+                },
+                onBanner = onBanner
+            )
+        }
+
         if (showStartRuleDialog) {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { showStartRuleDialog = false },
                 containerColor = StarUi.Card, shape = RoundedCornerShape(24.dp),
-                title = { Text("进入第一步前请确认航行规则", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink) },
+                title = { Text("开始航行前请确认规则", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("1. 本次星舰强制专注过程需要开启飞行模式并关闭 WiFi 与移动数据，过程中会断网，微信/消息/联网功能将暂时无法使用。", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = StarUi.Ink)
+                        Text("1. 航行全程需开启飞行模式并关闭 WiFi 与移动数据，期间联网消息将暂时无法接收。", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = StarUi.Ink)
                         Text("2. 强制专注期间不得切去使用其他软件；网络违规超时或后台划掉/删除 App，本次航程立即作废，已交抵押全部消失。", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = StarUi.CoralStrong)
                         Text("3. 星舰挑战最低航行 30 分钟，且设定时长只能多于或等于所选目的地的推荐时长。", fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = StarUi.InkSoft)
                     }
@@ -686,7 +720,7 @@ fun StarshipFocusPanel(
                         showStartRuleDialog = false
                         stage = "dive"
                     }.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        Text("我已知晓并确认，开始第一步", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
+                        Text("我已知晓并同意", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Lime)
                     }
                 },
                 dismissButton = {
@@ -750,7 +784,7 @@ val violation = RocketFlightLogic.isNetworkViolation(env)
             GuardRow("3 · 关闭移动数据", !env.cellularOn, if (!env.cellularOn) "移动数据已关闭" else "检测到移动数据仍开启/可用", "去网络设置关闭", onOpenAirplane)
 
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (env.bluetoothOn) StarUi.LimeSoft else StarUi.Surface).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("🎧 蓝牙：${if (env.bluetoothOn) "已开启（舱内可用，不判违规）" else "已关闭（不影响通行）"}", fontFamily = Sans, fontSize = 10.5.sp, color = StarUi.Ink, modifier = Modifier.weight(1f))
+            Text("🔵 蓝牙：${if (env.bluetoothOn) "已开启（不判违规）" else "已关闭（不影响通行）"}", fontFamily = Sans, fontSize = 10.5.sp, color = StarUi.Ink, modifier = Modifier.weight(1f))
             Text("系统蓝牙", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong, modifier = Modifier.clickable(onClick = onOpenSystemBt).padding(4.dp))
         }
 
@@ -804,64 +838,45 @@ private fun GuardRow(title: String, ok: Boolean, status: String, actionLabel: St
     }
 }
 
-// ================================================================ 航行中视图（渐隐数字 + 自选火箭 + 一键蓝牙舱内室）
+// ================================================================ 航行中视图（数字直变无动画 + 二次确认中止 + 本机编队信息）
 
 @Composable
 private fun StageInFlightView(
     dest: AstroCatalog.Destination, seat: AstroCatalog.CabinSeat, date: LocalDate, rocketModel: AstroCatalog.RocketModel,
     env: RocketFlightLogic.NetworkEnv,
     paused: Boolean, remainClock: String, progress: Float, violationActive: Boolean, graceLeftSec: Int,
-    onOpenAirplane: () -> Unit, onTogglePause: () -> Unit, onAbandonManual: () -> Unit, myName: String,
-    ctxHolder: Context
+    onOpenAirplane: () -> Unit, onTogglePause: () -> Unit, onAbandonManual: () -> Unit,
+    ctxHolder: Context, formationLine: String = ""
 ) {
     val ctx = ctxHolder
-    var subTab by remember { mutableIntStateOf(0) } // 0 航行视图 1 蓝牙舱内通信
-    var btTick by remember { mutableIntStateOf(0) }
-    var draft by remember { mutableStateOf("") }
+    var showAbortConfirm by remember { mutableStateOf(false) }
 
-    // 平滑进度驱动遥测：所有高度/速度/过载/剩余距离先低通平滑，再经 Crossfade 渐隐过渡文本，消除闪眼跳变
-    var smoothP by remember { mutableFloatStateOf(progress) }
-    LaunchedEffect(progress, paused) {
-        var lastMs = -1L
-        val loopMs = 900L
-        val t0 = System.currentTimeMillis()
-        while (System.currentTimeMillis() - t0 < loopMs) {
-            val nowMs = androidx.compose.runtime.withFrameMillis { it } // 单位毫秒
-            if (lastMs < 0L) lastMs = nowMs
-            val dt = (nowMs - lastMs).coerceIn(1L, 80L) / 1000f
-            lastMs = nowMs
-            val k = (1.0 - kotlin.math.exp((-dt / 0.55).toDouble())).toFloat().coerceIn(0f, 1f)
-            smoothP += (progress - smoothP) * k
-        }
-        smoothP = progress
-    }
-    val tel = remember(smoothP, dest.id, paused) { RocketFlightLogic.telemetryAt(smoothP, dest, date) }
-    // 1.5 秒节流切换展示目标：配合 0.45s 渐隐过渡，完成后保留约 1 秒全不透明稳定期，绝不半透明卡死或闪眼
-    var dispTel by remember { mutableStateOf(tel) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            kotlinx.coroutines.delay(1500L)
-            dispTel = RocketFlightLogic.telemetryAt(smoothP, dest, date)
-        }
-    }
-
-    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        btTick++
-        val ok = grants[Manifest.permission.BLUETOOTH_CONNECT] != false || Build.VERSION.SDK_INT < 31
-        if (ok) {
-            BluetoothCabinBridge.startListening(ctx)
-            BluetoothCabinBridge.startDiscovery(ctx)
-        }
-    }
-    val btEnableLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        btTick++
-        BluetoothCabinBridge.startListening(ctx)
-        BluetoothCabinBridge.startDiscovery(ctx)
-    }
-    val discoverableLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { btTick++ }
-
-    LaunchedEffect(subTab) {
-        if (subTab == 1) BluetoothCabinBridge.startListening(ctx)
+    if (showAbortConfirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showAbortConfirm = false },
+            containerColor = StarUi.Card, shape = RoundedCornerShape(24.dp),
+            title = { Text("确认中止航程并紧急伞降？", fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink) },
+            text = {
+                Text(
+                    if (freeTrialModeOf(ctx)) "确定要提前结束这次免费体验并触发伞降吗？本次体验将按未完成结算。"
+                    else "确定要提前结束本次航程并触发伞降吗？确认后本次抵押工分将全部扣除、不予退还，并按未完成航程记入中断。",
+                    fontFamily = Sans, fontSize = 12.sp, lineHeight = 18.sp, color = StarUi.Ink
+                )
+            },
+            confirmButton = {
+                Box(Modifier.clip(RoundedCornerShape(12.dp)).background(StarUi.CoralStrong).clickable {
+                    showAbortConfirm = false
+                    onAbandonManual()
+                }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text("确认中止并伞降", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            },
+            dismissButton = {
+                Box(Modifier.clip(RoundedCornerShape(12.dp)).background(StarUi.Subtle).clickable { showAbortConfirm = false }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text("继续航行（不中止）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
+                }
+            }
+        )
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -878,7 +893,6 @@ private fun StageInFlightView(
             }
         }
 
-        // 点火离台物理时钟（压台推力积累期实时读取，不触发 Crossfade，数字直变）
         var liftSecHud by remember { mutableFloatStateOf(0f) }
         LaunchedEffect(Unit) {
             val t0 = System.currentTimeMillis()
@@ -890,9 +904,8 @@ private fun StageInFlightView(
         val liftoffHudActive = liftSecHud < com.zhaoxi.app.rocket.RocketLiftoffPhysics.ASCENT_BLEND_SEC
 
         var externalView by rememberSaveable { mutableStateOf(true) }
-        // 主航行舞台（默认舱外大模型跟拍，随时一键切舱内视角）
         Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF0B1324))) {
-            StarshipVoyageCanvas(seat = seat, progress = progress, telemetry = tel, dest = dest, paused = paused, rocketModel = rocketModel, externalView = externalView, modifier = Modifier.fillMaxWidth().height(320.dp))
+            StarshipVoyageCanvas(seat = seat, progress = progress, telemetry = RocketFlightLogic.telemetryAt(progress, dest, date), dest = dest, paused = paused, rocketModel = rocketModel, externalView = externalView, modifier = Modifier.fillMaxWidth().height(320.dp))
             Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xB80B1324)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (paused) "轨道滑行 " else "航行剩余 ", fontFamily = Sans, fontSize = 12.sp, color = Color(0xFFBAE6FD))
@@ -914,25 +927,26 @@ private fun StageInFlightView(
                         Text("推力 ${com.zhaoxi.app.rocket.RocketLiftoffPhysics.thrustPercentOfGravity(liftSecHud)}%（自重基准） · 推重比 " + String.format(Locale.US, "%.2f", com.zhaoxi.app.rocket.RocketLiftoffPhysics.thrustToWeight(liftSecHud)), fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
                     }
                 } else {
-                    Text(dispTel.phase.labelZh, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7DD3FC), maxLines = 1)
+                    Text(dispTelNow(progress, dest, date).phase.labelZh, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7DD3FC), maxLines = 1)
                 }
             }
         }
 
-        // 遥测三格：数字经 Crossfade 渐隐渐变，不做硬切闪字
-        val altText = if (dispTel.altitudeKm >= 100) String.format(Locale.US, "%.0f km", dispTel.altitudeKm) else String.format(Locale.US, "%.1f km", dispTel.altitudeKm)
-        val gText = String.format(Locale.US, "%.1f g", dispTel.gravityG)
+        // 遥测文字：直接取当前航程进度对应的实时值，文字变化直变不做过渡延迟或缩放弹跳
+        val curTel = dispTelNow(progress, dest, date)
+        val altText = if (curTel.altitudeKm >= 100) String.format(Locale.US, "%.0f km", curTel.altitudeKm) else String.format(Locale.US, "%.1f km", curTel.altitudeKm)
+        val gText = String.format(Locale.US, "%.1f g", curTel.gravityG)
         if (liftoffHudActive) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                TeleFadeBox("离台垂直速度", String.format(Locale.US, "%.1f m/s", com.zhaoxi.app.rocket.RocketLiftoffPhysics.verticalSpeedMs(liftSecHud)), Modifier.weight(1.2f))
-                TeleFadeBox("推力/重力比", "推力 ${com.zhaoxi.app.rocket.RocketLiftoffPhysics.thrustPercentOfGravity(liftSecHud)}%", Modifier.weight(1f))
-                TeleFadeBox("台架状态", if (com.zhaoxi.app.rocket.RocketLiftoffPhysics.isHeldOnPad(liftSecHud)) "压台锁定" else "释放升空", Modifier.weight(0.9f))
+                TeleMetricBox("离台垂直速度", String.format(Locale.US, "%.1f m/s", com.zhaoxi.app.rocket.RocketLiftoffPhysics.verticalSpeedMs(liftSecHud)), Modifier.weight(1.2f))
+                TeleMetricBox("推力/重力比", "推力 ${com.zhaoxi.app.rocket.RocketLiftoffPhysics.thrustPercentOfGravity(liftSecHud)}%", Modifier.weight(1f))
+                TeleMetricBox("台架状态", if (com.zhaoxi.app.rocket.RocketLiftoffPhysics.isHeldOnPad(liftSecHud)) "压台锁定" else "释放升空", Modifier.weight(0.9f))
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                TeleFadeBox("速度", dispTel.speedText, Modifier.weight(1f))
-                TeleFadeBox("高度/轨道", altText, Modifier.weight(1f))
-                TeleFadeBox("过载", gText, Modifier.weight(0.8f))
+                TeleMetricBox("速度", curTel.speedText, Modifier.weight(1f))
+                TeleMetricBox("高度/轨道", altText, Modifier.weight(1f))
+                TeleMetricBox("过载", gText, Modifier.weight(0.8f))
             }
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(StarUi.Card).padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -941,162 +955,42 @@ private fun StageInFlightView(
                 Spacer(Modifier.width(4.dp))
                 Text("${(((FocusEngine.totalSec - FocusEngine.remainSec).coerceAtLeast(0) * 100) / maxOf(1, FocusEngine.totalSec))}%", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong, maxLines = 1)
                 Spacer(Modifier.weight(1f))
-                Crossfade(targetState = "参考里程 ${AstroCatalog.formatDistanceKm(dispTel.remainingKm)}", animationSpec = tween(450), label = "remFade") { rTxt ->
-                    Text(rTxt, fontFamily = Sans, fontSize = 10.sp, color = StarUi.TealStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Text("参考里程 ${AstroCatalog.formatDistanceKm(curTel.remainingKm)}", fontFamily = Sans, fontSize = 10.sp, color = StarUi.TealStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)).background(StarUi.Subtle)) {
                 Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(7.dp).clip(RoundedCornerShape(50)).background(Teal))
             }
-            Text(if (dest.kind == AstroCatalog.DestKind.SPACE_STATION) "近地轨道距离按真实轨道高度呈现；速度峰值 7.8 km/s 为第一宇宙速度。" else "行星/恒星距离为真实天文数值，航行速度按专注时长做时间尺度映射（模拟星舰时间流速）。", fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 13.sp, color = StarUi.InkFaint)
-        }
-
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(StarUi.Subtle).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf(0 to "🛰 航程态势与说明", 1 to "📻 舱内蓝牙通信").forEach { (k, label) ->
-                val on = subTab == k
-                Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) InkSolid else Color.Transparent).clickable { subTab = k }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    Text(label, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) Lime else StarUi.Ink)
-                }
+            Text(if (dest.kind == AstroCatalog.DestKind.SPACE_STATION) "近地轨道距离按真实轨道高度呈现；速度峰值 7.8 km/s 为第一宇宙速度。" else "行星与恒星距离为真实天文数值，航程进度按专注时长等比例推进。", fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 13.sp, color = StarUi.InkFaint)
+            if (formationLine.isNotBlank()) {
+                Text(formationLine, fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = StarUi.TealStrong)
             }
         }
 
-        if (subTab == 0) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StarUi.Card).padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(tel.phase.labelZh, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
-                Text(phaseExplain(tel.phase, dest), fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = StarUi.InkSoft)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(StarUi.Subtle).clickable(onClick = onTogglePause), contentAlignment = Alignment.Center) {
-                        Text(if (paused) "继续计时（守卫仍开）" else "暂停计时", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
-                    }
-                    Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(StarUi.CoralSoft).clickable(onClick = onAbandonManual), contentAlignment = Alignment.Center) {
-                        Text("主动中止航程", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.CoralStrong)
-                    }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StarUi.Card).padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(curTel.phase.labelZh, fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
+            Text(phaseExplain(curTel.phase, dest), fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = StarUi.InkSoft)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(StarUi.Subtle).clickable(onClick = onTogglePause), contentAlignment = Alignment.Center) {
+                    Text(if (paused) "继续计时（守卫仍开）" else "暂停计时", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
                 }
-            }
-        } else {
-            // 一键式蓝牙舱内简报室：自动监听 + 附近扫描 + 已配对合并 + 自定义文字与快捷短语
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StarUi.Card).border(1.dp, StarUi.Line, RoundedCornerShape(16.dp)).padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("📻 舱内蓝牙直连简报室（无需 WiFi / 流量，不触发违规）", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(StarUi.TealSoft).padding(9.dp)) {
-                    Text(BluetoothCabinBridge.statusText, fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 14.sp, color = StarUi.TealStrong)
-                }
-
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(TealBtn).clickable {
-                        val hasConn = Build.VERSION.SDK_INT < 31 || ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-                        val hasScan = Build.VERSION.SDK_INT < 31 || ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
-                        if (!hasConn || !hasScan) {
-                            permLauncher.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN))
-                        } else {
-                            val adapter = BluetoothAdapter.getDefaultAdapter()
-                            if (adapter != null && !adapter.isEnabled) {
-                                runCatching { btEnableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
-                            } else {
-                                BluetoothCabinBridge.startListening(ctx)
-                                BluetoothCabinBridge.startDiscovery(ctx)
-                                btTick++
-                            }
-                        }
-                    }.padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        if (BluetoothCabinBridge.discovering) "🔍 正在扫描附近蓝牙设备…（点此刷新列表）" else "⚡ 一键准备蓝牙并扫描附近舱友",
-                        fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White
-                    )
-                }
-                // 点击扫描按钮时若已经在扫描中，重新点击也重新拉一次附近列表与已配对列表
-                LaunchedEffect(BluetoothCabinBridge.discovering) { btTick++ }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(StarUi.Subtle).clickable {
-                            runCatching { btEnableLauncher.launch(StarshipEnvMonitor.bluetoothEnableIntent()) }
-                        }.padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) { Text("打开蓝牙开关", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink) }
-                    Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(StarUi.Subtle).clickable {
-                            runCatching {
-                                val it = Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
-                                    .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 60)
-                                discoverableLauncher.launch(it)
-                            }
-                        }.padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) { Text("让同伴搜到我（60秒）", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink) }
-                    Box(
-                        Modifier.clip(RoundedCornerShape(10.dp)).background(StarUi.Subtle).clickable {
-                            ctx.startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
-                        }.padding(horizontal = 10.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) { Text("系统蓝牙", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink) }
-                }
-
-                // 合并已配对与附近发现的设备（去重地址）
-                val pairedNow = remember(btTick, BluetoothCabinBridge.nearbyFound.size) { BluetoothCabinBridge.pairedDevices(ctx) }
-                val mergedDevices = remember(btTick, pairedNow, BluetoothCabinBridge.nearbyFound.toList()) {
-                    val out = ArrayList<PairedCabinDevice>()
-                    out.addAll(pairedNow)
-                    for (n in BluetoothCabinBridge.nearbyFound) if (out.none { it.address == n.address }) out.add(n)
-                    out
-                }
-                Text("可连接设备（${mergedDevices.size}）：点击设备直接连，未配对设备由系统弹一次配对确认。已隐藏耳机/手表外设。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = StarUi.InkSoft)
-                if (mergedDevices.isEmpty()) {
-                    Text(if (BluetoothCabinBridge.discovering) "正在搜索附近设备，请让同伴也停在星舰页并打开蓝牙…" else "暂未发现舱友设备：两台手机都进星舰页后点上方「一键准备并扫描」，对方点「让同伴搜到我」即可被找到（模拟器无蓝牙射频仅展示空列表）。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = StarUi.InkFaint)
-                } else {
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        mergedDevices.take(10).forEach { d ->
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(StarUi.Surface).clickable { BluetoothCabinBridge.connect(ctx, d.address) }.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("📱", fontSize = 13.sp)
-                                Spacer(Modifier.width(7.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(d.name, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = StarUi.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(if (d.isPaired) "已配对 · 蓝牙直连" else "附近新发现 · 点击配对并连接", fontFamily = Sans, fontSize = 9.sp, color = StarUi.InkFaint)
-                                }
-                                Text("连接 ›", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
-                            }
-                        }
-                    }
-                }
-
-                // 消息列表（可滚动）
-                Column(Modifier.fillMaxWidth().heightIn(max = 150.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BluetoothCabinBridge.messages.takeLast(14).forEach { m ->
-                        Text((if (m.isMine) "我：" else "${m.from}：") + m.text, fontFamily = Sans, fontSize = 11.sp, color = if (m.isMine) StarUi.TealStrong else StarUi.Ink)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = draft, onValueChange = { draft = it.take(120) }, singleLine = true,
-                        modifier = Modifier.weight(1f).heightIn(min = 52.dp), placeholder = { Text("输入舱内简报…", fontSize = 11.sp) },
-                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = StarUi.Ink, unfocusedTextColor = StarUi.Ink, cursorColor = Teal, focusedBorderColor = Teal, unfocusedBorderColor = StarUi.Line, focusedContainerColor = StarUi.Card, unfocusedContainerColor = StarUi.Card)
-                    )
-                    Box(
-                        Modifier.clip(RoundedCornerShape(12.dp)).background(InkSolid).clickable {
-                            if (BluetoothCabinBridge.send(draft, myName)) draft = ""
-                        }.padding(horizontal = 14.dp, vertical = 11.dp)
-                    ) { Text("发送", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Lime) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("一起加油！", "坚持到最后！", "状态很好！").forEach { s ->
-                        Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(StarUi.TealSoft).clickable { BluetoothCabinBridge.send(s, myName) }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
-                            Text(s, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
-                        }
-                    }
+                Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(StarUi.CoralSoft).clickable { showAbortConfirm = true }, contentAlignment = Alignment.Center) {
+                    Text("中止航程并伞降", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.CoralStrong)
                 }
             }
         }
     }
 }
 
+private fun dispTelNow(progress: Float, dest: AstroCatalog.Destination, date: LocalDate) =
+    RocketFlightLogic.telemetryAt(progress.coerceIn(0f, 1f), dest, date)
+
+private fun freeTrialModeOf(ctx: Context): Boolean =
+    ctx.getSharedPreferences("zhaoxi_starship_ui", Context.MODE_PRIVATE).getBoolean("starship_trial_active", false)
+
 private fun phaseExplain(phase: RocketFlightLogic.FlightPhase, dest: AstroCatalog.Destination): String = when (phase) {
     RocketFlightLogic.FlightPhase.LIFTOFF -> "运载火箭从发射台垂直点火离台，发动机推力平滑爬升超过重力加速上升，尾部燃气形成马赫环。此刻请把手机放在桌面专注学习。"
     RocketFlightLogic.FlightPhase.MAX_Q -> "火箭进入跨声速区间，气动压力达到全程最大（Max-Q 最大动压点），随后气动阻力随空气稀薄而下降。"
-    RocketFlightLogic.FlightPhase.BOOSTER_SEP -> "助推器燃料耗尽平滑向外脱离并渐隐，随后左右两瓣整流罩旋飞分离，露出金色载荷舱继续加速。"
+    RocketFlightLogic.FlightPhase.BOOSTER_SEP -> "助推器燃料耗尽后平稳分离，随后两侧整流罩打开分离，载荷舱继续加速飞行。"
     RocketFlightLogic.FlightPhase.ORBIT_INSERT -> "主发动机持续工作达到入轨速度（近地轨道约 7.8 km/s 第一宇宙速度），进入环绕地球的轨道滑行状态。"
     RocketFlightLogic.FlightPhase.CRUISE -> "飞船进入平稳巡航段：微重力环境下速度表显示等效巡航尺度，窗外星野缓移，距离按你的专注进度平滑推进。"
     RocketFlightLogic.FlightPhase.APPROACH -> "接近目标引力圈开始制动减速，对准交会目标。" + (if (dest.kind == AstroCatalog.DestKind.SPACE_STATION) "与空间站交会最后阶段速度差仅约 0.2 m/s。" else "")
@@ -1104,7 +998,7 @@ private fun phaseExplain(phase: RocketFlightLogic.FlightPhase, dest: AstroCatalo
 }
 
 @Composable
-private fun TeleFadeBox(label: String, value: String, modifier: Modifier = Modifier) {
+private fun TeleMetricBox(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier.clip(RoundedCornerShape(12.dp)).background(StarUi.Card).padding(8.dp)) {
         Text(label, fontFamily = Sans, fontSize = 9.5.sp, color = StarUi.InkFaint)
         Text(value, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))

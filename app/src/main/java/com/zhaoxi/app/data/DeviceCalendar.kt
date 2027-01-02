@@ -160,7 +160,7 @@ object DeviceCalendar {
                     val hol = !bday && !ann && isHolidayEvent(title, calName, calType, allDay)
                     // 严格尊重用户在手机日历 App 的显示勾选：任何隐藏日历（含生日/纪念日/节假日）一律不导入，
                     // 保证凡显示「来自手机日历」的条目都一定能在用户手机日历里看到；非日程类提醒/待办账户不当作日历日程。
-                    if (meta != null && !meta.visible) continue
+                    if (meta == null || !meta.visible) continue
                     if (isNonScheduleCalendarAccount(calType)) continue
                     if (title.isEmpty() && !bday) continue
                     val d = dateForMillis(ms, allDay, zone)
@@ -190,6 +190,15 @@ object DeviceCalendar {
         }
         return out.distinctBy { "${it.date}|${it.title}|${it.time}|${it.birthday}|${it.eventId}" }
             .sortedWith(compareBy({ it.birthday.not() }, { it.date }, { it.time ?: "00:00" }))
+    }
+
+    /**
+     * 供自动同步使用的严格读取：只要发生权限异常/Provider 异常（lastError 非空）就返回 null，
+     * 绝不让半截列表或空列表触发「系统日历全删了」的误孤儿清理。
+     */
+    fun eventsBetweenOrNull(ctx: Context, start: LocalDate, endInclusive: LocalDate): List<DeviceEvent>? {
+        val list = eventsBetween(ctx, start, endInclusive)
+        return if (lastError.isNotBlank()) null else list
     }
 
     fun eventsOn(ctx: Context, date: LocalDate): List<DeviceEvent> = eventsBetween(ctx, date, date)

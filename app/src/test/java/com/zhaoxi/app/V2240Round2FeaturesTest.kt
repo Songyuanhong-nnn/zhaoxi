@@ -8,7 +8,6 @@ import com.zhaoxi.app.data.TaskType
 import com.zhaoxi.app.data.TownTheme
 import com.zhaoxi.app.data.astro.AstroCatalog
 import com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer
-import com.zhaoxi.app.rocket.BluetoothCabinBridge
 import com.zhaoxi.app.rocket.RocketFlightLogic
 import com.zhaoxi.app.sync.McpSync
 import com.zhaoxi.app.ui.screens.TownWeatherView
@@ -167,7 +166,7 @@ class V2240Round2FeaturesTest {
         assertFalse("禁止再入时红屏高频闪烁", v.contains("(p * 24f).toInt() % 2"))
 
         val panel = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipFocusPanel.kt")
-        assertTrue(panel.contains("Crossfade("))
+        assertFalse("飞行遥测文字严禁 Crossfade 动画", panel.contains("Crossfade("))
         assertTrue(panel.contains("星舰航空日志"))
         assertFalse(panel.contains("星舰航海日志"))
         assertTrue("伞降必须帧级平滑推进", panel.contains("withFrameMillis"))
@@ -188,21 +187,14 @@ class V2240Round2FeaturesTest {
     }
 
     @Test
-    fun bluetoothFiltersPeripheralsAndKeepsPhones() {
-        assertFalse(BluetoothCabinBridge.isLikelyCabinPeer("AirPods Pro", 1024))
-        assertFalse(BluetoothCabinBridge.isLikelyCabinPeer("HUAWEI FreeBuds 5", 1024))
-        assertFalse(BluetoothCabinBridge.isLikelyCabinPeer("小米手环8", 1792))
-        assertFalse(BluetoothCabinBridge.isLikelyCabinPeer("Watch GT4", 0))
-        assertFalse(BluetoothCabinBridge.isLikelyCabinPeer("小米蓝牙音箱", 0))
-        assertTrue(BluetoothCabinBridge.isLikelyCabinPeer("小米 14 Pro", 512))
-        assertTrue(BluetoothCabinBridge.isLikelyCabinPeer("测试手机Pixel", 512))
-        assertTrue(BluetoothCabinBridge.isLikelyCabinPeer("HUAWEI MatePad Pro", 256))
-        assertTrue(BluetoothCabinBridge.isLikelyCabinPeer("Pixel 9", 0))
-
-        // 面板内保留自动监听与一键准备扫描入口
+    fun cabinBluetoothRemovedAndFormationAddedWithDirectTelemetry() {
         val panel = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipFocusPanel.kt")
-        assertTrue(panel.contains("一键准备蓝牙并扫描附近舱友"))
-        assertTrue(panel.contains("BluetoothCabinBridge.startListening(ctx)"))
+        assertFalse(panel.contains("BluetoothCabinBridge"))
+        assertFalse(panel.contains("Crossfade("))
+        assertFalse(panel.contains("舱内蓝牙通信"))
+        assertTrue(panel.contains("FormationDialog("))
+        assertTrue(panel.contains("确认中止航程并紧急伞降？"))
+        assertTrue(panel.contains("中止航程并伞降"))
     }
 
     @Test

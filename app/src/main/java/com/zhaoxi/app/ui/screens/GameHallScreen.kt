@@ -334,7 +334,6 @@ private fun Game2048(onBack: () -> Unit, onReward: (Int, String) -> Unit) {
         }
     }
     var drag by remember { mutableStateOf(Offset.Zero) }
-    val scorePulse by animateFloatAsState(if (gainedFlash > 0) 1.08f else 1f, spring(dampingRatio = 0.4f), label = "scorePulse")
     LaunchedEffect(gainedFlash) { if (gainedFlash > 0) { delay(900); gainedFlash = 0 } }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -350,7 +349,7 @@ private fun Game2048(onBack: () -> Unit, onReward: (Int, String) -> Unit) {
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).verticalScroll(rememberScrollState())) {
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
-                ScorePill(AppLang.t("得分", "Score"), "$score", Modifier.weight(1f).graphicsLayer { scaleX = scorePulse; scaleY = scorePulse })
+                ScorePill(AppLang.t("得分", "Score"), "$score", Modifier.weight(1f))
                 ScorePill(AppLang.t("最高", "Best"), "$best", Modifier.weight(1f))
                 ScorePill(AppLang.t("本次合并", "Merge"), if (gainedFlash > 0) "+$gainedFlash" else "—", Modifier.weight(1f))
             }

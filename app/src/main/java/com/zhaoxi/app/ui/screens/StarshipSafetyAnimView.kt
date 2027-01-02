@@ -111,7 +111,7 @@ internal fun StageSafetyView(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("🦺 登舱自动安检", fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
-                Text("宇航服 / 头盔 / 安全带 / 舱压快速自动安检，可点击快进", fontFamily = Sans, fontSize = 10.sp, color = StarUi.InkSoft)
+                Text("宇航服、头盔、安全带与舱压快速自动检查，点下方按钮可立即完成", fontFamily = Sans, fontSize = 10.sp, color = StarUi.InkSoft)
             }
             Text(seat.code, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
         }
@@ -140,7 +140,7 @@ internal fun StageSafetyView(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when {
-                        allOk -> "全部 4 步安检动画完成 · 舱内增压与装备状态就绪"
+                        allOk -> "4 项安检全部通过 · 舱内状态已就绪"
                         stepIdx in 0..3 -> RocketFlightLogic.safetyItems[stepIdx].second
                         else -> "正在完成最后检查…"
                     },
@@ -148,7 +148,7 @@ internal fun StageSafetyView(
                 )
                 if (allOk) {
                     Text(
-                        "重播动画",
+                        "重新安检",
                         fontFamily = Sans, fontSize = 10.5.sp, color = StarUi.TealStrong,
                         modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
                             onResetDone()

@@ -498,9 +498,7 @@ fun RhythmScreen(
                 listOf("town" to "🏡 小镇专注", "classic" to "⏱ 极简计时", "rocket" to "🚀 星舰").forEach { (k, label) ->
                     val on = focusMode == k
                     val btnBg by androidx.compose.animation.animateColorAsState(if (on) InkSolid else Color.Transparent, tween(220), label = "focusTabBg")
-                    val txtColor by androidx.compose.animation.animateColorAsState(
-                        if (on) Lime else if (focusMode == "rocket") Color(0xFFE2E8F0) else Ink, tween(200), label = "focusTabTxt"
-                    )
+                    val txtColor = if (on) Lime else if (focusMode == "rocket") Color(0xFFE2E8F0) else Ink
                     Box(
                         Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp)).background(btnBg)
                             .clickable {

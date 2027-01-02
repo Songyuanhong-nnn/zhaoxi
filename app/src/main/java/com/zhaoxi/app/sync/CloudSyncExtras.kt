@@ -376,9 +376,30 @@ object CloudSyncExtras {
                     rt.source == com.zhaoxi.app.data.DeviceCalendarImportPlan.SOURCE_FESTIVAL ||
                     com.zhaoxi.app.data.MockTaskLogic.isMock(rt)
             }
+            // 合并云端与本机删除墓碑（id→删除时间戳），跨设备删除也能真正生效而不是并集复活
+            val remoteDeletedMap = LinkedHashMap<String, Long>()
+            val rdObj = remoteRoot?.optJSONObject("deleted")
+            if (rdObj != null) {
+                val ks = rdObj.keys()
+                while (ks.hasNext()) { val k = ks.next(); val v = rdObj.optLong(k, 0L); if (v > 0L) remoteDeletedMap[k] = v }
+            }
+            val localDelObj = McpSync.deleted(ctx)
+            val localDeletedMap = LinkedHashMap<String, Long>()
+            val lks = localDelObj.keys()
+            while (lks.hasNext()) { val k = lks.next(); val v = localDelObj.optLong(k, 0L); if (v > 0L) localDeletedMap[k] = v }
+            val nowMsSync = System.currentTimeMillis()
+            val mergedDeletedMap = com.zhaoxi.app.data.SyncMerge.pruneTombstones(
+                com.zhaoxi.app.data.SyncMerge.mergeTombstoneMaps(localDeletedMap, remoteDeletedMap), nowMsSync
+            )
+            for ((k, v) in mergedDeletedMap) McpSync.rememberDeleted(ctx, k, v)
+            val fpBlockedMap = McpSync.deletedFingerprints(ctx)
+            val cleanRemoteTasksNoFp = cleanRemoteTasks.filterNot { McpSync.isFingerprintBlocked(it, fpBlockedMap) }
+            val deletedJsonForUpload = JSONObject()
+            for ((k, v) in mergedDeletedMap) deletedJsonForUpload.put(k, v)
+
             val merged: AppData = withContext(Dispatchers.Main) {
                 val before = state.data
-                var next = if (remoteData != null) SyncMerge.mergeAppData(before, cleanRemoteTasks, remoteData.diary, remoteData.checkins) else before
+                var next = if (remoteData != null) SyncMerge.mergeAppData(before, cleanRemoteTasksNoFp, remoteData.diary, remoteData.checkins, mergedDeletedMap) else before
                 val mergedCoins = if (remoteCoinsSnap >= 0) CoinSyncPolicy.mergeCoinsMax(next.focus.coins, remoteCoinsSnap) else next.focus.coins
                 val mergedMin = maxOf(next.focus.minutes, remoteMinSnap.coerceAtLeast(0))
                 if (next.tasks != before.tasks || next.diary != before.diary || next.checkins != before.checkins || mergedCoins != before.focus.coins || mergedMin != before.focus.minutes) {
@@ -393,11 +414,14 @@ object CloudSyncExtras {
             val cleanUploadTasks = current.tasks.filterNot { lt ->
                 com.zhaoxi.app.data.DeviceCalendarAutoSync.isDeviceCalendarTask(lt) ||
                     lt.source == com.zhaoxi.app.data.DeviceCalendarImportPlan.SOURCE_FESTIVAL ||
-                    com.zhaoxi.app.data.MockTaskLogic.isMock(lt)
+                    com.zhaoxi.app.data.MockTaskLogic.isMock(lt) ||
+                    !com.zhaoxi.app.data.SyncMerge.isAliveAgainstTombstone(lt, mergedDeletedMap) ||
+                    McpSync.isFingerprintBlocked(lt, fpBlockedMap)
             }
             val uploadJson = JSONObject(TaskStore.encode(AppData(tasks = cleanUploadTasks, diary = current.diary, checkins = current.checkins)))
                 .put("focus_coins", current.focus.coins)
                 .put("focus_minutes_total", current.focus.minutes)
+                .put("deleted", deletedJsonForUpload)
             val uploadPayload = uploadJson.toString()
             val body = JSONObject().apply {
                 put("tasks_json", uploadPayload)

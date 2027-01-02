@@ -237,6 +237,6 @@ class V2230StarshipAndLanTest {
         val panel = readSource("src/main/java/com/zhaoxi/app/ui/screens/StarshipFocusPanel.kt")
         assertTrue(panel.contains("StarshipEnvMonitor.read(ctx)"))
         assertTrue(panel.contains("FocusEngine.abandon()"))
-        assertTrue(panel.contains("BluetoothCabinBridge"))
+        assertFalse("舱内蓝牙简报已移除，星舰面板不得再引用舱内蓝牙桥", panel.contains("BluetoothCabinBridge"))
     }
 }

@@ -167,15 +167,9 @@ fun CoachTour(onDone: () -> Unit) {
                 .widthIn(max = 344.dp)
                 .fillMaxWidth()
         ) {
-            AnimatedContent(
-                targetState = step,
-                transitionSpec = {
-                    (slideInVertically(tween(260)) { it / 3 } + fadeIn(tween(220))) togetherWith
-                        (slideOutVertically(tween(180)) { -it / 4 } + fadeOut(tween(140)))
-                },
-                label = "coachTip"
-            ) { s ->
-                val c = steps.getOrNull(s) ?: return@AnimatedContent
+            run {
+                val s = step
+                val c = steps.getOrNull(s) ?: return@run
                 Column(
                     Modifier
                         .fillMaxWidth()

@@ -39,6 +39,11 @@ object FocusOverlay {
     private var subView: TextView? = null
     private var noteInput: EditText? = null
     private var giveUpBtn: TextView? = null
+    @Volatile private var giveUpConfirmPending: Boolean = false
+    private val giveUpConfirmReset = Runnable {
+        giveUpConfirmPending = false
+        giveUpBtn?.text = "放弃本次（扣 ${Workshop.abandonPenalty(FocusEngine.enforced)} 工分）"
+    }
     private var wm: WindowManager? = null
     private var appCtx: Context? = null
     private var monitored: Set<String> = emptySet()
@@ -147,11 +152,19 @@ object FocusOverlay {
             }
             isClickable = true
             setPadding(dp(app, 10), dp(app, 12), dp(app, 10), dp(app, 12))
+            giveUpConfirmPending = false
             setOnClickListener {
-                // 放弃：引擎结算为「中断」（将扣工分），回到 App 后由 MainActivity 统一落库并提示
-                FocusEngine.abandon()
-                hide()
-                bringBack(app)
+                if (!giveUpConfirmPending) {
+                    giveUpConfirmPending = true
+                    text = "再次点击确认放弃（扣工分）"
+                    this@FocusOverlay.handler.postDelayed(giveUpConfirmReset, 3500L)
+                } else {
+                    this@FocusOverlay.handler.removeCallbacks(giveUpConfirmReset)
+                    giveUpConfirmPending = false
+                    FocusEngine.abandon()
+                    hide()
+                    bringBack(app)
+                }
             }
         }
         val lpBack = LinearLayout.LayoutParams(
@@ -253,7 +266,7 @@ object FocusOverlay {
             if (!tickRunning) return
             val box = remainView ?: return
             box.text = FocusEngine.clock()
-            giveUpBtn?.text = "放弃本次（扣 ${Workshop.abandonPenalty(FocusEngine.enforced)} 工分）"
+            if (!giveUpConfirmPending) giveUpBtn?.text = "放弃本次（扣 ${Workshop.abandonPenalty(FocusEngine.enforced)} 工分）"
             handler.postDelayed(this, 500)
         }
     }

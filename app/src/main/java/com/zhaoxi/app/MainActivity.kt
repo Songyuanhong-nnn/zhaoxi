@@ -1642,7 +1642,7 @@ private fun DockItem(
 ) {
     val pill by animateColorAsState(if (selected) Lime else Color.Transparent, tween(220), label = "dockPill")
     val elderlyDock = com.zhaoxi.app.data.AudienceStore.isElderly
-    val tint by animateColorAsState(if (selected) InkSolid else if (elderlyDock) InkSoft else InkFaint, tween(220), label = "dockTint")
+    val tint = if (selected) InkSolid else if (elderlyDock) InkSoft else InkFaint
     Column(
         modifier = modifier.fillMaxHeight().clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,

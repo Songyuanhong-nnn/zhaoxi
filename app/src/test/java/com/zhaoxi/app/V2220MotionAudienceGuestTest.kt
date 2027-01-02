@@ -30,7 +30,7 @@ class V2220MotionAudienceGuestTest {
         assertEquals(1.0f, MotionSpec.screenScale(1f), 0.0001f)
         assertEquals(0f, MotionSpec.screenSlideFactor(1f), 0.0001f)
         assertEquals(1f, MotionSpec.screenSlideFactor(0f), 0.0001f)
-        // 文字弹出允许弹簧回冲超过 1，最终收敛
+        // 历史兼容数学曲线保留；AppText 已不再挂载任何文字弹跳动画
         assertTrue(MotionSpec.textPopScale(1.12f) > 1f)
         assertEquals(1.0f, MotionSpec.textPopScale(1f), 0.0001f)
         assertTrue(MotionSpec.directionalOffsetPx(1000, true, 0f) > MotionSpec.directionalOffsetPx(1000, true, 0.5f))
@@ -100,7 +100,7 @@ class V2220MotionAudienceGuestTest {
         val cal = read("src/main/java/com/zhaoxi/app/ui/screens/CalendarScreen.kt")
         assertTrue(cal.contains("slideInHorizontally(tween(270))"))
         val appText = read("src/main/java/com/zhaoxi/app/ui/components/AppText.kt")
-        assertTrue(appText.contains("textPopOnChange") && appText.contains("graphicsLayer"))
+        assertFalse("文字变化严禁再挂 textPopOnChange 弹簧缩放/淡入动画", appText.contains("textPopOnChange") || appText.contains("Animatable"))
         val enterXml = read("src/main/res/anim/zx_dialog_enter.xml")
         val exitXml = read("src/main/res/anim/zx_dialog_exit.xml")
         assertTrue(enterXml.contains("<scale") && enterXml.contains("<alpha"))
