@@ -21,7 +21,7 @@ object ScheduleEmoji {
             Regex("看电影|电影|演出|演唱会").containsMatchIn(title) -> return "🎬"
         }
 
-        if (t.source == DeviceCalendarImportPlan.SOURCE_DEVICE) return "📅"
+        if (t.source == DeviceCalendarImportPlan.SOURCE_DEVICE && DeviceCalendarPresenceRegistry.isVerifiedMirror(t.id)) return "📅"
 
         return when (t.type) {
             TaskType.EXAM -> "📝"

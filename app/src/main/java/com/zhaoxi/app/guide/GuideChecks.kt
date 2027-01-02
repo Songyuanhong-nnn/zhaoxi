@@ -82,7 +82,7 @@ object GuideChecks {
         GuideStepId.USAGE_ACCESS -> usageAccessAllowed(ctx)
         GuideStepId.UNKNOWN_SOURCES -> unknownSourcesAllowed(ctx)
         GuideStepId.AI_CONFIG -> AiConfigStore.load(ctx).configured
-        GuideStepId.MCP_SYNC -> McpSync.lastAt(ctx) > 0L
+        GuideStepId.MCP_SYNC -> com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.isRunning() || com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.isEnabled(ctx)
     }
 
     /** 系统步骤里能自动检测完成（用于悬浮引导卡自动收卡）；自启动只能手动点「我已开启」。 */

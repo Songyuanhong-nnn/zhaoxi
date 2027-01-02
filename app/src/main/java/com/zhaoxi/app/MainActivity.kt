@@ -345,9 +345,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(60_000L)
-            if (com.zhaoxi.app.sync.McpSync.auto(appContext) && com.zhaoxi.app.clue.ZhaoxiNotificationListener.appInForeground) {
-                state.mcpAutoSyncQuiet()
-            }
+            // 云端 MCP 自动拉取已移除（仅本机直连 MCP）
         }
     }
     var onboardingDone by remember { mutableStateOf(com.zhaoxi.app.ui.components.isOnboardingDone(context)) }
@@ -605,7 +603,7 @@ private fun ZhaoxiRoot(openRequest: androidx.compose.runtime.MutableState<String
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     state.reload()
-                    if (com.zhaoxi.app.sync.McpSync.auto(context)) state.mcpAutoSyncQuiet()
+                    // 本机直连 MCP 实时写入无需轮询
                     permissionState = readPermissionState(context)
                     aiConfig = AiConfigStore.load(context)
                     foregroundTick += 1

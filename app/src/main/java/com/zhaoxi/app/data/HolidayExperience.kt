@@ -163,7 +163,7 @@ object HolidayExperience {
         matchByTitle(title)?.let { def -> return "${def.emoji} ${def.name} · ${def.tip}" }
         if (task.source == "festival") return "🎉 节日 · ${task.title.take(12)}"
         if (task.type == TaskType.ANNIVERSARY) return "💞 纪念日 · 值得记住的一天"
-        if (task.source == "device_calendar") return "📅 手机日历 · 已自动并入"
+        if (task.source == "device_calendar" && DeviceCalendarPresenceRegistry.isVerifiedMirror(task.id)) return "📅 手机日历 · 已自动并入"
         return null
     }
 

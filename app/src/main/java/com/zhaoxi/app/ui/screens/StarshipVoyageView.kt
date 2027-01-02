@@ -59,8 +59,9 @@ fun StarshipVoyageCanvas(
     dest: AstroCatalog.Destination,
     paused: Boolean,
     modifier: Modifier = Modifier,
-    rocketModel: AstroCatalog.RocketModel = AstroCatalog.rocketModels.first()
-) {
+    rocketModel: AstroCatalog.RocketModel = AstroCatalog.rocketModels.first(),
+    externalView: Boolean = false
+    ) {
     var smoothP by remember { mutableFloatStateOf(progress.coerceIn(0f, 1f)) }
     var animTimeSec by remember { mutableFloatStateOf(0f) }
     // 必须 rememberUpdatedState：否则 LaunchedEffect(Unit) 永久捕获首次组合的 progress/paused，火箭一直停在点火初值不动
@@ -90,7 +91,7 @@ fun StarshipVoyageCanvas(
     val boosterTex = rememberStarshipTexture(StarshipTextureCatalog.boosterUnitForModel(rocketModel))
 
     Canvas(modifier.fillMaxSize()) {
-        drawVoyageScene(seat, smoothP, telemetry, dest, animTimeSec, paused, density, rocketModel, destTex = destTex, hullTex = hullTex, boosterTex = boosterTex, liftSec = animTimeSec)
+        drawVoyageScene(seat, smoothP, telemetry, dest, animTimeSec, paused, density, rocketModel, destTex = destTex, hullTex = hullTex, boosterTex = boosterTex, liftSec = animTimeSec, externalView = externalView)
     }
 }
 
@@ -127,8 +128,8 @@ private fun DrawScope.drawVoyageScene(
     seat: AstroCatalog.CabinSeat, p: Float, tel: RocketFlightLogic.Telemetry,
     dest: AstroCatalog.Destination, t: Float, paused: Boolean, density: Float, model: AstroCatalog.RocketModel,
     destTex: ImageBitmap? = null, hullTex: ImageBitmap? = null, boosterTex: ImageBitmap? = null,
-    liftSec: Float = 99f
-) {
+    liftSec: Float = 99f, externalView: Boolean = false
+    ) {
     val w = size.width; val h = size.height
     val cx = w * 0.5f
 
@@ -158,16 +159,19 @@ private fun DrawScope.drawVoyageScene(
     val riseEarly = com.zhaoxi.app.rocket.RocketLiftoffPhysics.riseProgress(liftSec)
     val earlyGroundSink = riseEarly * h * 0.52f
     val groundY = h * 0.80f + maxOf(earlyGroundSink, smoothstep(0f, 0.12f, p) * h * 2.8f)
-    val bodyHBase = h * 0.30f * model.lengthRatio * (1f - smoothstep(0.02f, 0.34f, p) * 0.36f)
+    val bodyHBase = h * (if (externalView) 0.56f else 0.30f) * model.lengthRatio * (1f - smoothstep(0.02f, 0.34f, p) * (if (externalView) 0.20f else 0.36f))
+    val rocketCx = if (externalView) w * 0.56f else cx
     val rumble = if (liftSec < 14f) com.zhaoxi.app.rocket.RocketLiftoffPhysics.rumbleAmplitudeDp(liftSec) * density * sin(t * 63f) else 0f
-    val baseRocketY = (h * 0.792f - bodyHBase * 0.484f) - h * (0.24f * riseEarly + 0.15f * smoothstep(0f, 0.12f, p)) + rumble
+    val padCenterY = h * 0.80f - bodyHBase * 0.55f
+    val baseRocketY = if (externalView) (padCenterY + (h * 0.48f - padCenterY) * maxOf(smoothstep(0f, 0.06f, p), riseEarly * 0.65f)) + rumble
+        else (h * 0.792f - bodyHBase * 0.484f) - h * (0.24f * riseEarly + 0.15f * smoothstep(0f, 0.12f, p)) + rumble
     if (groundY < h + 240.dp.toPx()) {
         // 海面与混凝土发射台基座（箭体尾端精确落在发射台面上）
         drawRect(Color(0xFF1F6D8C), topLeft = Offset(0f, groundY), size = Size(w, h - groundY + 50f))
         drawRect(Color(0xFF3B4A54), topLeft = Offset(cx - w * 0.26f, groundY - 4.dp.toPx()), size = Size(w * 0.52f, 16.dp.toPx()))
         drawRect(Color(0xFF1E293B), topLeft = Offset(cx - w * 0.08f, groundY - 4.dp.toPx()), size = Size(w * 0.16f, 16.dp.toPx()))
         // 固定勤务塔架
-        val towerX = cx + w * 0.14f
+        val towerX = if (externalView) w * 0.80f else cx + w * 0.14f
         val towerH = h * 0.31f
         drawRect(Color(0xFFCFD8DC), topLeft = Offset(towerX - 7.dp.toPx(), groundY - towerH), size = Size(14.dp.toPx(), towerH))
         var ty = groundY - towerH
@@ -180,7 +184,7 @@ private fun DrawScope.drawVoyageScene(
         // 脐带/加注摆杆：离台前 1.4–2.7s 提前向外收回（0→1）
         val retract = com.zhaoxi.app.rocket.RocketLiftoffPhysics.umbilicalRetractFraction(liftSec)
         val pivot = Offset(towerX - 7.dp.toPx(), groundY - towerH * 0.62f)
-        val armLen = (towerX - cx) * 0.82f
+        val armLen = (towerX - rocketCx) * 0.82f
         val armAng = Math.toRadians((-78.0 * retract))
         val endX = (pivot.x - cos(armAng) * armLen).toFloat()
         val endY = (pivot.y - sin(armAng) * armLen).toFloat()
@@ -252,13 +256,13 @@ private fun DrawScope.drawVoyageScene(
             )
         }
     } else {
-        val extAlpha = 1f - smoothstep(0.24f, 0.34f, p)
+        val extAlpha = if (externalView) 1f else (1f - smoothstep(0.24f, 0.34f, p))
         if (extAlpha > 0.01f) {
-            val scaleR = 1f - smoothstep(0.02f, 0.34f, p) * 0.36f
-            val bodyH = h * 0.30f * model.lengthRatio * scaleR
-            val bodyW = w * 0.105f * scaleR
+            val scaleR = 1f - smoothstep(0.02f, 0.34f, p) * (if (externalView) 0.20f else 0.36f)
+            val bodyH = h * (if (externalView) 0.56f else 0.30f) * model.lengthRatio * scaleR
+            val bodyW = w * (if (externalView) 0.14f else 0.105f) * scaleR
             drawRocketWithModel(
-                cx, baseRocketY, bodyW, bodyH, (tel.rollDeg * 0.28f + sin(t * 0.9f) * 1.2f).coerceIn(-9f, 9f) * (1f - com.zhaoxi.app.rocket.RocketLiftoffPhysics.riseProgress(liftSec)),
+                rocketCx, baseRocketY, bodyW, bodyH, (tel.rollDeg * 0.28f + sin(t * 0.9f) * 1.2f).coerceIn(-9f, 9f) * (1f - com.zhaoxi.app.rocket.RocketLiftoffPhysics.riseProgress(liftSec)),
                 p, t, density, model, extAlpha, throttle, vacuumExpand, hullTex = hullTex, boosterTex = boosterTex
             )
             // 发射台约束锁扣：压台期抱住箭体尾部两侧，推力越限后向外摆开（2.4–3.2s）
@@ -266,7 +270,7 @@ private fun DrawScope.drawVoyageScene(
                 val openF = com.zhaoxi.app.rocket.RocketLiftoffPhysics.clampOpenFraction(liftSec)
                 val clampAlpha = extAlpha * (1f - smoothstep(6f, 16f, liftSec))
                 for (side in listOf(-1f, 1f)) {
-                    val hX = cx + side * (bodyW * 0.85f)
+                    val hX = rocketCx + side * (bodyW * 1.05f)
                     val hY = groundY - 3.dp.toPx()
                     val armL = bodyW * 1.05f
                     val closedX = hX - side * armL
@@ -289,7 +293,7 @@ private fun DrawScope.drawVoyageScene(
             for (i in 0 until 48) {
                 val phase = ((t * 0.72f + i * 0.071f) % 1f)
                 val side = if (i % 2 == 0) -1f else 1f
-                val ox = cx + side * (w * 0.04f + phase * w * 0.46f)
+                val ox = rocketCx + side * (w * 0.04f + phase * w * 0.46f)
                 val oy = gY - phase * h * 0.07f - (i % 4) * 2.5f
                 val puffR = (9f + phase * 30f) * density
                 drawCircle(Color(0xFFF1F5F9).copy(alpha = (1f - phase) * smokeAlpha), puffR, Offset(ox, oy))
@@ -320,7 +324,12 @@ private fun DrawScope.drawVoyageScene(
     }
 
     // 7) 舱内前景遮罩（5 种舱位视角）+ 宇航员形象
+    if (!externalView) {
     drawCabinInterior(seat, tel, t, density, paused, p)
+} else {
+    drawRoundRect(Color(0x880B1428), topLeft = Offset(w * 0.03f, h - 106.dp.toPx()), size = Size(w * 0.24f, 96.dp.toPx()), cornerRadius = CornerRadius(18f * density))
+    drawAstronautBuddy(w, h, t, density, paused, p, 22.dp.toPx(), customAx = w * 0.14f, customAyBottom = h - 18.dp.toPx())
+}
 }
 
 /**
@@ -340,47 +349,22 @@ private fun DrawScope.drawRocketWithModel(
 
     rotate(degrees = tiltDeg, pivot = Offset(cx, centerY)) {
         if (hullTex != null) {
-            // ===== 独立 PNG 贴图模式：助推器单体贴图 + 主发动机尾焰 + 完整火箭本体贴图（全程一体绘制，几何严格对齐） =====
-            val boosterOffsetsT = when (model.boosterCount) {
-                0 -> emptyList()
-                2 -> listOf(-1f, 1f)
-                6 -> listOf(-2.35f, -1.45f, -0.65f, 0.65f, 1.45f, 2.35f)
-                else -> listOf(-1.55f, -0.85f, 0.85f, 1.55f)
-            }
+            // 裁剪透明留白后的高清模型：助推器无重叠排布 + 分离外抛渐隐 + 节流尾焰，芯级原比例放大
             val sepU = ((p - 0.09f) / 0.085f).coerceIn(0f, 1f)
             val sepAcc = sepU * (0.45f + 0.55f * sepU)
             val boosterAlpha = (1f - smoothstep(0.55f, 1f, sepU)) * alpha
-            val hullH = bodyH * 1.18f
-            val hullW = hullH * (hullTex.width.toFloat() / hullTex.height.toFloat())
-            val hullTopY = centerY - hullH / 2f
-            val nozzleExitY = hullTopY + hullH * 0.91f
-
-            for (bIdx in boosterOffsetsT.indices) {
-                if (boosterAlpha <= 0.01f) continue
-                val s = boosterOffsetsT[bIdx]
-                val sideSign = if (s < 0) -1f else 1f
-                val spread = sepAcc * bodyW * (if (boosterOffsetsT.size > 2) 4.6f else 6.0f)
-                val bx = cx + s * (bodyW * 0.92f) + sideSign * spread
-                val by = centerY + bodyH * 0.08f + sepAcc * bodyH * 3.0f
-                val bTargetH = hullH * 0.76f
-                val bW = bTargetH * (boosterTex?.width?.toFloat() ?: 96f) / (boosterTex?.height?.toFloat() ?: 512f)
-                rotate(degrees = sideSign * sepAcc * 42f, pivot = Offset(bx, by)) {
-                    val bPlume = (1f - smoothstep(0f, 0.28f, sepU)) * throttle * alpha
-                    if (bPlume > 0.02f) {
-                        drawPlume(Offset(bx, by + bTargetH * 0.38f), bW * 0.42f, bodyH * 0.26f * bPlume, t + bIdx, density, Color(model.plumeColorArgb), alpha = bPlume * 0.85f)
-                    }
-                    drawTextureKeepAspect(boosterTex, bx, by, bW * 1.5f, bTargetH, alpha = boosterAlpha)
-                }
-            }
-
-            // 主尾焰先画在箭体背后（从喷口内部起笔，被箭体贴图自然遮盖接缝）
-            drawPlume(
-                Offset(cx, nozzleExitY - hullH * 0.04f), bodyW * 0.48f * vacuumExpand.coerceAtMost(1.4f),
-                bodyH * 0.60f * throttle * (0.94f + 0.06f * sin(t * 53f)), t, density,
-                Color(model.plumeColorArgb), alpha = alpha
+            val coreH = bodyH * 1.10f
+            val hBox = srcBoxOf(hullTex, 140, 610)
+            val bBox = srcBoxOf(boosterTex, 64, 444)
+            drawFullRocketStack(
+                model = model, boosterCount = model.boosterCount,
+                hullTex = hullTex, boosterTex = boosterTex, plumeTex = null,
+                cx = cx, bottomY = centerY + coreH / 2f,
+                maxStackW = maxOf(coreH * hBox.width.toFloat() / hBox.height.toFloat() * 6f, bodyW * 5f), maxCoreH = coreH,
+                plumeH = coreH * 0.55f * throttle * (0.94f + 0.06f * sin(t * 53f)), tSec = t,
+                alpha = alpha, boosterAlpha = boosterAlpha,
+                boosterSpreadX = sepAcc * bodyW * 4.2f, boosterDropY = sepAcc * bodyH * 3.0f
             )
-            // 完整火箭本体 PNG 贴图
-            drawTextureKeepAspect(hullTex, cx, centerY, hullW * 1.6f, hullH, alpha = alpha)
         } else {
         // 1) 助推器（按型号 0/2/4 枚；p=0.13 起连续二次加速分离）
         val boosterOffsets = when (model.boosterCount) {
@@ -482,7 +466,8 @@ private fun DrawScope.drawRocketWithModel(
             }, bodyCol.darken(0.18f))
         }
 
-        // 3) 金色 MLI 载荷舱（整流罩下常驻绘制，被抛离后自然露出；贴图模式在未分离阶段由贴图头锥遮盖故暂不绘）
+        if (hullTex == null) {
+// 3) 金色 MLI 载荷舱（整流罩下常驻绘制，被抛离后自然露出；贴图模式在未分离阶段由贴图头锥遮盖故暂不绘）
         val drawInternalPayload = hullTex == null || p >= 0.125f
         if (drawInternalPayload) {
         val payW = bodyW * 0.62f
@@ -535,6 +520,7 @@ private fun DrawScope.drawRocketWithModel(
             bodyH * 0.56f * throttle * (0.94f + 0.06f * sin(t * 53f)), t, density,
             Color(model.plumeColorArgb), alpha = alpha
         )
+        }
         }
     }
 }
@@ -679,92 +665,18 @@ private fun DrawScope.drawBlackHole(c: Offset, r: Float, t: Float) {
     drawCircle(Color(0xFF01040A), r * 0.96f, c)
 }
 
-private fun DrawScope.drawCabinInterior(
-    seat: AstroCatalog.CabinSeat, tel: RocketFlightLogic.Telemetry, t: Float, density: Float, paused: Boolean, progress: Float = 0f
+private fun DrawScope.drawAstronautBuddy(
+    w: Float, h: Float, t: Float, density: Float, paused: Boolean, progress: Float, plateH: Float,
+    customAx: Float? = null, customAyBottom: Float? = null
 ) {
-    val w = size.width; val h = size.height
-    val hullCol = Color(0xFF151E2E)
-    val trimCol = Color(0xFF475569)
-    val plateH = 22.dp.toPx()
-
-    when (seat.viewKind) {
-        AstroCatalog.ViewKind.PORT_WINDOW, AstroCatalog.ViewKind.STARBOARD_WINDOW -> {
-            val wc = if (seat.viewKind == AstroCatalog.ViewKind.PORT_WINDOW) Offset(w * 0.48f, h * 0.48f) else Offset(w * 0.52f, h * 0.48f)
-            val rad = min(w, h) * 0.38f
-            val evenOdd = Path().apply {
-                fillType = PathFillType.EvenOdd
-                addRect(Rect(0f, 0f, w, h))
-                addOval(Rect(wc.x - rad, wc.y - rad, wc.x + rad, wc.y + rad))
-            }
-            drawPath(evenOdd, hullCol)
-            drawCircle(Color(0xFF243247), rad + 6.dp.toPx(), wc, style = Stroke(width = 6.dp.toPx()))
-            drawCircle(trimCol, rad, wc, style = Stroke(width = 2.5f))
-            for (i in 0 until 8) {
-                val a = i * PI / 4.0
-                drawCircle(Color(0xFF94A3B8), 2.5f * density, Offset((wc.x + cos(a) * (rad + 13.dp.toPx())).toFloat(), (wc.y + sin(a) * (rad + 13.dp.toPx())).toFloat()))
-            }
-            drawRect(hullCol, topLeft = Offset(0f, h - plateH * 2.2f), size = Size(w, plateH * 2.2f))
-            lbl(seat.code + " · " + seat.nameZh.take(5), w * 0.32f, h - plateH * 0.8f, 11f, density, 0xFF93C5FD.toInt(), Paint.Align.CENTER, true)
-        }
-        AstroCatalog.ViewKind.QUIET_POD -> {
-            val ovalW = w * 0.78f; val ovalH = h * 0.58f
-            val cx = w * 0.5f; val cy = h * 0.40f
-            val evenOdd = Path().apply {
-                fillType = PathFillType.EvenOdd
-                addRect(Rect(0f, 0f, w, h))
-                addOval(Rect(cx - ovalW / 2, cy - ovalH / 2, cx + ovalW / 2, cy + ovalH / 2))
-            }
-            drawPath(evenOdd, Color(0xFF1D1A35))
-            drawOval(Color(0xFF3B3564), topLeft = Offset(cx - ovalW / 2, cy - ovalH / 2), size = Size(ovalW, ovalH), style = Stroke(width = 8.dp.toPx() * 0.6f))
-            val glow = (0.35f + 0.2f * sin(t * 1.5f)).toFloat()
-            drawCircle(Color(0xFFFFE0B2).copy(alpha = glow), 14.dp.toPx() * 0.5f, Offset(w * 0.88f, h * 0.14f))
-            drawRect(Color(0xFF1D1A35), topLeft = Offset(0f, h - plateH * 2.2f), size = Size(w, plateH * 2.2f))
-            lbl("静音舱位 " + seat.code + " · " + (if (paused) "休眠暂停保持" else "呼吸节律正常"), w * 0.5f, h - plateH * 0.8f, 11f, density, 0xFFD1C4E9.toInt(), Paint.Align.CENTER, true)
-        }
-        AstroCatalog.ViewKind.COMMAND_DECK -> {
-            val panelY = h * 0.72f
-            drawPath(Path().apply {
-                moveTo(0f, h); lineTo(0f, h * 0.35f); lineTo(w * 0.09f, panelY); lineTo(w * 0.91f, panelY); lineTo(w, h * 0.35f); lineTo(w, h); close()
-            }, hullCol)
-            drawLine(trimCol, Offset(w * 0.09f, panelY), Offset(w * 0.09f, h * 0.35f), strokeWidth = 5f)
-            drawLine(trimCol, Offset(w * 0.91f, panelY), Offset(w * 0.91f, h * 0.35f), strokeWidth = 5f)
-            drawLine(trimCol, Offset(w * 0.09f, panelY), Offset(w * 0.91f, panelY), strokeWidth = 3f)
-            val instC = Offset(w * 0.20f, h * 0.85f)
-            val ir = min(w, h) * 0.085f
-            drawCircle(Color(0xFF0F172A), ir + 4f, instC)
-            drawCircle(Brush.verticalGradient(listOf(Color(0xFF38BDF8), Color(0xFF1D4ED8)), instC.y - ir, instC.y), ir, instC)
-            drawPath(Path().apply {
-                moveTo(instC.x - ir, instC.y); lineTo(instC.x + ir, instC.y); lineTo(instC.x + ir, instC.y + ir); lineTo(instC.x - ir, instC.y + ir); close()
-            }, Color(0xFF92400E))
-            drawLine(Color.White, Offset(instC.x - ir * 0.7f, instC.y - tel.rollDeg * 0.4f), Offset(instC.x + ir * 0.7f, instC.y + tel.rollDeg * 0.4f), strokeWidth = 2f * density)
-            drawCircle(Color(0xFFFFD54F), 3f, instC)
-            drawCircle(Color(0xFFCBD5E1), ir, instC, style = Stroke(width = 2f))
-            for (i in 0..1) {
-                val sx = w * (0.37f + i * 0.24f)
-                drawRoundRect(Color(0xFF0B2739), topLeft = Offset(sx, panelY + 12f), size = Size(w * 0.21f, h * 0.20f), cornerRadius = CornerRadius(8f))
-                drawRoundRect(Color(0xFF2DD4BF), topLeft = Offset(sx, panelY + 12f), size = Size(w * 0.21f, h * 0.20f), cornerRadius = CornerRadius(8f), style = Stroke(width = 1.5f))
-                lbl(if (i == 0) "VEL" else "G-FORCE", sx + 10f, panelY + 28f, 9f, density, 0xFF5EEAD4.toInt())
-                lbl(if (i == 0) tel.speedText else String.format(java.util.Locale.US, "%.1f g", tel.gravityG), sx + 10f, panelY + 52f, 10f, density, 0xFFFFFFFF.toInt(), bold = true)
-            }
-        }
-        AstroCatalog.ViewKind.ENGINE_AFT -> {
-            drawRect(hullCol, topLeft = Offset(0f, 0f), size = Size(w, h * 0.18f))
-            drawRect(hullCol, topLeft = Offset(0f, 0f), size = Size(w * 0.08f, h))
-            drawRect(hullCol, topLeft = Offset(w * 0.92f, 0f), size = Size(w * 0.08f, h))
-            drawRect(hullCol, topLeft = Offset(0f, h - plateH * 2.2f), size = Size(w, plateH * 2.2f))
-            lbl("尾舱观察窗 " + seat.code + " · 发动机尾焰马赫环", w * 0.5f, h - plateH * 0.8f, 11f, density, 0xFFFDBA74.toInt(), Paint.Align.CENTER, true)
-        }
-    }
-
-    // 宇航员同行角色（舱内左下角：失重漂浮摇摆 + 周期性挥手 / 点按平板 / 竖大拇指，全程有动作不干站）
-    run {
+run {
         val segT = ((t % 12f) + 12f) % 12f
         val celebrating = progress > 0.84f
         val waving = celebrating || segT < 4f
         val tabletMode = !celebrating && segT >= 4f && segT < 8f
         val sc = (min(w, h) / 300.dp.toPx()).coerceIn(0.88f, 1.32f)
-        val ax = w * 0.135f
-        val ayBottom = h - plateH * 2.18f
+        val ax = customAx ?: (w * 0.135f)
+        val ayBottom = customAyBottom ?: (h - plateH * 2.18f)
         val bobAmp = (if (celebrating) 3.8f else 2.6f) * density
         val bob = sin(t * 2.15f) * bobAmp
         val swayDeg = sin(t * 1.25f) * (if (celebrating) 7f else 4.8f)
@@ -891,6 +803,86 @@ private fun DrawScope.drawCabinInterior(
             }
         }
     }
+}
+
+private fun DrawScope.drawCabinInterior(
+    seat: AstroCatalog.CabinSeat, tel: RocketFlightLogic.Telemetry, t: Float, density: Float, paused: Boolean, progress: Float = 0f
+) {
+    val w = size.width; val h = size.height
+    val hullCol = Color(0xFF151E2E)
+    val trimCol = Color(0xFF475569)
+    val plateH = 22.dp.toPx()
+
+    when (seat.viewKind) {
+        AstroCatalog.ViewKind.PORT_WINDOW, AstroCatalog.ViewKind.STARBOARD_WINDOW -> {
+            val wc = if (seat.viewKind == AstroCatalog.ViewKind.PORT_WINDOW) Offset(w * 0.48f, h * 0.48f) else Offset(w * 0.52f, h * 0.48f)
+            val rad = min(w, h) * 0.38f
+            val evenOdd = Path().apply {
+                fillType = PathFillType.EvenOdd
+                addRect(Rect(0f, 0f, w, h))
+                addOval(Rect(wc.x - rad, wc.y - rad, wc.x + rad, wc.y + rad))
+            }
+            drawPath(evenOdd, hullCol)
+            drawCircle(Color(0xFF243247), rad + 6.dp.toPx(), wc, style = Stroke(width = 6.dp.toPx()))
+            drawCircle(trimCol, rad, wc, style = Stroke(width = 2.5f))
+            for (i in 0 until 8) {
+                val a = i * PI / 4.0
+                drawCircle(Color(0xFF94A3B8), 2.5f * density, Offset((wc.x + cos(a) * (rad + 13.dp.toPx())).toFloat(), (wc.y + sin(a) * (rad + 13.dp.toPx())).toFloat()))
+            }
+            drawRect(hullCol, topLeft = Offset(0f, h - plateH * 2.2f), size = Size(w, plateH * 2.2f))
+            lbl(seat.code + " · " + seat.nameZh.take(5), w * 0.32f, h - plateH * 0.8f, 11f, density, 0xFF93C5FD.toInt(), Paint.Align.CENTER, true)
+        }
+        AstroCatalog.ViewKind.QUIET_POD -> {
+            val ovalW = w * 0.78f; val ovalH = h * 0.58f
+            val cx = w * 0.5f; val cy = h * 0.40f
+            val evenOdd = Path().apply {
+                fillType = PathFillType.EvenOdd
+                addRect(Rect(0f, 0f, w, h))
+                addOval(Rect(cx - ovalW / 2, cy - ovalH / 2, cx + ovalW / 2, cy + ovalH / 2))
+            }
+            drawPath(evenOdd, Color(0xFF1D1A35))
+            drawOval(Color(0xFF3B3564), topLeft = Offset(cx - ovalW / 2, cy - ovalH / 2), size = Size(ovalW, ovalH), style = Stroke(width = 8.dp.toPx() * 0.6f))
+            val glow = (0.35f + 0.2f * sin(t * 1.5f)).toFloat()
+            drawCircle(Color(0xFFFFE0B2).copy(alpha = glow), 14.dp.toPx() * 0.5f, Offset(w * 0.88f, h * 0.14f))
+            drawRect(Color(0xFF1D1A35), topLeft = Offset(0f, h - plateH * 2.2f), size = Size(w, plateH * 2.2f))
+            lbl("静音舱位 " + seat.code + " · " + (if (paused) "休眠暂停保持" else "呼吸节律正常"), w * 0.5f, h - plateH * 0.8f, 11f, density, 0xFFD1C4E9.toInt(), Paint.Align.CENTER, true)
+        }
+        AstroCatalog.ViewKind.COMMAND_DECK -> {
+            val panelY = h * 0.72f
+            drawPath(Path().apply {
+                moveTo(0f, h); lineTo(0f, h * 0.35f); lineTo(w * 0.09f, panelY); lineTo(w * 0.91f, panelY); lineTo(w, h * 0.35f); lineTo(w, h); close()
+            }, hullCol)
+            drawLine(trimCol, Offset(w * 0.09f, panelY), Offset(w * 0.09f, h * 0.35f), strokeWidth = 5f)
+            drawLine(trimCol, Offset(w * 0.91f, panelY), Offset(w * 0.91f, h * 0.35f), strokeWidth = 5f)
+            drawLine(trimCol, Offset(w * 0.09f, panelY), Offset(w * 0.91f, panelY), strokeWidth = 3f)
+            val instC = Offset(w * 0.20f, h * 0.85f)
+            val ir = min(w, h) * 0.085f
+            drawCircle(Color(0xFF0F172A), ir + 4f, instC)
+            drawCircle(Brush.verticalGradient(listOf(Color(0xFF38BDF8), Color(0xFF1D4ED8)), instC.y - ir, instC.y), ir, instC)
+            drawPath(Path().apply {
+                moveTo(instC.x - ir, instC.y); lineTo(instC.x + ir, instC.y); lineTo(instC.x + ir, instC.y + ir); lineTo(instC.x - ir, instC.y + ir); close()
+            }, Color(0xFF92400E))
+            drawLine(Color.White, Offset(instC.x - ir * 0.7f, instC.y - tel.rollDeg * 0.4f), Offset(instC.x + ir * 0.7f, instC.y + tel.rollDeg * 0.4f), strokeWidth = 2f * density)
+            drawCircle(Color(0xFFFFD54F), 3f, instC)
+            drawCircle(Color(0xFFCBD5E1), ir, instC, style = Stroke(width = 2f))
+            for (i in 0..1) {
+                val sx = w * (0.37f + i * 0.24f)
+                drawRoundRect(Color(0xFF0B2739), topLeft = Offset(sx, panelY + 12f), size = Size(w * 0.21f, h * 0.20f), cornerRadius = CornerRadius(8f))
+                drawRoundRect(Color(0xFF2DD4BF), topLeft = Offset(sx, panelY + 12f), size = Size(w * 0.21f, h * 0.20f), cornerRadius = CornerRadius(8f), style = Stroke(width = 1.5f))
+                lbl(if (i == 0) "VEL" else "G-FORCE", sx + 10f, panelY + 28f, 9f, density, 0xFF5EEAD4.toInt())
+                lbl(if (i == 0) tel.speedText else String.format(java.util.Locale.US, "%.1f g", tel.gravityG), sx + 10f, panelY + 52f, 10f, density, 0xFFFFFFFF.toInt(), bold = true)
+            }
+        }
+        AstroCatalog.ViewKind.ENGINE_AFT -> {
+            drawRect(hullCol, topLeft = Offset(0f, 0f), size = Size(w, h * 0.18f))
+            drawRect(hullCol, topLeft = Offset(0f, 0f), size = Size(w * 0.08f, h))
+            drawRect(hullCol, topLeft = Offset(w * 0.92f, 0f), size = Size(w * 0.08f, h))
+            drawRect(hullCol, topLeft = Offset(0f, h - plateH * 2.2f), size = Size(w, plateH * 2.2f))
+            lbl("尾舱观察窗 " + seat.code + " · 发动机尾焰马赫环", w * 0.5f, h - plateH * 0.8f, 11f, density, 0xFFFDBA74.toInt(), Paint.Align.CENTER, true)
+        }
+    }
+
+    drawAstronautBuddy(w, h, t, density, paused, progress, plateH)
 }
 
 private fun headTiltFor(t: Float, waving: Boolean, tabletMode: Boolean): Float = when {

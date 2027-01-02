@@ -44,7 +44,8 @@ object TimeFrameNlp {
         Regex("(?:(?:今天|明天|后天|今晚|明晚)(?:上午|下午|晚上)?|(?:上午|下午|晚上))(?:都)?(?:没有什么事|没什么事|没啥事|没事|没事儿|没有事|没有什么安排|没什么安排|没啥安排|没有安排|没安排)(?:了)?"),
         Regex("(?:是)?(?:放假|休假|休息|歇)(?:[一二两几\\d半]+天|一天|一下)?(?:了|啦|呢|吧|啊)?(?:的)?"),
         Regex("(?:没有什么事|没什么事|没啥事|没事|没事儿|没有事|没有什么安排|没什么安排|没啥安排|没有安排|没安排|没有啥安排)(?:了|啦|呢|吧)?"),
-        Regex("(?:$DAY_SEQ)?(?:先)?(?:不用管|别管|不用处理)(?:了)?")
+        Regex("(?:$DAY_SEQ)?(?:先)?(?:不用管|别管|不用处理)(?:了)?"),
+        Regex("(?:别|不要|先别)(?:再)?拖(?:到|至)[^，,。；;！!]{0,8}")
     )
 
     private val HARD_BOUNDARY_RE = Regex("但是|不过|可是|然而")
@@ -131,10 +132,13 @@ object TimeFrameNlp {
         val dateCands = SmartParser.dateCandidates(text, today, relShift).sortedWith(compareBy({ it.index }, { -it.phrase.length }))
         for (dc in dateCands) {
             val s = dc.index; val e = (dc.index + dc.phrase.length).coerceAtMost(n)
-            val isAttrDate = s > 0 && isHan(text[s - 1]) && text[s - 1] !in "了过在到往从自" &&
+                val isAttrDate = s > 0 && isHan(text[s - 1]) && text[s - 1] !in "了过在到往从自" &&
                 run {
-                    val after = text.substring(e).take(12)
-                    after.contains("的") && !after.take(2).any { it in "，,。；; " } && Regex("^(?:布置|发|通知|给|写|做|讲|定|预约|约)").containsMatchIn(after)
+                    val after = text.substring(e).take(14)
+                    val deAt = after.indexOf('的')
+                    val cleanHead = !after.take(2).any { it in "，,。；; " }
+                    val modifierHead = Regex("^(?:布置|发|通知|给|写|做|讲|定|预约|约|开会|上课|考试|用)").containsMatchIn(after)
+                    (deAt in 0..12 && cleanHead && (modifierHead || after.take(deAt.coerceAtLeast(0)).contains("开会")))
                 }
             if (isAttrDate) continue
             if (free(s, e)) {
@@ -357,6 +361,8 @@ object TimeFrameNlp {
             }
 
             val cClean = c.text.replace(Regex("(?:是|为)$"), "").trim()
+            // 纯收件人短句（如「十点前发我」「交给学委」无独立宾语）不拆成垃圾任务
+            if (cClean.matches(Regex("^(?:发|交|给|送|递)(?:我|你|他|她|大家)$"))) continue
             val segForBuild = if (!inherited) (frame.timeExpr + cClean).trim() else cClean
             val built = SmartParser.buildTask(
                 segment = segForBuild,
@@ -398,7 +404,7 @@ object TimeFrameNlp {
             val effEnd = if (effTime != null && frame.endTime != null && frame.time?.format(hmFmt) == effTime) {
                 frame.endTime.format(hmFmt)
             } else if (effTime != null) built.endTime else null
-            val effKind = if (inherited && effTime == null) com.zhaoxi.app.data.ProcessSchedule.KIND_TASK
+            val effKind = if (built.note.contains("常见时段窗口") || (inherited && effTime == null)) com.zhaoxi.app.data.ProcessSchedule.KIND_TASK
             else com.zhaoxi.app.data.ProcessSchedule.classifyKind(built.type, effTime, effEnd, frame.endTime != null, built.isDeadline, segForBuild)
             out.add(
                 built.copy(
@@ -425,6 +431,7 @@ object TimeFrameNlp {
         val firstNon = raw.indexOfFirst { !it.isWhitespace() && it !in "，,、：:；;。" }.let { if (it < 0) e - s else it }
         val clean = cleanMinimal(raw)
         if (clean.length < 2) return
+        if (Regex("^(?:交给|发给|送给|递给)(?:导师|老师|学委|大家|同事|负责人)?(?:看|审|批|签字|确认)?$").matches(clean)) return
         if (FILLER_CONTENT_RE.matches(clean) || EMO_STATUS_RE.matches(clean)) return
         if (clean in listOf("开始", "结束", "截止")) return
         val hanCount = clean.count { isHan(it) }

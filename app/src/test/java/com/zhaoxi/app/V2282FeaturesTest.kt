@@ -13,7 +13,6 @@ import com.zhaoxi.app.rocket.IgnitionRegretPolicy
 import com.zhaoxi.app.rocket.RocketLiftoffPhysics
 import com.zhaoxi.app.rocket.SeatGridLayoutLogic
 import com.zhaoxi.app.rocket.WorldNeighborsMapData
-import com.zhaoxi.app.sync.McpPrivacyLogic
 import com.zhaoxi.app.town.TownTapPolicy
 import org.junit.Assert.*
 import org.junit.Test
@@ -323,32 +322,17 @@ class V2282FeaturesTest {
 
     // 11) MCP 云端中转：无默认地址、无默认 sharecode，只用户填写才显示生效，且敏感参数掩码不外露
     @Test
-    fun mcpCloudRelayEmptyByDefaultAndSecretsMaskedWithoutExposure() {
+    fun mcpCloudRelayPhysicallyRemovedOnlyLocalMcpRemains() {
         val mcp = src("java/com/zhaoxi/app/sync/McpSync.kt")
-        assertFalse("不得保留预置云端 MCP 域名常量", mcp.contains("zhaoxi-mcp.app.workbuddy.host") || mcp.contains("DEFAULT_URL"))
-        assertTrue(mcp.contains("user_configured") && mcp.contains("hasCustomUrl(ctx)"))
         val ps = src("java/com/zhaoxi/app/ui/screens/ProfileScreen.kt")
-        assertTrue(ps.contains("McpPrivacyLogic.buildQuerySecretMask"))
-        assertFalse(ps.contains("默认开启回前台与 60 秒同步"))
-
-        val secretTokenValue = "tok" + "enPlain777"
-        val raw = "https://relay.example.org/mcp?sharecode=AbCdEf123456&x=1&token=" + secretTokenValue + "#frag"
-        val m = McpPrivacyLogic.buildQuerySecretMask(raw)
-        assertFalse(m.masked.contains("AbCdEf123456") || m.masked.contains(secretTokenValue))
-        assertTrue(m.masked.contains("sharecode=${McpPrivacyLogic.MASK_TOKEN}&x=1"))
-        assertTrue(m.masked.contains("token=${McpPrivacyLogic.MASK_TOKEN}#frag"))
-        assertEquals(raw.length + 1, m.originalToMasked.size)
-        assertEquals(m.masked.length + 1, m.maskedToOriginal.size)
-        assertEquals(0, m.originalToMasked[0])
-        assertEquals(m.masked.length, m.originalToMasked[raw.length])
-        for (i in 1 until m.originalToMasked.size) assertTrue(m.originalToMasked[i] >= m.originalToMasked[i - 1])
-        for (i in 1 until m.maskedToOriginal.size) assertTrue(m.maskedToOriginal[i] >= m.maskedToOriginal[i - 1])
-        assertTrue(m.maskedToOriginal.all { it in 0..raw.length })
-
-        val plain = McpPrivacyLogic.buildQuerySecretMask("https://relay.example.org/mcp")
-        assertEquals("https://relay.example.org/mcp", plain.masked)
-        val err = McpPrivacyLogic.redactForLogOrMessage("拉取失败 url=https://x.com/mcp?sharecode=SecretXYZ 超时")
-        assertFalse(err.contains("SecretXYZ"))
+        val zs = src("java/com/zhaoxi/app/state/ZhaoxiState.kt")
+        assertFalse("McpSync 不得含预置云端 MCP 域名", mcp.contains("zhaoxi-mcp.app.workbuddy.host") || mcp.contains("DEFAULT_URL"))
+        val reqPart = mcp.substring(mcp.indexOf("fun request("))
+        val reqBody = reqPart.substring(0, reqPart.indexOf("\n    }"))
+        assertFalse("MCP 网络 request 不再发起 HttpURLConnection", reqBody.contains("openConnection"))
+        assertTrue("MCP 设置弹窗只展示本机直连，无云端地址输入框", ps.contains("本机 MCP 直连") && ps.contains("ZhaoxiLocalMcpServer.localUrl()") && !ps.contains("自定义云端中转地址"))
+        assertFalse("ZhaoxiState 不再做云端 MCP 自动拉取", zs.contains("if (!McpSync.auto(appContext)) return"))
+        assertFalse("隐私掩码工具随云端 UI 一并移除", java.io.File("src/main/java/com/zhaoxi/app/sync/McpPrivacyLogic.kt").exists())
     }
 
 
@@ -375,8 +359,9 @@ class V2282FeaturesTest {
 
         assertTrue(com.zhaoxi.app.rocket.RocketFlightLogic.FREE_TRIAL_NO_CHARGE_ZH.contains("不收费") && com.zhaoxi.app.rocket.RocketFlightLogic.FREE_TRIAL_NO_CHARGE_ZH.contains("0 押金"))
         assertTrue(com.zhaoxi.app.rocket.RocketFlightLogic.FORMAL_RIDE_CONDITIONS_ZH.contains("像素小镇") && com.zhaoxi.app.rocket.RocketFlightLogic.FORMAL_RIDE_CONDITIONS_ZH.contains("60 分钟"))
+        val helpSrc = src("java/com/zhaoxi/app/ui/screens/StarshipHelpDialog.kt")
         val preSrc = src("java/com/zhaoxi/app/ui/screens/StarshipPreFlightViews.kt")
-        assertTrue(preSrc.contains("FREE_TRIAL_NO_CHARGE_ZH") && preSrc.contains("FORMAL_RIDE_CONDITIONS_ZH"))
+        assertTrue(helpSrc.contains("FREE_TRIAL_NO_CHARGE_ZH") && helpSrc.contains("FORMAL_RIDE_CONDITIONS_ZH") && preSrc.contains("免费体验本身不收费"))
     }
 
     // 13) 更新下载两种直白方法 + moretools 节点解析 + 慢速自动换通道

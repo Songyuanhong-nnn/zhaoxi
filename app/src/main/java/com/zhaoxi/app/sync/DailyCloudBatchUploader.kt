@@ -13,11 +13,11 @@ import java.time.format.DateTimeFormatter
  * 云端资源节省调度（v2.28.0）：
  * - 使用时长在本地按天累计记录（纯 SharedPreferences，零网络请求，未登录也记录）；
  * - 排行榜分数/使用时长、自动全量云同步、设备心跳等「自动上传云端的数据」统一收口到
- *   每天晚上 23:00–23:59 这一个时段统一批量上传一次（每天最多成功一次），避免高频请求占用云端资源；
- * - 用户手动点击「立即同步 / 保存资料并同步 / 提交建议」仍即时执行，不受 23:00 窗口限制。
+ *   每天晚上 21:00–21:59 这一个时段统一批量同步一次（每天最多成功一次），避免高频请求占用云端资源；
+ * - 用户手动点击「立即同步 / 保存资料并同步 / 提交建议」仍即时执行，仍即时执行（工分按两端最大值对账；完整数据全量同步遵循 5 小时间隔）。
  */
 object DailyCloudBatchUploader {
-    const val DAILY_UPLOAD_HOUR = 23
+    const val DAILY_UPLOAD_HOUR = 21
     const val MIN_RETRY_GAP_MS = 3 * 60 * 1000L
 
     private const val PREFS = "zhaoxi_daily_upload"
@@ -32,10 +32,10 @@ object DailyCloudBatchUploader {
     fun lastUploadAtMs(ctx: Context): Long = prefs(ctx).getLong(KEY_LAST_AT, 0L)
     fun lastAttemptMs(ctx: Context): Long = prefs(ctx).getLong(KEY_LAST_ATTEMPT, 0L)
 
-    /** 纯逻辑：只有晚上 23 点这一小时才算统一上传时段（23:00:00–23:59:59）。 */
+    /** 纯逻辑：只有晚上 21 点这一小时才算统一上传时段（21:00:00–21:59:59）。 */
     fun isDailyUploadWindow(now: LocalDateTime): Boolean = now.hour == DAILY_UPLOAD_HOUR
 
-    /** 纯逻辑：位于 23 点窗口内、今天尚未成功统一上传、且距上次尝试超过节流间隔才触发。 */
+    /** 纯逻辑：位于 21 点窗口内、今天尚未成功统一上传、且距上次尝试超过节流间隔才触发。 */
     fun isDueForUpload(now: LocalDateTime, lastUploadDateIso: String, lastAttemptEpochMs: Long, nowEpochMs: Long = System.currentTimeMillis()): Boolean {
         if (!isDailyUploadWindow(now)) return false
         if (now.toLocalDate().toString() == lastUploadDateIso) return false
@@ -71,14 +71,14 @@ object DailyCloudBatchUploader {
         val todaySec = localUsageSecondsForDay(ctx, now.toLocalDate().toString())
         val localMin = todaySec / 60
         return when {
-            isDailyUploadWindow(now) && lastUploadDate(ctx) != now.toLocalDate().toString() -> "正在进入今晚 23:00 统一上传窗口 · 今日已本地记录使用 ${localMin} 分钟"
+            isDailyUploadWindow(now) && lastUploadDate(ctx) != now.toLocalDate().toString() -> "正在进入今晚 21:00 统一同步窗口 · 今日已本地记录使用 ${localMin} 分钟"
             lastUploadDate(ctx) == now.toLocalDate().toString() -> "今晚已统一上传过 · 上次 $lastStr · 今日本地使用 ${localMin} 分钟"
-            else -> "今晚 23:00 统一上传（当前本地累计使用 ${localMin} 分钟） · 上次 $lastStr"
+            else -> "今晚 21:00 统一同步（当前本地累计使用 ${localMin} 分钟） · 上次 $lastStr"
         }
     }
 
     /**
-     * 执行一次晚间统一上传：排行榜分数/使用时长 + 自动全量云同步（若开启）或设备心跳（若未开全量）。
+     * 执行一次晚间 21:00 统一同步：工分最大值对账/排行榜分数/使用时长 + 云同步（若开启）或设备心跳（若未开全量）。
      * 全部无致命异常后标记当天已上传；若云端吊销设备则同步本地跳过状态。
      */
     suspend fun uploadNow(ctx: Context, state: ZhaoxiState): String = withContext(Dispatchers.IO) {
@@ -116,7 +116,7 @@ object DailyCloudBatchUploader {
             return@withContext (if (syncMsg.isNotBlank()) syncMsg else "设备已被远程下线")
         }
 
-        // 标记今天已完成 23:00 统一上传（本地数据已全部推送或尝试推送合并，避免 23 点窗口内反复写云端）
+        // 标记今天已完成 21:00 统一上传（本地数据已全部推送或尝试推送合并，避免 21 点窗口内反复写云端）
         prefs(appCtx).edit()
             .putString(KEY_LAST_DATE, LocalDate.now().toString())
             .putLong(KEY_LAST_AT, System.currentTimeMillis())

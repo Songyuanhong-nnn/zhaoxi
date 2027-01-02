@@ -93,7 +93,7 @@ object SmartParser {
     }
 
     internal fun preprocessColloquial(normalized: String, today: LocalDate, relShift: Int): List<String> {
-        var s = normalized.replace(CMD_ONLY_RE, " ").replace(Regex("([，,。；;！!？?])[，,、\\s]+(?=[，,。；;！!？?])"), "$1")
+        var s = normalized.replace(Regex("((?:周|星期)[一二三四五六日天]|今天|明天|后天)\\s*晚(?!上)"), "$1晚上").replace(CMD_ONLY_RE, " ").replace(Regex("([，,。；;！!？?])[，,、\\s]+(?=[，,。；;！!？?])"), "$1")
         // 「<日期>的一个星期之内」→ 「<日期>持续7天」
         val winRe = Regex("(?:的)?(?:一|1)?个?(?:星期|礼拜|周)(?:之内|以内|内|期间)")
         s = winRe.replace(s) { m ->
@@ -977,20 +977,20 @@ object SmartParser {
         Regex("(?:告知|通知|告诉|转告)(?:一下|一声)?($HAN{1,8}?)(?=\$|[，,。；;！!？?\\s]|这|那|此|一下|一声|关于|有关|去|来|到|要|在|于|并|和|跟|把|将|交|提交|发|参加|准备|完成|处理|给|说|讲|明天|今天|后天|周|星期|礼拜|上午|下午|中午|晚上|早上|[0-9])"),
         Regex("(?:发给|交给|递给|转给|送给|寄给|归还给|分给|留给)(?:一下)?($HAN{1,8}?)(?=\$|[，,。；;！!？?\\s]|一下|吧|这|那|并|和|跟|去|来|要|在|于|之前|以前|前|看|检查|核对|确认|审核|批改|处理|签字|保存|存档)"),
         Regex("(?:给|帮|向|朝)($HAN{1,6}?)(?:打电话|打个电话|打一个电话|发消息|发个消息|发微信|发个微信|发邮件|发个邮件|发短信|捎句话|带个话|说一声|说一下|送|带|买|捎|转交|转告)"),
-        Regex("(?:找|问|联系|约|叫上|喊上|请教)($HAN{1,6}?)(?=要|去|来|在|于|谈|聊|讨论|开会|确认|一下|帮忙|请教|问|还|借|拿|取|签|批|审核|处理|交|领|吃|玩|看|\$|[，,。；;！!？?\\s])"),
+        Regex("(?:找|问|联系|约(?:了)?|叫上|喊上|请教)($HAN{1,6}?)(?=要|去|来|在|于|谈|聊|讨论|开会|确认|一下|帮忙|请教|问|还|借|拿|取|签|批|审核|处理|交|领|吃|玩|看|\$|[，,。；;！!？?\\s])"),
         Regex("(?:和|与|跟|同)($HAN{1,8}?)(?:一起)?(?:开|讨论|商量|面谈|见面|碰头|聊|谈|沟通|汇报|吃饭|聚餐|复习|核对|确认|对接|开会|组会|周会|例会|打电话|视频)"),
         Regex("(?:提醒|提醒一下)($HAN{1,4}?)(?=要|去|记得|别忘|给|把|在|交|提交|发|参加|准备|完成|\$|[，,。；;！!？?\\s])")
     )
 
     private val thingRegex = Regex(
-        "($HAN{1,10}?(?:作业|报告|论文|笔记|习题|试卷|PPT|课件|展示|综述|申报书|任务书|计划书|策划案?|方案|材料|台账|表格|简历|证明|介绍信|读后感|心得|小结|总结|翻译|作文)(?:初稿|定稿|终稿|草稿|提纲|终版|修改版|[一二三]稿)?)"
+        "($HAN{1,12}?(?:项目计划书|项目申报书|项目任务书|项目书|项目报告|开题报告|结项报告|调研报告|实验报告|设计文档|需求文档|说明书|建议书|策划书|任务书|申报书|计划书|作业|报告|论文|笔记|习题|试卷|课件|综述|PPT|ppt|展示|项目|文档|清单|流程图|思维导图|原型图|代码|方案|材料|台账|表格|门票|车票|机票|高铁票|火车票|快递单号|快递|提纲|会议纪要|议程|签到表|报名表|演讲稿|份额|简历|证明|介绍信|读后感|心得|小结|总结|翻译|作文)(?:初稿|定稿|终稿|草稿|提纲|终版|修改版|[一二三]稿)?)"
     )
     private val topicRegex = Regex(
-        "(?:复习|预习|学习|阅读|看|背|写|整理|准备|完成|做|刷|练习|修改|润色|翻译|背诵|默写)(?:一下|下|好)?\\s*($HAN{2,12})"
+        "(?:复习|预习|学习|阅读|看|背|写|整理|准备|完成|做|刷|练习|修改|润色|翻译|背诵|默写|核对|检查|打印|确认|梳理|购买|买|取|订|收|还|借)(?:一下|下|好)?\\s*($HAN{2,12})"
     )
-    private val objectPrefix = Regex(
-        "^(?:完成|提交|上交|写|写完|做完|准备|复习|预习|修改|整理|打印|上传|下载|补交|检查|核对|填写|把|将|我的|一篇|一份|一个|这个|那个|的|好|一下)+"
-    )
+    private val objectVerbPrefix = Regex("^(?:请|帮我|麻烦|把|将|完成|提交|上交|补交|写完|做完|修改|整理|打印|上传|下载|检查|核对|填写|复习|预习|准备|撰写|购买|买|取|订|收拾|收|写|做)+")
+    // 量词前缀必须与数词/指示词绑定（「一份」「这个」才剥），绝不单独剥裸「份/个/张」——防「份额」→「额」词首残缺
+    private val objectQuantPrefix = Regex("^(?:(?:一|两|这|那)(?:个|份|篇|张|本|套)?|我的)")
     private val pronouns = setOf(
         "我", "你", "他", "她", "它", "我们", "你们", "他们", "她们", "自己",
         "一下", "一声", "这", "那", "这个", "那个", "这件事", "此事", "这件事。"
@@ -1000,28 +1000,91 @@ object SmartParser {
         var s = raw.trim().trim('，', ',', '。', '；', ';')
         s = s.replace(Regex("^(?:给|向|朝|和|与|跟|同|找|问|提醒|通知|告知|告诉|转告|发给|交给|联系|约)+"), "")
         s = s.replace(Regex("(?:一下|一声|这个|那个|这件事|此事|吧|呢|啊|呀)+$"), "")
-        if (s.isBlank() || s in pronouns || s.length > 8) return null
+        s = s.removePrefix("了").trim()
+        if (s.length < 2 || s in pronouns || s.length > 8 || s in setOf("人", "事", "东西", "别人")) return null
+        return s
+    }
+
+    private val giveObjectRe = listOf(
+        Regex("把([\\u4e00-\\u9fa5A-Za-z0-9]{2,16}?)(?:交给|发给|递给|送给|提交给)(?!\\s|$)"),
+        Regex("(?:^|[\\s，,、：:])\\s*([\\u4e00-\\u9fa5A-Za-z0-9]{2,16}?)(?:交给|发给|递给|提交给)")
+    )
+
+    private fun cleanObjectCandidate(raw: String): String? {
+        var s = raw.trim().trim('，', ',', '、', '。', '；', ';', ' ', '的')
+        s = s.replace(objectVerbPrefix, "").trim()
+        s = s.replace(objectQuantPrefix, "").trim()
+        for (sep in listOf("交给", "发给", "递给", "送给", "提交给", "需要", "顺便", "记得", "然后", "打印", "准备", "提前", "别忘", "别拖", "再")) {
+            val idx = s.indexOf(sep)
+            if (idx >= 1) s = s.substring(0, idx)
+        }
+        if (s.startsWith("出来") || s.startsWith("起来")) return null
+        // 位置+动词取物（「去门口取快递」→「快递」）只剥明确前缀段，不剥离句中完整宾语「买菜」的动词
+        s = s.replace(Regex("^去[\\u4e00-\\u9fa5]{1,4}?(?:取|拿)(?=[\\u4e00-\\u9fa5]{2,4}$)"), "")
+        if (s.startsWith("带") && !s.startsWith("带鱼") && !s.startsWith("带薪") && s.length in 3..6) s = s.substring(1)
+        s = s.replace(Regex("(?:的内容|这部分|一下|吧|呢|啊|呀)+$"), "")
+            .replace(Regex("(?:一|两|二|三|四|五|六|几|\\d+)(?:张|份|个|本|件|套)$"), "")
+            .trim('，', ',', '、', '的', ' ')
+        if (s.length < 2 || s.length > 18 || s in setOf("人", "事", "东西", "一下")) return null
         return s
     }
 
     internal fun extractObject(segment: String, title: String): String? {
+        val cleanSeg = segment
+            .replace(Regex("(?:今天|明天|后天|大后天|今晚|明晚|今早|明早)"), " ")
+            .replace(Regex("凌晨|早上|早晨|清晨|上午|中午|下午|傍晚|晚上|夜里|晚间|睡前"), " ")
+
+        val baResultRe = Regex("把([\\u4e00-\\u9fa5A-Za-z0-9]{2,16}?)(?:写出来|整理出来|列出来|列一下|完成|写完|做完|做好|搞定|过一遍|列好|排好|改好|定稿|核对完)")
+        baResultRe.find(cleanSeg)?.let { m ->
+            cleanObjectCandidate(m.groupValues[1])?.let { return it }
+        }
+        for (rx in giveObjectRe) {
+            rx.find(" $cleanSeg ")?.let { m ->
+                val cleaned = cleanObjectCandidate(m.groupValues[1])
+                if (cleaned != null) return cleaned
+            }
+        }
+
+        thingRegex.find(cleanSeg)?.let { m ->
+            val cleaned = cleanObjectCandidate(m.groupValues[1])
+            if (cleaned != null) return cleaned
+        }
+
+        Regex("([\\u4e00-\\u9fa5]{2,10}(?:核对表|统计表|一览表|报表|清单|表格))").find(cleanSeg)?.let { m ->
+            cleanObjectCandidate(m.groupValues[1])?.let { return it }
+        }
+        Regex("(?:开|组织)([\\u4e00-\\u9fa5]{2,10}(?:评审会|组会|班会|例会|会议))").find(cleanSeg)?.let { m ->
+            cleanObjectCandidate(m.groupValues[1])?.let { return it }
+        }
+
+        topicRegex.find(title)?.let { m ->
+            val cleaned = cleanObjectCandidate(m.groupValues[1])
+            if (cleaned != null) return cleaned
+        }
+
         for (rx in personPatterns) {
             val m = rx.find(segment) ?: continue
             val cleaned = cleanPerson(m.groupValues[1])
             if (cleaned != null) return cleaned
         }
-        thingRegex.find(title)?.let { m ->
-            val cleaned = m.groupValues[1].replace(objectPrefix, "").trim()
-            if (cleaned.isNotBlank()) return cleaned
+
+        topicRegex.find(cleanSeg.replace(Regex("\\s+"), ""))?.let { m ->
+            val cleaned = cleanObjectCandidate(m.groupValues[1])
+            if (cleaned != null) return cleaned
         }
-        topicRegex.find(title)?.let { m ->
-            val cleaned = m.groupValues[1]
-                .replace(Regex("(?:的内容|这部分|部分|相关|一下)+$"), "")
-                .trim()
-            if (cleaned.length >= 2) return cleaned
+        val titleClean = title.trim()
+        if (titleClean.length in 3..16) {
+            val stripped = titleClean.replace(Regex("^(?:调试|参加|组织|去|开)"), "").trim()
+            cleanObjectCandidate(stripped)?.let { it ->
+                if (!it.endsWith("打印")) return it
+            }
+        }
+        Regex("(体验课|钢琴课|评审会|投影仪|核对表|食材|租约|邮件|早餐|快递|门票|签字)").find(cleanSeg)?.let { m ->
+            return m.value
         }
         return null
     }
+
 
     // ------------------------------------------------------------------ 标题清洗
 
@@ -1031,6 +1094,8 @@ object SmartParser {
         if (!timePhrase.isNullOrBlank() && timePhrase != datePhrase) s = s.replaceFirst(timePhrase, " ")
         // 时长表达（为时2个小时 / 持续90分钟 / 持续7天 / 一个星期）不进标题
         s = s.replace(DURATION_REGEX, " ")
+        s = s.replace(Regex("[\\u4e00-\\u9fa5]{1,8}(?:开会|上课|考试|汇报|演示)(?:要用|要交|要准备)的"), " ")
+        s = s.replace(Regex("(?:别|不要|先别)(?:再)?拖(?:到|至).*?$"), " ")
         parseDuration(s)?.let { d -> s = s.replace(d.second, " ") }
         s = s.replace(Regex("在?\\s*(?:之前|以前|截止到?|截至|最晚|最迟|以内)"), " ")
         s = s.replace(Regex("(?:在|到)?\\s*(?<!提)前(?=\\s*(?:把|将|交|提交|上交|完成|发|发给|交给|告知|通知|上传|做完|写完|搞定|结束|到))"), " ")
@@ -1047,9 +1112,10 @@ object SmartParser {
         // 「把物理作业完成」「把英语作业写完」→ 去掉「把…完成」外壳，只留对象作标题；
         // 「把实验报告交给学委」这类保留「把」的交给对象句式不动。
         s = s.replace(Regex("^\\s*[把将]\\s*(.+?)\\s*(?:完成|做完|写完|做好|搞定|提交|上交|交掉|复习完|改完|背完|写|做|背)(?:一下|好|掉|了吧?)?\\s*$"), "$1 ")
+        // v2.29.0：量词只与数词绑定剥离（「一项/一场」整体剥），移除裸量词字符类——
+        // 根治「完成项目书」剥掉「完成」后又把「项目书」的「项」误当量词删成「目书」，以及「去门口」→「口」等同类残缺。
         val leadRegex = Regex(
-            "^(?:请|麻烦你?|帮我|帮忙|我想要?|我需要去?|我要去?|需要|想要|要|得|必须|记得|别忘了?|不要忘了|提醒我|然后|接着|另外|还有|以及|顺便|先去|去|来|在家|在|于|到|截止到?|截至|关于|前|以内|内|后|把时间定在|时间定在|定在|安排在|的时候|时候|的话|的|话|晚上|早上|上午|下午|中午|凌晨|我|有(?:一(?:个|场|次|节|项|件|份|门|堂)|[个场次节项件份门])|开(?:一个|一场|一次|个|场)(?=\\S)|举行|举办|参加|参与|完成|做完|写完|弄完|开(?:一个|一场|一次|个|场)(?=\\S)|考(?![研公雅思托福])(?=\\S{2,})|交(?:一下|掉)?(?=\\S{3,})|上交|提交|写|做|背|看|读|复习|预习|准备|一(?:篇|张|本|套|道|期)|关于|这个|那个|这些|那些|一下|呃|嗯|额|就是|那么|一(?:个|场|份|次|节|项|件|门|堂)|[个场份次节项件门堂篇张本套道](?=[\\u4e00-\\u9fa5A-Za-z]))+"
-        )
+            "^(?:请|麻烦你?|帮我|帮忙|我想要?|我需要去?|我要去?|需要|想要|要|得|必须|记得|别忘了?|不要忘了|提醒我|然后|接着|另外|还有|以及|顺便|先去|去|来|在家|在|于|到|截止到?|截至|关于|前|以内|内|后|之前|以前|以后|之后|把时间定在|时间定在|定在|安排在|的时候|时候|的话|的|话|晚上|早上|上午|下午|中午|凌晨|我|有(?:一(?:个|场|次|节|项|件|份|门|堂)|[个场次节项件份门])|开(?:一个|一场|一次|个|场)(?=\\S)|举行|举办|参加|参与|完成|做完|写完|弄完|考(?![研公雅思托福])(?=\\S{2,})|交(?:一下|掉)?(?=\\S{3,})|上交|提交|写|做|背|看|读|复习|预习|准备|一(?:篇|张|本|套|道|期)|关于|这个|那个|这些|那些|一下|呃|嗯|额(?=\\s)|就是|那么|一(?:个|场|份|次|节|项|件|门|堂))+" )
         var guard = 0
         while (guard++ < 16) {
             s = s.trimStart { it.isWhitespace() || it == '，' || it == ',' || it == '、' || it == '：' || it == ':' }
@@ -1057,6 +1123,13 @@ object SmartParser {
             if (next == s) break
             s = next
         }
+        // 日期词后残余的单字「晚」与句尾数量词（两张/三份）不进标题；「清单列一下」归一为「清单」
+        s = s.replace("清单列", "清单").trim()
+        if (s.length >= 3 && s.startsWith("晚") && !s.startsWith("晚会")) s = s.removePrefix("晚")
+        s = s.replace(Regex("(?:一|两|二|三|四|五|六|几|\\d+)\\s*(?:张|份|个|本|件|套)$"), "").trim()
+        s = s.replace(Regex("((?:清单|列表|材料|报告|论文|方案|稿件))(?:列|写|做|改|过|发)$"), "$1")
+        // 时间「十点整」残余的「整」不进标题
+        if (segment.contains("点整") && s.trimStart().startsWith("整")) s = s.trimStart().removePrefix("整")
         // 主谓剥离后再处理一次「把…完成」外壳（前面可能还挂着「我需要」）
         s = s.replace(Regex("^\\s*[把将]\\s*(.+?)\\s*(?:完成|做完|写完|做好|搞定|提交|上交|交掉|复习完|改完|背完|写|做|背)(?:一下|好|掉|了吧?)?\\s*$"), "$1 ")
         // v2.9.1：「把论文投出去」→「论文投出去」；但「把材料交给学委 / 把任务告知某人」保留「把」字句式
@@ -1070,7 +1143,7 @@ object SmartParser {
         // 去口语词 / 量词 / 逗号，「实验室的会议」→「实验室会议」；标题里不该出现逗号
         s = s.replace(Regex("([\\u4e00-\\u9fa5A-Za-z0-9])的(?=(?:最新|期末|期中|课后|课堂|会议|考试|作业|任务|组会|测验|课程|答辩|汇报|实验|讲座|论文|报告|综述|习题|练习|笔记|PPT|ppt))"), "$1")
         s = s.replace(Regex("[，,]"), "、")
-        s = s.replace(Regex("(?:呃|嗯|额|那个|这个|然后|就是|那么|一下)"), " ")
+        s = s.replace(Regex("(?:呃|嗯|那个|这个|然后|就是|那么|一下)"), " ")
         s = s.replace(Regex("([把将])\\s+"), "$1")
         s = s.replace(Regex("\\s+"), " ").trim()
         s = s.trim('，', ',', '、', '：', ':', '。', '；', ';', '-', '—', ' ')
@@ -1142,6 +1215,9 @@ object SmartParser {
         val dayDur: Int = if (duration != null && duration.first >= 1440) (duration.first + 720) / 1440 else 0
         val endTime: java.time.LocalTime? = range?.end
             ?: if (duration != null && timeMatch.time != null && dayDur == 0) timeMatch.time!!.plusMinutes(duration.first.toLong()) else null
+        val periodWin = if (!timeMatch.clock && !deadline && range == null && duration == null) PeriodWindows.windowForPhrase(timeMatch.phrase) ?: PeriodWindows.windowForText(seg) else null
+        val effStartTime = periodWin?.start ?: timeMatch.time
+        val effEndTime = endTime ?: periodWin?.end
         val title = cleanTitle(seg, datePhrase, timeMatch.phrase, typeResult.type)
         val obj = extractObject(seg, title)
 
@@ -1184,9 +1260,10 @@ object SmartParser {
                 append("；「周末」按周日安排，如指周六请点开修改")
             }
             // 终点保留在备注里，界面上显示为「08:00–10:00」
-            if (endTime != null && timeMatch.time != null) {
+            if (effEndTime != null && effStartTime != null) {
                 if (isNotEmpty()) append("；")
-                append("时段 ").append(timeMatch.time.toString().take(5)).append("–").append(endTime.toString().take(5))
+                append("时段 ").append(String.format(java.util.Locale.US, "%02d:%02d", effStartTime.hour, effStartTime.minute)).append("–").append(String.format(java.util.Locale.US, "%02d:%02d", effEndTime.hour, effEndTime.minute))
+                if (periodWin != null && timeMatch.phrase != null) append("（按「").append(periodWin.displayLabel).append("」常见时段窗口，非精确钟点）")
             }
             if (dayDur > 0) {
                 if (isNotEmpty()) append("；")
@@ -1217,7 +1294,7 @@ object SmartParser {
             title = com.zhaoxi.app.data.TitleRefiner.refineSmart(title, obj).let { rt -> if (seg.contains("点整") && rt.startsWith("整")) rt.removePrefix("整") else rt },
             type = typeResult.type,
             date = date.toString(),
-            time = timeMatch.time?.toString()?.take(5),
+            time = effStartTime?.toString()?.take(5),
             isDeadline = deadline,
             objectName = obj,
             raw = rawFull,
@@ -1234,11 +1311,11 @@ object SmartParser {
             note = note,
             source = "smart",
             explicitDate = dateKnown || inherited,
-            itemKind = com.zhaoxi.app.data.ProcessSchedule.classifyKind(
-                typeResult.type, timeMatch.time?.toString()?.take(5), endTime?.toString()?.take(5),
+            itemKind = if (periodWin != null) com.zhaoxi.app.data.ProcessSchedule.KIND_TASK else com.zhaoxi.app.data.ProcessSchedule.classifyKind(
+                typeResult.type, effStartTime?.toString()?.take(5), effEndTime?.toString()?.take(5),
                 range != null || (duration != null && dayDur == 0), deadline, seg
             ),
-            endTime = endTime?.toString()?.take(5)
+            endTime = effEndTime?.toString()?.take(5)
         )
     }
 }

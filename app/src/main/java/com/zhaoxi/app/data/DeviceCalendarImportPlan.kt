@@ -32,7 +32,8 @@ object DeviceCalendarImportPlan {
         val nextState: ImportState,
         val addedOrdinary: Int,
         val addedSpecial: Int,
-        val skippedSelfCount: Int
+        val skippedSelfCount: Int,
+        val removedTaskIds: Set<String> = emptySet()
     )
 
     private data class Draft(
@@ -375,6 +376,31 @@ object DeviceCalendarImportPlan {
             nextRecords[key] = ImportedRecord(id, d.sig, managed = true)
         }
 
+        // 孤儿手机日历镜像回收（v2.29.0）：仅当本次确实读取了系统日历（trustMissingRecordAsDeletion=true）时执行。
+        // 系统日历里已被用户删除或取消显示的事件，绝不允许继续留在 App 并显示「📅 手机日历」来源。
+        val orphanRemoveIds = LinkedHashSet<String>()
+        if (trustMissingRecordAsDeletion) {
+            val validKeys = HashSet<String>()
+            for (d in sortedDrafts) validKeys.add(d.key)
+            for ((k, rec) in prevState.records.toMap().entries) {
+                if (!k.startsWith("sys:") && !k.startsWith("sysx:")) continue
+                if (k in validKeys) continue
+                nextRecords.remove(k)
+                val cur = existingById[rec.taskId] ?: continue
+                if (cur.source != SOURCE_DEVICE) continue
+                if (rec.managed && sigOf(cur) == rec.sig) {
+                    // 系统日历侧该事件已消失：只移除 App 内纯镜像副本与失效映射，不写墓碑/指纹黑名单（用户重新勾选显示日历或新建同槽事件仍可正常导入）
+                    orphanRemoveIds.add(cur.id)
+                } else {
+                    // 用户手动改过内容或已合并到非日历条目：保护用户内容不删，仅降级来源，摘掉「手机日历」标签
+                    if (toUpdate.none { it.id == cur.id }) {
+                        val cleanNote = cur.note.lines().filterNot { it.contains("手机日历自动同步") || it.contains("来自手机日历") }.joinToString("\n").trim()
+                        toUpdate.add(cur.copy(source = "smart", note = cleanNote, updatedAt = System.currentTimeMillis()))
+                    }
+                }
+            }
+        }
+
         // 清理已不在本次窗口且不存在的记录中的多余墓碑长度（控制 prefs 体积，保序保留最新 1500 条）
         while (removedList.size > 1500) removedList.removeAt(0)
         val cleanFps = removedFps.takeLast(1500).distinct()
@@ -386,7 +412,8 @@ object DeviceCalendarImportPlan {
             nextState = cleanNext,
             addedOrdinary = toAdd.size - addedSpecialCount,
             addedSpecial = addedSpecialCount,
-            skippedSelfCount = skippedSelf
+            skippedSelfCount = skippedSelf,
+            removedTaskIds = orphanRemoveIds
         )
     }
 

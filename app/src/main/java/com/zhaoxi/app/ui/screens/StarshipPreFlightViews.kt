@@ -155,8 +155,14 @@ internal fun StageMapView(
         verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("🚀 星舰航程", fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Text("🚀 星舰航程", fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink, maxLines = 1, softWrap = false)
+                if (!freeTrial) {
+                    Spacer(Modifier.width(5.dp))
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(TealBtn).clickable(onClick = onStartFreeTrial).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        Text("免费体验", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false)
+                    }
+                }
             }
             Text("工分 ${state.data.focus.coins}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
             Spacer(Modifier.width(6.dp))
@@ -174,11 +180,10 @@ internal fun StageMapView(
         ) {
             Text(
                 when {
-                    freeTrial -> "体验模式 · 0 押金不收费"
-                    unlocked -> "正式条件已满足（专注满 60 分）"
-                    else -> "正式乘坐需专注满 60 分 + 工分抵押"
+                    freeTrial -> "体验模式 · 须开飞行模式关 WiFi · 0 押金不收费"
+                    else -> "免费体验本身不收费（0 押金）；正式需工分抵押 + 60 分钟专注（像素小镇赚）"
                 },
-                fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = StarUi.Ink, modifier = Modifier.weight(1f)
+                fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = StarUi.Ink, modifier = Modifier.weight(1f)
             )
             if (freeTrial) {
                 Text("退出体验", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong, modifier = Modifier.clickable(onClick = onExitFreeTrial).padding(horizontal = 6.dp, vertical = 2.dp))
@@ -233,7 +238,7 @@ internal fun StageMapView(
                         .background(if (on) StarUi.TealSoft else StarUi.Surface)
                         .border(if (on) 1.6.dp else 1.dp, if (on) Teal else StarUi.Line, RoundedCornerShape(14.dp))
                         .clickable {
-                            if (!freeTrial) onSelectRocketModel(m.id) else onHint("免费体验固定使用简版流萤单芯模型；退出体验后可任选火箭")
+                            onSelectRocketModel(m.id)
                         }.padding(vertical = 7.dp, horizontal = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -241,36 +246,35 @@ internal fun StageMapView(
                     Box(
                         Modifier.clip(RoundedCornerShape(6.dp)).background(InkSolid).padding(horizontal = 5.dp, vertical = 1.dp)
                     ) { Text("R${m.rank}", fontFamily = Sans, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = Lime) }
-                    RocketMiniBadge(model = if (on) booster.applyTo(m) else m, modifier = Modifier.size(width = 38.dp, height = 40.dp))
+                    RocketMiniBadge(model = booster.applyTo(m), modifier = Modifier.size(width = 52.dp, height = 56.dp))
                     Text(m.shortName, fontFamily = Sans, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (on) StarUi.TealStrong else StarUi.Ink, maxLines = 1)
                     Text("${AstroCatalog.minSeatDepositForRocket(m)} 工分起", fontFamily = Sans, fontSize = 8.sp, color = if (on) StarUi.TealStrong else StarUi.InkFaint, maxLines = 1)
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(StarUi.TealSoft).padding(horizontal = 10.dp, vertical = 7.dp)) {
-            Text("射程：" + AstroCatalog.maxReachableLabelFor(rocketModel, booster), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = StarUi.TealStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-
-        // 星舰免费体验（1 分钟）入口移至星舰 Section 内部小卡（设置页不再放）
-        if (!freeTrial) {
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Brush.horizontalGradient(listOf(StarUi.TealSoft, StarUi.Surface)))
-                    .border(1.dp, Teal.copy(alpha = 0.45f), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("🎁", fontSize = 20.sp)
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("星舰免费体验（1 分钟）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
-                        Text("最简单芯模型完整跑一遍流程", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = StarUi.InkSoft)
-                    }
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(TealBtn).clickable(onClick = onStartFreeTrial).padding(horizontal = 12.dp, vertical = 7.dp)) {
-                        Text("立即体验", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-                }
-                Text(RocketFlightLogic.FREE_TRIAL_NO_CHARGE_ZH, fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, color = StarUi.Ink)
-                Text(RocketFlightLogic.FORMAL_RIDE_CONDITIONS_ZH, fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = StarUi.Ink)
+        val prevHullTex = rememberStarshipTexture(StarshipTextureCatalog.rocketHull(rocketModel.id))
+        val prevBoosterTex = rememberStarshipTexture(StarshipTextureCatalog.boosterUnitForModel(rocketModel))
+        val prevPlumeTex = rememberStarshipTexture(StarshipTextureCatalog.PLUME_FLAME)
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF0E1D38), Color(0xFF18325A)))).padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Canvas(Modifier.width(96.dp).height(104.dp)) {
+                val ground = size.height - 6.dp.toPx()
+                drawLine(Color(0xFF64748B), Offset(size.width * 0.12f, ground), Offset(size.width * 0.88f, ground), strokeWidth = 2f)
+                drawFullRocketStack(
+                    model = rocketModel, boosterCount = booster.boosterCount,
+                    hullTex = prevHullTex, boosterTex = prevBoosterTex, plumeTex = prevPlumeTex,
+                    cx = size.width * 0.5f, bottomY = ground - 2.dp.toPx(),
+                    maxStackW = size.width * 0.86f, maxCoreH = size.height * 0.86f,
+                    plumeH = size.height * 0.10f, tSec = 1f
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("${rocketModel.shortName} · R${rocketModel.rank}", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${booster.nameZh} · 组合推力 ${AstroCatalog.combinedThrust(rocketModel, booster).toInt()}", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF7DD3FC), maxLines = 1)
+                Text(AstroCatalog.maxReachableLabelFor(rocketModel, booster), fontFamily = Sans, fontSize = 10.sp, color = Color(0xFFA7F3D0), maxLines = 2, lineHeight = 13.sp, overflow = TextOverflow.Ellipsis)
             }
         }
 
@@ -484,61 +488,15 @@ internal fun RocketMiniBadge(model: AstroCatalog.RocketModel, modifier: Modifier
     val hullTex = rememberStarshipTexture(StarshipTextureCatalog.rocketHull(model.id))
     val boosterTex = rememberStarshipTexture(StarshipTextureCatalog.boosterUnitForModel(model))
     val plumeTex = rememberStarshipTexture(StarshipTextureCatalog.PLUME_FLAME)
-    Canvas(modifier) {
-        val w = size.width; val h = size.height
-        val cx = w * 0.5f
-        if (hullTex != null) {
-            // 独立 PNG 贴图层：先画侧助推器贴图，再画火箭本体贴图，最后画尾焰贴图（严格保持原始宽高比不拉伸）
-            val hullMaxH = h * 0.80f
-            val hullAspect = hullTex.width.toFloat() / hullTex.height.toFloat()
-            val hullH = hullMaxH
-            val hullW = hullH * hullAspect
-            val hullCenterY = h * 0.45f
-            val hullBottomY = hullCenterY + hullH * 0.46f
-            val bOff = when (model.boosterCount) {
-                0 -> emptyList()
-                2 -> listOf(-1f, 1f)
-                6 -> listOf(-2.35f, -1.4f, -0.65f, 0.65f, 1.4f, 2.35f)
-                else -> listOf(-1.6f, -0.85f, 0.85f, 1.6f)
-            }
-            val bH = h * 0.56f
-            val bW = bH * (boosterTex?.width?.toFloat() ?: 96f) / (boosterTex?.height?.toFloat() ?: 512f)
-            for (s in bOff) {
-                val bx = cx + s * (hullW * 0.56f)
-                drawTextureKeepAspect(boosterTex, bx, hullCenterY + h * 0.06f, bW * 1.2f, bH, alpha = 1f)
-            }
-            // 发动机尾焰贴图（画在箭体下方、舱段外）
-            drawTextureCentered(plumeTex, cx, hullBottomY + h * 0.09f, hullW * 1.6f, h * 0.20f, alpha = 0.95f)
-            drawTextureKeepAspect(hullTex, cx, hullCenterY, hullW, hullH, alpha = 1f)
-            return@Canvas
-        }
-        // 贴图缺失时的矢量兜底
-        val bodyCol = Color(model.bodyColorArgb)
-        val accent = Color(model.accentColorArgb)
-        val bodyH = h * 0.62f * model.lengthRatio.coerceAtMost(1.05f)
-        val bodyW = w * 0.28f
-        val topY = h * 0.14f
-        val botY = topY + bodyH
-        val bOff = when (model.boosterCount) {
-            0 -> emptyList()
-            2 -> listOf(-1f, 1f)
-            6 -> listOf(-2.2f, -1.2f, -0.45f, 0.45f, 1.2f, 2.2f)
-            else -> listOf(-1.7f, -0.8f, 0.8f, 1.7f)
-        }
-        for (s in bOff) {
-            val bx = cx + s * bodyW * 0.8f
-            drawRoundRect(bodyCol.darkenMini(), topLeft = Offset(bx - bodyW * 0.22f, topY + bodyH * 0.25f), size = Size(bodyW * 0.44f, bodyH * 0.72f), cornerRadius = CornerRadius(3f))
-            drawRect(accent, topLeft = Offset(bx - bodyW * 0.22f, topY + bodyH * 0.5f), size = Size(bodyW * 0.44f, bodyH * 0.06f))
-        }
-        drawRoundRect(bodyCol, topLeft = Offset(cx - bodyW / 2, topY + bodyW * 0.5f), size = Size(bodyW, bodyH - bodyW * 0.5f), cornerRadius = CornerRadius(4f))
-        drawPath(Path().apply {
-            moveTo(cx, topY - bodyW * 0.35f)
-            lineTo(cx + bodyW * 0.5f, topY + bodyW * 0.5f)
-            lineTo(cx - bodyW * 0.5f, topY + bodyW * 0.5f)
-            close()
-        }, bodyCol)
-        drawRect(accent, topLeft = Offset(cx - bodyW / 2, topY + bodyH * 0.48f), size = Size(bodyW, bodyH * 0.09f))
-        drawPlumeMini(cx, botY, bodyW * 0.34f, h * 0.18f, Color(model.plumeColorArgb))
+    Canvas(modifier.clip(RoundedCornerShape(9.dp)).background(Color(0xFF12233F))) {
+        val ground = size.height - 4.dp.toPx()
+        drawFullRocketStack(
+            model = model, boosterCount = model.boosterCount,
+            hullTex = hullTex, boosterTex = boosterTex, plumeTex = plumeTex,
+            cx = size.width * 0.5f, bottomY = ground,
+            maxStackW = size.width * 0.90f, maxCoreH = size.height * 0.80f,
+            plumeH = size.height * 0.11f, tSec = 0.5f
+        )
     }
 }
 
@@ -1003,6 +961,7 @@ internal fun StageTicketView(
             kotlinx.coroutines.delay(16L)
         }
         printAnim.snapTo(1f)
+        statusStageMs = RocketFlightLogic.PRINT_TOTAL_MS.toInt()
         printDone = true
     }
 

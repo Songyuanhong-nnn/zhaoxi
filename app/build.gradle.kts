@@ -21,8 +21,8 @@ android {
         applicationId = "com.zhaoxi.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 320
-        versionName = "2.28.2"
+        versionCode = 321
+        versionName = "2.29.0"
         vectorDrawables { useSupportLibrary = true }
     }
 

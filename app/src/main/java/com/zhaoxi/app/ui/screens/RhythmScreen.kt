@@ -455,10 +455,10 @@ fun RhythmScreen(
                     Text(
                         (when (focusMode) {
                             "classic" -> AppLang.t("纯圆环计时", "Simple ring timer")
-                            "rocket" -> AppLang.t("飞行模式硬守卫 · 真实星图航线", "Airplane guard & astronomy")
-                            else -> AppLang.t("小镇实景专注 · 晶石台 · 今日行程氛围", "Town focus, crystal stand & daily itinerary props")
+                            "rocket" -> AppLang.t("飞行守卫 · 星图航线", "Airplane guard")
+                            else -> AppLang.t("小镇实景 · 晶石成长", "Town focus & crystals")
                         }),
-                        fontFamily = Sans, fontSize = 11.sp, color = if (focusMode == "rocket") Color(0xFFBAC8F5) else InkSoft, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        fontFamily = Sans, fontSize = 12.5.sp, color = if (focusMode == "rocket") Color(0xFFBAC8F5) else InkSoft, maxLines = 2
                     )
                 }
                 Row(
@@ -629,10 +629,10 @@ fun RhythmScreen(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         AppLang.t(
-                            "1280×820 大地图 · ${agents.people.size} 位居民在走动 · 点建筑/居民自动走过去互动",
-                            "${focus.owned.size} items on display · ${agents.people.size} residents · tap a resident to chat or the ground to walk"
+                            "${agents.people.size} 位居民在线 · 点地面或建筑即可互动",
+                            "${agents.people.size} residents · tap ground or buildings"
                         ),
-                        fontFamily = Sans, fontSize = 10.sp, color = InkSoft, modifier = Modifier.weight(1f)
+                        fontFamily = Sans, fontSize = 11.5.sp, color = InkSoft, modifier = Modifier.weight(1f)
                     )
                     PressBox(
                         onClick = { game.joyX = 0f; game.joyY = 0f; game.expanded = true },

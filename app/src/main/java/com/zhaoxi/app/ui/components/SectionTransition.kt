@@ -1,7 +1,7 @@
 package com.zhaoxi.app.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,23 +37,14 @@ fun Modifier.sectionTransition(
             initialDone.value = true
             prevTrigger.value = trigger
         } else {
-            val resolvedDir = if (!direction.isNaN()) direction else {
-                val fromIdx = MotionSpec.orderIndexOf(prevTrigger.value)
-                val toIdx = MotionSpec.orderIndexOf(trigger)
-                if (fromIdx != null && toIdx != null) MotionSpec.directionForIndexChange(fromIdx, toIdx) else 0f
-            }
-            dirState.value = resolvedDir
+            dirState.value = 0f
             prevTrigger.value = trigger
             anim.snapTo(0f)
-            anim.animateTo(1f, tween(durationMillis = durationMs, easing = FastOutSlowInEasing))
+            anim.animateTo(1f, tween(durationMillis = durationMs, easing = LinearOutSlowInEasing))
         }
     }
     return this.graphicsLayer {
-        val p = anim.value
-        alpha = MotionSpec.screenAlpha(p)
-        translationX = MotionSpec.screenSlideFactor(p) * slidePx * dirState.value
-        val s = MotionSpec.screenScale(p)
-        scaleX = s
-        scaleY = s
+        // 纯 GPU alpha 淡入：不做横向位移、不做缩放，避免文字栅格化模糊、方向跳变与双页面树重组卡顿
+        alpha = MotionSpec.sectionFadeAlpha(anim.value)
     }
 }

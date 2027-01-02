@@ -1106,9 +1106,9 @@ fun TownFocusFusionPanel(
                 Column(Modifier.weight(1f)) {
                     Text(if (running) "小镇专心进行中" else "小镇专注 · 认真做好一件事", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
                     Text(
-                        if (running) "小人在镇上专心干活，广场晶台上的晶石也在慢慢成形。"
-                        else "写下这次想干成什么，专心做完会在小镇晶台留下专属晶石。",
-                        fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 15.sp, color = InkFaint
+                        if (running) "专注进行中 · 晶石正在成形"
+                        else "专心做完凝成专属晶石，摆上小镇晶台",
+                        fontFamily = Sans, fontSize = 12.sp, lineHeight = 17.sp, color = InkSoft, maxLines = 2
                     )
                 }
                 if (shards.isNotEmpty()) {
@@ -1121,8 +1121,8 @@ fun TownFocusFusionPanel(
             if (!running) {
                 OutlinedTextField(
                     value = goalInput, onValueChange = { goalInput = it.take(60) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("这次想干成什么？（一句话就行）", fontFamily = Sans, fontSize = 11.sp, color = Teal) },
-                    placeholder = { Text("比如：写完实验报告第一页", fontFamily = Sans, fontSize = 11.sp, color = InkFaint) },
+                    label = { Text("这次想干成什么？", fontFamily = Sans, fontSize = 12.sp, color = Teal) },
+                    placeholder = { Text("比如：写完实验报告第一页", fontFamily = Sans, fontSize = 12.sp, color = InkFaint) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
                     shape = RoundedCornerShape(14.dp), textStyle = TextStyle(fontFamily = Sans, fontSize = 13.sp, color = Ink, fontWeight = FontWeight.Medium),
                     colors = OutlinedTextFieldDefaults.colors(

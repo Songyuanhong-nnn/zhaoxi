@@ -276,7 +276,7 @@ fun AccountManagerDialog(
                                         Text("上传照片头像（自动压缩）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
                                     }
                                     Spacer(Modifier.height(4.dp))
-                                    Text("头像与昵称会在同一邮箱的所有设备同步", fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
+                                    Text("头像与昵称会在同一账号的所有设备同步 · 云端标识使用虚拟 ID", fontFamily = Sans, fontSize = 10.sp, color = InkFaint)
                                 }
                             }
                             Spacer(Modifier.height(10.dp))
@@ -315,18 +315,18 @@ fun AccountManagerDialog(
                                 Text("多设备数据同步", fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
                                 Switch(checked = autoSync, onCheckedChange = { autoSync = it; CloudSyncExtras.setAutoSyncEnabled(ctx, it) }, colors = SwitchDefaults.colors(checkedTrackColor = Teal))
                             }
-                            Text("同一个邮箱支持多台设备同时在线。为节省云端资源，使用时长、排行榜数据与自动全量云同步都先在本机记录累积，统一在每天晚上 23:00 上传合并一次（不再每分钟自动上传）。点下方按钮可随时手动立即同步。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
+                            Text("同一账号支持多台设备在线。工分同步取两端最大值：每次点「立即同步」都会做工分对账；昵称头像、时间统计与任务资料等完整信息每晚 21:00 自动同步一次，或每满 5 小时手动全量同步一次。系统日历镜像与本机模拟任务只留本机、不跨设备灌入。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = InkSoft)
                             Text(com.zhaoxi.app.sync.DailyCloudBatchUploader.statusText(ctx), fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong, modifier = Modifier.padding(top = 5.dp))
                             Spacer(Modifier.height(8.dp))
                             Box(
                                 Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(20.dp)).background(TealSoft).clickable(enabled = !busy) {
                                     busy = true
                                     scope.launch {
-                                        val r = CloudSyncExtras.fullSyncNow(ctx, state, force = true)
+                                        val r = CloudSyncExtras.manualSyncEntry(ctx, state)
                                         msg = r.message; busy = false
                                     }
                                 }, contentAlignment = Alignment.Center
-                            ) { Text("立即全量同步（拉取合并 + 上传）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
+                            ) { Text("立即同步（工分每次对齐 · 全量每 5 小时）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong) }
                         }
 
                         Spacer(Modifier.height(12.dp))

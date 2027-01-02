@@ -70,7 +70,7 @@ class SmartParserTest {
         assertEquals("2026-12-23", tasks[1].date)
         assertEquals("15:00", tasks[1].time)
         assertTrue(tasks[1].isDeadline)
-        assertEquals("学委", tasks[1].objectName)
+        assertEquals("实验报告", tasks[1].objectName)
         assertEquals(TaskType.HOMEWORK, tasks[1].type)
 
         assertEquals("给妈妈打电话", tasks[2].title)
@@ -168,7 +168,7 @@ class SmartParserTest {
         assertEquals("材料交给学委", tasks[0].title)
         assertEquals(TaskType.TASK, tasks[0].type)
         assertEquals("2026-12-25", tasks[0].date)
-        assertEquals("学委", tasks[0].objectName)
+        assertEquals("材料", tasks[0].objectName)
 
         assertEquals("文献综述", tasks[1].title)
         assertEquals(TaskType.HOMEWORK, tasks[1].type)

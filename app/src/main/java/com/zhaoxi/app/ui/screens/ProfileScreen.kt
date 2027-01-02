@@ -1292,6 +1292,7 @@ fun ProfileScreen(
     if (showWhatsNew) {
         val notes = listOf(
             "v2.22.0" to "英语阅读改为系统按有效前台时长、阅读覆盖与理解自测自动判定完成（后台暂停计时，无手动打卡）；日历与今日同一节日/生日只显示一次（物件导览内嵌到节日卡片上）；小镇烟花天景归入建筑后层修复与框穿模、移除中央许愿池、节日标题移出画面中央；接入现实天气具象化（下雨打伞、下雪穿厚呼白气、冰雹护头逃跑、大风流线落叶、多层软雾）与居民行为；模拟测试弹窗全部改为纯虚构脱敏数据并直接弹朝夕自家确认窗；新增微信/支付宝消费线索识别（过滤广告收款退款），经确认弹窗后记入记账。",
+            "v2.29.0" to "最近安排跨日期常显（下次最近项，与选中日期无关）；①本机 NLP 智能拆解重构：量词只与数词绑定剥离，根治「完成项目书」被切成「目书」，新增对象词库与独立对象字段，「晚上」按常见时段窗口 20:00–22:00 呈现且仍为可手动勾选任务（不是到点自动结束的进程），并经免费模型评测集测试；②工分双端取最大值同步：每次点同步做工分 max 对账，完整资料与时长统计每晚 21:00 自动同步或每满 5 小时手动全量同步；③彻底停用云端 MCP 中转（云端服务已下线），MCP 设置只保留 127.0.0.1 本机直连地址一键复制；④手机日历来源真实性治理：严格只导入系统日历可见日历日程，系统日历已删除/隐藏的孤儿镜像自动清理、用户改过的不删仅摘除日历标签，云同步不再跨设备灌入本机日历镜像；⑤隐私升级虚拟 ID（VUID）标识云端资料与 AI 请求，送云端模型前脱敏手机号/邮箱/学号/昵称；⑥套餐订单改为无 random、不落库的非真实模拟商业体验单（DEMO- 单号不扣费），免费 AI 每日额度保留；⑦Section 切换改为轻快纯淡入不横移不缩放；⑧星舰免费体验按钮移到标题旁，体验跳过开头说明弹窗，但同样强制执行飞行模式/关 WiFi/关移动数据硬自检与飞行中网络违规守卫，四款火箭模型体验中也可任选；安检提速并可一键完成；点火去掉前面长口令直接 10..1 报数后点火进入推力爬升；⑨火箭模型按非透明区裁剪放大绘制，选火箭卡配大模型图标与当前型号模型预览卡，点火页画立架大火箭，在飞默认舱外跟拍大模型全程可见且可一键切舱内视角、左下角宇航员持续动作。",
             "v2.28.2" to "①两颗地球仪补全世界周边国家陆地与国界，保留标准中国 34 省疆域并去重复标签；②星舰界面精简、规则收进「? 说明」帮助弹窗且可选功能不减，免费体验明确不收费、正式乘坐需工分+60分钟专注（去像素小镇赚）；③选座贴图放大防穿模；④点火倒计时反悔期全额退押金不扣分；⑤推力积累压台与缓加速过程、宇航员动作；⑥小镇去星舰入口与常驻字、小屏点哪走哪；⑦晶石按时长染色、每日磨损约 7 天消散、色带优化；⑧删除日程可选仅删 App 不再读写或连同手机日历删除；⑨最近安排记忆收起、专注默认小镇；⑩开源与支持只提示敬请期待且无包内链接密文；⑪MCP 云端中转默认空地址、参数掩码；⑫更新下载简化为「加速换通道」与「直连官方」两种方式，慢速自动换通道。",
             "v2.28.1" to "新增后台自动更新：开启后由系统 JobScheduler 每 24 小时仅在 Wi-Fi（非计量网络）下静默检查 GitHub 最新正式 Release（重启与覆盖安装后自动保留/重注册任务），发现新版本自动在后台下载安装包（支持直连与 github.akams.cn 加速节点中转回退，包体 ZIP 魔数、大小与 SHA-256 三重校验），完成后发送「立即安装」系统通知（点击通知或通知按钮直接拉起系统安装器，不弹窗打断操作）；「我的 → 数据与更新 → 后台自动更新」提供开关与状态显示，若已下载好新版本安装包则直接显示「点此立即安装」。",
             "v2.28.0" to "①小镇小屏竖屏只做移动：点击画布任何地方只走过去、不触发任何互动事件也不弹互动页，小屏隐藏互动按钮，右上角新增「星舰」入口可在小镇内直接进入星舰模式；横屏点「互动」按钮不被防抖吞掉；②空间站对接动画升级精细版（双层视差星空、地球大气弧线、机械臂关节、12 把捕获锁依次闭合、RCS 姿控喷焰、相对距离/接近速度/轴向偏差实时遥测），在飞与遥测数字去掉半透明叠字动画直接清晰显示；③晶石台晶体扩为 9 档覆盖 15–300 分钟多颜色细分档（越长越偏紫，20 与 25 分仍不同档），自定义专注时长上限放宽到 300 分钟；④一周复盘新增「星期×时段专注热力图」与「每日晶石色阶热图」，支持一键把热力图放到桌面小组件；⑤修复「今日任务一览」桌面小组件底部提示行错位挤没标题、行高裁切与空 PendingIntent 导致空白不显示的问题；⑥星舰卡片固定浅色底高对比深字，修复选座贴图座位号字色冲突，深色模式下也能看清；⑦今日「最近安排」非当天任务不可提前标记完成，到当天才可打卡；⑧专注三模式与全局页面/设置切换动画按序号与前进方向自动决定左右滑动方向，配平滑背景与按钮过渡不再生硬单一方向；英语新闻读秒改固定槽等宽数字直接变数字无动画；⑨更新下载接入 github.akams.cn 加速中转（自动直连失败回退加速节点池、优先加速一键下载，包体 ZIP 魔数+SHA-256 双重校验），保留附近高版本手机互传；⑩重点治理 MCP、手机日历与 App 之间的日程/进程/节日重复录入（跨源容差判重、已完成同槽不复活、MCP 来源强制标识不回写日历、用户「都保留」豁免持久化、历史误写镜像自动清理），内置节日与内置触发事件绝不写入手机日历；⑪智能拆解新增「模拟录入拆解」模式，示例一键模拟预览，可打 MOCK 标识加入 App 试用、随时一键全部删除，且不论怎么设置都不同步到日历。",
@@ -1394,68 +1395,31 @@ fun ProfileScreen(
     }
 
     if (showMcpSync) {
-        val mcpScope = androidx.compose.runtime.rememberCoroutineScope()
         val mcpCtx = androidx.compose.ui.platform.LocalContext.current
-        var mcpUrl by remember { mutableStateOf(state.mcpUrl()) }
-        var mcpToken by remember { mutableStateOf(state.mcpToken()) }
-        var showMcpSecrets by remember { mutableStateOf(false) }
-        var mcpAuto by remember { mutableStateOf(state.mcpAuto()) }
-        var mcpBusy by remember { mutableStateOf(false) }
         var localOn by remember { mutableStateOf(com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.isEnabled(mcpCtx)) }
         var lanOn by remember { mutableStateOf(com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.isLanEnabled(mcpCtx)) }
         var localTick by remember { mutableStateOf(0) }
-        var mcpStatus by remember {
-            mutableStateOf(
-                if (state.mcpLastAt() > 0)
-                    "上次云端同步：" + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(state.mcpLastAt()))
-                else "云端中转尚未同步过（用上方本机直连无需云端同步）"
-            )
-        }
-        fun copyText(label: String, text: String) {
+        fun copyLocal(label: String, text: String) {
             val cm = mcpCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
             cm?.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
-            onBanner("已复制$label，去 Agent 的 MCP 设置里粘贴即可")
+            onBanner("已复制本机直连地址，粘贴到本机 AI 助手的 MCP 设置即可（无需云端中转）")
         }
-        fun runMcp(kind: String) {
-            if (mcpBusy) return
-            if (mcpUrl.trim().isBlank()) {
-                val tip = "未填写云端中转地址（默认关闭、无默认 sharecode），本次未执行云端同步；本机直连 MCP 无需此项"
-                mcpStatus = tip
-                onBanner(tip)
-                return
-            }
-            mcpBusy = true
-            state.setMcpSync(mcpUrl, mcpToken, mcpAuto)
-            mcpScope.launch {
-                val rawMsg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    if (kind == "pull") state.mcpPull() else state.mcpPush()
-                }
-                val msg = com.zhaoxi.app.sync.McpPrivacyLogic.redactForLogOrMessage(rawMsg)
-                mcpStatus = msg
-                mcpBusy = false
-                onBanner(msg)
-            }
-        }
-        val localUrl = if (localTick >= 0) com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.localUrl() else ""
-        val lanUrl = if (lanOn && localTick >= 0) com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.lanUrl(mcpCtx) else null
+        val localUrl = com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.localUrl()
+        val lanUrl = if (lanOn && localOn) com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.lanUrl(mcpCtx) else null
         AlertDialog(
             onDismissRequest = { showMcpSync = false },
             containerColor = CardWhite, shape = RoundedCornerShape(28.dp),
-            title = { Text("AI 智能体 · MCP 日程联动", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            title = { Text("AI 智能体 · 本机 MCP 直连", fontFamily = Sans, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink) },
             text = {
-                Column(Modifier.heightIn(max = 420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(TealSoft).padding(10.dp)) {
-                        Text("📱 兼容说明：暂时只支持小爱同学（小米手机）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealStrong)
+                Column(Modifier.heightIn(max = 440.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(TealSoft).padding(10.dp)) {
+                        Text("仅本地连接：手机本地 Agent ↔ 本机 App（127.0.0.1），不经过任何云端服务器、不需要 sharecode，不会与云端日程重复。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = TealStrong)
                     }
-                    Text("把日程工具开放给手机上的 AI Agent：只要聊天内容涉及日程任务（如「帮我记一下明天下午三点交报告」「今天下午五点前…」），你不需要说出「朝夕」两个字，Agent 就会自动调用写入。",
-                        fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = Ink)
-
-                    // 本机直连卡片
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(TealSoft.copy(alpha = 0.45f)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(TealSoft.copy(alpha = 0.4f)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(if (localOn && com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.isRunning()) "✅ 本机直连 MCP 运行中（推荐）" else "本机直连 MCP", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = com.zhaoxi.app.ui.theme.TealStrong)
-                                Text("同一台手机上直接写入，不用联网、零延迟落盘", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
+                                Text(if (localOn && com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.isRunning()) "✅ 本机 MCP 服务运行中" else "本机 MCP 服务", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealStrong)
+                                Text("写入后实时落盘本机 App，0 网络延迟", fontFamily = Sans, fontSize = 9.5.sp, color = InkSoft)
                             }
                             androidx.compose.material3.Switch(
                                 checked = localOn,
@@ -1463,26 +1427,27 @@ fun ProfileScreen(
                                 colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Teal, checkedThumbColor = Lime)
                             )
                         }
-                        Text(localUrl, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable { copyText("本机 MCP 地址", localUrl) }.padding(horizontal = 11.dp, vertical = 6.dp)) {
+                        Text(localUrl, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable {
+                                com.zhaoxi.app.mcp.ZhaoxiLocalMcpServer.setEnabled(mcpCtx, true); localOn = true; localTick++
+                                copyLocal("本机 MCP 地址", localUrl)
+                            }.padding(horizontal = 12.dp, vertical = 7.dp)) {
                                 Text("复制本机地址", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Lime)
                             }
                             Box(Modifier.clip(RoundedCornerShape(50)).background(Paper).clickable {
-                                copyText("MCP 配置 JSON", "{\"mcpServers\":{\"schedule\":{\"url\":\"" + localUrl + "\"}}}")
-                            }.padding(horizontal = 11.dp, vertical = 6.dp)) {
-                                Text("复制 JSON 配置", fontFamily = Sans, fontSize = 10.5.sp, color = Teal)
+                                copyLocal("MCP JSON", "{\"mcpServers\":{\"schedule\":{\"url\":\"" + localUrl + "\"}}}")
+                            }.padding(horizontal = 11.dp, vertical = 7.dp)) {
+                                Text("复制 JSON", fontFamily = Sans, fontSize = 10.5.sp, color = Teal)
                             }
                         }
-                        Text("用法：打开手机支持自定义 MCP 的 AI 助手 → 添加 MCP 服务 → 选 Streamable HTTP / HTTP → 粘贴上面的本机地址。工具已配置通用说明，对话提到日程即自动调用。",
-                            fontFamily = Sans, fontSize = 9.5.sp, lineHeight = 14.sp, color = InkSoft)
                     }
-
-                    // 局域网开关
+                    Text("配置三步（请删除旧的云端地址）：\n1. 在手机本地 AI 助手的 MCP 设置里，删掉旧的 https 云端中转地址；\n2. 新增 Streamable HTTP / HTTP 类型，粘贴上方本机直连地址；\n3. 保存后智能体读写的就是本机 App 日程，实时一致、绝不重复。",
+                        fontFamily = Sans, fontSize = 10.5.sp, lineHeight = 16.sp, color = Ink)
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paper).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("允许同一 Wi-Fi 下其他设备连本机 MCP", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
-                            Text("默认关闭；开启后带一次性随机口令防陌生人写入", fontFamily = Sans, fontSize = 9.sp, color = InkSoft)
+                            Text("允许同一 Wi-Fi 局域网访问本机", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            Text("默认关闭；仅在用电脑等局域网设备当本地 Agent 时才开", fontFamily = Sans, fontSize = 9.sp, color = InkSoft)
                         }
                         androidx.compose.material3.Switch(
                             checked = lanOn, enabled = localOn,
@@ -1493,85 +1458,11 @@ fun ProfileScreen(
                     if (lanOn && lanUrl != null) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(lanUrl, fontFamily = Sans, fontSize = 9.5.sp, color = Ink, maxLines = 2, modifier = Modifier.weight(1f))
-                            Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { copyText("局域网 MCP 地址", lanUrl) }.padding(horizontal = 9.dp, vertical = 5.dp)) {
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable { copyLocal("局域网地址", lanUrl) }.padding(horizontal = 9.dp, vertical = 5.dp)) {
                                 Text("复制", fontFamily = Sans, fontSize = 10.sp, color = Teal)
                             }
                         }
                     }
-
-                    // 云端中转折叠说明与原有字段
-                    Text("云端中转（仅当 Agent 跑在云端服务器、无法访问你手机 127.0.0.1 时才需要；默认关闭、默认无地址无 sharecode，只有你自己填写保存后才显示与生效）：", fontFamily = Sans, fontSize = 10.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = InkSoft)
-                    OutlinedTextField(
-                        value = mcpUrl, onValueChange = { mcpUrl = it },
-                        label = { Text("自定义云端中转地址（默认留空；敏感参数默认掩码）", fontFamily = Sans, fontSize = 10.sp) },
-                        placeholder = { Text("留空即关闭云端中转，粘贴你自己的地址后点同步保存", fontFamily = Sans, fontSize = 9.5.sp, color = InkFaint) },
-                        visualTransformation = if (showMcpSecrets) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.VisualTransformation { text ->
-                            val m = com.zhaoxi.app.sync.McpPrivacyLogic.buildQuerySecretMask(text.text)
-                            androidx.compose.ui.text.input.TransformedText(
-                                androidx.compose.ui.text.AnnotatedString(m.masked),
-                                object : androidx.compose.ui.text.input.OffsetMapping {
-                                    override fun originalToTransformed(offset: Int): Int = m.originalToMasked[offset.coerceIn(0, m.originalToMasked.lastIndex)]
-                                    override fun transformedToOriginal(offset: Int): Int = m.maskedToOriginal[offset.coerceIn(0, m.maskedToOriginal.lastIndex)]
-                                }
-                            )
-                        },
-                        trailingIcon = {
-                            Text(if (showMcpSecrets) "隐藏" else "显示", fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal, modifier = Modifier.clickable { showMcpSecrets = !showMcpSecrets }.padding(8.dp))
-                        },
-                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 10.5.sp, color = Ink),
-                        shape = RoundedCornerShape(12.dp), maxLines = 3,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Ink, unfocusedBorderColor = Line,
-                            focusedContainerColor = Paper, unfocusedContainerColor = Paper,
-                            cursorColor = Coral, focusedTextColor = Ink, unfocusedTextColor = Ink
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = mcpToken, onValueChange = { mcpToken = it },
-                        label = { Text("Auth Token（可选，默认掩码）", fontFamily = Sans, fontSize = 10.sp) },
-                        singleLine = true,
-                        visualTransformation = if (showMcpSecrets) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 10.5.sp, color = Ink),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Ink, unfocusedBorderColor = Line,
-                            focusedContainerColor = Paper, unfocusedContainerColor = Paper,
-                            cursorColor = Coral, focusedTextColor = Ink, unfocusedTextColor = Ink
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Box(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                            .background(if (mcpAuto) LimeSoft else PaperDeep)
-                            .clickable(enabled = !mcpBusy) {
-                                if (!mcpAuto && mcpUrl.trim().isBlank()) {
-                                    onBanner("云端自动同步默认关闭：请先填写你自己的云端中转地址后再开启")
-                                    mcpAuto = false
-                                    state.setMcpSync(mcpUrl, mcpToken, false)
-                                } else {
-                                    mcpAuto = !mcpAuto
-                                    state.setMcpSync(mcpUrl, mcpToken, mcpAuto)
-                                    if (mcpAuto) runMcp("pull") else onBanner("自动同步已关闭")
-                                }
-                            }
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
-                    ) {
-                        Text(
-                            if (mcpAuto) "✓ 云端自动同步已开启（回前台即拉取 + 前台每 60 秒拉取）" else "开启云端自动同步（默认关闭；仅当你填写云端地址并主动开启后才会上传）",
-                            fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                            color = if (mcpAuto) Ink else InkSoft
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.clip(RoundedCornerShape(50)).background(if (mcpBusy) PaperDeep else InkSolid).clickable(enabled = !mcpBusy) { runMcp("push") }.padding(horizontal = 12.dp, vertical = 7.dp)) {
-                            Text(if (mcpBusy) "同步中…" else "立即双向同步", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (mcpBusy) InkFaint else Lime)
-                        }
-                        Box(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).clickable(enabled = !mcpBusy) { runMcp("pull") }.padding(horizontal = 12.dp, vertical = 7.dp)) {
-                            Text("只拉取", fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = InkSoft)
-                        }
-                    }
-                    Text(mcpStatus, fontFamily = Sans, fontSize = 10.sp, color = InkSoft)
                 }
             },
             confirmButton = {

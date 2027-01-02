@@ -5,8 +5,11 @@ package com.zhaoxi.app.ui.theme
  * 页面切换、内部子页切换、文字弹出与窗口弹窗共用同一组节奏，视觉统一且不生硬直跳。
  */
 object MotionSpec {
-    const val TAB_ENTER_MS: Int = 300
-    const val SECTION_ENTER_MS: Int = 280
+    const val TAB_ENTER_MS: Int = 170
+    const val SECTION_ENTER_MS: Int = 170
+
+    /** Section 切换纯淡入曲线：0.55 -> 1.0，无位移无缩放，视觉干净不晃眼。 */
+    fun sectionFadeAlpha(progress: Float): Float = 0.55f + 0.45f * clamp01(progress)
     const val DIALOG_ENTER_MS: Int = 320
     const val DIALOG_EXIT_MS: Int = 190
     const val TEXT_POP_MS: Int = 260

@@ -45,8 +45,8 @@ fun StarshipHelpDialog(onClose: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 HelpSection("1. 免费体验与正式乘坐") {
-                    HelpLine("• 免费体验（1 分钟）：本演练模式不收费——0 押金、不扣工分，正式工分、累计时长、中断与日志全部零影响；固定用流萤最简单芯模型跑完选座、船票、安检、点火喊号、航行与对接全流程。")
-                    HelpLine("• 正式乘坐：需工分抵押出票，并且累计专注满 ${RocketFlightLogic.UNLOCK_MIN_FOCUS_MINUTES} 分钟才能进入。")
+                    HelpLine("• " + RocketFlightLogic.FREE_TRIAL_NO_CHARGE_ZH + " 默认流萤简版模型，也可自由切换 R1–R4 四款火箭模型演练；仍须完成开启飞行模式、关闭 WiFi 与移动数据硬自检并全程断网飞行（网络违规同样伞降中止），安检可一键快进，10 秒直接报数后点火。")
+                    HelpLine("• " + RocketFlightLogic.FORMAL_RIDE_CONDITIONS_ZH)
                     HelpLine("• 工分与专注时长从哪来：去前面的像素小镇（专注小镇），通过日常专注、生活互动、完成任务赚取工分并累积专注时长。")
                 }
                 HelpSection("2. 火箭 · 助推 · 射程") {
@@ -59,7 +59,7 @@ fun StarshipHelpDialog(onClose: () -> Unit) {
                     HelpLine("• 正常抵达：退还全部抵押本金 + 发放阶梯抵押净回报 + 正常专注工分。航空日志默认只展示最新 5 条。")
                 }
                 HelpSection("4. 点火反悔期与飞行守卫") {
-                    HelpLine("• 点火喊号与 10..1 倒计时期间属于反悔期：点「反悔取消」、按系统返回键或切出 App，均全额退还押金、工分零扣除；倒计时结束正式起飞后才开始计时并锁定抵押。")
+                    HelpLine("• 10..1 直接报数倒计时期间属于反悔期：点「反悔取消」、按系统返回键或切出 App，均全额退还押金、工分零扣除；倒计时结束正式起飞后才开始计时并锁定抵押。")
                     HelpLine("• 正式起飞后需保持飞行模式、关闭 WiFi 与移动数据（蓝牙可开用于舱内通信）；网络违规超过 10 秒触发返回舱伞降中止、抵押全扣；航行中划掉 App 后台卡片或杀进程本次直接作废、没收抵押。")
                     HelpLine("• 航行时长规则：最低 30 分钟，且不少于当前目的地推荐时长（推荐值随距离正比增长）。")
                 }

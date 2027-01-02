@@ -35,6 +35,13 @@ object DeviceCalendar {
     @Volatile var lastError: String = ""
         private set
 
+    /** 纯逻辑：提醒事项/待办清单类虚拟账户（非真正日历日程）不纳入手机日历日程导入。 */
+    fun isNonScheduleCalendarAccount(accountType: String): Boolean {
+        val a = accountType.trim().lowercase(java.util.Locale.US)
+        if (a.isEmpty() || a.contains("contacts") || a.contains("local")) return false
+        return a.contains("tasks") || a.contains("reminder") || a.contains("notes_account")
+    }
+
     fun hasPermission(ctx: Context): Boolean =
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
@@ -151,8 +158,10 @@ object DeviceCalendar {
                     val bday = isBirthdayEvent(title, calName, calType)
                     val ann = !bday && isAnniversaryEvent(title, calName)
                     val hol = !bday && !ann && isHolidayEvent(title, calName, calType, allDay)
-                    // 隐藏日历里的普通日程不混入（尊重用户在系统日历 App 的隐藏选择）；生日/纪念日/节假日允许同步。
-                    if (meta != null && !meta.visible && !bday && !ann && !hol) continue
+                    // 严格尊重用户在手机日历 App 的显示勾选：任何隐藏日历（含生日/纪念日/节假日）一律不导入，
+                    // 保证凡显示「来自手机日历」的条目都一定能在用户手机日历里看到；非日程类提醒/待办账户不当作日历日程。
+                    if (meta != null && !meta.visible) continue
+                    if (isNonScheduleCalendarAccount(calType)) continue
                     if (title.isEmpty() && !bday) continue
                     val d = dateForMillis(ms, allDay, zone)
                     if (d.isBefore(start) || d.isAfter(endInclusive)) continue

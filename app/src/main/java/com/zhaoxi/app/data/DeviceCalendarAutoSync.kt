@@ -148,7 +148,7 @@ object DeviceCalendarAutoSync {
                     selfEventIds = selfIds,
                     prevState = prev,
                     today = today,
-                    trustMissingRecordAsDeletion = false
+                    trustMissingRecordAsDeletion = canReadSystemCalendar
                 )
             }
 
@@ -163,7 +163,8 @@ object DeviceCalendarAutoSync {
                 }
                 val existingIds = latestById.keys
                 val merged = ArrayList<TaskItem>(latest.size + planResult.toAdd.size)
-                for (t in latest) merged.add(updatedMap[t.id] ?: t)
+                val orphanDrop = planResult.removedTaskIds
+                for (t in latest) if (t.id !in orphanDrop) merged.add(updatedMap[t.id] ?: t)
                 for (a in planResult.toAdd) {
                     if (a.id !in existingIds) merged.add(a)
                 }
@@ -180,8 +181,8 @@ object DeviceCalendarAutoSync {
                 val combinedRemap = HashMap<String, String>()
                 for ((k, v) in collapseRemap) combinedRemap[k] = ScheduleDedup.resolveKeptId(v, dd.remappedTaskIds)
                 for ((k, v) in dd.remappedTaskIds) combinedRemap[k] = ScheduleDedup.resolveKeptId(v, combinedRemap)
-                val applied = updatedMap.size + (merged.size - latest.size) + dd.removedCount + collapseRemap.size + normalizedCount
-                if (applied > 0) {
+                val applied = updatedMap.size + planResult.toAdd.size + planResult.removedTaskIds.size + dd.removedCount + collapseRemap.size + normalizedCount
+                if (applied > 0 || planResult.removedTaskIds.isNotEmpty()) {
                     state.replaceTasks(dd.tasks)
                     // 仅对被折叠掉的非日历确定性 id（如重复 mcp id）写云端删除墓碑；dc_ 项已通过 records 重定向到保留项，不写删除指纹防误杀
                     val nowMs = System.currentTimeMillis()
@@ -198,13 +199,15 @@ object DeviceCalendarAutoSync {
                     r.copy(taskId = targetId, managed = r.managed && stillManagedSource)
                 })
                 val cleanedNextState = DeviceCalendarImportPlan.ImportState(remappedRecords, planResult.nextState.removedKeys, planResult.nextState.removedFingerprints)
-                val summary = if (planResult.toAdd.isEmpty() && planResult.toUpdate.isEmpty()) {
+                DeviceCalendarPresenceRegistry.onSyncCompleted(remappedRecords.values.map { it.taskId }.toSet())
+                val summary = if (planResult.toAdd.isEmpty() && planResult.toUpdate.isEmpty() && planResult.removedTaskIds.isEmpty()) {
                     "手机日历已同步：普通日程、生日、纪念日与公共节假日均已是最新（无新增变化）"
                 } else {
                     val parts = ArrayList<String>()
                     if (planResult.addedSpecial > 0) parts.add("生日/纪念日/节日 +${planResult.addedSpecial}")
                     if (planResult.addedOrdinary > 0) parts.add("普通日程 +${planResult.addedOrdinary}")
                     if (planResult.toUpdate.isNotEmpty()) parts.add("更新 ${planResult.toUpdate.size}")
+                    if (planResult.removedTaskIds.isNotEmpty()) parts.add("移除系统日历已不存在镜像 ${planResult.removedTaskIds.size}")
                     "已从手机日历同步到朝夕正式日程：${parts.joinToString("，")}"
                 }
                 saveState(appCtx, cleanedNextState, summary)

@@ -111,7 +111,7 @@ internal fun StageSafetyView(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("🦺 登舱自动安检", fontFamily = Sans, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink)
-                Text("宇航服 / 头盔 / 安全带 / 舱压自动穿戴演示，无需手动打钩", fontFamily = Sans, fontSize = 10.sp, color = StarUi.InkSoft)
+                Text("宇航服 / 头盔 / 安全带 / 舱压快速自动安检，可点击快进", fontFamily = Sans, fontSize = 10.sp, color = StarUi.InkSoft)
             }
             Text(seat.code, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StarUi.TealStrong)
         }
@@ -164,8 +164,14 @@ internal fun StageSafetyView(
             Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(StarUi.Subtle).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
                 Text("← 退票回票页", fontFamily = Sans, fontSize = 11.5.sp, color = StarUi.InkSoft)
             }
-            Box(Modifier.weight(2f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(if (allOk) InkSolid else StarUi.Subtle).clickable { if (allOk) onNext() }, contentAlignment = Alignment.Center) {
-                Text(if (allOk) "安检完成 · 飞行模式自检 →" else "自动安检进行中（${doneKeys.size}/4）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (allOk) Lime else StarUi.InkFaint)
+            Box(Modifier.weight(2f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(if (allOk) InkSolid else StarUi.TealSoft).clickable {
+                if (allOk) onNext()
+                else {
+                    elapsedMs = (RocketFlightLogic.safetyItems.size * RocketFlightLogic.SAFETY_STEP_MS).toFloat()
+                    RocketFlightLogic.safetyItems.forEach { (k, _) -> onMarkDone(k) }
+                }
+            }, contentAlignment = Alignment.Center) {
+                Text(if (allOk) "安检完成 · 下一步 →" else "点一下立即完成（${doneKeys.size}/4）", fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (allOk) Lime else StarUi.TealStrong)
             }
         }
     }

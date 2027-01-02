@@ -515,7 +515,7 @@ class V2250FeaturesTest {
         val st = readSrc("app/src/main/java/com/zhaoxi/app/state/ZhaoxiState.kt")
         assertEquals(2, Regex("isManualDeleteTrackedTask").findAll(st).count())
         val da = readSrc("app/src/main/java/com/zhaoxi/app/data/DeviceCalendarAutoSync.kt")
-        assertTrue(da.contains("trustMissingRecordAsDeletion = false") && da.contains("if (!isManualDeleteTrackedTask(task)) return"))
+        assertTrue(da.contains("trustMissingRecordAsDeletion = canReadSystemCalendar") && da.contains("if (!isManualDeleteTrackedTask(task)) return"))
     }
 
 }

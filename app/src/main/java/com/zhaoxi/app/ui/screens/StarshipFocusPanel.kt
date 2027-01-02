@@ -460,7 +460,7 @@ fun StarshipFocusPanel(
                     onHint = { msg -> onBanner(msg) },
                     logsOpen = logsOpen, onToggleLogs = { logsOpen = !logsOpen }, logVersion = logVersion,
                     freeTrial = freeTrialMode, onExitFreeTrial = { exitFreeTrialFlow() }, onStartFreeTrial = { startFreeTrialFlow() },
-                    onNext = { showStartRuleDialog = true }
+                    onNext = { if (freeTrialMode) stage = "cabin" else showStartRuleDialog = true }
                 )
                 "dive" -> CloudDiveTransitionView(
                     dest = dest, rocketModel = rideRocketModel,
@@ -539,7 +539,7 @@ fun StarshipFocusPanel(
                     )
                 }
                 "preflight" -> StagePreflightView(
-                    dest = dest, seat = seat, date = today, durationMin = effectiveDurationMin, env = env,
+                dest = dest, seat = seat, date = today, durationMin = effectiveDurationMin, env = env,
                     depositTextZh = if (freeTrialMode) "0 工分（免费体验）" else "$depositPaid 工分（失败全扣）",
                     onOpenAirplane = { StarshipEnvMonitor.openAirplaneModeSettings(ctx) },
                     onOpenWifi = { StarshipEnvMonitor.openWifiSettings(ctx) },
@@ -703,12 +703,12 @@ fun StarshipFocusPanel(
 
 @Composable
 private fun StagePreflightView(
-    dest: AstroCatalog.Destination, seat: AstroCatalog.CabinSeat, date: LocalDate, durationMin: Int,
-    env: RocketFlightLogic.NetworkEnv, onOpenAirplane: () -> Unit, onOpenWifi: () -> Unit, onOpenSystemBt: () -> Unit,
-    onRefresh: () -> Unit, onBack: () -> Unit, onIgnite: () -> Unit,
-    depositTextZh: String = ""
+dest: AstroCatalog.Destination, seat: AstroCatalog.CabinSeat, date: LocalDate, durationMin: Int,
+env: RocketFlightLogic.NetworkEnv, onOpenAirplane: () -> Unit, onOpenWifi: () -> Unit, onOpenSystemBt: () -> Unit,
+onRefresh: () -> Unit, onBack: () -> Unit, onIgnite: () -> Unit,
+depositTextZh: String = ""
 ) {
-    val violation = RocketFlightLogic.isNetworkViolation(env)
+val violation = RocketFlightLogic.isNetworkViolation(env)
     var showIgniteConfirm by remember { mutableStateOf(false) }
 
     if (showIgniteConfirm) {
@@ -720,7 +720,7 @@ private fun StagePreflightView(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("目的地：${dest.nameZh}", fontFamily = Sans, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = StarUi.Ink)
                     Text("航行时长：$durationMin 分钟（强制专注）｜本次抵押：${depositTextZh.ifBlank { "已交抵押" }}", fontFamily = Sans, fontSize = 11.5.sp, color = StarUi.Ink)
-                    Text("确认后将立即进入「点火待命与喊号程序」（各号报告 → 10..1 倒计时 → 点火），全部喊完才正式起飞计时。喊号倒计时期间反悔退出全额退押金、不扣工分；倒计时结束正式起飞后才计时并锁定抵押。起飞后保持飞行模式、关 WiFi 与移动数据。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = StarUi.InkSoft)
+                    Text("10 秒直接报数，倒计时结束正式点火计时并锁定押金；倒计时期间反悔退出全额退押金、不扣工分。全程须保持飞行模式、关 WiFi 与移动数据。", fontFamily = Sans, fontSize = 11.sp, lineHeight = 16.sp, color = StarUi.InkSoft)
                 }
             },
             confirmButton = {
@@ -743,12 +743,11 @@ private fun StagePreflightView(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("📡 发射前飞行模式硬自检", fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = StarUi.Ink, modifier = Modifier.weight(1f))
             Text(if (!violation) "准予发射" else "条件未满足", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (!violation) StarUi.TealStrong else StarUi.CoralStrong)
-        }
-        Text("保持飞行模式 · 关闭 WiFi 与移动数据（自动检测）", fontFamily = Sans, fontSize = 10.5.sp, color = StarUi.InkSoft)
-
-        GuardRow("1 · 开启飞行模式", env.airplaneModeOn, if (env.airplaneModeOn) "飞行模式已开启" else "飞行模式尚未开启（去系统开启）", "去开启飞行模式", onOpenAirplane)
-        GuardRow("2 · 关闭 WiFi", !env.wifiEnabled, if (!env.wifiEnabled) "WiFi 已关闭" else "WiFi 仍处于开启状态", "去关闭 WiFi", onOpenWifi)
-        GuardRow("3 · 关闭移动数据", !env.cellularOn, if (!env.cellularOn) "移动数据已关闭" else "检测到移动数据仍开启/可用", "去网络设置关闭", onOpenAirplane)
+            }
+            Text("保持飞行模式 · 关闭 WiFi 与移动数据（免费体验同样须达标）", fontFamily = Sans, fontSize = 11.sp, color = StarUi.InkSoft)
+            GuardRow("1 · 开启飞行模式", env.airplaneModeOn, if (env.airplaneModeOn) "飞行模式已开启" else "飞行模式尚未开启（去系统开启）", "去开启飞行模式", onOpenAirplane)
+            GuardRow("2 · 关闭 WiFi", !env.wifiEnabled, if (!env.wifiEnabled) "WiFi 已关闭" else "WiFi 仍处于开启状态", "去关闭 WiFi", onOpenWifi)
+            GuardRow("3 · 关闭移动数据", !env.cellularOn, if (!env.cellularOn) "移动数据已关闭" else "检测到移动数据仍开启/可用", "去网络设置关闭", onOpenAirplane)
 
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (env.bluetoothOn) StarUi.LimeSoft else StarUi.Surface).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("🎧 蓝牙：${if (env.bluetoothOn) "已开启（舱内可用，不判违规）" else "已关闭（不影响通行）"}", fontFamily = Sans, fontSize = 10.5.sp, color = StarUi.Ink, modifier = Modifier.weight(1f))
@@ -758,7 +757,7 @@ private fun StagePreflightView(
         Text("航段：${dest.nameZh} ｜ 座位 ${seat.code} ｜ $durationMin 分钟", fontFamily = Sans, fontSize = 11.sp, color = StarUi.InkSoft)
         // 未达标原因单独放在按钮上方一行提示，绝不塞进按钮导致文字超框
         Text(
-            if (violation) "未达标原因：" + RocketFlightLogic.violationReasons(env).joinToString("、") + "（达标后点右侧按钮确认点火）" else "待命就绪：点击下方「确认是否点火」，弹窗确认后进入点火喊号",
+            if (violation) "未达标原因：" + RocketFlightLogic.violationReasons(env).joinToString("、") else "待命就绪：点击右侧按钮确认点火",
             fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.sp, color = if (violation) StarUi.CoralStrong else StarUi.TealStrong
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -767,10 +766,10 @@ private fun StagePreflightView(
             }
             Box(
                 Modifier.weight(1.35f).height(60.dp).clip(RoundedCornerShape(14.dp)).background(if (!violation) InkSolid else StarUi.Subtle)
-                    .clickable {
-                        if (!violation) showIgniteConfirm = true
-                        else onRefresh()
-                    },
+                .clickable {
+                    if (!violation) showIgniteConfirm = true
+                    else onRefresh()
+                },
                 contentAlignment = Alignment.Center
             ) {
                 // 提前用换行符写死为短两行，保证固定 60.dp 高度内绝不超出按钮
@@ -890,20 +889,25 @@ private fun StageInFlightView(
         }
         val liftoffHudActive = liftSecHud < com.zhaoxi.app.rocket.RocketLiftoffPhysics.ASCENT_BLEND_SEC
 
-        // 主航行舞台
+        var externalView by rememberSaveable { mutableStateOf(true) }
+        // 主航行舞台（默认舱外大模型跟拍，随时一键切舱内视角）
         Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF0B1324))) {
-            StarshipVoyageCanvas(seat = seat, progress = progress, telemetry = tel, dest = dest, paused = paused, rocketModel = rocketModel, modifier = Modifier.fillMaxWidth().height(320.dp))
+            StarshipVoyageCanvas(seat = seat, progress = progress, telemetry = tel, dest = dest, paused = paused, rocketModel = rocketModel, externalView = externalView, modifier = Modifier.fillMaxWidth().height(320.dp))
             Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xB80B1324)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (paused) "轨道滑行 " else "航行剩余 ", fontFamily = Sans, fontSize = 12.sp, color = Color(0xFFBAE6FD))
                     Text(remainClock, fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
                 }
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xB81E293B)).padding(horizontal = 9.dp, vertical = 5.dp)) {
-                    Text(seat.code + " · " + rocketModel.shortName, fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Lime)
+                Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xD90B1324)).padding(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    listOf(true to "舱外跟拍", false to "舱内视角").forEach { (isExt, lbl) ->
+                        val sel = externalView == isExt
+                        Text(lbl, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = if (sel) Color(0xFF0B1324) else Color(0xFFCBD5E1),
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (sel) Lime else Color.Transparent).clickable { externalView = isExt }.padding(horizontal = 8.dp, vertical = 4.dp))
+                    }
                 }
             }
-            Box(Modifier.align(Alignment.TopCenter).padding(top = 46.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xD91E293B)).padding(horizontal = 11.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.align(Alignment.TopCenter).padding(top = 48.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xD91E293B)).padding(horizontal = 11.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
                 if (liftoffHudActive) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(com.zhaoxi.app.rocket.RocketLiftoffPhysics.statusLabel(liftSecHud), fontFamily = Sans, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (com.zhaoxi.app.rocket.RocketLiftoffPhysics.isHeldOnPad(liftSecHud)) Color(0xFFFBBF24) else Color(0xFF34D399), maxLines = 1)

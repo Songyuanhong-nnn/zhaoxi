@@ -201,6 +201,9 @@ object CloudSyncExtras {
         val prefsJson = JSONObject().apply {
             put("layout_mode", DeviceInfo.layoutMode(ctx))
             put("board_name", CloudAuth.boardName(ctx))
+            put("focus_coins", state.data.focus.coins)
+            put("focus_minutes_total", state.data.focus.minutes)
+            put("vuid", VirtualIdStore.vuid(ctx))
         }.toString()
 
         val body = JSONObject().apply {
@@ -244,12 +247,18 @@ object CloudSyncExtras {
         val avatar = o.optString("avatar", "")
         val stage = o.optString("stage", "")
         val avatarImg = o.optString("avatar_img", "")
+        val prefsObj = runCatching { JSONObject(o.optString("prefs_json", "{}")) }.getOrElse { JSONObject() }
+        val remoteCoinsP = prefsObj.optInt("focus_coins", -1)
+        val remoteMinP = prefsObj.optInt("focus_minutes_total", -1)
+        VirtualIdStore.setFromCloudIfPresent(ctx, prefsObj.optString("vuid", ""))
         if (avatarImg.isNotBlank()) prefs(ctx).edit().putString(K_AVATAR_CACHE, avatarImg).apply()
 
         withContext(Dispatchers.Main) {
             val newName = if (name.isNotBlank()) name.take(8) else state.data.name
             val newStage = if (stage.isNotBlank()) stage else state.data.profile.stage
-            state.applyCloudMergedData(state.data.copy(name = newName, profile = state.data.profile.copy(stage = newStage)))
+            val newCoins = if (remoteCoinsP >= 0) CoinSyncPolicy.mergeCoinsMax(state.data.focus.coins, remoteCoinsP) else state.data.focus.coins
+            val newMinutes = maxOf(state.data.focus.minutes, remoteMinP.coerceAtLeast(0))
+            state.applyCloudMergedData(state.data.copy(name = newName, profile = state.data.profile.copy(stage = newStage), focus = state.data.focus.copy(coins = newCoins, minutes = newMinutes)))
             val ui = uiAvatarPrefs(ctx).edit()
             val savedPhoto = if (avatarImg.isNotBlank()) writeCloudAvatarFile(ctx, avatarImg) else null
             if (savedPhoto != null) ui.putString("avatar_photo", savedPhoto).putString("avatar_emoji", "")
@@ -358,20 +367,38 @@ object CloudSyncExtras {
             if (getR.code !in 200..299) return@withContext CloudSyncResult(false, errMsg(getR))
             val rawPayload = runCatching { JSONArray(getR.body).optJSONObject(0)?.optString("tasks_json").orEmpty() }.getOrDefault("")
             val remoteData = if (rawPayload.isNotBlank() && rawPayload != "{}") runCatching { TaskStore.decode(rawPayload) }.getOrNull() else null
+            val remoteRoot = if (rawPayload.isNotBlank()) runCatching { JSONObject(rawPayload) }.getOrNull() else null
+            val remoteCoinsSnap = remoteRoot?.optInt("focus_coins", -1) ?: -1
+            val remoteMinSnap = remoteRoot?.optInt("focus_minutes_total", -1) ?: -1
+            // 本地系统日历镜像 / 内置节日 / MOCK 模拟任务属于本机专属视图，绝不跨设备灌入其它手机冒充「手机日历」
+            val cleanRemoteTasks = remoteData?.tasks.orEmpty().filterNot { rt ->
+                com.zhaoxi.app.data.DeviceCalendarAutoSync.isDeviceCalendarTask(rt) ||
+                    rt.source == com.zhaoxi.app.data.DeviceCalendarImportPlan.SOURCE_FESTIVAL ||
+                    com.zhaoxi.app.data.MockTaskLogic.isMock(rt)
+            }
             val merged: AppData = withContext(Dispatchers.Main) {
-                if (remoteData != null) {
-                    val before = state.data
-                    val m = SyncMerge.mergeAppData(before, remoteData.tasks, remoteData.diary, remoteData.checkins)
-                    if (m.tasks != before.tasks || m.diary != before.diary || m.checkins != before.checkins) {
-                        state.applyCloudMergedData(m)
-                    }
+                val before = state.data
+                var next = if (remoteData != null) SyncMerge.mergeAppData(before, cleanRemoteTasks, remoteData.diary, remoteData.checkins) else before
+                val mergedCoins = if (remoteCoinsSnap >= 0) CoinSyncPolicy.mergeCoinsMax(next.focus.coins, remoteCoinsSnap) else next.focus.coins
+                val mergedMin = maxOf(next.focus.minutes, remoteMinSnap.coerceAtLeast(0))
+                if (next.tasks != before.tasks || next.diary != before.diary || next.checkins != before.checkins || mergedCoins != before.focus.coins || mergedMin != before.focus.minutes) {
+                    next = next.copy(focus = next.focus.copy(coins = mergedCoins, minutes = mergedMin))
+                    state.applyCloudMergedData(next)
                 }
                 state.data
             }
 
-            // 4. 把合并后的并集上传回云端（其他设备下次同步时拿到同样数据）
+            // 4. 把合并后的并集上传回云端（本地日历镜像/内置节日/MOCK 不上传）
             val current: AppData = withContext(Dispatchers.Main) { state.data }
-            val uploadPayload = TaskStore.encode(AppData(tasks = current.tasks, diary = current.diary, checkins = current.checkins))
+            val cleanUploadTasks = current.tasks.filterNot { lt ->
+                com.zhaoxi.app.data.DeviceCalendarAutoSync.isDeviceCalendarTask(lt) ||
+                    lt.source == com.zhaoxi.app.data.DeviceCalendarImportPlan.SOURCE_FESTIVAL ||
+                    com.zhaoxi.app.data.MockTaskLogic.isMock(lt)
+            }
+            val uploadJson = JSONObject(TaskStore.encode(AppData(tasks = cleanUploadTasks, diary = current.diary, checkins = current.checkins)))
+                .put("focus_coins", current.focus.coins)
+                .put("focus_minutes_total", current.focus.minutes)
+            val uploadPayload = uploadJson.toString()
             val body = JSONObject().apply {
                 put("tasks_json", uploadPayload)
                 put("diary_json", "{}")
@@ -385,7 +412,7 @@ object CloudSyncExtras {
             val emoji = uiAvatarPrefs(ctx).getString("avatar_emoji", "").orEmpty()
             pushProfile(ctx, state, current.name.ifBlank { CloudAuth.boardName(ctx).ifBlank { "同学" } }, emoji, current.profile.stage)
             prefs(ctx).edit().putLong(K_LAST_FULL_SYNC, System.currentTimeMillis()).apply()
-            val summary = "已同步：${current.tasks.size} 项任务日程 · ${current.diary.size} 篇日程本手记"
+            val summary = "工分已按两端最大值对齐为 ${current.focus.coins} · 已同步 ${current.tasks.size} 项任务日程 · ${current.diary.size} 篇日程本手记"
             CloudSyncBus.notifyChanged(summary)
             CloudSyncResult(true, summary)
         }
@@ -436,4 +463,54 @@ object CloudSyncExtras {
         }
         out
     }
+
+
+    /** 手动点「同步」的统一入口：每次都做工分 max 对账；完整信息满 5 小时或今晚 21:00 窗口才全量同步。 */
+    suspend fun manualSyncEntry(ctx: Context, state: ZhaoxiState): CloudSyncResult = withContext(Dispatchers.IO) {
+        if (!CloudAuth.hasSession(ctx)) return@withContext CloudSyncResult(false, "当前未登录云端账号，本地数据已正常保存（登录后可跨设备同步）")
+        val beforeLocal = state.data.focus.coins
+        val afterCoin = reconcileCoinsOnly(ctx, state) ?: beforeLocal
+        val nowMs = System.currentTimeMillis()
+        val lastFull = lastFullSyncAtMs(ctx)
+        if (CoinSyncPolicy.canDoFullManualSync(nowMs, lastFull)) {
+            val r = fullSyncNow(ctx, state, force = true)
+            val nowCoins = state.data.focus.coins
+            return@withContext r.copy(message = "工分已按两端最大值对齐（${beforeLocal} → ${nowCoins}）；${r.message}")
+        }
+        val remain = CoinSyncPolicy.remainingCooldownMs(nowMs, lastFull)
+        val msg = "工分已对账对齐（本地工分 ${beforeLocal} → ${afterCoin}，按两端最大值）；完整资料与时长统计每 5 小时全量同步一次，距下次还需 ${CoinSyncPolicy.formatCooldownZh(remain)}（每晚 21:00 自动同步）"
+        CloudSyncResult(true, msg)
+    }
+
+    fun lastFullSyncAtMs(ctx: Context): Long = prefs(ctx).getLong(K_LAST_FULL_SYNC, 0L)
+
+    /** 轻量工分对账：只读写 user_profiles.prefs_json 中的 focus_coins 字段并取 max，双端写回同一值。 */
+    suspend fun reconcileCoinsOnly(ctx: Context, state: ZhaoxiState): Int? = withContext(Dispatchers.IO) {
+        val tk = token(ctx) ?: return@withContext null
+        val r = req("GET", "${tableUrl("user_profiles")}?select=prefs_json&limit=1", tk, null)
+        if (r.code !in 200..299) return@withContext null
+        val o = runCatching { JSONArray(r.body).optJSONObject(0) }.getOrNull()
+        val pj = if (o != null) runCatching { JSONObject(o.optString("prefs_json", "{}")) }.getOrElse { JSONObject() } else JSONObject()
+        val remoteCoins = pj.optInt("focus_coins", -1)
+        val mergedCoins = CoinSyncPolicy.mergeCoinsMax(state.data.focus.coins, maxOf(0, remoteCoins))
+        withContext(Dispatchers.Main) {
+            if (state.data.focus.coins != mergedCoins) {
+                state.applyCloudMergedData(state.data.copy(focus = state.data.focus.copy(coins = mergedCoins)))
+            }
+        }
+        pj.put("focus_coins", mergedCoins)
+        pj.put("focus_minutes_total", maxOf(state.data.focus.minutes, pj.optInt("focus_minutes_total", 0)))
+        pj.put("vuid", VirtualIdStore.vuid(ctx))
+        if (o == null) {
+            // 资料行尚未建立时交给 pushProfile 建立完整资料行（含 focus_coins）
+            pushProfile(ctx, state, state.data.name, "", state.data.profile.stage)
+        } else if (remoteCoins != mergedCoins || pj.optString("vuid", "") == "") {
+            val up = req("PATCH", "${tableUrl("user_profiles")}?limit=1", tk, JSONObject().put("prefs_json", pj.toString()).put("updated_at", isoNow()))
+            if (up.code !in 200..299) {
+                req("POST", "${tableUrl("user_profiles")}?on_conflict=owner_id", tk, JSONObject().put("prefs_json", pj.toString()), mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"))
+            }
+        }
+        mergedCoins
+    }
+
 }

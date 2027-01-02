@@ -137,7 +137,7 @@ fun AiQuotaCenterDialog(
                         )
                     }
                     if (q != null && q.loggedIn) {
-                        Text("已登录账号：" + com.zhaoxi.app.sync.CloudAuth.email(ctx).ifBlank { "朝夕账号" }, fontFamily = Sans, fontSize = 10.sp, color = com.zhaoxi.app.ui.theme.TealStrong, fontWeight = FontWeight.Bold)
+                        Text("隐私保护：云端仅使用虚拟 ID " + com.zhaoxi.app.sync.VirtualIdStore.vuid(ctx) + "（不展示完整邮箱）", fontFamily = Sans, fontSize = 10.sp, color = com.zhaoxi.app.ui.theme.TealStrong, fontWeight = FontWeight.Bold)
                         Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(PaperDeep)) {
                             Box(Modifier.fillMaxWidth((q.parseFreeLeft.toFloat() / q.parseLimit.coerceAtLeast(1)).coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(Teal))
                         }
@@ -223,8 +223,8 @@ fun AiQuotaCenterDialog(
                         .border(1.dp, Line, RoundedCornerShape(18.dp)).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("🛒 购买额外次数包", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Text("次数永久有效、不过期，扣完当日/当月免费额度后自动扣余额。下单后由作者核对收款确认（或接入支付回调自动秒到），同一订单不会重复加次数。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.5.sp, color = InkSoft)
+                    Text("🛒 商业路径模拟体验（非真实商品）", fontFamily = Sans, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("仅用于体验套餐展示与下单流程：模拟单号固定以 DEMO- 开头，不产生真实订单、不扣费、不写入云端订单表，也不会发放或扣减真实次数。每日免费 AI 额度照常使用。", fontFamily = Sans, fontSize = 10.sp, lineHeight = 14.5.sp, color = InkSoft)
                     AiQuotaClient.DEFAULT_PACKAGES.forEach { pkg ->
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CardWhite)
@@ -238,33 +238,33 @@ fun AiQuotaCenterDialog(
                             Spacer(Modifier.width(6.dp))
                             Box(
                                 Modifier.clip(RoundedCornerShape(50)).background(InkSolid).clickable(enabled = !busy) {
-                                    if (!com.zhaoxi.app.sync.CloudAuth.hasSession(ctx)) { msg = "请先登录朝夕账号再购买"; msgOk = false; onOpenCloudLogin(); return@clickable }
+                                    if (!com.zhaoxi.app.sync.CloudAuth.hasSession(ctx)) { msg = "请先登录朝夕账号体验模拟下单流程（不扣费、非真实订单）"; msgOk = false; onOpenCloudLogin(); return@clickable }
                                     busy = true
                                     scope.launch {
                                         val (ord, m) = AiQuotaClient.createOrder(ctx, pkg.id)
                                         msg = m; msgOk = ord != null
-                                        if (ord != null) { orders = AiQuotaClient.myOrders(ctx) }
+                                        if (ord != null) { orders = listOf(ord) + orders.filter { it.orderNo != ord.orderNo }.take(5) }
                                         busy = false
                                     }
                                 }.padding(horizontal = 11.dp, vertical = 7.dp)
                             ) {
-                                Text(pkg.priceYuan + " 下单", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Lime)
+                                Text("模拟体验 · 标价 " + pkg.priceYuan, fontFamily = Sans, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Lime)
                             }
                         }
                     }
 
                     if (orders.isNotEmpty()) {
                         Spacer(Modifier.height(2.dp))
-                        Text("我的订单（点订单号可复制，发给作者确认收款）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                        Text("本次模拟体验记录（非真实订单，刷新后不保留）", fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkSoft)
                         orders.take(6).forEach { ord ->
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CardWhite)
-                                    .clickable { copyText("订单号", ord.orderNo) }.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(ord.title + " · " + ord.priceYuan, fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                    Text("${ord.orderNo} · ${ord.timeLabel.ifBlank { "待确认" }}（点我复制）", fontFamily = Sans, fontSize = 9.5.sp, color = Teal)
+                                    Text("${ord.orderNo} · ${ord.timeLabel.ifBlank { "本次模拟" }}（模拟单号）", fontFamily = Sans, fontSize = 9.5.sp, color = Teal)
                                 }
                                 Box(Modifier.clip(RoundedCornerShape(50)).background(if (ord.status == "paid") TealSoft else AmberSoft).padding(horizontal = 8.dp, vertical = 3.dp)) {
                                     Text(ord.statusLabel, fontFamily = Sans, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = if (ord.status == "paid") Teal else Ink)

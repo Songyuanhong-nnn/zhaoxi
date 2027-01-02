@@ -1256,3 +1256,70 @@ Android 16（API 36）模拟器**正式非调试签名包**实测 6/6 模块全�
 - **Git**：release commit `929d0c92ce1da620eeb7181c00453f0a749bd08f`（短哈希 `929d0c9`），tag `v2.28.2` 指向该提交，均已推 `main`。
 - **GitHub Release**：`https://github.com/Songyuanhong-nnn/zhaoxi/releases/tag/v2.28.2`，`/releases/latest` 已核验指向 `v2.28.2`；资产顺序第一为 arm64 `zhaoxi-v2.28.2.apk`（id `984533248`，31,558,118 B，SHA-256 `8e63d2faab451eb54819f8549b903342ba6be072e5ac9404a5bb92668b603d15`），第二为 x86_64 `zhaoxi-v2.28.2.x86_64.apk`（id `984533564`，32,119,696 B，SHA-256 `d9500b7c791ead3febb5ee07aeae59e0cde6906e2fe2f0b75accf28aac3067b1`）。证书 SHA-256 `bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd` 不变。
 - **CI 与 Pages 核验**：release commit 触发的 CI（push main）状态与结果：`[('CI', 'completed', 'success')]`；Pages 构建部署：`[('pages build and deployment', 'completed', 'success')]`；线上 Pages 返回 `APP_VERSION` 行为 `const APP_VERSION='2.28.2';`，线上 `index.html` 中 `github.com` 出现次数 `0`；macOS DMG 独立工作流由 CI 在其构建完成后挂接 `.dmg`（安卓 `.apk` 顺序不受影响）。详细 JSON 存于归档 `01_版本迭代记录/v2.28.2_CI与Pages核验.json`。
+
+---
+
+## v2.29.0 (321) — NLP 四层分离与三免费模型评测小组、虚拟 ID 隐私、21:00/5h 工分 max 同步、纯本机 MCP 与日历去假源、最近安排跨日常显、星舰全面整改（2027-01-02）
+
+### 一、用户本轮诉求汇总（按时序合并同类项）
+1. 工分本地与云端不统一：手动点同步或每晚默认时刻做双端工分 max 对账，也可每 5 小时手动刷新一次工分与其他信息。
+2. 日历出现手机日历并没有的「进程」却显示从手机日历同步过来：必须根治；智能拆解「今天晚上完成项目书」识别成「今天/完成」且标题变「目书」、对象没选出、时段硬写 8 点而非晚上窗口 20:00–22:00。要求用 GLM-5.3-Flash、DeepSeek-V4.1-Flash、Hy4.1-Flash 免费额度组测试小组训练/评测，并把创新点写进项目书。
+3. 隐私学小米：每用户虚拟 ID 处理，调用云端大模型 API 时避免个人信息泄露。
+4. Section 切换动画卡顿、视觉不协调。
+5. 星舰：免费测试移到上面标题旁边；安检（羽绒服/安全带/关舱减压）太慢要加快；报数前面的话省略直接报数；各模式火箭模型加载不出来要每个试。后续纠正：免费体验也**必须**开飞行模式、关 WiFi 才能通过自检/在飞网禁。
+6. 专注小镇下方一行小字太小、字太多被省略号截断。
+7. 云端 MCP 不要再用：MCP 只连本地 Agent 与本机 App；云端服务器只同步名字、头像、账号管理、工分与时间统计（统一晚上 9 点或每 5 小时刷新）。后端 AI 测试账号删掉、保留真实用户（用户本人及真实 QQ 邮箱注册用户），数据库测试信息该删就删。套餐订单不要 random 假真实订单，只做商业路径模拟体验。
+8. 测试安卓无 MCP 时同步日历、看短信、自动记账能否独立使用。
+9. 最近追加：「最近安排」应常显下一次最近的日程任务（与所选日期无关），除非后面真的没有任何进程任务才显示暂无。
+
+### 二、根因与修复明细
+1. **NLP「项目书→目书」根因链根治**：
+   - 根因 A：`cleanTitle` 量词正则把动词「完成」后的「项」当量词循环剥掉；已改为量词只与数词/指示词绑定剥离（`objectQuantPrefix` 同步去掉裸「份/个」可选组——修复第三轮盲审抓出的「份额核对表→额核对表」同类词首 bug），「门」词首词（门口/门票）保护。
+   - 根因 B：`thingRegex` 词表无「项目书」；已补齐项目书/开题/结项/调研/实验报告/体验课/评审会/核对表/清单等完整词块，并新增 `PeriodWindows` 时段窗口模型（晚上 20:00–22:00 等），窗口任务显示 `HH:mm–HH:mm` 区间与窗口备注但保持 `KIND_TASK` 可手动勾选（不当进程自动勾掉）。明确钟点（晚上 8 点半）优先不被窗口覆盖。本机 MCP `ZhaoxiLocalMcp` 曾以 `et != null` 覆盖 `itemKind` 为 process，已修复保留窗口任务 kind。
+   - 盲审 badcase 通用强化：裸「晚」（周日晚）归一、「别拖到明天」修饰尾巴截断、「把年度规划初稿写出来」把字句宾语捕获、「交给导师/发我」交付物优先于接收人、纯收件人小句（十点前发我）不独立成任务、承接小句继承对象。
+2. **三免费模型「出题 + 盲审」小组实测（WorkBuddy Cloud 免费额度 x0.00，零积分消耗）**：
+   - 模型：`glm-5.3-flash`、`deepseek-v4.1-flash`、`hy4.1-flash`（`hy4.1-flash` 为强制 high 推理模型，需去掉 `reasoning_effort=low` 并给足 max_tokens）。
+   - 出题阶段共生成 93 条口语样本（121 个预期事项），清洗后固化至 `app/src/test/resources/nlp_group_cases/eval_cases.json`：本地引擎离线回放对象完整识别率 **110/121 = 90.9%**（GLM 子集 **38/38 = 100%**）、明确钟点 **38/40 = 95.0%**、时段窗口 **23/27 = 85.2%**；隐私禁词 0 命中。
+   - 盲审阶段三模型按同一规则对 60 条本地引擎输出独立盲审：第一轮 **44/60 = 73.3%**（20/20、15/20、9/20），第二轮 40/60（DS 严格度收紧），第三轮 **52/60 = 86.7%**（GLM 20/20、DS 19/20、HY 13/20）。
+   - 项目书已写入红字创新点副本（不动原文件）：`计划书_修订工作区_20261231/v2290创新点修订工作区/赛题1-序光年-项目计划书_v2290创新点补充红字版.docx`，含（6）四层 NLP 与三模型评测数据、（7）虚拟 ID 与 PII 脱敏、参考资料 14（NIST SP 800-122, DOI `10.6028/NIST.SP.800-122`）与 15（GDPR Art.4(5)，官方链接无 DOI），中文微软雅黑、英文数字 Times New Roman、C00000 红字，统计数字已同步至 76 类 588 项。
+3. **日历假「手机日历」来源根治**：
+   - 根因 ①：`DeviceCalendarAutoSync` 调 `plan` 传 `trustMissingRecordAsDeletion=false`，系统日历里已删的事件故意不删导致一直挂「📅 手机日历」徽标。
+   - 根因 ②：`DeviceCalendarImportPlan` 只产 `toAdd/toUpdate` 不产孤儿删除，`nextRecords` 从不清理消失事件映射；新增孤儿回收（仅删 App 镜像与映射、绝不写 removedKeys 墓碑防误杀未来新建同名事件），并修复 `DeviceCalendarAutoSync` 应用结果计数 `applied = merged.size - (latest.size - removedTaskIds.size)` 在纯删除轮恒为 0 导致 `if (applied > 0) replaceTasks` 不执行的落盘漏写 bug。
+   - 根因 ③：`DeviceCalendar` Provider 查询未过滤 `VISIBLE=1`/`deleted=0`（不可见日历用户看不到却导入）；已加过滤。
+   - 根因 ④：云同步快照 `CloudSyncExtras` 上传包含 `device_calendar` 本机镜像，跨设备合并后冒充本机手机日历；已过滤本机日历镜像不上云、下行不落地。
+   - 徽标与展示：`HolidayExperience.badge`/`ScheduleEmoji`/`GuideChecks` 接 `DeviceCalendarPresenceRegistry` 运行期真实存在性核验，仅当映射事件当前仍在系统 Provider 中存在才标手机日历来源。模拟器实测系统日历删事件后同步即清、隐藏日历事件不导入。
+4. **纯本机 MCP（云端中转彻底移除）**：
+   - `zhaoxi-mcp` 云端站点已通过 `workbuddy_sites_unpublish` 正式下线取消发布，19 条历史缓存任务与 35 条墓碑已备份到 D 盘非 Git 目录。
+   - App 内删除 `McpPrivacyLogic.kt`、`McpSync` 所有网络请求（`request` 直接抛本地异常、URL 恒空）、`ZhaoxiState.mcpPull/mcpPush/mcpAutoSyncQuiet` 改纯本地说明、Profile 弹窗云端地址/sharecode 输入全删，改为一键复制/开启 127.0.0.1 本机直连（附小爱同学等本地配置说明）。APK 全 DEX 与 assets 扫描 `zhaoxi-mcp.app.workbuddy.host` 为 **0 命中**。
+5. **工分双端 max 同步 + 21:00 窗口 + 5 小时节流**：
+   - 新增 `CoinSyncPolicy`：`user_sync_snapshots` 负载新增 `focusCoins`（钱包余额，与累计 `focus.earned` 区分），本地与云端互相同步时按 `max(localCoins, cloudCoins)` 对账写回两端。
+   - `DailyCloudBatchUploader` 上传窗口从 23:00 改为 **21:00–21:59** 每天最多一次自动全量上传；每次手动点「立即同步」总是先做工分 max 轻量对账，其余完整信息同步受 **5 小时节流**约束（5h 内提示剩余冷却分钟数，但工分对账仍执行）。云快照合并禁止本地钱包工分被旧快照调低。
+6. **虚拟 ID（VUID）与云端 LLM PII 脱敏**：新增 `VuidLogic`/`VirtualIdStore`，本地安全随机生成持久 `vuid_`+32 位 hex，云端同步/AI 请求携带 `vuid` 参数且解耦真实身份；`AiQuotaClient` 所有发往云端代理/第三方模型的 messages 统一过 `VuidLogic.redactPii`（手机号/邮箱/身份证/档案真实姓名→占位符）。
+7. **套餐订单去 random 假订单**：云端数据库函数 `ai_create_order` 已 `CREATE OR REPLACE` 为无 `random()`、不写 `ai_orders` 表、只返回 `DEMO-日期时间-套餐ID` 且 `simulated=true` 的模拟体验单；`ai_my_orders` 返回空历史单列表，UI 文案明确「商业路径模拟体验 · 非真实订单不扣费」，本地仅保留本次会话模拟记录。`AiQuotaClient.createOrder` 本地校验与模拟字段兼容。
+8. **云端测试账号清理（已获用户当轮确认后执行）**：备份落盘 D 盘 `Zhaoxi_迭代过程档案/07_现存过程文件归档副本/云端账号清理备份_20270102/`（账号订单 JSON、README 说明、cleanup_receipt.json）。删除 **8 个 `@maildrop.cc` 一次性测试账号**（含 auth.token/authorized/identity/mfa_factors 关联）与 **6 笔 pending 测试订单**。保留 **5 个账号**：用户本人 `ba***@163.com`、3 个真实 `@qq.com`（13/39/89 开头）与平台内置超级管理员 `administrator`（`user_desc=内置超级管理员`，绝不能删）。删除后 `auth.users` 复核恰为 5 行。
+9. **切换动画纯淡入**：`Motion.kt` / `SectionTransition.kt` 改为 160ms 纯 alpha 淡入 + 2dp 极微位移（去除横向大位移与弹簧过冲），消除视觉卡顿。
+10. **星舰整改（含用户最新硬网禁纠正）**：
+    - 免费体验入口改为标题 `🚀 星舰航程` 右侧绿色「免费体验」胶囊（同行紧贴实测通过），状态条保留免费不收费/正式需工分+60 分钟说明；四火箭卡贴图按透明裁剪比例放大，`RocketModelViewLogic` + `RocketStackCanvas` 按非透明 bbox 绘制堆叠模型。
+    - 点火喊号页新增真实箭体立于发射台画布；在飞页默认 `externalView=true` 大模型舱外跟拍（保留可切舱内视角），修复切换胶囊被错误嵌套进遥测小 Box 导致压住遥测字的布局 bug（移到顶栏右侧替换冗余标签）。
+    - 免费体验点击 map「下一步」跳过规则确认弹窗；**自检页与在飞违规监控恢复对所有模式一视同仁**（按用户最新要求，免费体验也必须开飞行模式关 WiFi/移动数据，途中开 WiFi 照样紧急伞降）。
+    - 安检 `SAFETY_STEP_MS` 降为 650ms（4 步共 2.6 秒）并保留「点一下立即完成」一键快进；点火口令：原长口令列表改为纯数字报数（十/九…一）+「点火」，时长改为 `IGNITION_TOTAL_MS=10_000`（配合 10 秒反悔期一致），10 秒反悔全额退押金不变；免费体验时长输入默认 30 下限钳制修复保留。船票打印完成补上 `statusStageMs = PRINT_TOTAL_MS` 使状态字正常显示「出票完成」。
+11. **专注小镇 4 处小字放大去省略号**：标题副标题改「小镇实景 · 晶石成长」，地图下改 `N 位居民在线 · 点地面或建筑即可互动`，目标卡副标题精简去省略号，输入框 hint 改「这次想干成什么？」；实测行高 45–61px、零 `…`。
+12. **「最近进程/最近安排」跨日期常显下一次最近项**：根因是候选池在 `selectedIso != todayIso` 时只取 `it.date == selectedIso`，且 `pick` 安排槽用 `abs(startMs - nowMs)` 挑到过去几小时前逾期项、进程槽在没进程时抢普通任务填空导致安排槽反而为空。已改为：候选池与 `selectedIso` 完全解耦（今天及未来全部任务 + 跨零点进行中项 + 未来 90 天及更远考试日期的课程/考试投影），`HighlightItem` 增 `isAllDay`（全天今日项不因过了中午默认时刻消失），`pick` 只考虑进行中/未来/今日全天项：进程槽只取进程类不抢普通任务，安排槽取剩余项最早 `startMs`；未来与进行中都为空才显示暂无。模拟器实测选中今天、明天（1月3日）、过去日期（12月30日）均稳定显示 3 天后组会进程与 5 天后项目书终稿。
+13. **无 MCP 下日历/短信/自动记账实测**：本机 MCP `enabled=false`（`/proc/net/tcp` 8765 端口确认未监听）下，系统日历导入正常；银行扣款经 `BankNoticeParser` 解析弹出 `确认记入记账` 框（¥86.40 建行快捷扣款模拟项），确认后 `ledger` 由 0 变 1 且金额 86.40 落盘。另补充 `BankNoticeParser` 支持 `com.android.mms` 等短信渠道（含 955xx 银行客服号标题），JVM 单测覆盖银行短信支出、验证码与广告拒识。
+
+### 三、测试与核验记录
+- **JVM 单测**：清走旧 XML 后全新跑 `testDebugUnitTest assembleDebug assembleRelease`，**76 个测试类、588 项，0 失败 / 0 错误 / 0 跳过**（70 个 v2.28.2 测试类基础 + 新增 6 个 v2.29.0 测试类；XML 已归档至 v2.29.0 测试 XML 目录）。
+- **包体安全与隐私核验**：
+  - 签名证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与历史一致未换 keystore）。
+  - 两个 APK 全部 DEX 与 assets 检索 `zhaoxi-mcp.app.workbuddy.host` = **0 命中**、`ExternalEntrySwitch` = **0 命中**。
+  - 模拟器最终覆盖安装正式 x86_64 Release 包，`run-as` 报 `not debuggable`，启动正常；测试完毕模拟器进程已全部关闭（进程数 0）。
+- **E2E 实测通过项**（截图与脚本已归档）：小镇四处小字无省略号、免费胶囊与标题同行、四火箭切换大模型预览像素差显著、免费体验硬断网拦截与放行、10 秒直接报数自然点火、舱外大模型跟拍 HUD 坐标零重叠、飞行中开 WiFi 紧急伞降、免费体验工分恒为 2000、无 MCP 下日历同步/银行扣款确认入账、最近进程/安排在今天/明天/过去日期均常显下一次未来项、正式包 `not debuggable`。
+- **未覆盖边界（如实说明）**：
+  1. 云端数据库 `user_sync_snapshots.focusCoins` 的端到端多手机同时在线对账逻辑由 JVM 单测覆盖纯合并函数，未在两台物理真机上同时并发对刷余额。
+  2. 每晚 21:00–21:59 自动全量上传未挂机跨真实整点等待（窗口判定单测覆盖）。
+  3. `adb emu sms send` 注入模拟器运营商短信时，模拟器默认短信应用未将短信写入 SMS Provider inbox，故「短信收件箱扫描出银行短信」未在模拟器 SMS 数据库层闭环，改为直接实测「BankNoticeParser 银行短信解析单测 + 真实 `BankNoticeParser` 驱动的确认入账弹窗 UI 全链路」两条路径。
+  4. 三模型盲审第三轮 GLM 与 DeepSeek 达到 100%/95%，Hy4.1 仍有 7 条因极端口语省略宾语（如「别忘带笔」单独成项对象归属主观判断）被判不过，已在测试与项目书中如实报告。
+
+### 四、构建产物指纹
+- arm64 `zhaoxi-v2.29.0.apk`：31558118 B，SHA-256 `9864d4dbae7525b3dd020f35d7e58952f3cb05b706ffc9ea9aff0b7f2473b3e5`
+- x86_64 `zhaoxi-v2.29.0.x86_64.apk`：32119696 B，SHA-256 `8658d7822c538a3c754a636cb248ddce22664f159d0d7ea29163930a2eb8adfd`

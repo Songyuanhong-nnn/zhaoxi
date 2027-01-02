@@ -209,7 +209,7 @@ class V2280FeaturesTest {
         assertNull(MotionSpec.orderIndexOf("unordered_custom_tab"))
 
         val st = mainSrc("ui/components/SectionTransition.kt")
-        assertTrue(st.contains("prevTrigger") && st.contains("directionForIndexChange") && st.contains("* dirState.value"))
+        assertTrue(st.contains("MotionSpec.sectionFadeAlpha") && !st.contains("translationX =") && !st.contains("scaleX ="))
 
         val news = mainSrc("ui/screens/NewsReaderScreen.kt")
         assertTrue(news.contains("FontFamily.Monospace") && news.contains("width(32.dp)"))
@@ -380,19 +380,17 @@ class V2280FeaturesTest {
 
     // 13) 使用时长本地记录 + 每晚 23:00 统一上传一次（其它自动上传同样收口）
     @Test
-    fun daily23UnifiedCloudUploadBatching() {
-        assertTrue(DailyCloudBatchUploader.isDailyUploadWindow(java.time.LocalDateTime.of(2027, 1, 2, 23, 0)))
-        assertTrue(DailyCloudBatchUploader.isDailyUploadWindow(java.time.LocalDateTime.of(2027, 1, 2, 23, 59)))
-        assertFalse(DailyCloudBatchUploader.isDailyUploadWindow(java.time.LocalDateTime.of(2027, 1, 2, 22, 59)))
+    fun daily21UnifiedCloudUploadBatching() {
+        assertTrue(DailyCloudBatchUploader.isDailyUploadWindow(java.time.LocalDateTime.of(2027, 1, 2, 21, 0)))
+        assertTrue(DailyCloudBatchUploader.isDailyUploadWindow(java.time.LocalDateTime.of(2027, 1, 2, 21, 59)))
+        assertFalse(DailyCloudBatchUploader.isDailyUploadWindow(java.time.LocalDateTime.of(2027, 1, 2, 22, 0)))
+        assertFalse(DailyCloudBatchUploader.isDailyUploadWindow(java.time.LocalDateTime.of(2027, 1, 2, 23, 5)))
         assertFalse(DailyCloudBatchUploader.isDailyUploadWindow(java.time.LocalDateTime.of(2027, 1, 2, 0, 30)))
 
-        val now23 = java.time.LocalDateTime.of(2027, 1, 2, 23, 5)
+        val now23 = java.time.LocalDateTime.of(2027, 1, 2, 21, 5)
         assertTrue(DailyCloudBatchUploader.isDueForUpload(now23, "2027-01-01", 0L, nowEpochMs = 10_000_000L))
-        // 当天已成功传过一次则不再重复自动上传
         assertFalse(DailyCloudBatchUploader.isDueForUpload(now23, "2027-01-02", 0L, nowEpochMs = 10_000_000L))
-        // 非 23 点时段即使从未上传也不自动传
         assertFalse(DailyCloudBatchUploader.isDueForUpload(java.time.LocalDateTime.of(2027, 1, 2, 14, 0), "", 0L, nowEpochMs = 10_000_000L))
-        // 3 分钟重试节流
         assertFalse(DailyCloudBatchUploader.isDueForUpload(now23, "", 9_900_000L, nowEpochMs = 10_000_000L))
         assertTrue(DailyCloudBatchUploader.isDueForUpload(now23, "", 9_000_000L, nowEpochMs = 10_000_000L))
 
@@ -404,7 +402,7 @@ class V2280FeaturesTest {
         assertFalse("前台循环不得再每分钟自动全量上传", loopSeg.contains("fullSyncNow("))
         assertTrue("未登录时也要本地记录使用时长（循环不以 cloudLoggedIn 为前置 return）", !loopSeg.contains("if (!cloudLoggedIn) return@LaunchedEffect"))
         val af = mainSrc("ui/screens/AccountFeedbackScreens.kt")
-        assertTrue(af.contains("每天晚上 23:00 上传合并一次") && af.contains("DailyCloudBatchUploader.statusText"))
+        assertTrue(af.contains("每晚 21:00 自动同步一次") && af.contains("DailyCloudBatchUploader.statusText"))
     }
 
 

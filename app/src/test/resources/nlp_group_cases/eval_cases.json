@@ -1,0 +1,1286 @@
+[
+  {
+    "model": "glm-5.3-flash",
+    "text": "今晚把项目书完成一下",
+    "items": [
+      {
+        "objectCore": "项目书",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "20:00-22:00"
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "明天晚上八点半要给导师发开题报告",
+    "items": [
+      {
+        "objectCore": "开题报告",
+        "clockTime": "20:30",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "月底之前必须交季度总结",
+    "items": [
+      {
+        "objectCore": "季度总结",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "今天晚上之前把实验报告写完吧",
+    "items": [
+      {
+        "objectCore": "实验报告",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "睡前记得复习英语单词",
+    "items": [
+      {
+        "objectCore": "英语单词",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "21:30-23:00"
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "周六下午三点去取演唱会门票",
+    "items": [
+      {
+        "objectCore": "演唱会门票",
+        "clockTime": "15:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "凌晨要盯服务器升级",
+    "items": [
+      {
+        "objectCore": "服务器升级",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "01:00-06:00"
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "今晚12点前提交报销单",
+    "items": [
+      {
+        "objectCore": "报销单",
+        "clockTime": null,
+        "endClock": "23:59",
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "明晚约王医生复诊",
+    "items": [
+      {
+        "objectCore": "王医生",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "20:00-22:00"
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "周五傍晚去接孩子",
+    "items": [
+      {
+        "objectCore": "孩子",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "17:30-19:00"
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "今天上午开组会讨论论文",
+    "items": [
+      {
+        "objectCore": "论文",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "09:00-11:30"
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "明天早上六点跑步锻炼",
+    "items": [
+      {
+        "objectCore": "跑步锻炼",
+        "clockTime": "06:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "中午十二点半和客户吃饭谈合作",
+    "items": [
+      {
+        "objectCore": "客户",
+        "clockTime": "12:30",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "周末晚上整理房间",
+    "items": [
+      {
+        "objectCore": "房间",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "20:00-22:00"
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "今天下午五点前把合同发给法务",
+    "items": [
+      {
+        "objectCore": "合同",
+        "clockTime": null,
+        "endClock": "17:00",
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "今晚八点半看医生直播讲座",
+    "items": [
+      {
+        "objectCore": "医生直播讲座",
+        "clockTime": "20:30",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "下午抽空去银行办贷款手续",
+    "items": [
+      {
+        "objectCore": "贷款手续",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "13:30-17:30"
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "周日晚上之前把年度规划初稿写出来",
+    "items": [
+      {
+        "objectCore": "年度规划初稿",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "晚上七点半准时参加线上培训",
+    "items": [
+      {
+        "objectCore": "线上培训",
+        "clockTime": "19:30",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "月底前把房租转给房东",
+    "items": [
+      {
+        "objectCore": "房租",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "今天中午给妈妈打电话",
+    "items": [
+      {
+        "objectCore": "妈妈",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "12:00-13:30"
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "明天下午四点去机场接张总",
+    "items": [
+      {
+        "objectCore": "张总",
+        "clockTime": "16:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "今晚之前回复导师的邮件",
+    "items": [
+      {
+        "objectCore": "导师的邮件",
+        "clockTime": null,
+        "endClock": "23:59",
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "周六上午十点陪孩子去上钢琴课",
+    "items": [
+      {
+        "objectCore": "钢琴课",
+        "clockTime": "10:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "凌晨三点前盯完数据备份",
+    "items": [
+      {
+        "objectCore": "数据备份",
+        "clockTime": null,
+        "endClock": "03:00",
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "晚上把购物清单列一下",
+    "items": [
+      {
+        "objectCore": "购物清单",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "20:00-22:00"
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "明天傍晚六点去健身房锻炼一小时",
+    "items": [
+      {
+        "objectCore": "健身房",
+        "clockTime": "18:00",
+        "endClock": "19:00",
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "这周五晚上八点提交年终述职报告",
+    "items": [
+      {
+        "objectCore": "年终述职报告",
+        "clockTime": "20:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "睡前把明天开会要用的PPT过一遍",
+    "items": [
+      {
+        "objectCore": "PPT",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "21:30-23:00"
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "今天晚上八点半健身房有个体验课",
+    "items": [
+      {
+        "objectCore": "健身房体验课",
+        "clockTime": "20:30",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "上午九点半去面试二面",
+    "items": [
+      {
+        "objectCore": "二面",
+        "clockTime": "09:30",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "下周日晚之前把演讲稿定稿",
+    "items": [
+      {
+        "objectCore": "演讲稿",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "今天下午三点半开产品评审会",
+    "items": [
+      {
+        "objectCore": "产品评审会",
+        "clockTime": "15:30",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "今晚十一点前把快递单号发给同事",
+    "items": [
+      {
+        "objectCore": "快递单号",
+        "clockTime": null,
+        "endClock": "23:00",
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "周末傍晚去菜市场买菜准备年夜饭食材",
+    "items": [
+      {
+        "objectCore": "年夜饭食材",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "17:30-19:00"
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "明天凌晨五点出发去爬泰山看日出",
+    "items": [
+      {
+        "objectCore": "泰山",
+        "clockTime": "05:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "今天早上八点前把早餐送到家里",
+    "items": [
+      {
+        "objectCore": "早餐",
+        "clockTime": null,
+        "endClock": "08:00",
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "glm-5.3-flash",
+    "text": "晚上八点半约了人谈房子租约",
+    "items": [
+      {
+        "objectCore": "房子租约",
+        "clockTime": "20:30",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "今天下午把项目书完成，别拖到明天。",
+    "items": [
+      {
+        "objectCore": "项目书",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "13:30-17:30"
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "明天上午写项目报告，先写背景部分。",
+    "items": [
+      {
+        "objectCore": "项目报告",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "09:00-11:30"
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "周三晚上七点提交项目书给导师。",
+    "items": [
+      {
+        "objectCore": "项目书",
+        "clockTime": "19:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "今天中午去门口取快递，记得带手机。",
+    "items": [
+      {
+        "objectCore": "快递",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "12:00-13:30"
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "下午三点买门票，两张。",
+    "items": [
+      {
+        "objectCore": "门票",
+        "clockTime": "15:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "明天晚上把项链交给导师。",
+    "items": [
+      {
+        "objectCore": "项链",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "20:00-22:00"
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "周五上午整理场景布置方案，十点前发我。",
+    "items": [
+      {
+        "objectCore": "场景布置",
+        "clockTime": "10:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "今天下午修改道理说明那段，别改错。",
+    "items": [
+      {
+        "objectCore": "道理",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "13:30-17:30"
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "明天上午十点核对事项说明，逐条过。",
+    "items": [
+      {
+        "objectCore": "事项说明",
+        "clockTime": "10:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "下午两点份额核对，需要负责人签字。",
+    "items": [
+      {
+        "objectCore": "份额",
+        "clockTime": "14:00",
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "负责人签字",
+        "clockTime": "14:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "今天上午把元器件清单整理好，十一点前。",
+    "items": [
+      {
+        "objectCore": "元器件",
+        "clockTime": "11:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "周三下午三点调试会议室投影仪，提前十分钟到。",
+    "items": [
+      {
+        "objectCore": "会议室投影仪",
+        "clockTime": "15:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "晚上八点写项目书第三章。",
+    "items": [
+      {
+        "objectCore": "项目书",
+        "clockTime": "20:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "明天中午提交项目报告，电子版和纸质版都要。",
+    "items": [
+      {
+        "objectCore": "项目报告",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "12:00-13:30"
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "周一上午九点打印事项说明，五份。",
+    "items": [
+      {
+        "objectCore": "事项说明",
+        "clockTime": "09:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "今天傍晚去门口取快递，顺便买门票。",
+    "items": [
+      {
+        "objectCore": "快递",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "17:30-19:00"
+      },
+      {
+        "objectCore": "门票",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "17:30-19:00"
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "周四下午修改场景布置图，四点前交给导师。",
+    "items": [
+      {
+        "objectCore": "场景布置",
+        "clockTime": "16:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "明天晚上九点把项链和项目书交给导师。",
+    "items": [
+      {
+        "objectCore": "项链",
+        "clockTime": "21:00",
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "项目书",
+        "clockTime": "21:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "下午一点份额核对表打印三份。",
+    "items": [
+      {
+        "objectCore": "份额核对表",
+        "clockTime": "13:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "今天上午十点半负责人签字，别忘带笔。",
+    "items": [
+      {
+        "objectCore": "负责人签字",
+        "clockTime": "10:30",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "明天下午整理元器件，按型号分类。",
+    "items": [
+      {
+        "objectCore": "元器件",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "13:30-17:30"
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "晚上七点调试会议室投影仪，大概半小时。",
+    "items": [
+      {
+        "objectCore": "会议室投影仪",
+        "clockTime": "19:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "周五中午写道理说明，两点前发我。",
+    "items": [
+      {
+        "objectCore": "道理",
+        "clockTime": "14:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "今天下午三点买项链，别买错款式。",
+    "items": [
+      {
+        "objectCore": "项链",
+        "clockTime": "15:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "明天上午完成项目书，提交给导师。",
+    "items": [
+      {
+        "objectCore": "项目书",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "09:00-11:30"
+      },
+      {
+        "objectCore": "项目书",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "09:00-11:30"
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "周三下午四点核对份额，负责人签字。",
+    "items": [
+      {
+        "objectCore": "份额",
+        "clockTime": "16:00",
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "负责人签字",
+        "clockTime": "16:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "今天上午打印项目报告，双面。",
+    "items": [
+      {
+        "objectCore": "项目报告",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "09:00-11:30"
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "明天傍晚六点取快递，在门口。",
+    "items": [
+      {
+        "objectCore": "快递",
+        "clockTime": "18:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "下午两点修改事项说明，三份。",
+    "items": [
+      {
+        "objectCore": "事项说明",
+        "clockTime": "14:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "晚上九点整理场景布置，需要梯子。",
+    "items": [
+      {
+        "objectCore": "场景布置",
+        "clockTime": "21:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "周四上午十点提交元器件清单，交给导师。",
+    "items": [
+      {
+        "objectCore": "元器件",
+        "clockTime": "10:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "今天中午十二点半负责人签字，会议室。",
+    "items": [
+      {
+        "objectCore": "负责人签字",
+        "clockTime": "12:30",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "明天下午三点写项目报告，五点前完成。",
+    "items": [
+      {
+        "objectCore": "项目报告",
+        "clockTime": "15:00",
+        "endClock": "17:00",
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "周五晚上八点买门票，两张。",
+    "items": [
+      {
+        "objectCore": "门票",
+        "clockTime": "20:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "deepseek-v4.1-flash",
+    "text": "今天上午十一点把项目书交给导师，顺便签字。",
+    "items": [
+      {
+        "objectCore": "项目书",
+        "clockTime": "11:00",
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "负责人签字",
+        "clockTime": "11:00",
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "明天下午三点先开课程项目协调会，晚上再写课程项目书。",
+    "items": [
+      {
+        "objectCore": "课程项目协调会",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "课程项目书",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "20:00-22:00"
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "周五下午四点先去实验室整理实验原始数据，晚上之前把实验报告交给学委。",
+    "items": [
+      {
+        "objectCore": "实验原始数据",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "实验报告",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "今天中午十二点前先把报名表发给班长，下午两点半再去教学楼交纸质报名表。",
+    "items": [
+      {
+        "objectCore": "报名表",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "报名表",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "后天上午十点到十一点半先复习专业英语，中午十二点再去食堂碰头吃午饭。",
+    "items": [
+      {
+        "objectCore": "专业英语",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "午饭",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "下周一早上一到办公室先把打印好的签到表放到签到台，九点半再主持班组晨会。",
+    "items": [
+      {
+        "objectCore": "签到表",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "班组晨会",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "今晚八点前先把修改后的开题报告发给导师，九点以后再背英文展示稿。",
+    "items": [
+      {
+        "objectCore": "开题报告",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "20:00-22:00"
+      },
+      {
+        "objectCore": "英文展示稿",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "20:00-22:00"
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "下周二下午两点开部门复盘会之前，先把季度销售汇总表发给组员。",
+    "items": [
+      {
+        "objectCore": "部门复盘会",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "季度销售汇总表",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "本周三下午三点半先打印奖学金申请表，四点再去教务处提交奖学金申请表。",
+    "items": [
+      {
+        "objectCore": "奖学金申请表",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "奖学金申请表",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "周四上午别忘带实验记录本去实验室，下午五点之前把实验报告发给组长。",
+    "items": [
+      {
+        "objectCore": "实验记录本",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "实验报告",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "这周五下班前先订好去南京的高铁票，晚上七点再收拾行李箱。",
+    "items": [
+      {
+        "objectCore": "去南京的高铁票",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "行李箱",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "20:00-22:00"
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "本周六上午九点先去超市买宿舍清洁用品，十一点半之前回宿舍整理书桌。",
+    "items": [
+      {
+        "objectCore": "宿舍清洁用品",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "书桌",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "周日中午十二点之前把借阅证还给图书馆，下午三点约同学去体育馆打羽毛球友谊赛。",
+    "items": [
+      {
+        "objectCore": "借阅证",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "羽毛球友谊赛",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "下周一上午八点五十前先把晨读材料发到班级群，十点参加学院讲座。",
+    "items": [
+      {
+        "objectCore": "晨读材料",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "学院讲座",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "下周二放学后先去打印店装订实习报告，傍晚六点前交给指导老师。",
+    "items": [
+      {
+        "objectCore": "实习报告",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "实习报告",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "下周三下午两点到三点半参加英语角，四点之前把活动照片上传到社团群里。",
+    "items": [
+      {
+        "objectCore": "英语角",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "活动照片",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "下周四早上先去驿站取实验耗材，上午十点半再把实验耗材送到实验楼。",
+    "items": [
+      {
+        "objectCore": "实验耗材",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "实验耗材",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "下周五下午四点以后先去图书馆还专业参考书，再去复印店复印期末复习提纲。",
+    "items": [
+      {
+        "objectCore": "专业参考书",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "期末复习提纲",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "大后天上午十点前先把会议室预订好，下午一点半再检查投影仪和麦克风。",
+    "items": [
+      {
+        "objectCore": "会议室",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "投影仪和麦克风",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "今天下午三点开部门例会之前先把会议议程发给大家，部门例会结束后再整理会议纪要。",
+    "items": [
+      {
+        "objectCore": "会议议程",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "部门例会",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "会议纪要",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      }
+    ]
+  },
+  {
+    "model": "hy4.1-flash",
+    "text": "下周六上午先把毕业设计资料按章节排好，下午两点到四点约导师在办公室逐章审核毕业设计资料，晚上八点前再修改毕业设计摘要。",
+    "items": [
+      {
+        "objectCore": "毕业设计资料",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "毕业设计资料",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": null
+      },
+      {
+        "objectCore": "毕业设计摘要",
+        "clockTime": null,
+        "endClock": null,
+        "timeWindow": "20:00-22:00"
+      }
+    ]
+  }
+]

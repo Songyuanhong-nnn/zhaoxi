@@ -91,8 +91,22 @@ object BankNoticeParser {
 
     private val MONTH_DAY_RE = Regex("每月\\s*(\\d{1,2})\\s*[日号]")
 
+    fun isSmsPackage(pkg: String): Boolean {
+        val p = pkg.trim().lowercase(java.util.Locale.US)
+        return p in setOf("com.android.mms", "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.miui.mms", "com.huawei.message", "com.coloros.mms", "com.oplus.mms", "com.bbk.messaging", "com.vivo.mms", "com.meizu.mms") || p.endsWith(".mms")
+    }
+
+    private val BANK_SMS_SHORT_RE = Regex("^955(88|33|99|55|68|59|61|28|27|95|66|80|11|07|56)$")
+
     fun bankNameForPackage(pkg: String, title: String = "", text: String = ""): String? {
         BANK_PACKAGES[pkg]?.let { return it }
+        if (isSmsPackage(pkg)) {
+            val bodyHead = text.take(40)
+            BANK_NAME_IN_TITLE_RE.find(bodyHead)?.let { m ->
+                if (!m.groupValues[1].contains("非银行") && m.groupValues[1].length >= 4) return m.groupValues[1]
+            }
+            if (BANK_SMS_SHORT_RE.matches(title.trim())) return "银行短信"
+        }
         val probe = (title + " " + text).take(80)
         val m = BANK_NAME_IN_TITLE_RE.find(probe) ?: return null
         val raw = m.groupValues[1]
@@ -103,6 +117,11 @@ object BankNoticeParser {
 
     fun isBankSource(pkg: String, title: String = "", text: String = ""): Boolean {
         if (BANK_PACKAGES.containsKey(pkg)) return true
+        if (isSmsPackage(pkg)) {
+            val probe = (title + " " + text.take(40))
+            if (BANK_NAME_IN_TITLE_RE.containsMatchIn(probe)) return true
+            return BANK_SMS_SHORT_RE.matches(title.trim()) && text.contains("银行")
+        }
         // 非已知包名只在标题里明确出现银行名时才允许（普通 com.android.mms 标题「扣款」无银行名不认）
         val m = BANK_NAME_IN_TITLE_RE.find(title) ?: return false
         return m.groupValues[1].length >= 4 && !title.contains("非银行")

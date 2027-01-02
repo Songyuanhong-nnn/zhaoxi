@@ -303,7 +303,7 @@ object RocketFlightLogic {
         "press" to "舱门闭锁旋转密封与增压供氧检查"
     )
 
-    const val SAFETY_STEP_MS = 1200L
+    const val SAFETY_STEP_MS = 650L
 
     /** 安检自动动画时间轴：0..3 为正在播放第几步，4 表示全部播放完毕；second 为当前步局部进度 0..1。 */
     fun safetyStepAt(elapsedMs: Long): Pair<Int, Float> {
@@ -525,30 +525,23 @@ object RocketFlightLogic {
     )
 
     val ignitionCallouts: List<IgnitionCallout> by lazy {
-        val pre = listOf(
-            IgnitionCallout(0L, "指挥席", "各号注意，星舰发射程序正式启动，请各战位按序报告状态。", "各号注意，星舰发射程序启动"),
-            IgnitionCallout(1_900L, "安检席", "舱门闭锁与气密增压完毕，生命保障与宇航员状态良好。", "舱门闭锁完毕，生命保障正常"),
-            IgnitionCallout(3_800L, "动力席", "主发动机涡轮泵起转，推进剂供给压力正常，推力室待命。", "涡轮泵起转，推进剂供给正常"),
-            IgnitionCallout(5_700L, "测控席", "航线装订完成，测控遥测链路锁定，助推组待命分离。", "航线装订完成，遥测链路锁定"),
-            IgnitionCallout(7_600L, "指挥席", "各战位状态确认完毕 —— 进入秒级倒计时！", "各战位就绪，进入秒级倒计时")
-        )
+        // v2.29.0：去掉前面的长串战位报告，直接报数 10..1，到点喊「点火」立即正式进入航程（推力轰鸣爬升放到飞行页压台物理阶段）
         val cnNums = listOf("十", "九", "八", "七", "六", "五", "四", "三", "二", "一")
         val counts = (0 until 10).map { i ->
-            val nText = cnNums[i]
             IgnitionCallout(
                 IGNITION_COUNT_START_MS + i * IGNITION_COUNT_STEP_MS,
-                "口令席", "倒计时 $nText —— 各号准备！", nText, countdownValue = 10 - i
+                "报数", cnNums[i], cnNums[i], countdownValue = 10 - i
             )
         }
-        pre + counts + IgnitionCallout(
-            IGNITION_FIRE_MS, "指挥席", "各号注意——点火！发动机全推力工作，发射！", "点火！", countdownValue = 0, isIgnite = true
+        counts + IgnitionCallout(
+            IGNITION_FIRE_MS, "指挥席", "点火！", "点火", countdownValue = 0, isIgnite = true
         )
     }
 
-    const val IGNITION_COUNT_START_MS = 9_500L
-    const val IGNITION_COUNT_STEP_MS = 880L
-    const val IGNITION_FIRE_MS = IGNITION_COUNT_START_MS + 10 * IGNITION_COUNT_STEP_MS // 18,300 ms
-    const val IGNITION_TOTAL_MS = IGNITION_FIRE_MS + 1_700L                            // 20,000 ms 喊完点火留轰鸣蓄力后再起飞
+    const val IGNITION_COUNT_START_MS = 0L
+    const val IGNITION_COUNT_STEP_MS = 1_000L
+    const val IGNITION_FIRE_MS = IGNITION_COUNT_START_MS + 10 * IGNITION_COUNT_STEP_MS // 10,000 ms 直接报完 10..1
+    const val IGNITION_TOTAL_MS = IGNITION_FIRE_MS + 600L                              // 10,600 ms 点火口令起音后立即正式进入航程
 
     /** 当前已开始的口令下标（0 起；elapsed<0 返回 -1）。 */
     fun ignitionCalloutIndexAt(elapsedMs: Long): Int {

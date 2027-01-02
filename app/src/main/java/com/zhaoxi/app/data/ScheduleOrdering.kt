@@ -87,7 +87,9 @@ data class HighlightItem(
     val place: String = "",
     val note: String = "",
     /** v2.20.1：是否属于「进程」（true=进程，false=任务，null=按 typeLabel 兼容旧构造）。 */
-    val isProcess: Boolean? = null
+    val isProcess: Boolean? = null,
+    /** v2.29.0：是否无具体钟点的全天/日期级待办（当天全天项不因过了中午默认时刻就提前从最近槽消失）。 */
+    val isAllDay: Boolean = false
 )
 
 /** v2.14：主页「今日安排」只展示两个主体的挑选逻辑（纯函数，可单测）。 */
@@ -105,25 +107,44 @@ object TodayHighlightPicker {
      * 安排槽：在所有剩余候选里按「开始时刻与当前时刻的时间差绝对值」从小到大选离现在最近的一个（不限今天，课程/电影/旅行/会议都行）。
      */
     fun pick(candidates: List<HighlightItem>, now: LocalDateTime): Pair<HighlightItem?, HighlightItem?> {
-        if (candidates.isEmpty()) return null to null
-        val nowMs = now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val timed = candidates.filter { it.startMs != null }
-        val procCands = timed.filter { isProcessCandidate(it) }
-        val ongoing = timed.filter { val st = it.startMs; val en = it.endMs; st != null && en != null && st <= nowMs && nowMs < en }
-        val ongoingProc = procCands.filter { val st = it.startMs; val en = it.endMs; st != null && en != null && st <= nowMs && nowMs < en }
-        val process: HighlightItem? = when {
-            ongoingProc.isNotEmpty() -> ongoingProc.minByOrNull { it.endMs ?: Long.MAX_VALUE }
-            ongoing.isNotEmpty() -> ongoing.minByOrNull { it.endMs ?: Long.MAX_VALUE }
-            else -> {
-                val procLike = procCands.filter { it.startMs!! >= nowMs }.minByOrNull { it.startMs!! }
-                procLike ?: procCands.maxByOrNull { it.startMs!! }
-                    ?: timed.filter { it.startMs!! >= nowMs }.minByOrNull { it.startMs!! }
-            }
+        val zone = java.time.ZoneId.systemDefault()
+        val nowMs = now.atZone(zone).toInstant().toEpochMilli()
+        val dayStartMs = now.toLocalDate().atStartOfDay().atZone(zone).toInstant().toEpochMilli()
+
+        // v2.29.0：最近槽显示「下一次最近」——正在进行的优先、尚未结束的优先、未来任意天的优先；
+        // 绝不把几小时/几天前已结束的逾期项用 abs 差排到下一次未来事项前面；只有未来与进行中全空了才返回 null 显示暂无。
+        fun isOngoing(it: HighlightItem): Boolean {
+            val st = it.startMs ?: return false
+            val en = it.endMs ?: return false
+            return st <= nowMs && nowMs < en
         }
-        val rest = candidates.filterNot { it.key == process?.key }
+        fun isRelevant(it: HighlightItem): Boolean {
+            val st = it.startMs ?: return true
+            if (isOngoing(it)) return true
+            if (st >= nowMs) return true
+            if (it.isAllDay && st >= dayStartMs) return true
+            return false
+        }
+        fun sortKeyMs(it: HighlightItem): Long = it.startMs ?: Long.MAX_VALUE
+
+        val relevant = candidates.filter { isRelevant(it) }
+        if (relevant.isEmpty()) return null to null
+
+        val procCands = relevant.filter { isProcessCandidate(it) }
+        val ongoingAny = relevant.filter { isOngoing(it) }.sortedBy { it.endMs ?: Long.MAX_VALUE }
+        val futureProc = procCands.filter { !isOngoing(it) && (it.startMs ?: Long.MAX_VALUE) >= nowMs }.sortedBy { sortKeyMs(it) }
+        // 进程槽只放真正的进程类（或兜底正在进行中且未归类的事项），绝不抢普通任务去填空导致安排槽反而没东西
+        val process: HighlightItem? = when {
+            procCands.any { isOngoing(it) } -> procCands.filter { isOngoing(it) }.minByOrNull { it.endMs ?: Long.MAX_VALUE }
+            procCands.isNotEmpty() -> procCands.minByOrNull { sortKeyMs(it) }
+            ongoingAny.isNotEmpty() -> ongoingAny.first()
+            else -> null
+        }
+
+        val rest = relevant.filterNot { it.key == process?.key }
         val taskRest = rest.filterNot { isProcessCandidate(it) }.ifEmpty { rest }
-        val second = taskRest.filter { it.startMs != null }.minByOrNull { kotlin.math.abs(it.startMs!! - nowMs) }
-            ?: taskRest.firstOrNull()
+        // 安排槽：在剩余有效候选中取开始时刻最早的一次（正在进行中或紧接下来的下一项），不再用 abs 差挑到过去项
+        val second = taskRest.minByOrNull { sortKeyMs(it) }
         return process to second
     }
 }

@@ -224,18 +224,23 @@ fun TodayScreen(
         label = "todayProgress"
     )
 
-    // 候选池：默认（选中今天）取 今天及未来 未完成的任务 + 未来 7 天课程/考试投影；点周条看其它日期则看那一天
+    // 候选池（v2.29.0）：「最近进程 / 最近安排」始终指「下一次最近的进程/任务」——与周条当前选中的日期无关，
+    // 只要未来还有未完成任务或未结束进程/课程/考试就常显示，直到后面真的没有任何未来事项才显示暂无。
     val nowLdt = java.time.LocalDateTime.now()
     val zone = java.time.ZoneId.systemDefault()
     fun tsOf(date: LocalDate, timeStr: String?): Long? {
         val t = timeStr?.take(5)?.let { runCatching { java.time.LocalTime.parse(it) }.getOrNull() }
         return (if (t != null) java.time.LocalDateTime.of(date, t) else date.atTime(12, 0)).atZone(zone).toInstant().toEpochMilli()
     }
-    val candidates = remember(state.data.tasks, state.data.courses, state.data.exams, state.data.termStart, selectedIso, nowTick) {
+    val candidates = remember(state.data.tasks, state.data.courses, state.data.exams, state.data.termStart, nowTick) {
         val list = mutableListOf<com.zhaoxi.app.data.HighlightItem>()
         val nowMsCheck = java.time.LocalDateTime.now().atZone(zone).toInstant().toEpochMilli()
-        val taskPoolRaw = if (selectedIso == todayIso) tasks.filter { !it.done && it.localDate() >= today } else tasks.filter { !it.done && it.date == selectedIso }
-        val taskPool = taskPoolRaw.filter { t -> !t.isProcessItem || (com.zhaoxi.app.data.ProcessSchedule.endDateTime(t)?.let { en -> en.atZone(zone).toInstant().toEpochMilli() > nowMsCheck } ?: true) }
+        val taskPool = tasks.filter { t ->
+            if (t.done) return@filter false
+            val endMs = com.zhaoxi.app.data.ProcessSchedule.endDateTime(t)?.atZone(zone)?.toInstant()?.toEpochMilli()
+            val stillAlive = t.localDate() >= today || (endMs != null && endMs > nowMsCheck)
+            stillAlive && (!t.isProcessItem || (endMs?.let { it > nowMsCheck } ?: true))
+        }
         taskPool.forEach { t ->
             val st = com.zhaoxi.app.data.ScheduleOrdering.startDateTime(t)
             val ms = st?.atZone(zone)?.toInstant()?.toEpochMilli() ?: tsOf(t.localDate(), null)
@@ -246,12 +251,17 @@ fun TodayScreen(
                     key = "t_${t.id}", title = t.title,
                     subtitle = "${t.localDate().monthValue}月${t.localDate().dayOfMonth}日 " + t.timeLabel() + (if (t.place.isNotBlank()) " · ${t.place}" else ""),
                     typeLabel = t.type.label, startMs = ms, endMs = endMs, taskId = t.id, place = t.place, note = t.note,
-                    isProcess = t.isProcessItem
+                    isProcess = t.isProcessItem,
+                    isAllDay = t.time.isNullOrBlank()
                 )
             )
         }
-        // 课程与考试投影（未来 7 天，或选中日）
-        val dayOffsets = if (selectedIso == todayIso) (0..6).toList() else listOf((selectedDate.toEpochDay() - today.toEpochDay()).toInt())
+        // 课程与考试投影：向后看 90 天保证较远的下一次课程/考试也不漏；同时补入所有未来考试日期投影
+        val baseOffsets = (0..90).toList()
+        val extraExamOffsets = state.data.exams.mapNotNull { ex ->
+            runCatching { (LocalDate.parse(ex.date).toEpochDay() - today.toEpochDay()).toInt() }.getOrNull()
+        }.filter { it > 90 }
+        val dayOffsets = (baseOffsets + extraExamOffsets).distinct().sorted()
         dayOffsets.forEach { off ->
             val d = today.plusDays(off.toLong())
             com.zhaoxi.app.state.Agenda.coursesOn(state.data, d).forEach { cs ->

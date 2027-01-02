@@ -146,7 +146,7 @@ class V2260FeaturesTest {
         val prof = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/ProfileScreen.kt")
         assertFalse("设置页里的星舰免费体验 SettingRow 已移除", prof.contains("title = AppLang.t(\"星舰免费体验（1 分钟）\""))
         val preViews = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipPreFlightViews.kt")
-        assertTrue("免费体验入口移到星舰 Section 内部小卡直接触发", preViews.contains("星舰免费体验（1 分钟）") && preViews.contains("clickable(onClick = onStartFreeTrial)"))
+        assertTrue("免费体验入口移至星舰标题旁按钮直接触发", preViews.contains("免费体验") && preViews.contains("clickable(onClick = onStartFreeTrial)"))
 
         val fe = readSrc("app/src/main/java/com/zhaoxi/app/focus/FocusEngine.kt")
         assertTrue(fe.contains("sessionSilent") && fe.contains("silent: Boolean = false"))
@@ -166,18 +166,17 @@ class V2260FeaturesTest {
     @Test
     fun ignitionCalloutSequenceRunsBeforeLiftoff() {
         val cs = RocketFlightLogic.ignitionCallouts
-        assertEquals(16, cs.size) // 5 口令 + 10 倒计时 + 1 点火
-        assertTrue(cs.subList(0, 5).all { it.countdownValue == null && !it.isIgnite })
-        assertEquals((10 downTo 1).toList(), cs.subList(5, 15).map { it.countdownValue })
+        assertEquals(11, cs.size) // 10 直接报数 + 1 点火
+        assertEquals((10 downTo 1).toList(), cs.subList(0, 10).map { it.countdownValue })
         assertTrue(cs.last().isIgnite && cs.last().countdownValue == 0 && cs.last().lineZh.contains("点火"))
         for (i in 1 until cs.size) assertTrue(cs[i].startMs > cs[i - 1].startMs)
-        assertTrue("点火喊完后需留轰鸣蓄力再起飞", RocketFlightLogic.IGNITION_TOTAL_MS > RocketFlightLogic.IGNITION_FIRE_MS)
+        assertTrue(RocketFlightLogic.IGNITION_TOTAL_MS - RocketFlightLogic.IGNITION_FIRE_MS <= 1000L && RocketFlightLogic.IGNITION_TOTAL_MS > RocketFlightLogic.IGNITION_FIRE_MS)
 
         assertEquals(10, RocketFlightLogic.ignitionCountdownValueAt(RocketFlightLogic.IGNITION_COUNT_START_MS))
         assertEquals(1, RocketFlightLogic.ignitionCountdownValueAt(RocketFlightLogic.IGNITION_FIRE_MS - RocketFlightLogic.IGNITION_COUNT_STEP_MS))
         assertEquals(0, RocketFlightLogic.ignitionCountdownValueAt(RocketFlightLogic.IGNITION_FIRE_MS))
         assertNull(RocketFlightLogic.ignitionCountdownValueAt(RocketFlightLogic.IGNITION_TOTAL_MS))
-        assertNull(RocketFlightLogic.ignitionCountdownValueAt(100L))
+        assertEquals(10, RocketFlightLogic.ignitionCountdownValueAt(100L))
 
         val panel = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipFocusPanel.kt")
         val onIgniteIdx = panel.indexOf("onIgnite = {")

@@ -116,7 +116,7 @@ class V2261TexturePackTest {
         assertTrue(pre.contains("StarshipTextureCatalog.TICKET_BG") && pre.contains("ticketBgTex"))
 
         val voy = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipVoyageView.kt")
-        assertTrue(voy.contains("drawTextureCentered(destTex") && voy.contains("drawTextureKeepAspect(boosterTex"))
+        assertTrue(voy.contains("drawTextureCentered(destTex") && voy.contains("drawFullRocketStack("))
         assertTrue(voy.contains("StarshipTextureCatalog.PARACHUTE_CANOPY"))
 
         val safety = readSrc("app/src/main/java/com/zhaoxi/app/ui/screens/StarshipSafetyAnimView.kt")

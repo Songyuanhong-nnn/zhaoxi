@@ -48,10 +48,11 @@ object AiQuotaClient {
         val parseCredits: Int,
         val ocrCredits: Int,
         val status: String,
-        val timeLabel: String = ""
+        val timeLabel: String = "",
+        val simulated: Boolean = false
     ) {
         val priceYuan: String get() = "¥" + String.format(java.util.Locale.US, "%.2f", priceCents / 100.0)
-        val statusLabel: String get() = when (status) { "paid" -> "已到账"; "cancelled" -> "已取消"; else -> "待确认收款" }
+        val statusLabel: String get() = when (status) { "simulated" -> "模拟体验（非真实订单）"; "paid" -> "已到账"; "cancelled" -> "已取消"; else -> "模拟体验" }
     }
 
     data class PackageInfo(
@@ -253,7 +254,8 @@ object AiQuotaClient {
             }
         if (!o.optBoolean("ok", false)) return null to o.optString("message", "下单失败")
         val jo = o.optJSONObject("order") ?: return null to "订单返回异常"
-        return parseOrderJson(jo) to "订单已创建，支付确认后次数自动到账"
+        val info = parseOrderJson(jo)
+        return info to o.optString("message", "模拟商业路径体验单已生成（非真实订单、不扣费、不发次数）")
     }
 
     suspend fun myOrders(ctx: Context): List<AiOrderInfo> {
@@ -272,8 +274,9 @@ object AiQuotaClient {
         priceCents = jo.optInt("price_cents", 0),
         parseCredits = jo.optInt("parse_credits", 0),
         ocrCredits = jo.optInt("ocr_credits", 0),
-        status = jo.optString("status", "pending"),
-        timeLabel = jo.optString("time_label", "")
+        status = jo.optString("status", "simulated"),
+        timeLabel = jo.optString("time_label", ""),
+        simulated = jo.optBoolean("simulated", jo.optString("status") == "simulated")
     )
 
     private class HttpResp(val code: Int, val body: String)
@@ -292,6 +295,7 @@ object AiQuotaClient {
             setRequestProperty("x-wb-webapp-access-key", CloudAuth.publishableKey())
             // 平台外层网关会改写 /api/* 路由的标准 Authorization 头；用自定义头透传用户 JWT（服务端已实测通过）
             setRequestProperty("x-zx-user-token", token)
+            setRequestProperty("x-zx-vuid", com.zhaoxi.app.sync.VirtualIdStore.vuid(ctx))
             setRequestProperty("Authorization", "Bearer $token")
         }
         try {
@@ -310,7 +314,7 @@ object AiQuotaClient {
         if (own != null) {
             val draftHint = localDraft.take(20).joinToString("\n") { "${it.title} | ${it.date} ${it.time ?: ""}–${it.endTime ?: ""} | ${it.type.label}" }
             val sys = "你是日程智能拆解引擎。只输出 JSON 数组，不要 Markdown 代码块与解释。每项字段：title(简短名词标题)、type(任务|作业|会议|考试|旅游|聚餐|通勤接送)、date(YYYY-MM-DD)、time(HH:mm 或空串)、endTime(HH:mm 或空串，时段安排必填)、place(地点可空)、itemKind(process|task)。规则：" + com.zhaoxi.app.data.ProcessSchedule.KIND_GUIDE_SHORT
-            val user = "今天是 $todayIso。请把用户口述拆解为日程事项（参考本地草稿但可纠正错误）：\n原文：${text.take(3800)}\n本地草稿：\n$draftHint"
+            val user = "今天是 $todayIso。请把用户口述拆解为日程事项（参考本地草稿但可纠正错误）：\n原文：${com.zhaoxi.app.sync.VirtualIdStore.redactForCloud(ctx, text.take(3800))}\n本地草稿：\n$draftHint"
             val r = ownChatOrFail(own, sys, user, 1800)
             return r.fold(
                 onSuccess = { raw ->
@@ -330,7 +334,10 @@ object AiQuotaClient {
             }
         }
         val payload = JSONObject().apply {
-            put("text", text.take(3800)); put("today", todayIso); put("localDraft", draftArr)
+            put("text", com.zhaoxi.app.sync.VirtualIdStore.redactForCloud(ctx, text.take(3800)))
+            put("today", todayIso)
+            put("localDraft", draftArr)
+            put("vuid", com.zhaoxi.app.sync.VirtualIdStore.vuid(ctx))
         }
         val (resp, q) = try {
             var first = postProxy(ctx, "/api/ai/parse", payload)
@@ -369,7 +376,7 @@ object AiQuotaClient {
         val own = ownApiConfig(ctx)
         if (own != null) {
             val sys = "你是行程线索拆解引擎。只输出 JSON 数组，不要解释。每项字段：title(具体简短标题)、type(会议|考试|旅游|通勤接送|任务)、date(YYYY-MM-DD)、time(HH:mm 或空串)、endTime(HH:mm 或空串)、place(地点)。规则：车票、航班、出差、旅游、会议、入住时段、考试等占时间的行程 itemKind 一律 process（到点自动结束）；纯待办用 task。日期结合今天推算，正文里没有的不要编造。"
-            val user = "今天是 $todayIso。\n消息标题：${title.take(200)}\n消息正文：\n${body.take(6000)}"
+            val user = "今天是 $todayIso。\n消息标题：${com.zhaoxi.app.sync.VirtualIdStore.redactForCloud(ctx, title.take(200))}\n消息正文：\n${com.zhaoxi.app.sync.VirtualIdStore.redactForCloud(ctx, body.take(6000))}"
             val r = ownChatOrFail(own, sys, user, 1500)
             return r.fold(
                 onSuccess = { raw ->
@@ -382,7 +389,7 @@ object AiQuotaClient {
             )
         }
         val payload = JSONObject().apply {
-            put("title", title.take(200)); put("body", body.take(6000)); put("today", todayIso)
+            put("title", com.zhaoxi.app.sync.VirtualIdStore.redactForCloud(ctx, title.take(200))); put("body", com.zhaoxi.app.sync.VirtualIdStore.redactForCloud(ctx, body.take(6000))); put("today", todayIso)
         }
         val (resp, q) = try {
             var first = postProxy(ctx, "/api/ai/clue-parse", payload)

@@ -66,8 +66,8 @@ class AppCoverBrandV2202Test {
     @Test
     fun versionBumpedTo2202AndIosWorkflowStillManualOnly() {
         val gradle = File("build.gradle.kts").readText().replace("\r\n", "\n")
-        assertTrue(gradle.contains("versionCode = 320"))
-        assertTrue(gradle.contains("versionName = \"2.28.2\""))
+        assertTrue(gradle.contains("versionCode = 321"))
+        assertTrue(gradle.contains("versionName = \"2.29.0\""))
         val iosYml = File("../.github/workflows/ios.yml").readText().replace("\r\n", "\n")
         val onBlock = iosYml.substringAfter("on:").substringBefore("jobs:")
         assertFalse(onBlock.contains("push:"))
@@ -75,6 +75,6 @@ class AppCoverBrandV2202Test {
         val webApp = File("../docs/webapp/app.js").readText()
         val iosApp = File("../ios/Zhaoxi/Web/app.js").readBytes()
         assertTrue(File("../docs/webapp/app.js").readBytes().contentEquals(iosApp))
-        assertTrue(webApp.contains("const APP_VERSION='2.28.2';"))
+        assertTrue(webApp.contains("const APP_VERSION='2.29.0';"))
     }
 }

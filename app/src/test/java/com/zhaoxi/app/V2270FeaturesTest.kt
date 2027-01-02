@@ -190,7 +190,7 @@ class V2270FeaturesTest {
         val prof = mainSrc("ui/screens/ProfileScreen.kt")
         assertFalse(prof.contains("title = AppLang.t(\"星舰免费体验（1 分钟）\""))
         val pre = mainSrc("ui/screens/StarshipPreFlightViews.kt")
-        assertTrue(pre.contains("\"星舰免费体验（1 分钟）\"") && pre.contains("clickable(onClick = onStartFreeTrial)"))
+        assertTrue(pre.contains("免费体验本身不收费") && pre.contains("clickable(onClick = onStartFreeTrial)"))
         assertFalse(pre.contains("星舰邀请码免费体验") || pre.contains("inviteInput") || pre.contains("StarshipInviteStore.redeem"))
         assertFalse(pre.contains("用码免押"))
         val cabinFn = pre.substring(pre.indexOf("internal fun StageCabinView("), pre.indexOf("private fun viewKindLabel("))

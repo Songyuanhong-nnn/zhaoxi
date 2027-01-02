@@ -25,19 +25,21 @@ object McpSync {
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun hasCustomUrl(ctx: Context): Boolean =
-        prefs(ctx).getBoolean("user_configured", false) && !prefs(ctx).getString("url", "").isNullOrBlank()
-    fun url(ctx: Context): String = if (hasCustomUrl(ctx)) prefs(ctx).getString("url", "").orEmpty().trim() else ""
-    fun token(ctx: Context): String = prefs(ctx).getString("token", "").orEmpty()
-    fun auto(ctx: Context): Boolean = prefs(ctx).getBoolean("auto", false) && hasCustomUrl(ctx)
+    // v2.29.0：彻底取消云端 MCP 中转（云端站点已下线）。MCP 只允许本机 Agent ↔ 本机 App（127.0.0.1）直连，不读写任何云端中转。
+    private fun clearLegacyCloudConfig(ctx: Context) {
+        val p = prefs(ctx)
+        if (p.contains("url") || p.getBoolean("auto", false)) {
+            p.edit().remove("url").remove("token").putBoolean("user_configured", false).putBoolean("auto", false).apply()
+        }
+    }
+    fun hasCustomUrl(ctx: Context): Boolean = false
+    fun url(ctx: Context): String { clearLegacyCloudConfig(ctx); return "" }
+    fun token(ctx: Context): String = ""
+    fun auto(ctx: Context): Boolean { clearLegacyCloudConfig(ctx); return false }
     fun lastAt(ctx: Context): Long = prefs(ctx).getLong("lastAt", 0L)
 
-    fun setConfig(ctx: Context, url: String, token: String) {
-        val u = url.trim()
-        prefs(ctx).edit().putString("url", u).putString("token", token.trim()).putBoolean("user_configured", u.isNotEmpty()).apply()
-        if (u.isEmpty()) prefs(ctx).edit().putBoolean("auto", false).apply()
-    }
-    fun setAuto(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("auto", on && hasCustomUrl(ctx)).apply() }
+    fun setConfig(ctx: Context, url: String, token: String) { clearLegacyCloudConfig(ctx) }
+    fun setAuto(ctx: Context, on: Boolean) { clearLegacyCloudConfig(ctx) }
     fun markSynced(ctx: Context) { prefs(ctx).edit().putLong("lastAt", System.currentTimeMillis()).apply() }
 
     /** v2.7：只把本次新增 / 修改的事项推到服务器，不重传全部历史。 */
@@ -75,29 +77,8 @@ object McpSync {
 
     /** 发一次 JSON 请求，返回解析后的 JSONObject；非 2xx 抛异常。 */
     fun request(ctx: Context, method: String, body: String? = null): JSONObject {
-        val baseUrl = url(ctx)
-        if (baseUrl.isBlank()) throw IllegalStateException("未配置云端中转地址（默认关闭，需用户自行填写）")
-        val conn = (URL(apiUrl(baseUrl)).openConnection() as HttpURLConnection).apply {
-            requestMethod = method
-            connectTimeout = 8000
-            readTimeout = 15000
-            setRequestProperty("Accept", "application/json")
-            token(ctx).takeIf { it.isNotBlank() }?.let { setRequestProperty("X-Auth-Token", it) }
-            if (body != null) {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            }
-        }
-        try {
-            if (body != null) conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val code = conn.responseCode
-            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) throw IllegalStateException("HTTP $code")
-            return JSONObject(text)
-        } finally {
-            conn.disconnect()
-        }
+        clearLegacyCloudConfig(ctx)
+        throw IllegalStateException("云端 MCP 中转已停用（不再使用云端服务器），请改用本机直连地址 127.0.0.1 连接手机本地 Agent")
     }
 
     fun taskToJson(t: TaskItem): JSONObject = JSONObject().apply {
