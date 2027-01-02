@@ -1377,3 +1377,9 @@ Android 16（API 36）模拟器**正式非调试签名包**实测 6/6 模块全�
 
 ### 刻意保留的产品规则
 - 点火倒计时反悔期（倒计时内 Back/切出 App）维持用户此前指定的即时全额退押金不扣分，不额外套二次确认弹窗；二次确认加在**起飞后手动中止/跳伞**与**悬浮窗放弃专注**上。
+
+#### v2.29.1 发布回执（2027-01-02）
+- release commit：`119d2f6bebb760a4a0a8d6e25888f373a0d5d1f8`；tag：`v2.29.1`（指向同一 commit）；Release 链接：https://github.com/{Songyuanhong-nnn}/zhaoxi/releases/tag/v2.29.1 （release id `507332342`）。
+- Release 资产：arm64 id `988164929`（31,590,886 B，SHA-256 `5877a0f22e48ad302a442a3c8b879600579f637c304ead31be816a2fd480ef02`）、x86_64 id `988165786`（32,152,464 B，SHA-256 `bdb6bcc35eeefb78f72630c71fba5d3f30bf7fd54dbc048e856a7ff0b38a45fc`）。`/releases/latest` 已指向 `v2.29.1`，资产列表首个 `.apk` 为 arm64。
+- GitHub Actions：CI（main，`119d2f6b`，run `53262769493`）`success`；macOS DMG（tag `v2.29.1`，run `53262777698`）`success`；Pages（run `53262768066`）`success`。线上 Pages `webapp/app.js` 已核验 `APP_VERSION='2.29.1'`，`webapp/version.json` 为 `2.29.1`。
+- 签名证书 SHA-256：`bcee788b15bf2ce28789fc663d7861e516fa8cb55472aeaed325181d9db9f8bd`（与 v2.29.0 一致，可直接覆盖安装）。
