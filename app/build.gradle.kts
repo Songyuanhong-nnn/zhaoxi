@@ -44,8 +44,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            if (!hasReleaseKeystore) throw GradleException("缺少正式签名密钥库，已禁止用 debug 签名构建 Release 包")
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (hasReleaseKeystore) signingConfigs.getByName("release") else null
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -119,4 +118,12 @@ dependencies {
     }
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+}
+
+
+// 仅在真正执行 packageRelease 任务时强制校验正式密钥库（放在 doFirst 而非 buildTypes 配置块，避免 CI 跑 assembleDebug 评估配置时报错）
+tasks.matching { it.name == "packageRelease" }.configureEach {
+    doFirst {
+        if (!hasReleaseKeystore) throw GradleException("缺少正式签名密钥库，禁止用 debug 签名或未签名包构建 Release APK")
+    }
 }

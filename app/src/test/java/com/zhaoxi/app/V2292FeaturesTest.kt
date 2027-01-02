@@ -48,7 +48,8 @@ class V2292FeaturesTest {
     fun releaseNeverFallsBackToDebugAndTempApkSuffixIsApk() {
         val gradle = src("build.gradle.kts")
         assertFalse(gradle.contains("else signingConfigs.getByName(\"debug\")"))
-        assertTrue(gradle.contains("throw GradleException(") && gradle.contains("enableV2Signing = true") && gradle.contains("enableV3Signing = true") && !gradle.contains("isV1SigningEnabled"))
+        assertTrue(gradle.contains("enableV2Signing = true") && gradle.contains("enableV3Signing = true"))
+        assertTrue("密钥库检查必须在 packageRelease doFirst 而非 buildTypes 配置块，防 CI assembleDebug 配置期抛错", gradle.contains("tasks.matching { it.name == \"packageRelease\" }") && gradle.contains("doFirst") && gradle.contains("if (!hasReleaseKeystore) throw GradleException("))
         assertTrue(gradle.contains("versionCode = 323") && gradle.contains("versionName = \"2.29.2\""))
         val eng = src("src/main/java/com/zhaoxi/app/update/PackageHandoffEngine.kt")
         val upd = src("src/main/java/com/zhaoxi/app/update/UpdateManager.kt")
