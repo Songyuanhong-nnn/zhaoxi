@@ -1323,3 +1323,9 @@ Android 16（API 36）模拟器**正式非调试签名包**实测 6/6 模块全�
 ### 四、构建产物指纹
 - arm64 `zhaoxi-v2.29.0.apk`：31558118 B，SHA-256 `9864d4dbae7525b3dd020f35d7e58952f3cb05b706ffc9ea9aff0b7f2473b3e5`
 - x86_64 `zhaoxi-v2.29.0.x86_64.apk`：32119696 B，SHA-256 `8658d7822c538a3c754a636cb248ddce22664f159d0d7ea29163930a2eb8adfd`
+
+#### v2.29.0 发布回执（2027-01-02）
+- release commit：`98e30b53d3be46efd3764bf0b018ef26feb35e93`；tag：`v2.29.0`；Release 链接：https://github.com/Songyuanhong-nnn/zhaoxi/releases/tag/v2.29.0 （release id `507204496`）
+- Release 资产：arm64 id `987447656`（31,558,118 B，SHA-256 `9864d4dbae7525b3dd020f35d7e58952f3cb05b706ffc9ea9aff0b7f2473b3e5`）、x86_64 id `987448059`（32,119,696 B，SHA-256 `8658d7822c538a3c754a636cb248ddce22664f159d0d7ea29163930a2eb8adfd`）。`/releases/latest` 已指向 v2.29.0，首个 `.apk` 为 arm64。
+- GitHub Actions：`CI`（main）与 `Build Zhaoxi macOS Desktop DMG` 及 `pages build and deployment` 全部 `success`；线上 main 与 Pages `webapp/app.js` 已核验为 `APP_VERSION='2.29.0'`。
+- 项目书创新点补充红字副本（原文件未改，存放于原目录独立子文件夹）：`计划书_修订工作区_20261231/v2290创新点修订工作区/赛题1-序光年-项目计划书_v2290创新点补充红字版.docx`。
